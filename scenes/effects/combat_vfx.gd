@@ -21,6 +21,111 @@ enum Kind {
 	IMPACT_FRAME,
 }
 
+const _ONE_PIECE_IMPACT_SHADER := """shader_type canvas_item;
+
+uniform sampler2D SCREEN_TEXTURE : hint_screen_texture, filter_linear;
+uniform vec2 impact_uv = vec2(0.5, 0.5);
+uniform float progress = 0.0;
+uniform float aspect = 1.7777;
+uniform float seed = 1.0;
+
+float hash11(float p) {
+	p = fract(p * 0.1031);
+	p *= p + 33.33;
+	p *= p + p;
+	return fract(p);
+}
+
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	vec2 delta = uv - impact_uv;
+	vec2 aspect_delta = vec2(delta.x * aspect, delta.y);
+	float dist = length(aspect_delta);
+	vec2 dir = dist > 0.0001 ? (delta / dist) : vec2(1.0, 0.0);
+	float ang = atan(aspect_delta.y, aspect_delta.x);
+
+	// 1. Air-pressure shockwave distortion ring warping the real fighters & stage!
+	float ring_r = mix(0.05, 0.94, pow(progress, 0.65));
+	float ring_band = exp(-pow((dist - ring_r) * 14.0, 2.0));
+	float warp_amt = ring_band * 0.030 * (1.0 - progress * 0.60);
+	vec2 w_uv = clamp(uv - dir * warp_amt, vec2(0.002), vec2(0.998));
+
+	// 2. Radial sakuga directional zoom-smear pulling toward the exact hit point
+	float blur_str = (0.018 * (1.0 - progress * 0.58)) * smoothstep(0.04, 0.44, dist);
+	vec3 s0 = texture(SCREEN_TEXTURE, w_uv).rgb;
+	vec3 s1 = texture(SCREEN_TEXTURE, clamp(w_uv - dir * blur_str * 0.45, vec2(0.002), vec2(0.998))).rgb;
+	vec3 s2 = texture(SCREEN_TEXTURE, clamp(w_uv - dir * blur_str * 0.90, vec2(0.002), vec2(0.998))).rgb;
+	vec3 s3 = texture(SCREEN_TEXTURE, clamp(w_uv - dir * blur_str * 1.45, vec2(0.002), vec2(0.998))).rgb;
+	vec3 col = s0 * 0.44 + s1 * 0.28 + s2 * 0.18 + s3 * 0.10;
+
+	// 3. Manga ink edge detection on actual fighter sprites, weapons, and VFX
+	vec2 px = SCREEN_PIXEL_SIZE * 2.2;
+	float l_l = dot(texture(SCREEN_TEXTURE, clamp(w_uv + vec2(-px.x, 0.0), vec2(0.002), vec2(0.998))).rgb, vec3(0.299, 0.587, 0.114));
+	float l_r = dot(texture(SCREEN_TEXTURE, clamp(w_uv + vec2( px.x, 0.0), vec2(0.002), vec2(0.998))).rgb, vec3(0.299, 0.587, 0.114));
+	float l_u = dot(texture(SCREEN_TEXTURE, clamp(w_uv + vec2(0.0, -px.y), vec2(0.002), vec2(0.998))).rgb, vec3(0.299, 0.587, 0.114));
+	float l_d = dot(texture(SCREEN_TEXTURE, clamp(w_uv + vec2(0.0,  px.y), vec2(0.002), vec2(0.998))).rgb, vec3(0.299, 0.587, 0.114));
+	float edge = clamp((abs(l_r - l_l) + abs(l_d - l_u)) * 3.5, 0.0, 1.0);
+	float lum = dot(col, vec3(0.299, 0.587, 0.114));
+
+	// 4. Polar manga concentration lines (Shuchusen) framing outer edges while keeping fighters clear
+	float sector = floor((ang + 3.14159265) * 26.0 + seed * 13.0);
+	float sub = fract((ang + 3.14159265) * 26.0 + seed * 13.0);
+	float rnd = hash11(sector + floor(progress * 3.0) * 37.0);
+	float line_start = mix(0.28, 0.60, rnd);
+	float half_w = mix(0.05, 0.32, pow(rnd, 1.6)) * smoothstep(line_start, line_start + 0.30, dist);
+	float shuchusen = step(abs(sub - 0.5), half_w) * smoothstep(line_start, line_start + 0.06, dist);
+
+	// 5. Crisp exponential 4-point anime contact flash centered cleanly on impact_uv
+	float ax = abs(aspect_delta.x);
+	float ay = abs(aspect_delta.y);
+	float h_flare = exp(-ay * 52.0) * exp(-ax * 2.4);
+	float v_flare = exp(-ax * 58.0) * exp(-ay * 4.2);
+	float core_flash = exp(-dist * 11.0);
+	float star = clamp((h_flare + v_flare * 0.85 + core_flash * 1.35) * (1.0 - progress * 0.72), 0.0, 1.0);
+
+	// 6. 4-Beat One Piece Wano/Egghead Sakuga Strobe (pure B&W manga ink + negative void!)
+	vec3 out_rgb = col;
+	float out_a = 1.0;
+
+	if (progress < 0.24) {
+		float ink = smoothstep(0.30, 0.45, lum);
+		vec3 bw = mix(vec3(0.015, 0.015, 0.02), vec3(0.99, 0.985, 0.96), ink);
+		bw = mix(bw, vec3(0.012, 0.012, 0.016), smoothstep(0.26, 0.54, edge) * 0.92);
+		bw = mix(bw, vec3(0.012, 0.012, 0.016), shuchusen * 0.85);
+		bw = mix(bw, vec3(0.99, 0.99, 0.97), clamp(ring_band * 0.85, 0.0, 1.0));
+		bw = mix(bw, vec3(0.012, 0.012, 0.016), clamp(star * 0.95, 0.0, 1.0));
+		out_rgb = bw;
+	} else if (progress < 0.58) {
+		float inv_ink = smoothstep(0.26, 0.46, 1.0 - lum);
+		vec3 bw = mix(vec3(0.012, 0.012, 0.016), vec3(0.99, 0.99, 0.98), inv_ink);
+		bw = mix(bw, vec3(1.0, 1.0, 1.0), smoothstep(0.22, 0.48, edge) * 0.95);
+		bw = mix(bw, vec3(0.98, 0.98, 0.96), shuchusen * 0.82);
+		bw = mix(bw, vec3(1.0, 1.0, 1.0), clamp(ring_band * 0.92 + star, 0.0, 1.0));
+		out_rgb = bw;
+	} else if (progress < 0.80) {
+		float ink2 = smoothstep(0.36, 0.54, lum);
+		vec3 bw = mix(vec3(0.015, 0.015, 0.02), vec3(0.985, 0.98, 0.955), ink2);
+		bw = mix(bw, vec3(0.012, 0.012, 0.016), smoothstep(0.25, 0.52, edge) * 0.85);
+		bw = mix(bw, vec3(0.012, 0.012, 0.016), shuchusen * 0.70);
+		bw = mix(bw, vec3(1.0, 1.0, 1.0), clamp(star * 0.90 + ring_band * 0.75, 0.0, 1.0));
+		out_rgb = bw;
+	} else {
+		float f = clamp((progress - 0.80) / 0.20, 0.0, 1.0);
+		float inv_f = 1.0 - f;
+		vec3 punched = clamp((col - 0.5) * (1.0 + 0.85 * inv_f) + 0.5, 0.0, 1.0);
+		punched = mix(punched, vec3(0.012, 0.012, 0.016), shuchusen * 0.50 * inv_f);
+		punched = mix(punched, vec3(1.0, 1.0, 0.98), ring_band * 0.55 * inv_f);
+		out_rgb = punched;
+		out_a = inv_f;
+	}
+
+	COLOR = vec4(out_rgb, out_a);
+}
+"""
+
+static var _impact_shader_cache: Shader
+static var _active_impact_fx: CombatVfx
+
 var kind: Kind = Kind.SHOCKWAVE_RING
 var color: Color = Color(1.0, 0.85, 0.3)
 var duration := 0.28
@@ -38,6 +143,8 @@ var _particles: Array[Dictionary] = []
 var _bolts: Array[PackedVector2Array] = []
 var _cracks: Array[PackedVector2Array] = []
 var _rng := RandomNumberGenerator.new()
+var _impact_layer: CanvasLayer
+var _impact_mat: ShaderMaterial
 
 
 static func _make(parent: Node, pos: Vector2, k: Kind, col: Color, dur: float, z: int, additive: bool = true) -> CombatVfx:
@@ -210,21 +317,36 @@ static func spawn_impact_frame(
 	parent: Node,
 	focus_pos: Vector2,
 	accent_col: Color = Color(0.95, 0.22, 0.16),
-	dur: float = 0.075
+	dur: float = 0.115
 ) -> CombatVfx:
-	# Authentic 2-stage B&W anime/manga IMPACT FRAME!
-	# Layered at z=0 inside Effects (global -1, right BEHIND Fighters & Hero Ult FX!) so the entire
-	# backdrop flashes stark black/white with manga speed needles while sprites & Tiger/Mustang stay 100% clear!
-	var fx := _make(parent, focus_pos, Kind.IMPACT_FRAME, accent_col, dur, 0, false)
-	fx._radius = 220.0
-	for i in 28:
-		var ang := (float(i) / 28.0) * TAU + fx._rng.randf_range(-0.04, 0.04)
-		fx._particles.append({
-			"ang": ang,
-			"r0": fx._rng.randf_range(65.0, 185.0),
-			"w": fx._rng.randf_range(5.0, 18.0),
-			"accent": (i % 7 == 0),
-		})
+	# Authentic One Piece Wano/Egghead FULL-SCREEN Manga Impact Frame post-process!
+	# Turns the ACTUAL fighters, weapons, Ultimates & stage into high-contrast B&W ink silhouettes,
+	# negative black-void inversion, radial zoom-smear, air-pressure shockwave warp & Shuchusen lines!
+	if _active_impact_fx != null and is_instance_valid(_active_impact_fx):
+		_active_impact_fx.queue_free()
+	if _impact_shader_cache == null:
+		_impact_shader_cache = Shader.new()
+		_impact_shader_cache.code = _ONE_PIECE_IMPACT_SHADER
+	var final_dur := clampf(dur * 1.35, 0.115, 0.165)
+	var fx := _make(parent, focus_pos, Kind.IMPACT_FRAME, accent_col, final_dur, 0, false)
+	_active_impact_fx = fx
+
+	# Dedicated CanvasLayer (layer = 2: above World/Fighters/VFX, cleanly below HUD on layer 5!)
+	var cl := CanvasLayer.new()
+	cl.layer = 2
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = _impact_shader_cache
+	mat.set_shader_parameter(&"progress", 0.0)
+	mat.set_shader_parameter(&"seed", fx._rng.randf_range(0.0, 99.0))
+	rect.material = mat
+	cl.add_child(rect)
+	fx.add_child(cl)
+	fx._impact_layer = cl
+	fx._impact_mat = mat
+	fx._sync_impact_shader(0.0)
 	return fx
 
 
@@ -416,12 +538,34 @@ func _build_jagged_bolt(a: Vector2, b: Vector2, segs: int, jitter: float) -> Pac
 	return pts
 
 
+func _exit_tree() -> void:
+	if _active_impact_fx == self:
+		_active_impact_fx = null
+
+
+func _sync_impact_shader(t: float) -> void:
+	if _impact_mat == null:
+		return
+	var vp := get_viewport()
+	if vp != null:
+		var vp_size := vp.get_visible_rect().size
+		if vp_size.x > 1.0 and vp_size.y > 1.0:
+			var sp := vp.get_canvas_transform() * global_position
+			var uv := Vector2(clampf(sp.x / vp_size.x, 0.06, 0.94), clampf(sp.y / vp_size.y, 0.08, 0.92))
+			_impact_mat.set_shader_parameter(&"impact_uv", uv)
+			_impact_mat.set_shader_parameter(&"aspect", vp_size.x / vp_size.y)
+	_impact_mat.set_shader_parameter(&"progress", clampf(t, 0.0, 1.0))
+
+
 func _process(delta: float) -> void:
 	_life += delta
 	if _life >= duration:
 		queue_free()
 		return
 	match kind:
+		Kind.IMPACT_FRAME:
+			_sync_impact_shader(_life / maxf(duration, 0.001))
+			return
 		Kind.SLASH_ARC, Kind.RADIAL_BURST, Kind.SPEAR_THRUST:
 			for p in _particles:
 				p["pos"] = (p["pos"] as Vector2) + (p["vel"] as Vector2) * delta
@@ -600,31 +744,8 @@ func _draw() -> void:
 				draw_line(Vector2(px, py), Vector2(px, py + pl), Color(1.0, 0.96, 0.86, alpha * 0.80), float(p["w"]), true)
 
 		Kind.IMPACT_FRAME:
-			# Authentic 2-stage anime/manga Impact Frame!
-			# Phase 1 (first 45%): Stark ink-black frame with razor-white manga flash needles!
-			# Phase 2 (last 55%): Blinding ivory-white reverse flash with ink-black impact needles!
-			var phase_invert := t >= 0.45
-			var bg_col := Color(0.96, 0.94, 0.90, 0.82) if phase_invert else Color(0.03, 0.02, 0.04, 0.86)
-			var ray_col := Color(0.04, 0.03, 0.05, 0.92) if phase_invert else Color(0.98, 0.96, 0.92, 0.92)
-			draw_rect(Rect2(-2400.0, -1400.0, 4800.0, 2800.0), bg_col)
-			for p in _particles:
-				var ang: float = float(p["ang"])
-				var r0: float = float(p["r0"]) * (0.75 + 0.45 * t)
-				var w_tip: float = float(p["w"])
-				var d := Vector2(cos(ang), sin(ang))
-				var perp := Vector2(-d.y, d.x)
-				var tip := d * r0
-				var far_c := d * 1450.0
-				var tri := PackedVector2Array([tip, far_c + perp * w_tip, far_c - perp * w_tip])
-				var c := Color(color.r, color.g, color.b, 0.90) if (bool(p["accent"]) and not phase_invert) else ray_col
-				draw_colored_polygon(tri, c)
-			# Crisp anime cross-slash star right on the contact point
-			var star_r := 118.0 * (1.0 - t * 0.25)
-			var star_col := Color(0.04, 0.03, 0.05, 0.95) if phase_invert else Color(1.0, 0.98, 0.94, 0.98)
-			var h_star := PackedVector2Array([Vector2(-star_r, 0), Vector2(0, -14), Vector2(star_r, 0), Vector2(0, 14)])
-			var v_star := PackedVector2Array([Vector2(0, -star_r * 0.82), Vector2(12, 0), Vector2(0, star_r * 0.82), Vector2(-12, 0)])
-			draw_colored_polygon(h_star, star_col)
-			draw_colored_polygon(v_star, star_col)
+			# Rendered via full-screen One Piece sakuga post-process shader on CanvasLayer (layer = 2)!
+			pass
 
 		Kind.SHOCKWAVE_RING:
 			var r := lerpf(_radius * 0.20, _radius, ease_out)

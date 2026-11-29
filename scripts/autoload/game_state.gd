@@ -256,11 +256,9 @@ func _start_run(warrior: WarriorData) -> void:
 
 func _load_match() -> void:
 	screen_requested.emit(&"match")
-	# Deferred so Main has swapped in the new Match before it is told to start.
-	_emit_match_started.call_deferred()
 
 
-func _emit_match_started() -> void:
+func begin_active_match() -> void:
 	match_started.emit(current_stage(), picks[0], current_opponent())
 
 

@@ -43,9 +43,9 @@ func set_reactive_state(low1: bool, low2: bool, ready1: bool, ready2: bool, t_lo
 
 
 func _process(delta: float) -> void:
-	if p1_low or p2_low or p1_ready or p2_ready or timer_low:
-		_time += delta
-		queue_redraw()
+	# Always animate metallic sheen, timer jewel breathing, and reactive danger/MAX pulses!
+	_time += delta
+	queue_redraw()
 
 
 func _draw_bevel_poly(pts: PackedVector2Array, top_col: Color, bot_col: Color, outline_col: Color, outline_w: float = 2.0) -> void:
@@ -157,9 +157,16 @@ func _draw() -> void:
 	draw_colored_polygon(p1_inner, OBSIDIAN)
 	draw_colored_polygon(p2_inner, OBSIDIAN)
 
-	# Sharp metallic top specular highlight edge
+	# Sharp metallic top specular highlight edge + live traveling forged-gold sheen!
 	draw_line(Vector2(96, 19), Vector2(566, 19), Color(1.0, 0.97, 0.80, 0.85), 1.2)
 	draw_line(Vector2(714, 19), Vector2(1184, 19), Color(1.0, 0.97, 0.80, 0.85), 1.2)
+	var sheen_p := fmod(_time * 0.42, 1.8)
+	if sheen_p < 1.0:
+		var sx1 := lerpf(104.0, 548.0, sheen_p)
+		var sx2 := lerpf(1176.0, 732.0, sheen_p)
+		var sa := sin(sheen_p * PI) * 0.65
+		draw_line(Vector2(sx1 - 24.0, 19.0), Vector2(sx1 + 24.0, 19.0), Color(1.0, 0.99, 0.92, sa), 2.6, true)
+		draw_line(Vector2(sx2 - 24.0, 19.0), Vector2(sx2 + 24.0, 19.0), Color(1.0, 0.99, 0.92, sa), 2.6, true)
 
 	# 4. Brushed Silver-Steel Outer Wing Chevrons + Octagonal Portrait Crests (P1 Left & P2 Right)
 	var left_wing_o := PackedVector2Array([
@@ -214,12 +221,14 @@ func _draw() -> void:
 		Vector2(589, 62), Vector2(580, 26),
 	])
 	_draw_bevel_poly(dial, IRON_TOP, IRON_BOT, OBSIDIAN, 1.8)
-	# Inner top specular glint & bottom crimson jewel apex
-	draw_line(Vector2(591, 18), Vector2(689, 18), Color(1.0, 0.96, 0.78, 0.65), 1.2)
+	# Inner top specular glint & breathing crimson-gold jewel apex
+	draw_line(Vector2(591, 18), Vector2(689, 18), Color(1.0, 0.96, 0.78, 0.55 + 0.30 * sin(_time * 2.8)), 1.4)
+	var jewel_p := 0.5 + 0.5 * sin(_time * (9.0 if timer_low else 3.2))
 	var jewel := PackedVector2Array([
 		Vector2(640, 77), Vector2(647, 84), Vector2(640, 91), Vector2(633, 84),
 	])
-	_draw_bevel_poly(jewel, CRIMSON_HI, CRIMSON.darkened(0.35), OBSIDIAN, 1.5)
+	_draw_bevel_poly(jewel, CRIMSON_HI.lerp(GOLD_HI, jewel_p * 0.45), CRIMSON.darkened(0.35), OBSIDIAN, 1.5)
+	draw_circle(Vector2(640, 84), 5.0 + jewel_p * 3.5, Color(1.0, 0.52, 0.28, 0.16 + jewel_p * 0.18))
 
 	# 6. Bottom-Corner Forged 4-Segment Super Meter Housings (with Silver Chevron Caps!)
 	_draw_super_housing(true, p1_ready, pulse)

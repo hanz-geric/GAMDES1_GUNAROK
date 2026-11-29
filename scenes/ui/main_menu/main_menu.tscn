@@ -18,83 +18,56 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -1.0
-offset_bottom = -1.0
 grow_horizontal = 2
 grow_vertical = 2
 texture = ExtResource("2_e8t4i")
 expand_mode = 1
 stretch_mode = 6
 
-[node name="Title" type="Label" parent="." unique_id=1392402279]
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_left = -1226.0
-offset_top = 206.0
-offset_right = -1226.0
-offset_bottom = 371.0
-grow_horizontal = 2
-theme_override_colors/font_color = Color(1, 0.84, 0.35, 1)
-theme_override_colors/font_outline_color = Color(0.2, 0.06, 0, 1)
-theme_override_constants/outline_size = 18
-theme_override_font_sizes/font_size = 120
-text = "GUNAROK"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Tagline" type="Label" parent="." unique_id=1089337205]
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_left = -1272.0
-offset_top = 391.0
-offset_right = -1338.0
-offset_bottom = 431.0
-grow_horizontal = 2
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 26
-text = "History's greatest warriors. One arena. One god."
-horizontal_alignment = 1
-
 [node name="Gunarok Title" type="TextureRect" parent="." unique_id=955946970]
 layout_mode = 0
-offset_left = 317.0
-offset_top = 55.0
-offset_right = 1025.0
-offset_bottom = 346.0
+offset_left = 54.0
+offset_top = 68.0
+offset_right = 564.0
+offset_bottom = 266.0
 texture = ExtResource("3_qt1dd")
 expand_mode = 1
 stretch_mode = 5
 
+[node name="Tagline" type="Label" parent="." unique_id=1089337205]
+layout_mode = 0
+offset_left = 68.0
+offset_top = 268.0
+offset_right = 680.0
+offset_bottom = 294.0
+theme_override_colors/font_color = Color(0.86, 0.80, 0.66, 0.92)
+theme_override_colors/font_outline_color = Color(0.03, 0.025, 0.04, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
+text = "HISTORY'S GREATEST WARRIORS  •  ONE ARENA"
+horizontal_alignment = 0
+vertical_alignment = 1
+
 [node name="Buttons" type="VBoxContainer" parent="." unique_id=71133764]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -180.0
-offset_top = -50.0
-offset_right = 180.0
-offset_bottom = 170.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/separation = 16
+layout_mode = 0
+offset_left = 68.0
+offset_top = 340.0
+offset_right = 498.0
+offset_bottom = 590.0
+theme_override_constants/separation = 14
 
 [node name="ArcadeButton" type="Button" parent="Buttons" unique_id=1076627905]
-custom_minimum_size = Vector2(360, 60)
+custom_minimum_size = Vector2(430, 58)
 layout_mode = 2
 text = "ARCADE"
 
 [node name="VersusButton" type="Button" parent="Buttons" unique_id=555698179]
-custom_minimum_size = Vector2(360, 60)
+custom_minimum_size = Vector2(430, 58)
 layout_mode = 2
 text = "2-PLAYER VERSUS"
 
 [node name="QuitButton" type="Button" parent="Buttons" unique_id=243314441]
-custom_minimum_size = Vector2(360, 60)
+custom_minimum_size = Vector2(430, 58)
 layout_mode = 2
 text = "QUIT"
 
@@ -104,15 +77,16 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -1154.0
-offset_top = -118.0
-offset_right = -1343.0
-offset_bottom = -82.0
+offset_left = 68.0
+offset_top = -38.0
+offset_right = -360.0
+offset_bottom = -14.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_colors/font_color = Color(0.85, 0.82, 0.75, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 18
-text = "Arrow keys or D-pad to choose  |  Enter or A to confirm  |  BOPAA Team, GAMDES1"
-horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.76, 0.74, 0.70, 0.82)
+theme_override_colors/font_outline_color = Color(0.02, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 12
+text = "UP / DOWN  SELECT     ENTER  CONFIRM     LEFT / RIGHT  STAGE"
+horizontal_alignment = 0
+vertical_alignment = 1

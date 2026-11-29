@@ -1,60 +1,846 @@
 class_name PauseMenu
 extends CanvasLayer
-## AAA In-Battle Tactical Pause Menu with live matchup header & full Move List.
+## AAA Tekken 8 Style In-Battle Pause Menu + Dedicated Per-Champion Command List:
+## - Main Pause view: sleek uncluttered left editorial rail (Resume / Command List / Restart / Main Menu)
+##   leaving the paused arena visible on the right (zero wall-of-text!)
+## - Command List sub-menu: dedicated Tekken-style move table customized per champion currently
+##   battling (switch between P1 & Opponent tabs with Left/Right, scroll moves with Up/Down,
+##   color-coded hit-level pills, visual keycap chips, and live tactical detail bar!)
 
 signal resume_chosen
 signal restart_chosen
 signal menu_chosen
 
-@onready var panel: PanelContainer = $Root/Panel
-@onready var matchup_label: Label = $Root/Panel/MainHBox/LeftVBox/MatchupLabel
-@onready var resume_button: Button = $Root/Panel/MainHBox/LeftVBox/ResumeButton
-@onready var restart_button: Button = $Root/Panel/MainHBox/LeftVBox/RestartButton
-@onready var menu_button: Button = $Root/Panel/MainHBox/LeftVBox/MenuButton
+const CHAMPION_MOVES := {
+	&"leonidas": {
+		"style": "SPARTAN HOPLITE  •  SPEAR & SHIELD",
+		"ground": ["SPARTAN THRUST", "MID", "Long-range bronze dory pierce that controls neutral and cancels into combos."],
+		"forward": ["PHALANX RAM", "ARMOR", "Armored shield charge that absorbs 1 hit on startup and drives foes to the wall."],
+		"back": ["SHIELD RETREAT", "EVADE", "Steps back behind the bronze hoplon while poking aggressively against rushdown."],
+		"air": ["METEOR SPEAR DROP", "AIR", "Plunging spear dive from mid-air that spikes airborne rivals to the floor."],
+		"low": ["ANKLE SPEAR SWEEP", "LOW", "Low-profile lunging thrust that clips standing guards and pops foes upward."],
+		"crush": ["SHIELD BASH", "CRUSH", "Heavy hoplon slam that shatters guard meter and opens huge punish windows."],
+		"evade": ["HOPLITE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Fast crouching sweep that scores a hard knockdown."],
+		"feint": ["SHADOW STEP", "EVADE", "Phase-step dash through pressure to escape corners or bait whiffs."],
+	},
+	&"julius_caesar": {
+		"style": "ROMAN IMPERATOR  •  GLADIUS COMMAND",
+		"ground": ["GLADIUS FLURRY", "MID", "Crisp advancing Roman sword combo that builds Imperial Command stacks."],
+		"forward": ["IMPERIAL THRUST", "MID", "Fast gap-closing gladius lunge with strong corner carry."],
+		"back": ["REARGUARD LEGION", "EVADE", "Tactical backstep slash that punishes over-aggressive approaches."],
+		"air": ["EAGLE DIVE SLASH", "AIR", "Descending golden gladius strike for cross-up and juggle finishes."],
+		"low": ["PRAETORIAN SWEEP", "LOW", "Low sliding blade cut that catches high-blocking opponents off guard."],
+		"crush": ["LEGION BREAKER", "CRUSH", "Commanding overhead strike that breaks defensive stances."],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Crisp tripping cut for knockdown oki setups."],
+		"feint": ["SHADOW STEP", "EVADE", "Phase-step dash through pressure to reposition cleanly."],
+	},
+	&"ragnar": {
+		"style": "VIKING BERSERKER  •  TWIN AXES",
+		"ground": ["SKJOLD CLEAVE", "MID", "Brutal twin-axe horizontal cleave with heavy hitstop and damage."],
+		"forward": ["BERSERKER LEAP", "ARMOR", "Armored forward axe slam that powers straight through pokes."],
+		"back": ["RETREATING AXE", "EVADE", "Leaps backward while swinging twin axes to punish whiffed rushes."],
+		"air": ["VALKYRIE AXE DROP", "AIR", "Crushing aerial double-axe dive that slams foes into the ground."],
+		"low": ["TUNDRA LOW CLEAVE", "LOW", "Savagely low axe sweep that launches foes into Berserker juggles."],
+		"crush": ["VIKING CRUSHER", "CRUSH", "Overhead axe smash built to shatter stubborn blocks."],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Heavy low trip that sets up close-range mixups."],
+		"feint": ["SHADOW STEP", "EVADE", "Phase-step rush to slip past projectiles or escape corners."],
+	},
+	&"musashi": {
+		"style": "DUAL-BLADE RONIN  •  NITEN ICHI-RYU",
+		"ground": ["NITEN ICHI-RYU", "MID", "Lightning-fast twin katana cross-slash with razor frame advantage."],
+		"forward": ["FLASH IAIDO", "MID", "Blinding forward iaido draw-cut that covers mid-screen in a blink."],
+		"back": ["WATER STANCE EVADE", "EVADE", "Fluid backstep counter-cut that punishes reckless advances."],
+		"air": ["SWALLOW DIVE CUT", "AIR", "Graceful downward twin-blade arc for air-to-ground combo extensions."],
+		"low": ["LOW WAKIZASHI CUT", "LOW", "Swift low blade sweep that launches cleanly into aerial chases."],
+		"crush": ["VOID BREAKER", "CRUSH", "Focused two-handed pommel/blade break that cracks enemy guard."],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Clean low ankle cut for knockdown pressure."],
+		"feint": ["SHADOW STEP", "EVADE", "Instant phantom step to cross up or escape corner traps."],
+	},
+	&"lapu_lapu": {
+		"style": "DATU OF MACTAN  •  KAMPILAN & KALASAG",
+		"ground": ["MACTAN WAVE", "MID", "Fierce sweeping kampilan arc driven by coastal momentum."],
+		"forward": ["KALASAG CHARGE", "ARMOR", "Armored shield-and-sword rush that bulldozes through enemy pokes."],
+		"back": ["KALASAG COUNTER", "EVADE", "Agile retreat behind the wooden kalasag followed by a crisp riposte."],
+		"air": ["TYPHOON LEAP", "AIR", "Empowered by Mactan Defiance (+18% air dmg) — devastating diving slash."],
+		"low": ["TIDAL SLASH", "LOW", "Low surging kampilan cut that pops foes straight into aerial combos."],
+		"crush": ["KALASAG BREAKER", "CRUSH", "Heavy shield-edge smash that breaks guards wide open."],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["TIDAL SWEEP", "LOW", "Wide low blade sweep that trips foes into knockdown."],
+		"feint": ["SHADOW STEP", "EVADE", "Swift island footwork phase-step through enemy pressure."],
+	},
+	&"crazy_horse": {
+		"style": "LAKOTA WAR CHIEF  •  TOMAHAWK & LANCE",
+		"ground": ["TOMAHAWK CYCLONE", "MID", "Relentless advancing tomahawk whirlwind boosted by Unbroken Wind."],
+		"forward": ["WARHORSE RUSH", "MID", "Blistering high-speed forward strike (+14% advancing damage!)."],
+		"back": ["PRAIRIE WIND STEP", "EVADE", "Elusive wind-swept backstep that creates instant spacing."],
+		"air": ["SKY HAWK STRIKE", "AIR", "Diving aerial tomahawk cleave that spikes foes to the prairie floor."],
+		"low": ["LOW LANCE SWEEP", "LOW", "Fast sliding lance cut that launches standing blockers."],
+		"crush": ["WAR CRY CRUSH", "CRUSH", "Fierce overhead tomahawk strike that shatters guard poise."],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Rapid crouching sweep to keep relentless momentum."],
+		"feint": ["SHADOW STEP", "EVADE", "Wind-step phase dash to weave past traps and corners."],
+	},
+	&"simo_hayha": {
+		"style": "THE WHITE DEATH  •  M/28-30 SNIPER RIFLE",
+		"ground": ["MOSIN SNIPER SHOT", "PROJ", "High-velocity rifle shot — deals up to +28% bonus damage at long range!"],
+		"forward": ["SNOW-STEP VAULT", "EVADE", "Acrobatic forward snow-vault that repositions while firing."],
+		"back": ["WHITE DEATH DISENGAGE", "PROJ", "Back-leaping rifle shot that opens sniper range instantly."],
+		"air": ["AERIAL SNAP SHOT", "AIR", "Mid-air downward rifle burst with recoil hover control."],
+		"low": ["PRONE SNOW SHOT", "LOW", "Low-angled rifle shot that tags ankles and stops advancing rushes."],
+		"crush": ["RIFLE BUTT CRUSH", "CRUSH", "Heavy close-quarters stock slam that shatters guards."],
+		"evade": ["ARCTIC BACKFLIP", "EVADE", "Crisp evasive backflip (Wall-Kick Vaults out of corners!)."],
+		"sweep": ["LOW SWEEP", "LOW", "Quick tactical boot sweep to buy breathing room."],
+		"feint": ["FROST DECOY ROLL", "EVADE", "Low snow-roll phase dash through attacks to reclaim distance."],
+	},
+	&"nai_khanom_tom": {
+		"style": "MUAY BORAN MASTER  •  ART OF EIGHT LIMBS",
+		"ground": ["TIGER ELBOW FLURRY", "MID", "Explosive lunging Muay Boran strike built to ignite 4+ hit chains."],
+		"forward": ["TIGER RUSH", "MID", "Blazing knee-and-elbow rushdown burst with lightning startup."],
+		"back": ["HANUMAN EVADE", "EVADE", "Spring-loaded retreat kick that keeps rushdown pressure tight."],
+		"air": ["FLYING KNEE STRIKE", "AIR", "Soaring diagonal Muay Thai knee drop for brutal aerial finishes."],
+		"low": ["LOW SHIN CHOP", "LOW", "Wicked low roundhouse shin kick that pops foes into combo routes."],
+		"crush": ["IRON ELBOW CRUSH", "CRUSH", "Crushing downward 12-to-6 elbow that fractures enemy guards."],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Snappy Thai foot sweep for relentless oki."],
+		"feint": ["SHADOW STEP", "EVADE", "Lightning phase-step straight into point-blank Muay Boran range."],
+	},
+	&"zeus": {
+		"style": "KING OF OLYMPUS  •  SOVEREIGN THUNDER",
+		"ground": ["THUNDERBOLT STRIKE", "PROJ", "Divine lightning strike empowered by +14% Olympus Sovereign damage."],
+		"forward": ["LIGHTNING BLINK", "MID", "Blinding thunder-speed rush across the battlefield."],
+		"back": ["STORM BLINK", "EVADE", "Electrified back-blink that leaves crackling thunder in its wake."],
+		"air": ["SKYBOLT DIVE", "AIR", "Plunging lightning spear crash from high above the clouds."],
+		"low": ["GROUND ARC SURGE", "LOW", "Low-running arc of divine electricity that trips standing foes."],
+		"crush": ["OLYMPUS WRATH", "CRUSH", "Overwhelming thunder-fist strike that shatters mortal guards."],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Crackling low sweep for divine corner pressure."],
+		"feint": ["SHADOW STEP", "EVADE", "Thunder-phase dash through enemy offenses."],
+	},
+	&"thor": {
+		"style": "GOD OF THUNDER  •  MJOLNIR",
+		"ground": ["MJOLNIR SMASH", "MID", "Earth-shaking hammer blow with massive +18% Stormforged guard chip."],
+		"forward": ["BIFROST HAMMER", "ARMOR", "Armored thunderous Mjolnir charge that crushes straight through attacks."],
+		"back": ["STORM HAMMER", "EVADE", "Spinning hammer retreat that blasts pursuing enemies back."],
+		"air": ["THUNDERCLAP DROP", "AIR", "Cataclysmic downward Mjolnir slam from mid-air."],
+		"low": ["QUAKE HAMMER", "LOW", "Low seismic hammer swing that launches foes skyward."],
+		"crush": ["ASGARD BREAKER", "CRUSH", "Guard-shattering blow that heals +4 HP via Stormforged!"],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Heavy low hammer sweep for knockdown control."],
+		"feint": ["SHADOW STEP", "EVADE", "Bifrost phase-step to close distance in an instant."],
+	},
+	&"susanoo": {
+		"style": "GOD OF STORMS  •  TEMPEST KATANA",
+		"ground": ["TEMPEST WAVE", "MID", "Raging storm-blade slash that shaves 0.75s off other skill cooldowns."],
+		"forward": ["TEMPEST FLASH", "MID", "Hurricane-speed forward draw slash across mid-screen."],
+		"back": ["GALE RETREAT", "EVADE", "Cyclone backstep cut that slices rushdown cleanly."],
+		"air": ["TYPHOON PLUNGE", "AIR", "Whirling aerial katana plunge that spikes foes down."],
+		"low": ["SEA-FLOOR SLASH", "LOW", "Low surging storm cut that chains effortlessly into other skills."],
+		"crush": ["STORM CRUSHER", "CRUSH", "Tempest-charged overhead cut that rips through guard."],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Razor low sweep for vortex pressure."],
+		"feint": ["SHADOW STEP", "EVADE", "Gale phase-step to cross up or escape corners."],
+	},
+	&"anubis": {
+		"style": "LORD OF DUAT  •  SOUL STAFF & CURSE",
+		"ground": ["SOUL REAPER", "MID", "Cursed staff strike that siphons 14% unblocked damage back as HP!"],
+		"forward": ["DUAT PHANTOM", "MID", "Spectral underworld lunge that steals life on hit."],
+		"back": ["UNDERWORLD PHASE", "EVADE", "Ghostly back-phase strike that punishes approaches."],
+		"air": ["JACKAL DIVE", "AIR", "Plunging obsidian staff strike from the air."],
+		"low": ["TOMB SWEEP", "LOW", "Low cursed sand wave that pops foes upward while draining HP."],
+		"crush": ["CURSE BREAKER", "CRUSH", "Shattering underworld blow that breaks enemy defense."],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Low staff sweep for hard knockdown setups."],
+		"feint": ["SHADOW STEP", "EVADE", "Spectral phase-step through incoming strikes."],
+	},
+}
+
+const BADGE_COLORS := {
+	"ULT": Color(0.96, 0.72, 0.18),
+	"ARMOR": Color(0.95, 0.54, 0.16),
+	"CRUSH": Color(0.92, 0.24, 0.22),
+	"LOW": Color(0.24, 0.74, 0.96),
+	"AIR": Color(0.46, 0.76, 1.0),
+	"EVADE": Color(0.28, 0.84, 0.56),
+	"PROJ": Color(0.74, 0.46, 0.98),
+	"MID": Color(0.78, 0.76, 0.72),
+	"HIGH": Color(0.96, 0.42, 0.36),
+	"THROW": Color(0.96, 0.56, 0.24),
+	"DEF": Color(0.42, 0.86, 0.84),
+}
+
+var _in_movelist := false
+var _main_cursor := 0
+var _active_tab := 0 # 0 = P1 champion, 1 = Opponent champion
+var _move_cursor := 0
+var _fighters: Array[WarriorData] = []
+var _move_entries: Array[Dictionary] = []
+
+# Root layers
+var _backdrop: PauseScrim
+var _main_view: Control
+var _movelist_view: Control
+
+# Main Pause UI
+var _main_blades: Array[PauseBlade] = []
+var _p1_face: TextureRect
+var _p2_face: TextureRect
+var _matchup_lbl: Label
+var _stage_lbl: Label
+
+# Tekken Command List UI
+var _tab_panels: Array[Panel] = []
+var _tab_styles: Array[StyleBoxFlat] = []
+var _tab_labels: Array[Label] = []
+var _cl_portrait: TextureRect
+var _cl_champ_name: Label
+var _cl_champ_style: Label
+var _cl_passive_name: Label
+var _cl_passive_desc: Label
+var _cl_scroll: ScrollContainer
+var _cl_rows_box: VBoxContainer
+var _cl_row_nodes: Array[MoveRow] = []
+var _cl_detail_title: Label
+var _cl_detail_desc: Label
+var _cl_key_hint: Label
+
+@onready var root: Control = $Root
 
 
 func _ready() -> void:
 	visible = false
-	for button: Button in [resume_button, restart_button, menu_button]:
-		UiStyle.style_button(button, 22)
-		button.focus_entered.connect(_on_focus_changed)
-	resume_button.pressed.connect(_on_resume_pressed)
-	restart_button.pressed.connect(_on_restart_pressed)
-	menu_button.pressed.connect(_on_menu_pressed)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_backdrop()
+	_build_main_pause_view()
+	_build_command_list_view()
+
+
+func _build_backdrop() -> void:
+	_backdrop = PauseScrim.new()
+	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(_backdrop)
+
+
+func _build_main_pause_view() -> void:
+	_main_view = Control.new()
+	_main_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(_main_view)
+
+	# Clean Tekken 8 left editorial rail (leaves paused arena breathing cleanly on the right!)
+	var rail := ColorRect.new()
+	rail.offset_left = 0.0
+	rail.offset_right = 540.0
+	rail.offset_top = 0.0
+	rail.offset_bottom = 720.0
+	rail.color = Color(0.025, 0.026, 0.040, 0.92)
+	_main_view.add_child(rail)
+
+	var edge := ColorRect.new()
+	edge.offset_left = 540.0
+	edge.offset_right = 543.0
+	edge.offset_top = 0.0
+	edge.offset_bottom = 720.0
+	edge.color = Color(0.92, 0.72, 0.26, 0.72)
+	_main_view.add_child(edge)
+
+	var title := Label.new()
+	title.offset_left = 52.0
+	title.offset_right = 498.0
+	title.offset_top = 70.0
+	title.offset_bottom = 138.0
+	title.text = "PAUSED"
+	HudElements.apply_aaa_style(title, HudElements.kinetic_display(), 54, 11, Vector2(3, 4))
+	HudElements.apply_metallic_sheen(title, Color(1.0, 0.99, 0.88), Color(1.0, 0.80, 0.26), Color(0.80, 0.42, 0.10), 1.6, 0.62, 0.0, 58.0)
+	_main_view.add_child(title)
+
+	# Live face-off strip (P1 vs Opponent portraits + stage)
+	var mu_row := HBoxContainer.new()
+	mu_row.offset_left = 52.0
+	mu_row.offset_right = 496.0
+	mu_row.offset_top = 154.0
+	mu_row.offset_bottom = 214.0
+	mu_row.add_theme_constant_override("separation", 12)
+	_main_view.add_child(mu_row)
+
+	_p1_face = _make_portrait_box(Color(0.32, 0.84, 1.0))
+	_p2_face = _make_portrait_box(Color(1.0, 0.42, 0.22))
+	var mid_meta := VBoxContainer.new()
+	mid_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid_meta.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid_meta.add_theme_constant_override("separation", 2)
+
+	_matchup_lbl = Label.new()
+	_matchup_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_matchup_lbl.clip_text = true
+	_matchup_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	HudElements.apply_aaa_style(_matchup_lbl, HudElements.kinetic_name(), 14, 5, Vector2(1, 2))
+	_matchup_lbl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.84))
+	mid_meta.add_child(_matchup_lbl)
+
+	_stage_lbl = Label.new()
+	_stage_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage_lbl.clip_text = true
+	_stage_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	HudElements.apply_aaa_style(_stage_lbl, HudElements.studio_caps(), 10, 4, Vector2(1, 1))
+	_stage_lbl.add_theme_color_override("font_color", Color(0.76, 0.74, 0.68))
+	mid_meta.add_child(_stage_lbl)
+
+	mu_row.add_child(_p1_face.get_parent())
+	mu_row.add_child(mid_meta)
+	mu_row.add_child(_p2_face.get_parent())
+
+	# 4 clean Tekken slanted command blades
+	var items := [
+		["RESUME FIGHT", "RETURN TO THE BATTLEFIELD", false],
+		["COMMAND LIST", "MOVE LIST FOR BOTH FIGHTERS", false],
+		["RESTART MATCH", "RESET ROUNDS & METER", false],
+		["MAIN MENU", "LEAVE MATCH & RETURN TO TITLE", true],
+	]
+	var y := 268.0
+	for i in items.size():
+		var item: Array = items[i]
+		var blade := PauseBlade.new(String(item[0]), String(item[1]), bool(item[2]))
+		blade.offset_left = 52.0
+		blade.offset_right = 490.0
+		blade.offset_top = y
+		blade.offset_bottom = y + 66.0
+		blade.gui_input.connect(_on_blade_gui_input.bind(i))
+		blade.mouse_entered.connect(_set_main_cursor.bind(i, true))
+		_main_view.add_child(blade)
+		_main_blades.append(blade)
+		y += 80.0
+
+	var hint := Label.new()
+	hint.offset_left = 52.0
+	hint.offset_right = 516.0
+	hint.offset_top = 668.0
+	hint.offset_bottom = 696.0
+	hint.clip_text = true
+	hint.text = "UP/DOWN SELECT  •  ENTER CONFIRM  •  ESC RESUME"
+	HudElements.apply_aaa_style(hint, HudElements.studio_caps(), 10, 4, Vector2(1, 1))
+	hint.add_theme_color_override("font_color", Color(0.72, 0.70, 0.66))
+	_main_view.add_child(hint)
+
+
+func _build_command_list_view() -> void:
+	# Dedicated Full-Screen Tekken 8 Style Per-Champion Command List
+	_movelist_view = Control.new()
+	_movelist_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_movelist_view.visible = false
+	root.add_child(_movelist_view)
+
+	var frame := Panel.new()
+	frame.offset_left = 54.0
+	frame.offset_right = 1226.0
+	frame.offset_top = 34.0
+	frame.offset_bottom = 686.0
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color(0.025, 0.026, 0.038, 0.96)
+	fsb.border_width_top = 3
+	fsb.border_width_bottom = 2
+	fsb.border_width_left = 1
+	fsb.border_width_right = 1
+	fsb.border_color = Color(0.90, 0.72, 0.28, 0.90)
+	fsb.shadow_color = Color(0.0, 0.0, 0.0, 0.85)
+	fsb.shadow_size = 24
+	frame.add_theme_stylebox_override("panel", fsb)
+	_movelist_view.add_child(frame)
+
+	# Top Bar: Title + Fighter Switcher Tabs [P1 vs Opponent]
+	var cl_title := Label.new()
+	cl_title.offset_left = 28.0
+	cl_title.offset_right = 420.0
+	cl_title.offset_top = 14.0
+	cl_title.offset_bottom = 58.0
+	cl_title.text = "COMMAND LIST"
+	HudElements.apply_aaa_style(cl_title, HudElements.kinetic_display(), 34, 9, Vector2(2, 3))
+	HudElements.apply_metallic_sheen(cl_title, Color(1.0, 0.99, 0.88), Color(1.0, 0.80, 0.26), Color(0.78, 0.42, 0.10), 1.6, 0.56, 0.0, 38.0)
+	frame.add_child(cl_title)
+
+	var tab_row := HBoxContainer.new()
+	tab_row.offset_left = 480.0
+	tab_row.offset_right = 1148.0
+	tab_row.offset_top = 16.0
+	tab_row.offset_bottom = 54.0
+	tab_row.alignment = BoxContainer.ALIGNMENT_END
+	tab_row.add_theme_constant_override("separation", 10)
+	frame.add_child(tab_row)
+
+	for t in 2:
+		var tp := Panel.new()
+		tp.custom_minimum_size = Vector2(280.0, 38.0)
+		var tsb := StyleBoxFlat.new()
+		tsb.bg_color = Color(0.07, 0.075, 0.10, 0.95)
+		tsb.border_width_bottom = 3
+		tsb.border_color = Color(0.45, 0.40, 0.32, 0.7)
+		tp.add_theme_stylebox_override("panel", tsb)
+		tp.gui_input.connect(_on_tab_gui_input.bind(t))
+		tab_row.add_child(tp)
+		_tab_panels.append(tp)
+		_tab_styles.append(tsb)
+
+		var tl := Label.new()
+		tl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tl.offset_left = 10.0
+		tl.offset_right = -10.0
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tl.clip_text = true
+		tl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		HudElements.apply_aaa_style(tl, HudElements.kinetic_name(), 13, 4, Vector2(1, 1))
+		tp.add_child(tl)
+		_tab_labels.append(tl)
+
+	# Champion Profile + Passive Banner
+	var prof_bg := ColorRect.new()
+	prof_bg.offset_left = 24.0
+	prof_bg.offset_right = 1148.0
+	prof_bg.offset_top = 64.0
+	prof_bg.offset_bottom = 152.0
+	prof_bg.color = Color(0.055, 0.058, 0.082, 0.95)
+	frame.add_child(prof_bg)
+
+	_cl_portrait = _make_portrait_box(Color(0.96, 0.78, 0.28), 72.0)
+	var p_frame: Control = _cl_portrait.get_parent()
+	p_frame.offset_left = 34.0
+	p_frame.offset_top = 72.0
+	p_frame.offset_right = 106.0
+	p_frame.offset_bottom = 144.0
+	frame.add_child(p_frame)
+
+	_cl_champ_name = Label.new()
+	_cl_champ_name.offset_left = 122.0
+	_cl_champ_name.offset_right = 562.0
+	_cl_champ_name.offset_top = 70.0
+	_cl_champ_name.offset_bottom = 112.0
+	_cl_champ_name.clip_text = true
+	_cl_champ_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	HudElements.apply_aaa_style(_cl_champ_name, HudElements.kinetic_display(), 28, 7, Vector2(2, 3))
+	HudElements.apply_metallic_sheen(_cl_champ_name, Color(1.0, 0.99, 0.90), Color(1.0, 0.84, 0.34), Color(0.80, 0.44, 0.12), 1.6, 0.54, 0.0, 34.0)
+	frame.add_child(_cl_champ_name)
+
+	_cl_champ_style = Label.new()
+	_cl_champ_style.offset_left = 124.0
+	_cl_champ_style.offset_right = 562.0
+	_cl_champ_style.offset_top = 114.0
+	_cl_champ_style.offset_bottom = 142.0
+	_cl_champ_style.clip_text = true
+	_cl_champ_style.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	HudElements.apply_aaa_style(_cl_champ_style, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
+	_cl_champ_style.add_theme_color_override("font_color", Color(0.82, 0.80, 0.74))
+	frame.add_child(_cl_champ_style)
+
+	# Right-side Signature Passive block
+	var p_div := ColorRect.new()
+	p_div.offset_left = 574.0
+	p_div.offset_right = 577.0
+	p_div.offset_top = 74.0
+	p_div.offset_bottom = 142.0
+	p_div.color = Color(0.92, 0.74, 0.28, 0.75)
+	frame.add_child(p_div)
+
+	_cl_passive_name = Label.new()
+	_cl_passive_name.offset_left = 592.0
+	_cl_passive_name.offset_right = 1136.0
+	_cl_passive_name.offset_top = 70.0
+	_cl_passive_name.offset_bottom = 94.0
+	_cl_passive_name.clip_text = true
+	_cl_passive_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	HudElements.apply_aaa_style(_cl_passive_name, HudElements.studio_caps(), 12, 4, Vector2(1, 1))
+	_cl_passive_name.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34))
+	frame.add_child(_cl_passive_name)
+
+	_cl_passive_desc = Label.new()
+	_cl_passive_desc.offset_left = 592.0
+	_cl_passive_desc.offset_right = 1136.0
+	_cl_passive_desc.offset_top = 96.0
+	_cl_passive_desc.offset_bottom = 148.0
+	_cl_passive_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cl_passive_desc.clip_text = true
+	HudElements.apply_aaa_style(_cl_passive_desc, HudElements.studio_caps(), 11, 3, Vector2(1, 1))
+	_cl_passive_desc.add_theme_color_override("font_color", Color(0.88, 0.88, 0.92))
+	frame.add_child(_cl_passive_desc)
+
+	# Column Headers
+	var hdr_bar := ColorRect.new()
+	hdr_bar.offset_left = 24.0
+	hdr_bar.offset_right = 1148.0
+	hdr_bar.offset_top = 158.0
+	hdr_bar.offset_bottom = 184.0
+	hdr_bar.color = Color(0.08, 0.075, 0.10, 0.95)
+	frame.add_child(hdr_bar)
+
+	_add_col_header(frame, "MOVE NAME", 42.0, 440.0)
+	_add_col_header(frame, "COMMAND INPUT", 476.0, 940.0)
+	_add_col_header(frame, "TYPE", 980.0, 1118.0, HORIZONTAL_ALIGNMENT_RIGHT)
+
+	# Scrollable Tekken Move Table
+	_cl_scroll = ScrollContainer.new()
+	_cl_scroll.offset_left = 24.0
+	_cl_scroll.offset_right = 1148.0
+	_cl_scroll.offset_top = 188.0
+	_cl_scroll.offset_bottom = 528.0
+	_cl_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	frame.add_child(_cl_scroll)
+
+	_cl_rows_box = VBoxContainer.new()
+	_cl_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cl_rows_box.add_theme_constant_override("separation", 4)
+	_cl_scroll.add_child(_cl_rows_box)
+
+	# Bottom Live Move Detail Inspector (wrapped cleanly inside frame!)
+	var det_bg := ColorRect.new()
+	det_bg.offset_left = 24.0
+	det_bg.offset_right = 1148.0
+	det_bg.offset_top = 536.0
+	det_bg.offset_bottom = 612.0
+	det_bg.color = Color(0.055, 0.052, 0.072, 0.96)
+	frame.add_child(det_bg)
+
+	var det_accent := ColorRect.new()
+	det_accent.offset_left = 24.0
+	det_accent.offset_right = 29.0
+	det_accent.offset_top = 536.0
+	det_accent.offset_bottom = 612.0
+	det_accent.color = Color(0.96, 0.78, 0.28, 1.0)
+	frame.add_child(det_accent)
+
+	_cl_detail_title = Label.new()
+	_cl_detail_title.offset_left = 44.0
+	_cl_detail_title.offset_right = 1132.0
+	_cl_detail_title.offset_top = 540.0
+	_cl_detail_title.offset_bottom = 566.0
+	_cl_detail_title.clip_text = true
+	_cl_detail_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	HudElements.apply_aaa_style(_cl_detail_title, HudElements.kinetic_name(), 15, 5, Vector2(1, 2))
+	_cl_detail_title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.38))
+	frame.add_child(_cl_detail_title)
+
+	_cl_detail_desc = Label.new()
+	_cl_detail_desc.offset_left = 44.0
+	_cl_detail_desc.offset_right = 1132.0
+	_cl_detail_desc.offset_top = 566.0
+	_cl_detail_desc.offset_bottom = 608.0
+	_cl_detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cl_detail_desc.clip_text = true
+	HudElements.apply_aaa_style(_cl_detail_desc, HudElements.studio_caps(), 11, 3, Vector2(1, 1))
+	_cl_detail_desc.add_theme_color_override("font_color", Color(0.92, 0.92, 0.95))
+	frame.add_child(_cl_detail_desc)
+
+	_cl_key_hint = Label.new()
+	_cl_key_hint.offset_left = 24.0
+	_cl_key_hint.offset_right = 1148.0
+	_cl_key_hint.offset_top = 618.0
+	_cl_key_hint.offset_bottom = 644.0
+	_cl_key_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cl_key_hint.text = "UP / DOWN  BROWSE MOVES     •     LEFT / RIGHT  SWITCH FIGHTER     •     ESC / BACKSPACE  BACK TO PAUSE"
+	HudElements.apply_aaa_style(_cl_key_hint, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
+	_cl_key_hint.add_theme_color_override("font_color", Color(0.76, 0.74, 0.68))
+	frame.add_child(_cl_key_hint)
+
+
+func _add_col_header(parent: Control, text: String, x1: float, x2: float, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	var lbl := Label.new()
+	lbl.offset_left = x1
+	lbl.offset_right = x2
+	lbl.offset_top = 158.0
+	lbl.offset_bottom = 180.0
+	lbl.horizontal_alignment = align
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.text = text
+	HudElements.apply_aaa_style(lbl, HudElements.studio_caps(), 11, 3, Vector2(1, 1))
+	lbl.add_theme_color_override("font_color", Color(0.72, 0.70, 0.66))
+	parent.add_child(lbl)
+
+
+func _make_portrait_box(border_col: Color, sz: float = 56.0) -> TextureRect:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(sz, sz)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.07, 0.10, 1.0)
+	sb.set_border_width_all(2)
+	sb.border_color = border_col
+	frame.add_theme_stylebox_override("panel", sb)
+
+	var clip := Control.new()
+	clip.clip_contents = true
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(clip)
+
+	var tr := TextureRect.new()
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.offset_bottom = 10.0
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip.add_child(tr)
+	return tr
 
 
 ## Connected to Main.pause_pressed (GDD 8.5).
 func open() -> void:
+	_fighters.clear()
 	var p1: WarriorData = GameState.picks[0]
 	var opp: WarriorData = GameState.current_opponent()
+	if p1 != null:
+		_fighters.append(p1)
+	if opp != null:
+		_fighters.append(opp)
+
 	if p1 != null and opp != null:
-		matchup_label.text = "%s   VS   %s" % [p1.display_name.to_upper(), opp.display_name.to_upper()]
+		_matchup_lbl.text = "%s  VS  %s" % [p1.display_name.to_upper(), opp.display_name.to_upper()]
+		_p1_face.texture = p1.cutin_texture
+		_p2_face.texture = opp.cutin_texture
+		_p2_face.flip_h = true
 	else:
-		matchup_label.text = "GUNAROK ARENA"
+		_matchup_lbl.text = "GUNAROK ARENA"
+	_stage_lbl.text = GameState.match_label()
+
+	_in_movelist = false
+	_main_cursor = 0
+	_active_tab = 0
+	_main_view.visible = true
+	_movelist_view.visible = false
+	_set_main_cursor(0, false)
+
 	visible = true
-	panel.modulate.a = 0.0
+	_main_view.modulate.a = 0.0
+	_main_view.position.x = -42.0
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.tween_property(panel, "modulate:a", 1.0, 0.14)
-	resume_button.grab_focus()
+	tw.tween_property(_main_view, "modulate:a", 1.0, 0.16)
+	tw.parallel().tween_property(_main_view, "position:x", 0.0, 0.20).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	AudioManager.play_sfx(&"ui_confirm")
 
 
 func close() -> void:
+	_in_movelist = false
 	visible = false
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
+func _open_command_list() -> void:
+	_in_movelist = true
+	_active_tab = 0
+	_move_cursor = 0
+	_main_view.visible = false
+	_movelist_view.visible = true
+	_populate_command_list()
+	_movelist_view.modulate.a = 0.0
+	_movelist_view.position.y = 18.0
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(_movelist_view, "modulate:a", 1.0, 0.16)
+	tw.parallel().tween_property(_movelist_view, "position:y", 0.0, 0.20).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	AudioManager.play_sfx(&"ui_confirm")
+
+
+func _close_command_list() -> void:
+	_in_movelist = false
+	_movelist_view.visible = false
+	_main_view.visible = true
+	AudioManager.play_sfx(&"ui_back")
+
+
+func _populate_command_list() -> void:
+	# Update top fighter tabs
+	for t in 2:
+		var has_f := t < _fighters.size()
+		_tab_panels[t].visible = has_f
+		if has_f:
+			var prefix := "P1" if t == 0 else ("CPU" if GameState.is_arcade() else "P2")
+			_tab_labels[t].text = "[%s]  %s" % [prefix, _fighters[t].display_name.to_upper()]
+			var active := (t == _active_tab)
+			var accent := Color(0.32, 0.84, 1.0) if t == 0 else Color(1.0, 0.44, 0.22)
+			_tab_styles[t].bg_color = Color(0.11, 0.115, 0.16, 1.0) if active else Color(0.05, 0.052, 0.072, 0.92)
+			_tab_styles[t].border_color = accent if active else Color(0.35, 0.32, 0.28, 0.55)
+			_tab_labels[t].add_theme_color_override("font_color", Color(1.0, 0.95, 0.82) if active else Color(0.68, 0.68, 0.72))
+
+	if _fighters.is_empty():
 		return
+	var w: WarriorData = _fighters[clampi(_active_tab, 0, _fighters.size() - 1)]
+	var use_p2_keys := (_active_tab == 1 and not GameState.is_arcade())
+	var kit: Dictionary = CHAMPION_MOVES.get(w.id, CHAMPION_MOVES[&"leonidas"])
+	var passive: Dictionary = Balance.CHAMPION_PASSIVES.get(w.id, {"name": "WARRIOR SPIRIT", "desc": "Balanced arena combatant."})
+
+	_cl_portrait.texture = w.cutin_texture
+	_cl_champ_name.text = w.display_name.to_upper()
+	_cl_champ_style.text = "%s   •   %s" % [w.homeland.to_upper(), String(kit["style"])]
+	_cl_passive_name.text = "PASSIVE  •  %s" % String(passive["name"])
+	_cl_passive_desc.text = String(passive["desc"])
+
+	# Button symbols tailored to P1 (WASD + F/G/H/J/T) or P2 Versus (Arrows + K/L/;/'/ENT)
+	var k_l := "K" if use_p2_keys else "F"
+	var k_h := "L" if use_p2_keys else "G"
+	var k_s := ";" if use_p2_keys else "H"
+	var k_b := "'" if use_p2_keys else "J"
+	var k_u := "ENTER" if use_p2_keys else "T"
+
+	# Build categorized Tekken 8 Move List for THIS champion!
+	_move_entries.clear()
+	_move_entries.append({"section": "ULTIMATE ART"})
+	_move_entries.append({
+		"name": w.special_name.to_upper(),
+		"keys": [k_u],
+		"badge": "ULT",
+		"desc": "100% Super Meter. Unleashes %s's signature cinematic Ultimate Art! Press simultaneously against an enemy Ultimate to trigger an ULTIMATE CLASH!" % w.display_name,
+	})
+
+	_move_entries.append({"section": "SIGNATURE SKILLS  (5 DIRECTIONAL ARTS)"})
+	var skill_defs := [
+		["ground", [k_l, k_h]],
+		["forward", ["→", k_l, k_h]],
+		["back", ["←", k_l, k_h]],
+		["air", ["AIR", k_l, k_h]],
+		["low", ["↓", k_l, k_h]],
+	]
+	for sd: Array in skill_defs:
+		var info: Array = kit[sd[0]]
+		_move_entries.append({
+			"name": String(info[0]),
+			"keys": sd[1],
+			"badge": String(info[1]),
+			"desc": String(info[2]),
+		})
+
+	_move_entries.append({"section": "UNIQUE NORMALS & LAUNCHERS"})
+	var c_info: Array = kit["crush"]
+	var e_info: Array = kit["evade"]
+	var sw_info: Array = kit["sweep"]
+	var f_info: Array = kit["feint"]
+	_move_entries.append({"name": String(c_info[0]), "keys": ["→", k_s], "badge": String(c_info[1]), "desc": String(c_info[2])})
+	_move_entries.append({"name": "SKY LAUNCHER", "keys": [k_h, k_s], "badge": "AIR", "desc": "High anime launcher — tap JUMP immediately on hit to Air-Chase into a full aerial juggle!"})
+	_move_entries.append({"name": String(sw_info[0]), "keys": ["↓", k_s], "badge": String(sw_info[1]), "desc": String(sw_info[2])})
+	_move_entries.append({"name": String(f_info[0]), "keys": [k_l, k_s], "badge": String(f_info[1]), "desc": String(f_info[2])})
+	_move_entries.append({"name": String(e_info[0]) + " / WALL VAULT", "keys": ["←", k_s], "badge": String(e_info[1]), "desc": String(e_info[2])})
+
+	_move_entries.append({"section": "CORE COMBAT & DEFENSE"})
+	_move_entries.append({"name": "LIGHT STRIKE / CHAIN", "keys": [k_l], "badge": "HIGH", "desc": "Fast startup poke that cancels seamlessly into Heavy, Directional Skills, or Launchers."})
+	_move_entries.append({"name": "HEAVY STRIKE", "keys": [k_h], "badge": "MID", "desc": "High-impact weapon strike; hold Forward or Crouch for directional heavy variants."})
+	_move_entries.append({"name": "SEIZE THROW / TECH", "keys": [k_s], "badge": "THROW", "desc": "Breaks standing guard at point-blank range. Press simultaneously when grabbed to TECH!"})
+	_move_entries.append({"name": "GUARD / PERFECT PARRY", "keys": [k_b], "badge": "DEF", "desc": "Hold to block. Tap right before impact for a Perfect Parry that staggers the attacker + grants meter!"})
+	_move_entries.append({"name": "BURST ESCAPE", "keys": [k_b, k_s], "badge": "DEF", "desc": "25% Meter (FREE after 2 corner hits!). Blasts the opponent away to escape relentless pressure."})
+	_move_entries.append({"name": "RUSH CANCEL / DASH", "keys": ["→", "→"], "badge": "EVADE", "desc": "Double-tap to Dash. Double-tap Forward on hit (25% Meter) for a Drive-Rush combo extension!"})
+
+	# Rebuild UI rows cleanly
+	for child in _cl_rows_box.get_children():
+		child.queue_free()
+	_cl_row_nodes.clear()
+
+	var move_num := 0
+	for entry in _move_entries:
+		if entry.has("section"):
+			var sec := Label.new()
+			sec.custom_minimum_size = Vector2(0.0, 26.0)
+			sec.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			sec.text = "  %s" % String(entry["section"])
+			HudElements.apply_aaa_style(sec, HudElements.studio_caps(), 11, 3, Vector2(1, 1))
+			sec.add_theme_color_override("font_color", Color(0.96, 0.78, 0.30))
+			_cl_rows_box.add_child(sec)
+		else:
+			move_num += 1
+			var row_idx := _cl_row_nodes.size()
+			var row := MoveRow.new(move_num, entry, BADGE_COLORS.get(String(entry["badge"]), Color(0.75, 0.75, 0.75)))
+			row.gui_input.connect(_on_move_row_clicked.bind(row_idx))
+			_cl_rows_box.add_child(row)
+			_cl_row_nodes.append(row)
+
+	_move_cursor = 0
+	_select_move_row(0, false)
+
+
+func _select_move_row(idx: int, play_sfx: bool = true) -> void:
+	if _cl_row_nodes.is_empty():
+		return
+	_move_cursor = clampi(idx, 0, _cl_row_nodes.size() - 1)
+	for i in _cl_row_nodes.size():
+		_cl_row_nodes[i].set_selected(i == _move_cursor)
+	var cur := _cl_row_nodes[_move_cursor]
+	_cl_detail_title.text = "%02d   %s   [%s]" % [cur.move_no, String(cur.data["name"]), String(cur.data["badge"])]
+	_cl_detail_desc.text = String(cur.data["desc"])
+	_cl_scroll.ensure_control_visible.call_deferred(cur)
+	if play_sfx:
+		AudioManager.play_sfx(&"ui_move", -6.0)
+
+
+func _set_main_cursor(idx: int, play_sfx: bool = true) -> void:
+	if idx == _main_cursor and play_sfx:
+		return
+	_main_cursor = wrapi(idx, 0, _main_blades.size())
+	for i in _main_blades.size():
+		_main_blades[i].set_focused(i == _main_cursor)
+	if play_sfx and visible:
+		AudioManager.play_sfx(&"ui_move")
+
+
+func _activate_main_item(idx: int) -> void:
+	match idx:
+		0:
+			_on_resume_pressed()
+		1:
+			_open_command_list()
+		2:
+			_on_restart_pressed()
+		3:
+			_on_menu_pressed()
+
+
+func _on_blade_gui_input(event: InputEvent, idx: int) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_set_main_cursor(idx, false)
+		_activate_main_item(idx)
+
+
+func _on_tab_gui_input(event: InputEvent, tab: int) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if tab != _active_tab and tab < _fighters.size():
+			_active_tab = tab
+			AudioManager.play_sfx(&"ui_move")
+			_populate_command_list()
+
+
+func _on_move_row_clicked(event: InputEvent, row_idx: int) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_select_move_row(row_idx, true)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or not (event.is_pressed() and not event.is_echo()):
+		return
+	if _in_movelist:
+		if event.is_action_pressed(&"pause") or event.is_action_pressed(&"menu_back") or event.is_action_pressed(&"p1_block") or event.is_action_pressed(&"p2_block"):
+			get_viewport().set_input_as_handled()
+			_close_command_list()
+		elif event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"p1_jump") or event.is_action_pressed(&"p2_jump"):
+			get_viewport().set_input_as_handled()
+			_select_move_row(_move_cursor - 1)
+		elif event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"p1_crouch") or event.is_action_pressed(&"p2_crouch"):
+			get_viewport().set_input_as_handled()
+			_select_move_row(_move_cursor + 1)
+		elif (event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"p1_left") or event.is_action_pressed(&"p2_left")
+				or event.is_action_pressed(&"ui_right") or event.is_action_pressed(&"p1_right") or event.is_action_pressed(&"p2_right")):
+			if _fighters.size() > 1:
+				get_viewport().set_input_as_handled()
+				_active_tab = 1 - _active_tab
+				AudioManager.play_sfx(&"ui_move")
+				_populate_command_list()
+		return
+
 	if event.is_action_pressed(&"pause") or event.is_action_pressed(&"menu_back"):
 		get_viewport().set_input_as_handled()
 		_on_resume_pressed()
-
-
-func _on_focus_changed() -> void:
-	if visible:
-		AudioManager.play_sfx(&"ui_move")
+	elif event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"p1_jump") or event.is_action_pressed(&"p2_jump"):
+		get_viewport().set_input_as_handled()
+		_set_main_cursor(_main_cursor - 1)
+	elif event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"p1_crouch") or event.is_action_pressed(&"p2_crouch"):
+		get_viewport().set_input_as_handled()
+		_set_main_cursor(_main_cursor + 1)
+	elif event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"p1_light") or event.is_action_pressed(&"p2_light"):
+		get_viewport().set_input_as_handled()
+		_activate_main_item(_main_cursor)
 
 
 func _on_resume_pressed() -> void:
@@ -70,3 +856,240 @@ func _on_restart_pressed() -> void:
 func _on_menu_pressed() -> void:
 	AudioManager.play_sfx(&"ui_back")
 	menu_chosen.emit()
+
+
+class PauseScrim extends Control:
+	var _time := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		process_mode = Node.PROCESS_MODE_ALWAYS
+
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
+		_time += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.015, 0.016, 0.026, 0.72))
+		# Subtle slow diagonal cinema shimmer across paused backdrop
+		var sx := fmod(_time * 48.0, w + 400.0) - 200.0
+		draw_polygon(
+			PackedVector2Array([Vector2(sx, 0.0), Vector2(sx + 120.0, 0.0), Vector2(sx - 160.0, h), Vector2(sx - 280.0, h)]),
+			PackedColorArray([
+				Color(1.0, 0.90, 0.62, 0.025), Color(1.0, 0.90, 0.62, 0.0),
+				Color(1.0, 0.90, 0.62, 0.0), Color(1.0, 0.90, 0.62, 0.025),
+			])
+		)
+
+
+class PauseBlade extends Control:
+	var title_text := ""
+	var sub_text := ""
+	var is_danger := false
+	var focused := false
+	var _time := 0.0
+	var _title_lbl: Label
+	var _sub_lbl: Label
+	var _slide_tw: Tween
+
+	func _init(title: String, sub: String, danger: bool = false) -> void:
+		title_text = title
+		sub_text = sub
+		is_danger = danger
+		process_mode = Node.PROCESS_MODE_ALWAYS
+
+	func _ready() -> void:
+		_title_lbl = Label.new()
+		_title_lbl.offset_left = 20.0
+		_title_lbl.offset_right = 408.0
+		_title_lbl.offset_top = 7.0
+		_title_lbl.offset_bottom = 41.0
+		_title_lbl.clip_text = true
+		_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_title_lbl.text = title_text
+		HudElements.apply_aaa_style(_title_lbl, HudElements.kinetic_display(), 22, 6, Vector2(2, 2))
+		_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_title_lbl)
+
+		_sub_lbl = Label.new()
+		_sub_lbl.offset_left = 22.0
+		_sub_lbl.offset_right = 406.0
+		_sub_lbl.offset_top = 42.0
+		_sub_lbl.offset_bottom = 60.0
+		_sub_lbl.clip_text = true
+		_sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_sub_lbl.text = sub_text
+		HudElements.apply_aaa_style(_sub_lbl, HudElements.studio_caps(), 10, 3, Vector2(1, 1))
+		_sub_lbl.add_theme_color_override("font_color", Color(0.68, 0.66, 0.64))
+		_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_sub_lbl)
+
+	func set_focused(is_on: bool) -> void:
+		focused = is_on
+		if _slide_tw != null:
+			_slide_tw.kill()
+		_slide_tw = create_tween()
+		_slide_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_slide_tw.tween_property(self, "offset_left", 68.0 if is_on else 52.0, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_slide_tw.parallel().tween_property(self, "offset_right", 506.0 if is_on else 490.0, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		if is_on:
+			_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82))
+			HudElements.apply_metallic_sheen(_title_lbl, Color(1.0, 0.99, 0.88), Color(1.0, 0.82, 0.30), Color(0.82, 0.44, 0.12), 1.8, 0.55, 0.0, 28.0)
+			_sub_lbl.add_theme_color_override("font_color", Color(0.95, 0.84, 0.50))
+		else:
+			_title_lbl.material = null
+			_title_lbl.add_theme_color_override("font_color", Color(0.76, 0.75, 0.74))
+			_sub_lbl.add_theme_color_override("font_color", Color(0.56, 0.55, 0.56))
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if focused and is_visible_in_tree():
+			_time += delta
+			queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var slant := 16.0
+		var poly := PackedVector2Array([Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w - slant, h), Vector2(0.0, h)])
+		if focused:
+			var accent := Color(0.88, 0.24, 0.18) if is_danger else Color(0.96, 0.76, 0.24)
+			draw_polygon(poly, PackedColorArray([
+				Color(0.11, 0.095, 0.085, 0.94), Color(0.05, 0.05, 0.07, 0.45),
+				Color(0.05, 0.05, 0.07, 0.45), Color(0.11, 0.095, 0.085, 0.94),
+			]))
+			draw_colored_polygon(PackedVector2Array([Vector2(0.0, 0.0), Vector2(6.0, 0.0), Vector2(4.0, h), Vector2(0.0, h)]), accent)
+			draw_line(Vector2(0.0, 1.0), Vector2(w, 1.0), Color(accent.r, accent.g, accent.b, 0.55), 1.4)
+		else:
+			draw_polygon(poly, PackedColorArray([
+				Color(0.045, 0.046, 0.065, 0.62), Color(0.035, 0.036, 0.050, 0.16),
+				Color(0.035, 0.036, 0.050, 0.16), Color(0.045, 0.046, 0.065, 0.62),
+			]))
+			draw_line(Vector2(0.0, 0.0), Vector2(0.0, h), Color(0.45, 0.40, 0.34, 0.45), 2.0)
+
+
+class MoveRow extends Control:
+	var move_no := 0
+	var data: Dictionary = {}
+	var badge_color := Color(0.8, 0.8, 0.8)
+	var selected := false
+
+	func _init(num: int, entry: Dictionary, b_col: Color) -> void:
+		move_no = num
+		data = entry
+		badge_color = b_col
+		custom_minimum_size = Vector2(0.0, 40.0)
+		process_mode = Node.PROCESS_MODE_ALWAYS
+
+	func _ready() -> void:
+		var num_lbl := Label.new()
+		num_lbl.offset_left = 14.0
+		num_lbl.offset_right = 46.0
+		num_lbl.offset_top = 0.0
+		num_lbl.offset_bottom = 40.0
+		num_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		num_lbl.text = "%02d" % move_no
+		HudElements.apply_aaa_style(num_lbl, HudElements.studio_caps(), 11, 3, Vector2(1, 1))
+		num_lbl.add_theme_color_override("font_color", Color(0.62, 0.58, 0.50))
+		num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(num_lbl)
+
+		var name_lbl := Label.new()
+		name_lbl.offset_left = 50.0
+		name_lbl.offset_right = 444.0
+		name_lbl.offset_top = 0.0
+		name_lbl.offset_bottom = 40.0
+		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name_lbl.clip_text = true
+		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_lbl.text = String(data["name"])
+		HudElements.apply_aaa_style(name_lbl, HudElements.kinetic_name(), 14, 4, Vector2(1, 1))
+		name_lbl.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(name_lbl)
+
+		# Visual Tekken-style Keycap Chips row
+		var keys_box := HBoxContainer.new()
+		keys_box.offset_left = 456.0
+		keys_box.offset_right = 964.0
+		keys_box.offset_top = 6.0
+		keys_box.offset_bottom = 34.0
+		keys_box.add_theme_constant_override("separation", 6)
+		keys_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(keys_box)
+
+		var keys: Array = data["keys"]
+		for k_idx in keys.size():
+			if k_idx > 0:
+				var plus := Label.new()
+				plus.text = "+"
+				plus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				HudElements.apply_aaa_style(plus, HudElements.studio_caps(), 12, 3, Vector2(1, 1))
+				plus.add_theme_color_override("font_color", Color(0.72, 0.68, 0.60))
+				keys_box.add_child(plus)
+			var k_str := String(keys[k_idx])
+			var chip := PanelContainer.new()
+			chip.custom_minimum_size = Vector2(36.0 if k_str.length() <= 2 else 62.0, 26.0)
+			var csb := StyleBoxFlat.new()
+			var is_dir := k_str in ["→", "←", "↓", "AIR"]
+			csb.bg_color = Color(0.14, 0.15, 0.22, 1.0) if is_dir else Color(0.22, 0.16, 0.08, 1.0)
+			csb.set_border_width_all(1)
+			csb.border_color = Color(0.54, 0.64, 0.84, 0.9) if is_dir else Color(0.94, 0.76, 0.30, 0.95)
+			csb.set_corner_radius_all(3)
+			csb.content_margin_left = 8.0
+			csb.content_margin_right = 8.0
+			chip.add_theme_stylebox_override("panel", csb)
+			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+			var kl := Label.new()
+			kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			kl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			kl.text = k_str
+			HudElements.apply_aaa_style(kl, HudElements.studio_caps(), 12, 3, Vector2(1, 1))
+			kl.add_theme_color_override("font_color", Color(0.90, 0.95, 1.0) if is_dir else Color(1.0, 0.92, 0.56))
+			kl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			chip.add_child(kl)
+			keys_box.add_child(chip)
+
+		# Color-coded Tekken Property Badge Pill (ULT / ARMOR / LOW / AIR / CRUSH / EVADE / PROJ / MID)
+		var pill := PanelContainer.new()
+		pill.offset_left = 984.0
+		pill.offset_right = 1090.0
+		pill.offset_top = 7.0
+		pill.offset_bottom = 33.0
+		var psb := StyleBoxFlat.new()
+		psb.bg_color = Color(badge_color.r * 0.28, badge_color.g * 0.28, badge_color.b * 0.28, 0.95)
+		psb.set_border_width_all(1)
+		psb.border_color = badge_color
+		psb.set_corner_radius_all(2)
+		pill.add_theme_stylebox_override("panel", psb)
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(pill)
+
+		var bl := Label.new()
+		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		bl.text = String(data["badge"])
+		HudElements.apply_aaa_style(bl, HudElements.studio_caps(), 10, 3, Vector2(1, 1))
+		bl.add_theme_color_override("font_color", badge_color.lerp(Color.WHITE, 0.35))
+		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.add_child(bl)
+
+	func set_selected(is_on: bool) -> void:
+		selected = is_on
+		queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if selected:
+			draw_rect(Rect2(0.0, 0.0, w, h), Color(0.14, 0.12, 0.10, 0.95))
+			draw_rect(Rect2(0.0, 0.0, 5.0, h), Color(1.0, 0.82, 0.28, 1.0))
+			draw_rect(Rect2(0.0, 0.0, w, h), Color(0.96, 0.78, 0.30, 0.65), false, 1.5)
+		else:
+			var alt := Color(0.052, 0.054, 0.074, 0.86) if (move_no % 2 == 0) else Color(0.038, 0.040, 0.056, 0.86)
+			draw_rect(Rect2(0.0, 0.0, w, h), alt)

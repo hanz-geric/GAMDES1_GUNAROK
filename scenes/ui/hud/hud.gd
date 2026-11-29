@@ -51,6 +51,11 @@ var _rage_labels: Array[Label] = []
 var _home_turf_boxes: Array[HBoxContainer] = []
 var _home_turf_labels: Array[Label] = []
 var _portrait_textures: Array[TextureRect] = []
+var _portrait_holders: Array[Control] = []
+var _portrait_shake: Array[float] = [0.0, 0.0]
+var _hud_time := 0.0
+var _announcer_mat: ShaderMaterial
+var _timer_mat: ShaderMaterial
 var _hud_chrome: HudChrome
 var _callout_label: Label
 var _screen_flash: ColorRect
@@ -107,6 +112,7 @@ func _ready() -> void:
 	root.add_child(_hud_chrome)
 	root.move_child(_hud_chrome, 0)
 	intro_card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_apply_aaa_battle_typography()
 	_build_callout_label()
 	for i in 2:
 		var bar: TextureProgressBar = health_bars[i]
@@ -115,7 +121,12 @@ func _ready() -> void:
 		meter.visible = false
 		meter.value = 0.0
 		(ready_labels[i] as Label).visible = false
-		(name_labels[i] as Label).add_theme_color_override("font_color", P1_COLOR if i == 0 else P2_COLOR)
+		var nlbl := name_labels[i] as Label
+		HudElements.apply_aaa_style(nlbl, HudElements.kinetic_name(), 21, 6, Vector2(2, 3))
+		HudElements.apply_metallic_sheen(nlbl, Color(1.0, 0.99, 0.95), Color(0.95, 0.90, 0.80), Color(0.76, 0.68, 0.56), 0.75, 0.35, 0.0, 26.0)
+		var rlbl := ready_labels[i] as Label
+		HudElements.apply_aaa_style(rlbl, HudElements.kinetic_name(), 16, 6, Vector2(2, 2))
+		HudElements.apply_metallic_sheen(rlbl, Color(1.0, 0.99, 0.85), Color(1.0, 0.84, 0.30), Color(0.86, 0.48, 0.10), 2.4, 0.70, 0.08, 22.0)
 		_build_shader_gauges(i)
 		_build_portrait_medallion(i)
 		_build_markers(i)
@@ -123,6 +134,48 @@ func _ready() -> void:
 		_build_combo_label(i)
 	_build_screen_flash()
 	_build_cutin_overlay()
+
+
+func _process(delta: float) -> void:
+	_hud_time += delta
+	# Continuous subtle breathing & hit-recoil shake on fighter portrait crests + Home-Turf pulse!
+	for i in 2:
+		if i < _portrait_textures.size():
+			var tex := _portrait_textures[i]
+			var breath := 1.0 + 0.028 * sin(_hud_time * 2.8 + float(i) * 1.4)
+			tex.pivot_offset = tex.size * 0.5
+			tex.scale = Vector2(breath, breath)
+		if i < _portrait_holders.size():
+			var base_x := 22.0 if i == 0 else 1190.0
+			if _portrait_shake[i] > 0.0:
+				_portrait_shake[i] = maxf(0.0, _portrait_shake[i] - delta * 5.2)
+				var s := _portrait_shake[i] * 7.5
+				_portrait_holders[i].offset_left = base_x + sin(_hud_time * 68.0) * s
+				_portrait_holders[i].offset_right = base_x + 68.0 + sin(_hud_time * 68.0) * s
+				_portrait_holders[i].offset_top = 18.0 + cos(_hud_time * 54.0) * s * 0.6
+				_portrait_holders[i].offset_bottom = 86.0 + cos(_hud_time * 54.0) * s * 0.6
+			else:
+				_portrait_holders[i].offset_left = base_x
+				_portrait_holders[i].offset_right = base_x + 68.0
+				_portrait_holders[i].offset_top = 18.0
+				_portrait_holders[i].offset_bottom = 86.0
+		if i < _home_turf_boxes.size() and _home_turf_boxes[i].visible:
+			var p := 0.88 + 0.12 * sin(_hud_time * 3.8 + float(i))
+			_home_turf_boxes[i].modulate = Color(1.0, p, 0.72 + 0.28 * p, 1.0)
+
+
+func _apply_aaa_battle_typography() -> void:
+	# Kinetic forward-slanted forged-gold fighting-game typography (zero generic system font look!)
+	HudElements.apply_aaa_style(timer_label, HudElements.kinetic_display(), 48, 9, Vector2(3, 4))
+	_timer_mat = HudElements.apply_metallic_sheen(timer_label, Color(1.0, 0.99, 0.90), Color(0.98, 0.86, 0.52), Color(0.80, 0.56, 0.20), 1.15, 0.45, 0.0, 56.0)
+	HudElements.apply_aaa_style(info_label, HudElements.studio_caps(), 13, 5, Vector2(1, 2))
+	HudElements.apply_aaa_style(announcer, HudElements.kinetic_display(), 88, 13, Vector2(4, 6))
+	_announcer_mat = HudElements.apply_metallic_sheen(announcer, Color(1.0, 0.99, 0.84), Color(1.0, 0.80, 0.26), Color(0.84, 0.38, 0.08), 2.3, 0.72, 0.05, 92.0)
+	HudElements.apply_aaa_style(sub_announcer, HudElements.kinetic_name(), 24, 7, Vector2(2, 3))
+	HudElements.apply_aaa_style(intro_title, HudElements.studio_caps(), 18, 6, Vector2(2, 3))
+	HudElements.apply_aaa_style(intro_name, HudElements.kinetic_display(), 58, 11, Vector2(4, 5))
+	HudElements.apply_metallic_sheen(intro_name, Color(1.0, 0.99, 0.92), Color(1.0, 0.86, 0.40), Color(0.82, 0.48, 0.14), 1.9, 0.65, 0.0, 62.0)
+	HudElements.apply_aaa_style(intro_origin, HudElements.studio_caps(), 15, 5, Vector2(2, 2))
 
 
 func _exit_tree() -> void:
@@ -289,14 +342,28 @@ func _on_time_changed(seconds: int) -> void:
 	if _timer_low != is_t_low:
 		_timer_low = is_t_low
 		_sync_chrome_state()
+		if _timer_mat != null:
+			if is_t_low:
+				_timer_mat.set_shader_parameter(&"top_color", Color(1.0, 0.90, 0.72))
+				_timer_mat.set_shader_parameter(&"mid_color", Color(1.0, 0.34, 0.22))
+				_timer_mat.set_shader_parameter(&"bot_color", Color(0.68, 0.08, 0.08))
+				_timer_mat.set_shader_parameter(&"pulse_amount", 0.14)
+			else:
+				_timer_mat.set_shader_parameter(&"top_color", Color(1.0, 0.99, 0.90))
+				_timer_mat.set_shader_parameter(&"mid_color", Color(0.98, 0.86, 0.52))
+				_timer_mat.set_shader_parameter(&"bot_color", Color(0.80, 0.56, 0.20))
+				_timer_mat.set_shader_parameter(&"pulse_amount", 0.0)
+	if _timer_tween != null:
+		_timer_tween.kill()
 	if is_t_low:
-		timer_label.add_theme_color_override("font_color", Color(1.0, 0.32, 0.24))
-		if _timer_tween != null:
-			_timer_tween.kill()
-		timer_label.scale = Vector2(1.38, 1.38)
+		timer_label.scale = Vector2(1.36, 1.36)
 		_timer_tween = create_tween()
-		_timer_tween.tween_property(timer_label, "scale", Vector2(1.10, 1.10), 0.36)
+		_timer_tween.tween_property(timer_label, "scale", Vector2(1.08, 1.08), 0.32).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		AudioManager.play_sfx(&"timer_tick", -6.0)
+	else:
+		timer_label.scale = Vector2(1.08, 1.08)
+		_timer_tween = create_tween()
+		_timer_tween.tween_property(timer_label, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _on_hit_landed(attacker: Fighter, defender: Fighter, _damage: float, blocked: bool, move_name: StringName, is_counter: bool, combo_count: int) -> void:
@@ -310,6 +377,11 @@ func _on_hit_landed(attacker: Fighter, defender: Fighter, _damage: float, blocke
 	ftw.tween_method(func(v: float) -> void: mat.set_shader_parameter(&"hit_flash", v), 1.0 if not blocked else 0.45, 0.0, 0.20)
 	_flash_hp_tweens[di] = ftw
 	if not blocked:
+		_portrait_shake[di] = 1.0
+		if di < _portrait_textures.size():
+			_portrait_textures[di].modulate = Color(1.5, 0.52, 0.48)
+			var ptw := create_tween()
+			ptw.tween_property(_portrait_textures[di], "modulate", Color.WHITE, 0.22)
 		if combo_count >= 2:
 			_show_combo(attacker.player_index - 1, combo_count)
 		if is_counter:
@@ -733,12 +805,20 @@ func _announce(text: String, sub_text: String, duration: float, sound: StringNam
 		_callout_label.visible = false
 	var is_accent_crimson := (text == "FIGHT!" or text == "K.O." or text == "DOUBLE K.O.")
 	announcer.text = text
-	announcer.add_theme_color_override("font_color", Color(1.0, 0.94, 0.62) if not is_accent_crimson else Color(1.0, 0.84, 0.30))
+	if _announcer_mat != null:
+		if is_accent_crimson:
+			_announcer_mat.set_shader_parameter(&"top_color", Color(1.0, 0.96, 0.72))
+			_announcer_mat.set_shader_parameter(&"mid_color", Color(1.0, 0.42, 0.18))
+			_announcer_mat.set_shader_parameter(&"bot_color", Color(0.72, 0.10, 0.08))
+		else:
+			_announcer_mat.set_shader_parameter(&"top_color", Color(1.0, 0.99, 0.86))
+			_announcer_mat.set_shader_parameter(&"mid_color", Color(1.0, 0.80, 0.26))
+			_announcer_mat.set_shader_parameter(&"bot_color", Color(0.80, 0.42, 0.10))
 	announcer.visible = true
 	announcer.modulate.a = 1.0
-	announcer.scale = Vector2(1.26, 1.26)
+	announcer.scale = Vector2(1.48, 0.82)
 	var tween := create_tween()
-	tween.tween_property(announcer, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tween.tween_property(announcer, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	sub_announcer.text = sub_text
 	sub_announcer.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
 	sub_announcer.visible = sub_text != ""
@@ -771,9 +851,7 @@ func _build_callout_label() -> void:
 	_callout_label.pivot_offset = Vector2(220.0, 15.0)
 	_callout_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_callout_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_callout_label.add_theme_font_size_override("font_size", 22)
-	_callout_label.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.04, 1.0))
-	_callout_label.add_theme_constant_override("outline_size", 7)
+	HudElements.apply_aaa_style(_callout_label, HudElements.kinetic_display(), 26, 8, Vector2(3, 3))
 	root.add_child(_callout_label)
 
 
@@ -785,6 +863,11 @@ func _reset_timer_label() -> void:
 	timer_label.text = str(Balance.ROUND_TIME)
 	timer_label.scale = Vector2.ONE
 	timer_label.remove_theme_color_override("font_color")
+	if _timer_mat != null:
+		_timer_mat.set_shader_parameter(&"top_color", Color(1.0, 0.99, 0.90))
+		_timer_mat.set_shader_parameter(&"mid_color", Color(0.98, 0.86, 0.52))
+		_timer_mat.set_shader_parameter(&"bot_color", Color(0.80, 0.56, 0.20))
+		_timer_mat.set_shader_parameter(&"pulse_amount", 0.0)
 
 
 func _build_shader_gauges(i: int) -> void:
@@ -886,10 +969,8 @@ func _build_shader_gauges(i: int) -> void:
 	badge_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var turf_lbl := Label.new()
 	turf_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	turf_lbl.add_theme_font_size_override("font_size", 12)
+	HudElements.apply_aaa_style(turf_lbl, HudElements.studio_caps(), 12, 5, Vector2(1, 2))
 	turf_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.36))
-	turf_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.04, 1.0))
-	turf_lbl.add_theme_constant_override("outline_size", 5)
 	if i == 0:
 		turf_box.add_child(badge_icon)
 		turf_box.add_child(turf_lbl)
@@ -915,6 +996,7 @@ func _build_portrait_medallion(i: int) -> void:
 	holder.offset_top = 18.0
 	holder.offset_bottom = 86.0
 	root.add_child(holder)
+	_portrait_holders.append(holder)
 
 	var mask := Polygon2D.new()
 	mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
@@ -925,8 +1007,8 @@ func _build_portrait_medallion(i: int) -> void:
 	holder.add_child(mask)
 
 	var tex_rect := TextureRect.new()
-	tex_rect.position = Vector2.ZERO
-	tex_rect.size = Vector2(68.0, 68.0)
+	tex_rect.position = Vector2(0.0, 2.0)
+	tex_rect.size = Vector2(68.0, 82.0)
 	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -1014,9 +1096,8 @@ func _build_combo_label(i: int) -> void:
 		mv.offset_right = 1254.0
 		mv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	mv.pivot_offset = Vector2(180.0, 13.0)
-	mv.add_theme_font_size_override("font_size", 16)
-	mv.add_theme_color_override("font_color", Color(0.95, 0.90, 0.78))
-	mv.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.04, 1.0))
+	HudElements.apply_aaa_style(mv, HudElements.kinetic_name(), 17, 6, Vector2(2, 2))
+	mv.add_theme_color_override("font_color", Color(0.98, 0.92, 0.78))
 	mv.add_theme_constant_override("outline_size", 5)
 	root.add_child(mv)
 	_move_labels.append(mv)
@@ -1169,19 +1250,15 @@ func _build_cutin_overlay() -> void:
 		var title := Label.new()
 		title.z_index = 6
 		title.pivot_offset = Vector2(280, 30)
-		title.add_theme_font_size_override("font_size", 42)
-		title.add_theme_color_override("font_color", Color(1.0, 0.94, 0.42))
-		title.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.05, 1.0))
-		title.add_theme_constant_override("outline_size", 12)
+		HudElements.apply_aaa_style(title, HudElements.kinetic_display(), 44, 11, Vector2(3, 4))
+		HudElements.apply_metallic_sheen(title, Color(1.0, 0.99, 0.86), Color(1.0, 0.82, 0.28), Color(0.84, 0.44, 0.10), 2.4, 0.72, 0.04, 48.0)
 		panel.add_child(title)
 		_cutin_titles.append(title)
 
 		var tag := Label.new()
 		tag.z_index = 6
-		tag.add_theme_font_size_override("font_size", 17)
+		HudElements.apply_aaa_style(tag, HudElements.studio_caps(), 16, 6, Vector2(2, 2))
 		tag.add_theme_color_override("font_color", Color(0.95, 0.96, 1.0))
-		tag.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.05, 1.0))
-		tag.add_theme_constant_override("outline_size", 6)
 		panel.add_child(tag)
 		_cutin_tags.append(tag)
 
@@ -1219,10 +1296,8 @@ func _build_cutin_overlay() -> void:
 	_cutin_clash_label.size = Vector2(760, 68)
 	_cutin_clash_label.pivot_offset = Vector2(380, 34)
 	_cutin_clash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cutin_clash_label.add_theme_font_size_override("font_size", 50)
-	_cutin_clash_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.35))
-	_cutin_clash_label.add_theme_color_override("font_outline_color", Color(0.10, 0.02, 0.05, 1.0))
-	_cutin_clash_label.add_theme_constant_override("outline_size", 16)
+	HudElements.apply_aaa_style(_cutin_clash_label, HudElements.kinetic_display(), 54, 13, Vector2(4, 5))
+	HudElements.apply_metallic_sheen(_cutin_clash_label, Color(1.0, 0.99, 0.80), Color(1.0, 0.50, 0.16), Color(0.76, 0.12, 0.08), 2.8, 0.80, 0.08, 58.0)
 	_cutin_clash_label.visible = false
 	_cutin_root.add_child(_cutin_clash_label)
 

@@ -18,6 +18,9 @@ var ultimate_showdown_frames := 0
 var _showdown_impact_cd := 0
 var ko_slowmo_frames := 0
 var _slowmo_tick := 0
+var final_slowmo_frames := 0
+var _final_slowmo_tick := 0
+var final_slowmo_cooldown := 0
 var projectiles: Array[Projectile] = []
 
 @onready var fighter1: Fighter = $Fighter1
@@ -47,6 +50,9 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	_showdown_impact_cd = 0
 	ko_slowmo_frames = 0
 	_slowmo_tick = 0
+	final_slowmo_frames = 0
+	_final_slowmo_tick = 0
+	final_slowmo_cooldown = 0
 	_clear_projectiles()
 	_build_stage(stage_id)
 	var tier: CpuTier = GameState.current_cpu_tier()
@@ -120,6 +126,11 @@ func _on_round_started(_round_no: int) -> void:
 	_showdown_impact_cd = 0
 	ko_slowmo_frames = 0
 	_slowmo_tick = 0
+	final_slowmo_frames = 0
+	_final_slowmo_tick = 0
+	final_slowmo_cooldown = 0
+	fighter1.sprite.speed_scale = 1.0
+	fighter2.sprite.speed_scale = 1.0
 	camera_rig.clear_focus()
 	_clear_projectiles()
 
@@ -248,6 +259,7 @@ func _on_round_ended(_winner: int, reason: StringName) -> void:
 	_dual_cutin_active = false
 	ultimate_showdown_frames = 0
 	_showdown_impact_cd = 0
+	_end_final_slowmo()
 	camera_rig.clear_focus()
 	# Instant post-K.O. immunity: disarm all lingering Ultimate hitboxes/projectiles so a dying fighter's
 	# remaining waves cannot damage or kill the round winner during K.O. slow-mo / Victory!
@@ -341,6 +353,20 @@ func step_simulation(bits1: int, bits2: int) -> void:
 		if _slowmo_tick % 3 != 0:
 			return
 
+	# Tekken 7 / Tekken 8 Final-Hit Dramatic Slow-Mo!
+	# Triggers when either fighter (P1, P2, or CPU) is 1 hit from K.O. and BOTH attack simultaneously!
+	if final_slowmo_cooldown > 0:
+		final_slowmo_cooldown -= 1
+	if final_slowmo_frames > 0:
+		final_slowmo_frames -= 1
+		_final_slowmo_tick += 1
+		if final_slowmo_frames == 0:
+			_end_final_slowmo()
+		elif _final_slowmo_tick % 4 != 0:
+			fighter1.capture_hitstop_input(bits1)
+			fighter2.capture_hitstop_input(bits2)
+			return
+
 	if _showdown_impact_cd > 0:
 		_showdown_impact_cd -= 1
 	if ultimate_showdown_frames > 0:
@@ -356,6 +382,7 @@ func step_simulation(bits1: int, bits2: int) -> void:
 	_resolve_push_box()
 	_limit_separation()
 	if round_manager.phase == RoundManager.Phase.LIVE:
+		_check_final_hit_slowmo()
 		_resolve_combat()
 		_resolve_projectile_clashes()
 		_resolve_projectile_hits()
@@ -363,6 +390,74 @@ func step_simulation(bits1: int, bits2: int) -> void:
 	_update_z_order()
 	fighter1.sync_visuals()
 	fighter2.sync_visuals()
+
+
+func _is_attack_committed(f: Fighter) -> bool:
+	return f.state_machine.state == StateMachine.State.ATTACK \
+		and (f.attack_phase == Fighter.Phase.STARTUP or f.attack_phase == Fighter.Phase.ACTIVE)
+
+
+func _is_one_hit_danger(defender: Fighter, attacker: Fighter) -> bool:
+	if defender.health <= 0.0:
+		return false
+	if defender.health <= 38.0:
+		return true
+	if _is_attack_committed(attacker):
+		var atk_data: Dictionary = Balance.ATTACKS.get(attacker.attack_name, {})
+		var est_dmg := float(atk_data.get("damage", 12.0)) * attacker.data.damage_multiplier() * 1.15
+		if est_dmg >= defender.health:
+			return true
+	return false
+
+
+func _has_imminent_lethal_projectile(owner_f: Fighter, target_f: Fighter) -> bool:
+	if target_f.health <= 0.0:
+		return false
+	for p: Projectile in projectiles:
+		if p.finished or p.owner_fighter != owner_f or p.kind == Projectile.Kind.VISUAL_ONLY or p.hits_left <= 0 or p.delay_frames > 0:
+			continue
+		if p.damage * 1.15 >= target_f.health or target_f.health <= 38.0:
+			if absf(p.sim_pos.x - target_f.sim_pos.x) <= 185.0:
+				return true
+	return false
+
+
+func _check_final_hit_slowmo() -> void:
+	if final_slowmo_frames > 0 or final_slowmo_cooldown > 0 or ko_slowmo_frames > 0 or cutin_frames > 0:
+		return
+	var f1_low := _is_one_hit_danger(fighter1, fighter2)
+	var f2_low := _is_one_hit_danger(fighter2, fighter1)
+	if not (f1_low or f2_low):
+		return
+	var f1_atk := _is_attack_committed(fighter1)
+	var f2_atk := _is_attack_committed(fighter2)
+	var dist := absf(fighter1.sim_pos.x - fighter2.sim_pos.x)
+	var mutual_melee := f1_atk and f2_atk and dist <= 310.0
+	var proj_clash := (f1_atk and _has_imminent_lethal_projectile(fighter2, fighter1)) \
+		or (f2_atk and _has_imminent_lethal_projectile(fighter1, fighter2))
+	if not (mutual_melee or proj_clash):
+		return
+
+	# Engage Tekken 7/8 Final-Hit Slow-Mo!
+	final_slowmo_frames = 56
+	_final_slowmo_tick = 0
+	final_slowmo_cooldown = 170
+	fighter1.sprite.speed_scale = 0.25
+	fighter2.sprite.speed_scale = 0.25
+	camera_rig.set_slowmo_zoom(0.22)
+	var mid := (fighter1.sim_pos + fighter2.sim_pos) * 0.5 + Vector2(0.0, -104.0)
+	CombatVfx.spawn_super_backdrop(effects, mid, Color(0.95, 0.24, 0.16), 0.72)
+	CombatVfx.spawn_shockwave_ring(effects, mid, Color(1.0, 0.86, 0.36), 210.0, 0.42, 1.0, 7.0)
+	hud.flash_screen(Color(1.0, 0.90, 0.52), 0.15)
+	AudioManager.play_sfx(&"special_ready", -3.0)
+
+
+func _end_final_slowmo() -> void:
+	final_slowmo_frames = 0
+	_final_slowmo_tick = 0
+	fighter1.sprite.speed_scale = 1.0
+	fighter2.sprite.speed_scale = 1.0
+	camera_rig.set_slowmo_zoom(0.0)
 
 
 # --- AAA Champion Signature Skills & Multi-Phase Ultimate Spectacles -------
@@ -380,8 +475,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
 			muzzle, Vector2(dir * 960.0, 0.0), Vector2(108, 30), 6.5, move_name,
 			{"scale": 1.28, "additive": true, "knockdown": move_name == &"forward_heavy",
-			 "hitstun": 13, "life_frames": 52, "meter_gain": 4.0,
-			 "trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
+				"hitstun": 13, "life_frames": 52, "meter_gain": 4.0,
+				"trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
 		attacker.sim_vel.x = -dir * 110.0
 		AudioManager.play_sfx(&"rifle")
 		return
@@ -715,8 +810,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
 					muzzle, Vector2(dir * 1850.0, 0.0), Vector2(240, 110), 22.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true, "scale": 2.2,
-					 "delay_frames": i * 4, "life_frames": 60, "knockdown": i == 1, "hitstun": 28,
-					 "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0), "impact_shatter": i == 1})
+						"delay_frames": i * 4, "life_frames": 60, "knockdown": i == 1, "hitstun": 28,
+						"trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0), "impact_shatter": i == 1})
 
 		&"julius_caesar":
 			# LEGION'S MARCH (Projectile/Summon Type):
@@ -728,8 +823,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					Vector2(attacker.sim_pos.x - dir * (24.0 + float(wave) * 32.0), Balance.FLOOR_Y + y_off),
 					Vector2(dir * 650.0, 0.0), Vector2(108, 156), 9.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false, "scale": 1.68,
-					 "delay_frames": wave * 5, "life_frames": 140, "knockdown": wave == 5, "hitstun": 28,
-					 "trail_type": &"dust", "trail_color": Color(1.0, 0.84, 0.35), "impact_shatter": wave == 5, "launch_pillar": wave == 5})
+						"delay_frames": wave * 5, "life_frames": 140, "knockdown": wave == 5, "hitstun": 28,
+						"trail_type": &"dust", "trail_color": Color(1.0, 0.84, 0.35), "impact_shatter": wave == 5, "launch_pillar": wave == 5})
 
 		&"musashi":
 			# TWO HEAVENS STRIKE (Melee/Rush Type — tracks Musashi's moving blade cleanly!):
@@ -743,11 +838,11 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_travel(attacker, "res://assets/sprites/fx/musashi_slash_frames.tres",
 					attacker.sim_pos + Vector2(dir * 38.0, sy), Vector2(dir * 260.0, 0.0), Vector2(185, 175), 10.0 if not is_finisher else 16.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(44.0, sy),
-					 "scale": 2.45 if is_finisher else 1.95, "rotation_deg": float(i % 2) * 28.0 - 14.0,
-					 "delay_frames": i * 4 + (3 if is_finisher else 0), "life_frames": 22,
-					 "knockdown": is_finisher, "hitstun": 28, "tint": col, "trail_color": col,
-					 "launch_slash": true, "launch_pillar": is_finisher, "impact_shatter": is_finisher})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(44.0, sy),
+						"scale": 2.45 if is_finisher else 1.95, "rotation_deg": float(i % 2) * 28.0 - 14.0,
+						"delay_frames": i * 4 + (3 if is_finisher else 0), "life_frames": 22,
+						"knockdown": is_finisher, "hitstun": 28, "tint": col, "trail_color": col,
+						"launch_slash": true, "launch_pillar": is_finisher, "impact_shatter": is_finisher})
 
 		&"leonidas":
 			# PHALANX CHARGE (One-By-One 16-Bit Pixel-Art Golden Spartan Spears + Ember Trails & Launch Bursts!):
@@ -778,14 +873,14 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					Vector2(175, 100) if not is_finisher else Vector2(230, 175),
 					float(sp["dmg"]), &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": false,
-					 "follow_owner_on_delay": true, "spawn_offset": off_v,
-					 "scale": float(sp["sc"]), "rotation_deg": float(sp["ang"]),
-					 "delay_frames": 1 + i * 3, "life_frames": 24,
-					 "knockdown": is_finisher, "hitstun": 30 if is_finisher else 26,
-					 "tint": Color.WHITE,
-					 "trail_type": &"fire", "trail_color": col_s,
-					 "launch_phalanx": true, "launch_pillar": is_finisher,
-					 "impact_shatter": is_finisher})
+						"follow_owner_on_delay": true, "spawn_offset": off_v,
+						"scale": float(sp["sc"]), "rotation_deg": float(sp["ang"]),
+						"delay_frames": 1 + i * 3, "life_frames": 24,
+						"knockdown": is_finisher, "hitstun": 30 if is_finisher else 26,
+						"tint": Color.WHITE,
+						"trail_type": &"fire", "trail_color": col_s,
+						"launch_phalanx": true, "launch_pillar": is_finisher,
+						"impact_shatter": is_finisher})
 
 		&"ragnar":
 			# VALHALLA'S CALL (Brutal 3-Hit Berserker Combo Ultimate -> SKY-LAUNCH COMBO EXTENDER!):
@@ -797,29 +892,29 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				attacker.sim_pos + Vector2(dir * 34.0, -102.0),
 				Vector2(dir * 460.0, 0.0), Vector2(185, 160), 11.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
-				 "follow_owner_on_delay": true, "spawn_offset": Vector2(36.0, -102.0),
-				 "scale": 1.85, "delay_frames": 2, "life_frames": 18,
-				 "knockdown": false, "hitstun": 34, "tint": Color(0.98, 0.72, 0.30),
-				 "trail_type": &"dust", "trail_color": Color(0.95, 0.64, 0.26), "launch_slash": true})
+					"follow_owner_on_delay": true, "spawn_offset": Vector2(36.0, -102.0),
+					"scale": 1.85, "delay_frames": 2, "life_frames": 18,
+					"knockdown": false, "hitstun": 34, "tint": Color(0.98, 0.72, 0.30),
+					"trail_type": &"dust", "trail_color": Color(0.95, 0.64, 0.26), "launch_slash": true})
 			# Strike 2: Mid-leap rising axe rip
 			_spawn_travel(attacker, "res://assets/sprites/fx/hit_spark_heavy_frames.tres",
 				attacker.sim_pos + Vector2(dir * 42.0, -112.0),
 				Vector2(dir * 480.0, 0.0), Vector2(205, 175), 12.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
-				 "follow_owner_on_delay": true, "spawn_offset": Vector2(44.0, -112.0),
-				 "scale": 2.05, "delay_frames": 9, "life_frames": 18,
-				 "knockdown": false, "hitstun": 36, "tint": Color(1.0, 0.56, 0.22),
-				 "trail_type": &"dust", "trail_color": Color(0.98, 0.56, 0.22), "launch_slash": true})
+					"follow_owner_on_delay": true, "spawn_offset": Vector2(44.0, -112.0),
+					"scale": 2.05, "delay_frames": 9, "life_frames": 18,
+					"knockdown": false, "hitstun": 36, "tint": Color(1.0, 0.56, 0.22),
+					"trail_type": &"dust", "trail_color": Color(0.98, 0.56, 0.22), "launch_slash": true})
 			# Strike 3: Colossal Valhalla Sky-Breaker Slam -> floor-locked so it ALWAYS hits standing, air, OR lying-down foes & launches sky-high!
 			_spawn_travel(attacker, "res://assets/sprites/fx/thor_shockwave_frames.tres",
 				Vector2(attacker.sim_pos.x + dir * 36.0, Balance.FLOOR_Y - 90.0),
 				Vector2(dir * 340.0, 0.0), Vector2(300, 220), 19.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
-				 "follow_owner_on_delay": true, "floor_locked": true, "spawn_offset": Vector2(36.0, -90.0),
-				 "scale": 2.45, "delay_frames": 16, "life_frames": 26,
-				 "knockdown": false, "launcher": true, "launch_vel": Vector2(130.0, -1180.0),
-				 "hitstun": 48, "hitstop": 12,
-				 "trail_type": &"dust", "trail_color": Color(0.96, 0.64, 0.24), "launch_slash": true, "impact_shatter": true})
+					"follow_owner_on_delay": true, "floor_locked": true, "spawn_offset": Vector2(36.0, -90.0),
+					"scale": 2.45, "delay_frames": 16, "life_frames": 26,
+					"knockdown": false, "launcher": true, "launch_vel": Vector2(130.0, -1180.0),
+					"hitstun": 48, "hitstop": 12,
+					"trail_type": &"dust", "trail_color": Color(0.96, 0.64, 0.24), "launch_slash": true, "impact_shatter": true})
 
 		&"lapu_lapu":
 			# KAMPILAN STORM (2-Stage Typhoon Leap + Cyclone Lunge — tracks Lapu-Lapu cleanly!):
@@ -832,11 +927,11 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					attacker.sim_pos + Vector2(dir * 32.0, sy),
 					Vector2(dir * (760.0 + float(i) * 55.0), 0.0), Vector2(150, 158), 12.0 if not is_finisher else 18.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(34.0, sy),
-					 "scale": 2.45 if is_finisher else (2.15 if is_stage2 else 1.95), "rotation_deg": float(i) * 14.0 - 16.0,
-					 "delay_frames": i * 6 + (3 if is_stage2 else 0), "life_frames": 86, "knockdown": is_finisher, "hitstun": 28,
-					 "trail_type": &"slash", "trail_color": Color(0.28, 0.94, 0.88),
-					 "launch_slash": true, "launch_pillar": is_finisher, "impact_shatter": is_finisher})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(34.0, sy),
+						"scale": 2.45 if is_finisher else (2.15 if is_stage2 else 1.95), "rotation_deg": float(i) * 14.0 - 16.0,
+						"delay_frames": i * 6 + (3 if is_stage2 else 0), "life_frames": 86, "knockdown": is_finisher, "hitstun": 28,
+						"trail_type": &"slash", "trail_color": Color(0.28, 0.94, 0.88),
+						"launch_slash": true, "launch_pillar": is_finisher, "impact_shatter": is_finisher})
 
 		&"thor":
 			# RAGNAROK MJOLNIR (God Boss — Storm Hammers + Tracking Sky Bolt + Earth Shatter!):
@@ -846,9 +941,9 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					attacker.sim_pos + Vector2(dir * 30.0, -118.0 + float(i) * 20.0), Vector2(dir * (760.0 + float(i) * 65.0), 60.0),
 					Vector2(118, 118), 11.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(32.0, -108.0 + float(i) * 18.0),
-					 "scale": 1.65, "delay_frames": i * 5, "life_frames": 82, "knockdown": false, "hitstun": 28,
-					 "trail_type": &"lightning", "trail_color": Color(0.42, 0.88, 1.0)})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(32.0, -108.0 + float(i) * 18.0),
+						"scale": 1.65, "delay_frames": i * 5, "life_frames": 82, "knockdown": false, "hitstun": 28,
+						"trail_type": &"lightning", "trail_color": Color(0.42, 0.88, 1.0)})
 			var tx := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0)
 			_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
 				"res://assets/sprites/fx/zeus_ground_electricity_frames.tres", clampf(tx, 95.0, stage.arena_width - 95.0), 13.0, 12, false)
@@ -856,9 +951,9 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				Vector2(attacker.sim_pos.x + dir * 56.0, Balance.FLOOR_Y - 68.0),
 				Vector2(dir * 340.0, 0.0), Vector2(240, 172), 18.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-				 "follow_owner_on_delay": true, "floor_locked": true, "spawn_offset": Vector2(56.0, -68.0),
-				 "scale": 2.4, "delay_frames": 18, "life_frames": 38, "knockdown": true,
-				 "trail_type": &"lightning", "trail_color": Color(0.42, 0.88, 1.0), "launch_pillar": true, "impact_shatter": true})
+					"follow_owner_on_delay": true, "floor_locked": true, "spawn_offset": Vector2(56.0, -68.0),
+					"scale": 2.4, "delay_frames": 18, "life_frames": 38, "knockdown": true,
+					"trail_type": &"lightning", "trail_color": Color(0.42, 0.88, 1.0), "launch_pillar": true, "impact_shatter": true})
 
 		&"susanoo":
 			# OROCHI TEMPEST (God Boss — Storm Flash Dash + 3 Serpent Waves + 2 Sword Waves!):
@@ -869,19 +964,19 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					attacker.sim_pos + Vector2(dir * 32.0, sy),
 					Vector2(dir * (760.0 + float(i) * 60.0), 0.0), Vector2(150, 138), 10.5, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(34.0, sy),
-					 "scale": 2.05, "delay_frames": i * 6, "life_frames": 86, "knockdown": false, "hitstun": 28,
-					 "trail_type": &"slash", "trail_color": Color(0.36, 0.82, 1.0), "launch_slash": true})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(34.0, sy),
+						"scale": 2.05, "delay_frames": i * 6, "life_frames": 86, "knockdown": false, "hitstun": 28,
+						"trail_type": &"slash", "trail_color": Color(0.36, 0.82, 1.0), "launch_slash": true})
 			for j in 2:
 				var is_end := (j == 1)
 				_spawn_travel(attacker, "res://assets/sprites/fx/susanoo_sword_wave_frames.tres",
 					attacker.sim_pos + Vector2(dir * 36.0, -104.0),
 					Vector2(dir * 860.0, 0.0), Vector2(156, 168), 13.5 if not is_end else 17.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(36.0, -104.0),
-					 "scale": 2.45 if is_end else 2.05, "delay_frames": 18 + j * 6, "life_frames": 76,
-					 "knockdown": is_end, "hitstun": 28, "trail_type": &"slash", "trail_color": Color(0.45, 0.72, 1.0),
-					 "launch_slash": true, "launch_pillar": is_end, "impact_shatter": is_end})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(36.0, -104.0),
+						"scale": 2.45 if is_end else 2.05, "delay_frames": 18 + j * 6, "life_frames": 76,
+						"knockdown": is_end, "hitstun": 28, "trail_type": &"slash", "trail_color": Color(0.45, 0.72, 1.0),
+						"launch_slash": true, "launch_pillar": is_end, "impact_shatter": is_end})
 
 		&"anubis":
 			# SCALES OF MA'AT (God Boss — Spectral Spirit Hands sweeping cleanly from point-blank!):
@@ -896,10 +991,10 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					attacker.sim_pos + Vector2(dir * 32.0, sy),
 					Vector2(dir * (700.0 + float(i) * 75.0), 0.0), Vector2(152, 156), 17.5 if not is_end else 25.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(34.0, sy),
-					 "scale": 2.35 if is_end else 1.95, "delay_frames": 4 + i * 7, "life_frames": 84,
-					 "knockdown": is_end, "hitstun": 28, "trail_type": &"fire", "trail_color": Color(0.76, 0.38, 0.96),
-					 "launch_pillar": is_end, "impact_shatter": is_end})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(34.0, sy),
+						"scale": 2.35 if is_end else 1.95, "delay_frames": 4 + i * 7, "life_frames": 84,
+						"knockdown": is_end, "hitstun": 28, "trail_type": &"fire", "trail_color": Color(0.76, 0.38, 0.96),
+						"launch_pillar": is_end, "impact_shatter": is_end})
 
 		&"crazy_horse":
 			# WARRIOR'S CHARGE (Plains Spirit Mustang Sprint -> Soaring War-Club Uppercut -> Meteor Slam!):
@@ -915,12 +1010,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					Vector2(dir * (620.0 if not is_finisher else 480.0), 0.0), Vector2(195, 175),
 					14.0 if not is_finisher else 22.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": false,
-					 "follow_owner_on_delay": true, "floor_locked": is_finisher, "spawn_offset": Vector2(74.0, sy),
-					 "scale": 2.65 if is_finisher else 2.20, "delay_frames": i * 6 + (2 if is_finisher else 0),
-					 "life_frames": 38, "knockdown": is_finisher, "hitstun": 30,
-					 "tint": Color.WHITE,
-					 "trail_type": &"dust", "trail_color": Color(0.96, 0.88, 0.62),
-					 "impact_shatter": is_finisher})
+						"follow_owner_on_delay": true, "floor_locked": is_finisher, "spawn_offset": Vector2(74.0, sy),
+						"scale": 2.65 if is_finisher else 2.20, "delay_frames": i * 6 + (2 if is_finisher else 0),
+						"life_frames": 38, "knockdown": is_finisher, "hitstun": 30,
+						"tint": Color.WHITE,
+						"trail_type": &"dust", "trail_color": Color(0.96, 0.88, 0.62),
+						"impact_shatter": is_finisher})
 
 		_:
 			# NAI KHANOM TOM (Ten Champions Flurry — advancing Muay Boran blitz -> Blazing Golden Tiger Roar!):
@@ -938,12 +1033,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					Vector2(dir * (480.0 if is_tiger else 390.0), 0.0), Vector2(175, 165) if is_finisher else Vector2(158, 152),
 					6.5 if not is_finisher else 16.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": not is_tiger,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(72.0 if is_tiger else 54.0, y_var),
-					 "scale": (2.65 if is_finisher else 2.15) if is_tiger else 1.18,
-					 "delay_frames": i * 3, "life_frames": 38 if is_tiger else 16,
-					 "knockdown": is_finisher, "hitstun": 26, "tint": col,
-					 "trail_type": &"dust", "trail_color": Color(1.0, 0.68, 0.24),
-					 "impact_shatter": is_finisher})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(72.0 if is_tiger else 54.0, y_var),
+						"scale": (2.65 if is_finisher else 2.15) if is_tiger else 1.18,
+						"delay_frames": i * 3, "life_frames": 38 if is_tiger else 16,
+						"knockdown": is_finisher, "hitstun": 26, "tint": col,
+						"trail_type": &"dust", "trail_color": Color(1.0, 0.68, 0.24),
+						"impact_shatter": is_finisher})
 
 	# OVERDRIVE SHOWDOWN ENHANCEMENT! During an Ultimate Clash, BOTH fighters unleash
 	# an AWAKENED, massively stronger version of their Ultimate with bonus waves & anime Impact Frames!
@@ -979,35 +1074,35 @@ func _spawn_overdrive_clash_bonus(attacker: Fighter) -> void:
 			_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
 				muzzle, Vector2(dir * 2100.0, 0.0), Vector2(300, 145), 18.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true, "scale": 2.9,
-				 "delay_frames": 9, "life_frames": 60, "knockdown": true, "hitstun": 32,
-				 "trail_type": &"frost", "trail_color": Color(1.0, 0.94, 0.56), "impact_shatter": true})
+					"delay_frames": 9, "life_frames": 60, "knockdown": true, "hitstun": 32,
+					"trail_type": &"frost", "trail_color": Color(1.0, 0.94, 0.56), "impact_shatter": true})
 		&"julius_caesar":
 			for k in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/caesar_legionary_frames.tres",
 					Vector2(attacker.sim_pos.x - dir * (20.0 + float(k) * 40.0), Balance.FLOOR_Y - 82.0),
 					Vector2(dir * 780.0, 0.0), Vector2(138, 178), 11.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false, "scale": 2.05,
-					 "delay_frames": 22 + k * 5, "life_frames": 135, "knockdown": k == 1, "hitstun": 30,
-					 "trail_type": &"dust", "trail_color": Color(1.0, 0.88, 0.38), "impact_shatter": true})
+						"delay_frames": 22 + k * 5, "life_frames": 135, "knockdown": k == 1, "hitstun": 30,
+						"trail_type": &"dust", "trail_color": Color(1.0, 0.88, 0.38), "impact_shatter": true})
 		&"musashi":
 			for k in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/musashi_slash_frames.tres",
 					attacker.sim_pos + Vector2(dir * 42.0, -104.0), Vector2(dir * 380.0, 0.0), Vector2(245, 215), 14.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(46.0, -104.0),
-					 "scale": 2.95, "rotation_deg": -24.0 if k == 0 else 24.0,
-					 "delay_frames": 18 + k * 5, "life_frames": 24, "knockdown": k == 1, "hitstun": 32,
-					 "tint": Color(1.0, 0.30, 0.32), "trail_color": Color(1.0, 0.32, 0.34), "launch_slash": true, "impact_shatter": true})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(46.0, -104.0),
+						"scale": 2.95, "rotation_deg": -24.0 if k == 0 else 24.0,
+						"delay_frames": 18 + k * 5, "life_frames": 24, "knockdown": k == 1, "hitstun": 32,
+						"tint": Color(1.0, 0.30, 0.32), "trail_color": Color(1.0, 0.32, 0.34), "launch_slash": true, "impact_shatter": true})
 		&"ragnar":
 			_spawn_travel(attacker, "res://assets/sprites/fx/thor_shockwave_frames.tres",
 				Vector2(attacker.sim_pos.x + dir * 48.0, Balance.FLOOR_Y - 96.0),
 				Vector2(dir * 520.0, 0.0), Vector2(340, 250), 16.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-				 "follow_owner_on_delay": true, "floor_locked": true, "spawn_offset": Vector2(48.0, -96.0),
-				 "scale": 3.0, "delay_frames": 22, "life_frames": 30,
-				 "knockdown": false, "launcher": true, "launch_vel": Vector2(145.0, -1240.0),
-				 "hitstun": 50, "hitstop": 12, "trail_type": &"fire", "trail_color": Color(1.0, 0.62, 0.20),
-				 "launch_slash": true, "impact_shatter": true})
+					"follow_owner_on_delay": true, "floor_locked": true, "spawn_offset": Vector2(48.0, -96.0),
+					"scale": 3.0, "delay_frames": 22, "life_frames": 30,
+					"knockdown": false, "launcher": true, "launch_vel": Vector2(145.0, -1240.0),
+					"hitstun": 50, "hitstop": 12, "trail_type": &"fire", "trail_color": Color(1.0, 0.62, 0.20),
+					"launch_slash": true, "impact_shatter": true})
 		&"leonidas":
 			# Awakened One-By-One 16-Bit Golden Spear Storm during Overdrive Clash!
 			var od_offs: Array[Vector2] = [
@@ -1022,21 +1117,21 @@ func _spawn_overdrive_clash_bonus(attacker: Fighter) -> void:
 					Vector2(dir * 920.0, 260.0 if od_angs[k] > 10.0 else 0.0),
 					Vector2(215, 155), 6.0 if not is_end else 10.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
-					 "follow_owner_on_delay": true, "spawn_offset": od_offs[k],
-					 "scale": 3.05 if is_end else 2.45, "rotation_deg": od_angs[k],
-					 "delay_frames": 27 + k * 3, "life_frames": 24,
-					 "knockdown": is_end, "hitstun": 30, "tint": Color.WHITE,
-					 "trail_type": &"fire", "trail_color": Color(1.0, 0.84, 0.30),
-					 "launch_phalanx": true, "launch_pillar": is_end,
-					 "impact_shatter": is_end})
+						"follow_owner_on_delay": true, "spawn_offset": od_offs[k],
+						"scale": 3.05 if is_end else 2.45, "rotation_deg": od_angs[k],
+						"delay_frames": 27 + k * 3, "life_frames": 24,
+						"knockdown": is_end, "hitstun": 30, "tint": Color.WHITE,
+						"trail_type": &"fire", "trail_color": Color(1.0, 0.84, 0.30),
+						"launch_phalanx": true, "launch_pillar": is_end,
+						"impact_shatter": is_end})
 		&"lapu_lapu":
 			for k in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_arc_frames.tres",
 					attacker.sim_pos + Vector2(dir * 38.0, -102.0), Vector2(dir * 940.0, 0.0), Vector2(210, 195), 13.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(38.0, -102.0),
-					 "scale": 2.85, "delay_frames": 21 + k * 5, "life_frames": 84, "knockdown": k == 1, "hitstun": 30,
-					 "trail_type": &"slash", "trail_color": Color(0.32, 0.98, 0.92), "launch_slash": true, "impact_shatter": true})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(38.0, -102.0),
+						"scale": 2.85, "delay_frames": 21 + k * 5, "life_frames": 84, "knockdown": k == 1, "hitstun": 30,
+						"trail_type": &"slash", "trail_color": Color(0.32, 0.98, 0.92), "launch_slash": true, "impact_shatter": true})
 		&"thor":
 			var tx := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0)
 			_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
@@ -1045,34 +1140,34 @@ func _spawn_overdrive_clash_bonus(attacker: Fighter) -> void:
 			_spawn_travel(attacker, "res://assets/sprites/fx/susanoo_sword_wave_frames.tres",
 				attacker.sim_pos + Vector2(dir * 40.0, -106.0), Vector2(dir * 980.0, 0.0), Vector2(225, 210), 17.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-				 "follow_owner_on_delay": true, "spawn_offset": Vector2(40.0, -106.0),
-				 "scale": 3.0, "delay_frames": 27, "life_frames": 80, "knockdown": true, "hitstun": 32,
-				 "trail_type": &"slash", "trail_color": Color(0.45, 0.88, 1.0), "launch_slash": true, "impact_shatter": true})
+					"follow_owner_on_delay": true, "spawn_offset": Vector2(40.0, -106.0),
+					"scale": 3.0, "delay_frames": 27, "life_frames": 80, "knockdown": true, "hitstun": 32,
+					"trail_type": &"slash", "trail_color": Color(0.45, 0.88, 1.0), "launch_slash": true, "impact_shatter": true})
 		&"anubis":
 			_spawn_travel(attacker, "res://assets/sprites/fx/anubis_spirit_hand_frames.tres",
 				attacker.sim_pos + Vector2(dir * 38.0, -100.0), Vector2(dir * 860.0, 0.0), Vector2(215, 200), 18.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-				 "follow_owner_on_delay": true, "spawn_offset": Vector2(38.0, -100.0),
-				 "scale": 2.9, "delay_frames": 22, "life_frames": 86, "knockdown": true, "hitstun": 32,
-				 "trail_type": &"fire", "trail_color": Color(0.84, 0.42, 1.0), "impact_shatter": true})
+					"follow_owner_on_delay": true, "spawn_offset": Vector2(38.0, -100.0),
+					"scale": 2.9, "delay_frames": 22, "life_frames": 86, "knockdown": true, "hitstun": 32,
+					"trail_type": &"fire", "trail_color": Color(0.84, 0.42, 1.0), "impact_shatter": true})
 		&"crazy_horse":
 			for k in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/crazyhorse_spirit_charge_frames.tres",
 					attacker.sim_pos + Vector2(dir * 72.0, -102.0), Vector2(dir * 720.0, 0.0), Vector2(230, 200), 14.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(72.0, -102.0),
-					 "scale": 2.85, "delay_frames": 18 + k * 5, "life_frames": 38, "knockdown": k == 1, "hitstun": 32,
-					 "tint": Color.WHITE, "trail_type": &"dust", "trail_color": Color(0.98, 0.88, 0.56),
-					 "impact_shatter": true})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(72.0, -102.0),
+						"scale": 2.85, "delay_frames": 18 + k * 5, "life_frames": 38, "knockdown": k == 1, "hitstun": 32,
+						"tint": Color.WHITE, "trail_type": &"dust", "trail_color": Color(0.98, 0.88, 0.56),
+						"impact_shatter": true})
 		_:
 			for k in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/naikhanomtom_tiger_aura_frames.tres",
 					attacker.sim_pos + Vector2(dir * 70.0, -104.0), Vector2(dir * 540.0, 0.0), Vector2(220, 195), 12.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(70.0, -104.0),
-					 "scale": 2.75, "delay_frames": 20 + k * 4, "life_frames": 36, "knockdown": k == 1, "hitstun": 30,
-					 "tint": Color.WHITE, "trail_type": &"dust", "trail_color": Color(1.0, 0.62, 0.24),
-					 "impact_shatter": true})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(70.0, -104.0),
+						"scale": 2.75, "delay_frames": 20 + k * 4, "life_frames": 36, "knockdown": k == 1, "hitstun": 30,
+						"tint": Color.WHITE, "trail_type": &"dust", "trail_color": Color(1.0, 0.62, 0.24),
+						"impact_shatter": true})
 
 
 func _spawn_travel(attacker: Fighter, fx_path: String, pos: Vector2, vel: Vector2, size: Vector2, dmg: float, move_id: StringName, opts: Dictionary) -> void:
@@ -1183,6 +1278,8 @@ func _resolve_projectile_hits() -> void:
 		var res := p.check_hit(target)
 		if res == &"":
 			continue
+		if final_slowmo_frames > 0:
+			_end_final_slowmo()
 		var blocked := res == &"block"
 		var hs := target.receive_projectile_hit(p.owner_fighter, p, blocked, sim_frame)
 		p.register_contact()
@@ -1262,6 +1359,8 @@ func _resolve_combat() -> void:
 
 
 func _apply_combat_outcome(attacker: Fighter, defender: Fighter, outcome: StringName) -> void:
+	if outcome != &"" and final_slowmo_frames > 0:
+		_end_final_slowmo()
 	match outcome:
 		&"grab":
 			attacker.start_seize_lock(defender)
@@ -1341,6 +1440,9 @@ func export_state() -> Dictionary:
 		"cutin_frames": cutin_frames,
 		"ultimate_showdown_frames": ultimate_showdown_frames,
 		"ko_slowmo_frames": ko_slowmo_frames,
+		"final_slowmo_frames": final_slowmo_frames,
+		"final_slowmo_tick": _final_slowmo_tick,
+		"final_slowmo_cooldown": final_slowmo_cooldown,
 		"round_manager": round_manager.export_state(),
 		"fighter1": fighter1.export_state(),
 		"fighter2": fighter2.export_state(),
@@ -1353,6 +1455,9 @@ func import_state(data: Dictionary) -> void:
 	cutin_frames = data["cutin_frames"]
 	ultimate_showdown_frames = int(data.get("ultimate_showdown_frames", 0))
 	ko_slowmo_frames = data["ko_slowmo_frames"]
+	final_slowmo_frames = int(data.get("final_slowmo_frames", 0))
+	_final_slowmo_tick = int(data.get("final_slowmo_tick", 0))
+	final_slowmo_cooldown = int(data.get("final_slowmo_cooldown", 0))
 	round_manager.import_state(data["round_manager"])
 	fighter1.import_state(data["fighter1"])
 	fighter2.import_state(data["fighter2"])

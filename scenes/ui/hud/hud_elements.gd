@@ -1,21 +1,157 @@
 class_name HudElements
 extends RefCounted
-## Custom-drawn AAA fighting-game HUD micro-widgets (no flat debug boxes!):
+## Custom-drawn AAA fighting-game HUD micro-widgets & Kinetic Typography helpers:
 ## - RoundGem: faceted crimson-gold diamond round-win emblem
 ## - SkillPip: chamfered obsidian-and-gold tactical skill badge with countdown
 ## - ComboPlate: slanted crimson-and-gold fighting-game combo slash banner
+## - kinetic_display / kinetic_name / studio_caps / apply_aaa_style / apply_metallic_sheen
+
+const _TEXT_SHADER_CODE := """shader_type canvas_item;
+uniform vec4 top_color : source_color = vec4(1.0, 0.97, 0.80, 1.0);
+uniform vec4 mid_color : source_color = vec4(0.98, 0.78, 0.30, 1.0);
+uniform vec4 bot_color : source_color = vec4(0.76, 0.44, 0.12, 1.0);
+uniform float sheen_speed = 1.65;
+uniform float sheen_strength = 0.55;
+uniform float pulse_amount = 0.0;
+uniform float text_height = 48.0;
+varying vec2 v_local_pos;
+void vertex() {
+	v_local_pos = VERTEX;
+}
+void fragment() {
+	vec4 tex = texture(TEXTURE, UV);
+	vec4 base = tex * COLOR;
+	if (base.a < 0.01) {
+		discard;
+	}
+	float lum = dot(base.rgb, vec3(0.299, 0.587, 0.114));
+	float fill_mask = smoothstep(0.22, 0.48, lum);
+	float gy = clamp(v_local_pos.y / max(text_height, 8.0), 0.0, 1.0);
+	vec3 grad = mix(top_color.rgb, mid_color.rgb, smoothstep(0.0, 0.55, gy));
+	grad = mix(grad, bot_color.rgb, smoothstep(0.45, 1.0, gy));
+	float sweep_pos = mod(TIME * sheen_speed, 3.6) - 0.8;
+	float diag = v_local_pos.x * 0.0022 - v_local_pos.y * 0.0018;
+	float band = exp(-pow((diag - sweep_pos) * 5.2, 2.0));
+	float pulse = 1.0 + sin(TIME * 7.0) * pulse_amount;
+	vec3 lit = grad * pulse + vec3(1.0, 0.98, 0.90) * band * sheen_strength;
+	COLOR = vec4(mix(base.rgb, lit, fill_mask), base.a);
+}
+"""
+
+static var _base_font: Font
+static var _text_shader: Shader
+static var _display_font: FontVariation
+static var _name_font: FontVariation
+static var _caps_font: FontVariation
+
+
+static func _get_base_font() -> Font:
+	if _base_font == null:
+		_base_font = load("res://assets/fonts/DejaVuSansCondensed-Bold.ttf") as Font
+	return _base_font
+
+
+static func _get_text_shader() -> Shader:
+	if _text_shader == null:
+		_text_shader = Shader.new()
+		_text_shader.code = _TEXT_SHADER_CODE
+	return _text_shader
+
+
+static func kinetic_display() -> FontVariation:
+	if _display_font == null:
+		_display_font = FontVariation.new()
+		_display_font.base_font = _get_base_font()
+		_display_font.variation_embolden = 0.24
+		_display_font.variation_transform = Transform2D(Vector2(1.0, 0.0), Vector2(-0.16, 1.0), Vector2.ZERO)
+		_display_font.spacing_glyph = 2
+	return _display_font
+
+
+static func kinetic_name() -> FontVariation:
+	if _name_font == null:
+		_name_font = FontVariation.new()
+		_name_font.base_font = _get_base_font()
+		_name_font.variation_embolden = 0.14
+		_name_font.variation_transform = Transform2D(Vector2(1.0, 0.0), Vector2(-0.11, 1.0), Vector2.ZERO)
+		_name_font.spacing_glyph = 1
+	return _name_font
+
+
+static func studio_caps() -> FontVariation:
+	if _caps_font == null:
+		_caps_font = FontVariation.new()
+		_caps_font.base_font = _get_base_font()
+		_caps_font.variation_embolden = 0.08
+		_caps_font.spacing_glyph = 1
+	return _caps_font
+
+
+static func apply_aaa_style(
+	label: Label,
+	font_var: FontVariation,
+	size_px: int,
+	outline_px: int = 8,
+	shadow_off: Vector2 = Vector2(3.0, 4.0)
+) -> void:
+	label.add_theme_font_override("font", font_var)
+	label.add_theme_font_size_override("font_size", size_px)
+	label.add_theme_color_override("font_outline_color", Color(0.025, 0.02, 0.04, 1.0))
+	label.add_theme_constant_override("outline_size", outline_px)
+	label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.78))
+	label.add_theme_constant_override("shadow_offset_x", int(shadow_off.x))
+	label.add_theme_constant_override("shadow_offset_y", int(shadow_off.y))
+	label.add_theme_constant_override("shadow_outline_size", maxi(2, outline_px / 2))
+
+
+static func apply_metallic_sheen(
+	label: Label,
+	top_col: Color = Color(1.0, 0.97, 0.80),
+	mid_col: Color = Color(0.98, 0.76, 0.28),
+	bot_col: Color = Color(0.76, 0.42, 0.10),
+	speed: float = 1.55,
+	strength: float = 0.52,
+	pulse: float = 0.0,
+	height_px: float = 48.0
+) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = _get_text_shader()
+	mat.set_shader_parameter(&"top_color", top_col)
+	mat.set_shader_parameter(&"mid_color", mid_col)
+	mat.set_shader_parameter(&"bot_color", bot_col)
+	mat.set_shader_parameter(&"sheen_speed", speed)
+	mat.set_shader_parameter(&"sheen_strength", strength)
+	mat.set_shader_parameter(&"pulse_amount", pulse)
+	mat.set_shader_parameter(&"text_height", height_px)
+	label.material = mat
+	return mat
 
 
 class RoundGem extends Control:
 	var won := false
+	var _time := 0.0
+	var _pop := 0.0
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(22.0, 20.0)
+		pivot_offset = Vector2(11.0, 10.0)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func set_won(value: bool) -> void:
 		if won != value:
+			var newly := value and not won
 			won = value
+			if newly:
+				_pop = 1.0
+				scale = Vector2(1.55, 1.55)
+				var tw := create_tween()
+				tw.tween_property(self, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			queue_redraw()
+
+	func _process(delta: float) -> void:
+		if won or _pop > 0.0:
+			_time += delta
+			_pop = maxf(0.0, _pop - delta * 2.8)
 			queue_redraw()
 
 	func _draw() -> void:
@@ -46,12 +182,15 @@ class RoundGem extends Control:
 				Color(1.0, 0.72, 0.34), Color(0.92, 0.24, 0.16),
 				Color(0.54, 0.06, 0.08), Color(0.92, 0.24, 0.16),
 			]))
-			# Bright top specular facet glint
+			# Animated living specular facet glint + golden ring burst when newly won
+			var glint_a := 0.55 + 0.35 * sin(_time * 4.5)
 			var glint := PackedVector2Array([
 				Vector2(cx, cy - ry + 3.2), Vector2(cx + 3.4, cy - 1.0),
 				Vector2(cx, cy + 0.5), Vector2(cx - 3.4, cy - 1.0),
 			])
-			draw_colored_polygon(glint, Color(1.0, 0.96, 0.80, 0.72))
+			draw_colored_polygon(glint, Color(1.0, 0.96, 0.80, glint_a))
+			if _pop > 0.0:
+				draw_arc(Vector2(cx, cy), 9.0 + (1.0 - _pop) * 10.0, 0.0, TAU, 20, Color(1.0, 0.90, 0.42, _pop * 0.9), 2.2, true)
 		else:
 			draw_polygon(inner, PackedColorArray([
 				Color(0.14, 0.15, 0.20, 0.96), Color(0.08, 0.09, 0.12, 0.96),
@@ -62,26 +201,41 @@ class RoundGem extends Control:
 class SkillPip extends Control:
 	var ready_state := true
 	var label_node: Label
+	var _flash := 0.0
+	var _time := 0.0
 
 	func _init(tag_text: String) -> void:
 		custom_minimum_size = Vector2(52.0, 22.0)
+		pivot_offset = Vector2(26.0, 11.0)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label_node = Label.new()
 		label_node.set_anchors_preset(Control.PRESET_FULL_RECT)
 		label_node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label_node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label_node.add_theme_font_size_override("font_size", 11)
-		label_node.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.04, 1.0))
-		label_node.add_theme_constant_override("outline_size", 3)
+		HudElements.apply_aaa_style(label_node, HudElements.studio_caps(), 11, 3, Vector2(1, 1))
 		label_node.text = tag_text
 		add_child(label_node)
 
 	func set_state(is_ready: bool, display_text: String) -> void:
+		var became_ready := is_ready and not ready_state
 		ready_state = is_ready
 		label_node.text = display_text
 		label_node.add_theme_color_override("font_color",
 			Color(0.98, 0.93, 0.78) if is_ready else Color(0.56, 0.58, 0.64))
+		if became_ready:
+			_flash = 1.0
+			scale = Vector2(1.24, 1.24)
+			var tw := create_tween()
+			tw.tween_property(self, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		queue_redraw()
+
+	func _process(delta: float) -> void:
+		_time += delta
+		if _flash > 0.0:
+			_flash = maxf(0.0, _flash - delta * 3.5)
+			queue_redraw()
+		elif ready_state:
+			queue_redraw()
 
 	func _draw() -> void:
 		var w := size.x
@@ -107,8 +261,9 @@ class SkillPip extends Control:
 			]))
 			var loop := inner.duplicate()
 			loop.append(inner[0])
-			draw_polyline(loop, Color(0.88, 0.66, 0.24, 0.96), 1.5, true)
-			draw_line(Vector2(c + 2.0, b + 1.0), Vector2(w - c - 2.0, b + 1.0), Color(1.0, 0.95, 0.74, 0.65), 1.0)
+			var pulse := 0.5 + 0.5 * sin(_time * 3.0)
+			draw_polyline(loop, Color(0.92, 0.70, 0.26, 0.82 + 0.18 * pulse).lerp(Color.WHITE, _flash * 0.8), 1.6, true)
+			draw_line(Vector2(c + 2.0, b + 1.0), Vector2(w - c - 2.0, b + 1.0), Color(1.0, 0.96, 0.78, 0.55 + 0.35 * pulse + _flash * 0.4), 1.2)
 		else:
 			draw_colored_polygon(inner, Color(0.06, 0.065, 0.085, 0.88))
 			var loop := inner.duplicate()
@@ -119,42 +274,51 @@ class SkillPip extends Control:
 class ComboPlate extends Control:
 	var is_right := false
 	var tier_color := Color(0.95, 0.74, 0.22)
+	var combo_val := 0
+	var _time := 0.0
 	var num_label: Label
 	var sub_label: Label
 
 	func _init(right_aligned: bool) -> void:
 		is_right = right_aligned
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		size = Vector2(228.0, 74.0)
-		pivot_offset = Vector2(228.0 if right_aligned else 0.0, 37.0)
+		size = Vector2(236.0, 76.0)
+		pivot_offset = Vector2(236.0 if right_aligned else 0.0, 38.0)
 
 		num_label = Label.new()
 		num_label.offset_left = 14.0
-		num_label.offset_right = 214.0
-		num_label.offset_top = 2.0
-		num_label.offset_bottom = 48.0
+		num_label.offset_right = 222.0
+		num_label.offset_top = 0.0
+		num_label.offset_bottom = 50.0
 		num_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right_aligned else HORIZONTAL_ALIGNMENT_LEFT
 		num_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		num_label.add_theme_font_size_override("font_size", 38)
-		num_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.56))
-		num_label.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.03, 1.0))
-		num_label.add_theme_constant_override("outline_size", 9)
+		HudElements.apply_aaa_style(num_label, HudElements.kinetic_display(), 40, 10, Vector2(3, 4))
+		HudElements.apply_metallic_sheen(num_label, Color(1.0, 0.98, 0.84), Color(1.0, 0.78, 0.24), Color(0.82, 0.34, 0.10), 2.2, 0.62, 0.06, 46.0)
 		add_child(num_label)
 
 		sub_label = Label.new()
 		sub_label.offset_left = 16.0
-		sub_label.offset_right = 212.0
-		sub_label.offset_top = 46.0
-		sub_label.offset_bottom = 68.0
+		sub_label.offset_right = 220.0
+		sub_label.offset_top = 48.0
+		sub_label.offset_bottom = 70.0
 		sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right_aligned else HORIZONTAL_ALIGNMENT_LEFT
 		sub_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		sub_label.add_theme_font_size_override("font_size", 14)
+		HudElements.apply_aaa_style(sub_label, HudElements.studio_caps(), 13, 5, Vector2(2, 2))
 		sub_label.add_theme_color_override("font_color", Color(0.98, 0.94, 0.86))
-		sub_label.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.03, 1.0))
-		sub_label.add_theme_constant_override("outline_size", 4)
 		add_child(sub_label)
 
+	func _process(delta: float) -> void:
+		if not visible:
+			return
+		_time += delta
+		if combo_val >= 4:
+			num_label.position.x = sin(_time * 42.0) * (1.8 if combo_val >= 6 else 0.9)
+		else:
+			num_label.position.x = 0.0
+		queue_redraw()
+
 	func set_combo(count: int) -> void:
+		combo_val = count
 		num_label.text = "%d HITS" % count
 		if count >= 6:
 			sub_label.text = "GODLIKE COMBO"

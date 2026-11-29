@@ -6,17 +6,18 @@ extends Camera2D
 ## - Supports dramatic Ultimate focus lock-on zoom (zooms right onto the caster!).
 ## - Punches zoom & adds trauma-based screen shake on Parries, Counters, Ultimates & K.O.s.
 
-const VIEW_CENTRE_Y := 436.0
-const MIN_ZOOM := 1.14
-const CLOSE_ZOOM := 1.28
+const VIEW_CENTRE_Y := 424.0
+const MIN_ZOOM := 1.06
+const CLOSE_ZOOM := 1.16
 
 var _a: Node2D
 var _b: Node2D
 var _shake_trauma := 0.0
 var _zoom_punch := 0.0
+var _slowmo_zoom := 0.0
 var _focus_node: Node2D
 var _focus_timer := 0.0
-var _focus_zoom := 1.46
+var _focus_zoom := 1.44
 var _shake_rng := RandomNumberGenerator.new()
 
 
@@ -38,6 +39,7 @@ func follow(a: Node2D, b: Node2D, arena_width: float) -> void:
 	offset = Vector2.ZERO
 	_shake_trauma = 0.0
 	_zoom_punch = 0.0
+	_slowmo_zoom = 0.0
 	reset_smoothing()
 	make_current()
 
@@ -50,8 +52,12 @@ func punch_zoom(amount: float) -> void:
 	_zoom_punch = maxf(_zoom_punch, amount)
 
 
+func set_slowmo_zoom(amount: float) -> void:
+	_slowmo_zoom = clampf(amount, 0.0, 0.30)
+
+
 ## Dramatically locks onto a fighter during Ultimate ignition for Tekken/SF cutscene punch!
-func focus_on(target: Node2D, dur: float = 0.85, zoom_val: float = 1.46) -> void:
+func focus_on(target: Node2D, dur: float = 0.85, zoom_val: float = 1.44) -> void:
 	_focus_node = target
 	_focus_timer = dur
 	_focus_zoom = zoom_val
@@ -60,6 +66,7 @@ func focus_on(target: Node2D, dur: float = 0.85, zoom_val: float = 1.46) -> void
 func clear_focus() -> void:
 	_focus_node = null
 	_focus_timer = 0.0
+	_slowmo_zoom = 0.0
 
 
 func _process(delta: float) -> void:
@@ -77,10 +84,10 @@ func _process(delta: float) -> void:
 		else:
 			target_pos = _target()
 			var dist := absf(_a.global_position.x - _b.global_position.x)
-			var close_t := clampf(1.0 - (dist - 190.0) / 560.0, 0.0, 1.0)
+			var close_t := clampf(1.0 - (dist - 210.0) / 580.0, 0.0, 1.0)
 			var base_z := lerpf(MIN_ZOOM, CLOSE_ZOOM, close_t)
 			_zoom_punch = maxf(_zoom_punch - delta * 0.44, 0.0)
-			desired_zoom = clampf(base_z + _zoom_punch, MIN_ZOOM, 1.42)
+			desired_zoom = clampf(base_z + _zoom_punch + _slowmo_zoom, MIN_ZOOM, 1.42)
 
 		global_position = global_position.lerp(target_pos, clampf(delta * 10.5, 0.0, 1.0))
 		var cur := lerpf(zoom.x, desired_zoom, clampf(delta * 10.0, 0.0, 1.0))

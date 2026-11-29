@@ -7,6 +7,7 @@
 [sub_resource type="StyleBoxEmpty" id="StyleBoxFlat_intro"]
 
 [node name="HUD" type="CanvasLayer" unique_id=569531670]
+layer = 5
 script = ExtResource("1_hud")
 
 [node name="Root" type="Control" parent="." unique_id=266636168]
@@ -136,7 +137,7 @@ theme_override_colors/font_color = Color(1, 0.9, 0.42, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.04, 1)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 15
-text = "MAX  •  [T]"
+text = "MAX  [T]"
 vertical_alignment = 1
 
 [node name="ReadyLabel2" type="Label" parent="Root" unique_id=1263277184]
@@ -149,7 +150,7 @@ theme_override_colors/font_color = Color(1, 0.9, 0.42, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.04, 1)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 15
-text = "[L / ENTER]  •  MAX"
+text = "[ENTER / NUM]  MAX"
 horizontal_alignment = 2
 vertical_alignment = 1
 
