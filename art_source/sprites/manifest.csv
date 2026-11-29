@@ -24,8 +24,8 @@ sheets/leonidas/crouch_heavy.png,leonidas,crouch_heavy,4,2x2,light gray,yes
 sheets/leonidas/skill_ground.png,leonidas,skill_ground,6,3x2,light gray,yes
 sheets/leonidas/skill_air.png,leonidas,skill_air,6,3x2,light gray,yes
 sheets/leonidas/skill_low.png,leonidas,skill_low,5,3 top + 2 bottom,light gray,yes
-sheets/leonidas/ultimate_1.png,leonidas,ultimate_1,5,3 top + 2 bottom,light gray,yes
-sheets/leonidas/ultimate_2.png,leonidas,ultimate_2,5,3 top + 2 bottom,light gray,yes
+sheets/leonidas/ultimate_1.png,leonidas,ultimate_1,5,3 top + 2 bottom,light gray,no
+sheets/leonidas/ultimate_2.png,leonidas,ultimate_2,5,3 top + 2 bottom,light gray,no
 sheets/caesar/cutin.png,caesar,cutin,1,single image,light gray,no
 sheets/caesar/idle.png,caesar,idle,4,2x2,light gray,no
 sheets/caesar/walk.png,caesar,walk,6,3x2,light gray,no
@@ -51,7 +51,7 @@ sheets/caesar/crouch_heavy.png,caesar,crouch_heavy,4,2x2,light gray,yes
 sheets/caesar/skill_ground.png,caesar,skill_ground,6,3x2,light gray,yes
 sheets/caesar/skill_air.png,caesar,skill_air,6,3x2,light gray,yes
 sheets/caesar/skill_low.png,caesar,skill_low,5,3 top + 2 bottom,light gray,yes
-sheets/caesar/ultimate_1.png,caesar,ultimate_1,5,3 top + 2 bottom,light gray,yes
+sheets/caesar/ultimate_1.png,caesar,ultimate_1,5,3 top + 2 bottom,light gray,no
 sheets/caesar/ultimate_2.png,caesar,ultimate_2,5,3 top + 2 bottom,light gray,yes
 sheets/ragnar/cutin.png,ragnar,cutin,1,single image,light gray,no
 sheets/ragnar/idle.png,ragnar,idle,4,2x2,light gray,no
@@ -78,7 +78,7 @@ sheets/ragnar/crouch_heavy.png,ragnar,crouch_heavy,4,2x2,light gray,yes
 sheets/ragnar/skill_ground.png,ragnar,skill_ground,6,3x2,light gray,no
 sheets/ragnar/skill_air.png,ragnar,skill_air,6,3x2,light gray,yes
 sheets/ragnar/skill_low.png,ragnar,skill_low,5,3 top + 2 bottom,light gray,yes
-sheets/ragnar/ultimate_1.png,ragnar,ultimate_1,5,3 top + 2 bottom,light gray,yes
+sheets/ragnar/ultimate_1.png,ragnar,ultimate_1,5,3 top + 2 bottom,light gray,no
 sheets/ragnar/ultimate_2.png,ragnar,ultimate_2,5,3 top + 2 bottom,light gray,yes
 sheets/musashi/cutin.png,musashi,cutin,1,single image,light gray,no
 sheets/musashi/idle.png,musashi,idle,4,2x2,light gray,no
@@ -187,7 +187,7 @@ sheets/naikhanomtom/skill_ground.png,naikhanomtom,skill_ground,6,3x2,light gray,
 sheets/naikhanomtom/skill_air.png,naikhanomtom,skill_air,6,3x2,light gray,no
 sheets/naikhanomtom/skill_low.png,naikhanomtom,skill_low,5,3 top + 2 bottom,light gray,no
 sheets/naikhanomtom/ultimate_1.png,naikhanomtom,ultimate_1,5,3 top + 2 bottom,light gray,no
-sheets/naikhanomtom/ultimate_2.png,naikhanomtom,ultimate_2,5,3 top + 2 bottom,light gray,no
+sheets/naikhanomtom/ultimate_2.png,naikhanomtom,ultimate_2,5,3 top + 2 bottom,light gray,yes
 sheets/zeus/cutin.png,zeus,cutin,1,single image,dark green #1E5A32,no
 sheets/zeus/idle.png,zeus,idle,4,2x2,dark green #1E5A32,no
 sheets/zeus/walk.png,zeus,walk,6,3x2,dark green #1E5A32,no
@@ -241,7 +241,7 @@ sheets/thor/skill_ground.png,thor,skill_ground,6,3x2,light gray,no
 sheets/thor/skill_air.png,thor,skill_air,6,3x2,light gray,no
 sheets/thor/skill_low.png,thor,skill_low,5,3 top + 2 bottom,light gray,no
 sheets/thor/ultimate_1.png,thor,ultimate_1,5,3 top + 2 bottom,light gray,yes
-sheets/thor/ultimate_2.png,thor,ultimate_2,5,3 top + 2 bottom,light gray,no
+sheets/thor/ultimate_2.png,thor,ultimate_2,5,3 top + 2 bottom,light gray,yes
 sheets/susanoo/cutin.png,susanoo,cutin,1,single image,light gray,no
 sheets/susanoo/idle.png,susanoo,idle,4,2x2,light gray,no
 sheets/susanoo/walk.png,susanoo,walk,6,3x2,light gray,no
@@ -326,3 +326,108 @@ fx/aura_zeus.png,fx,aura_zeus,4,2x2,black (additive),n/a
 fx/aura_thor.png,fx,aura_thor,4,2x2,black (additive),n/a
 fx/aura_susanoo.png,fx,aura_susanoo,4,2x2,black (additive),n/a
 fx/aura_anubis.png,fx,aura_anubis,4,2x2,black (additive),n/a
+sheets/crazyhorse/idle.png,crazyhorse,idle,4,2x2,light gray,not recorded
+sheets/crazyhorse/walk.png,crazyhorse,walk,6,3x2,light gray,not recorded
+sheets/crazyhorse/jump.png,crazyhorse,jump,4,2x2,light gray,not recorded
+sheets/crazyhorse/crouch.png,crazyhorse,crouch,2,1 row,light gray,not recorded
+sheets/crazyhorse/block.png,crazyhorse,block,2,1 row,light gray,not recorded
+sheets/crazyhorse/crouch_block.png,crazyhorse,crouch_block,2,1 row,light gray,not recorded
+sheets/crazyhorse/hitstun.png,crazyhorse,hitstun,2,1 row,light gray,not recorded
+sheets/crazyhorse/knockdown.png,crazyhorse,knockdown,4,2x2,light gray,not recorded
+sheets/crazyhorse/getup.png,crazyhorse,getup,3,1 row,light gray,not recorded
+sheets/crazyhorse/ko.png,crazyhorse,ko,4,2x2,light gray,not recorded
+sheets/crazyhorse/victory.png,crazyhorse,victory,4,2x2,light gray,not recorded
+sheets/crazyhorse/parry.png,crazyhorse,parry,3,1 row,light gray,not recorded
+sheets/crazyhorse/parry_fail.png,crazyhorse,parry_fail,3,1 row,light gray,not recorded
+sheets/crazyhorse/parried.png,crazyhorse,parried,3,1 row,light gray,not recorded
+sheets/crazyhorse/grabbed.png,crazyhorse,grabbed,2,1 row,light gray,not recorded
+sheets/crazyhorse/light.png,crazyhorse,light,4,2x2,light gray,not recorded
+sheets/crazyhorse/heavy.png,crazyhorse,heavy,6,3x2,light gray,not recorded
+sheets/crazyhorse/seize.png,crazyhorse,seize,5,3 top + 2 bottom,light gray,not recorded
+sheets/crazyhorse/seize_throw.png,crazyhorse,seize_throw,6,3x2,light gray,not recorded
+sheets/crazyhorse/crouch_light.png,crazyhorse,crouch_light,3,1 row,light gray,not recorded
+sheets/crazyhorse/crouch_heavy.png,crazyhorse,crouch_heavy,4,2x2,light gray,not recorded
+sheets/crazyhorse/skill_ground.png,crazyhorse,skill_ground,6,3x2,light gray,not recorded
+sheets/crazyhorse/skill_air.png,crazyhorse,skill_air,6,3x2,light gray,not recorded
+sheets/crazyhorse/skill_low.png,crazyhorse,skill_low,5,3 top + 2 bottom,light gray,not recorded
+sheets/crazyhorse/ultimate_1.png,crazyhorse,ultimate_1,5,3 top + 2 bottom,light gray,not recorded
+sheets/crazyhorse/ultimate_2.png,crazyhorse,ultimate_2,5,3 top + 2 bottom,light gray,not recorded
+sheets/crazyhorse/cutin.png,crazyhorse,cutin,1,single image,light gray,not recorded
+sheets/lapulapu/forward_light.png,lapulapu,forward_light,4,2x2,light gray,not recorded
+sheets/lapulapu/back_light.png,lapulapu,back_light,3,1 row,light gray,not recorded
+sheets/lapulapu/jump_light.png,lapulapu,jump_light,3,1 row,light gray,not recorded
+sheets/lapulapu/forward_heavy.png,lapulapu,forward_heavy,4,2x2,light gray,not recorded
+sheets/lapulapu/back_heavy.png,lapulapu,back_heavy,4,2x2,light gray,not recorded
+sheets/lapulapu/jump_heavy.png,lapulapu,jump_heavy,4,2x2,light gray,not recorded
+sheets/simo/forward_light.png,simo,forward_light,4,2x2,dark green #1E5A32,not recorded
+sheets/simo/back_light.png,simo,back_light,3,1 row,dark green #1E5A32,not recorded
+sheets/simo/jump_light.png,simo,jump_light,3,1 row,dark green #1E5A32,not recorded
+sheets/simo/forward_heavy.png,simo,forward_heavy,4,2x2,dark green #1E5A32,not recorded
+sheets/simo/back_heavy.png,simo,back_heavy,4,2x2,dark green #1E5A32,not recorded
+sheets/simo/jump_heavy.png,simo,jump_heavy,4,2x2,dark green #1E5A32,not recorded
+sheets/zeus/forward_light.png,zeus,forward_light,4,2x2,dark green #1E5A32,not recorded
+sheets/zeus/back_light.png,zeus,back_light,3,1 row,dark green #1E5A32,not recorded
+sheets/zeus/jump_light.png,zeus,jump_light,3,1 row,dark green #1E5A32,not recorded
+sheets/zeus/forward_heavy.png,zeus,forward_heavy,4,2x2,dark green #1E5A32,not recorded
+sheets/zeus/back_heavy.png,zeus,back_heavy,4,2x2,dark green #1E5A32,not recorded
+sheets/zeus/jump_heavy.png,zeus,jump_heavy,4,2x2,dark green #1E5A32,not recorded
+sheets/musashi/forward_light.png,musashi,forward_light,4,2x2,light gray,not recorded
+sheets/musashi/back_light.png,musashi,back_light,3,1 row,light gray,not recorded
+sheets/musashi/jump_light.png,musashi,jump_light,3,1 row,light gray,not recorded
+sheets/musashi/forward_heavy.png,musashi,forward_heavy,4,2x2,light gray,not recorded
+sheets/musashi/back_heavy.png,musashi,back_heavy,4,2x2,light gray,not recorded
+sheets/musashi/jump_heavy.png,musashi,jump_heavy,4,2x2,light gray,not recorded
+sheets/caesar/forward_light.png,caesar,forward_light,4,2x2,light gray,not recorded
+sheets/caesar/back_light.png,caesar,back_light,3,1 row,light gray,not recorded
+sheets/caesar/jump_light.png,caesar,jump_light,3,1 row,light gray,not recorded
+sheets/caesar/forward_heavy.png,caesar,forward_heavy,4,2x2,light gray,not recorded
+sheets/caesar/back_heavy.png,caesar,back_heavy,4,2x2,light gray,not recorded
+sheets/caesar/jump_heavy.png,caesar,jump_heavy,4,2x2,light gray,not recorded
+sheets/ragnar/forward_light.png,ragnar,forward_light,4,2x2,light gray,not recorded
+sheets/ragnar/back_light.png,ragnar,back_light,3,1 row,light gray,not recorded
+sheets/ragnar/jump_light.png,ragnar,jump_light,3,1 row,light gray,not recorded
+sheets/ragnar/forward_heavy.png,ragnar,forward_heavy,4,2x2,light gray,not recorded
+sheets/ragnar/back_heavy.png,ragnar,back_heavy,4,2x2,light gray,not recorded
+sheets/ragnar/jump_heavy.png,ragnar,jump_heavy,4,2x2,light gray,not recorded
+sheets/naikhanomtom/forward_light.png,naikhanomtom,forward_light,4,2x2,light gray,not recorded
+sheets/naikhanomtom/back_light.png,naikhanomtom,back_light,3,1 row,light gray,not recorded
+sheets/naikhanomtom/jump_light.png,naikhanomtom,jump_light,3,1 row,light gray,not recorded
+sheets/naikhanomtom/forward_heavy.png,naikhanomtom,forward_heavy,4,2x2,light gray,not recorded
+sheets/naikhanomtom/back_heavy.png,naikhanomtom,back_heavy,4,2x2,light gray,not recorded
+sheets/naikhanomtom/jump_heavy.png,naikhanomtom,jump_heavy,4,2x2,light gray,not recorded
+sheets/thor/forward_light.png,thor,forward_light,4,2x2,light gray,not recorded
+sheets/thor/back_light.png,thor,back_light,3,1 row,light gray,not recorded
+sheets/thor/jump_light.png,thor,jump_light,3,1 row,light gray,not recorded
+sheets/thor/forward_heavy.png,thor,forward_heavy,4,2x2,light gray,not recorded
+sheets/thor/back_heavy.png,thor,back_heavy,4,2x2,light gray,not recorded
+sheets/thor/jump_heavy.png,thor,jump_heavy,4,2x2,light gray,not recorded
+sheets/susanoo/forward_light.png,susanoo,forward_light,4,2x2,light gray,not recorded
+sheets/susanoo/back_light.png,susanoo,back_light,3,1 row,light gray,not recorded
+sheets/susanoo/jump_light.png,susanoo,jump_light,3,1 row,light gray,not recorded
+sheets/susanoo/forward_heavy.png,susanoo,forward_heavy,4,2x2,light gray,not recorded
+sheets/susanoo/back_heavy.png,susanoo,back_heavy,4,2x2,light gray,not recorded
+sheets/susanoo/jump_heavy.png,susanoo,jump_heavy,4,2x2,light gray,not recorded
+sheets/anubis/forward_light.png,anubis,forward_light,4,2x2,light gray,not recorded
+sheets/anubis/back_light.png,anubis,back_light,3,1 row,light gray,not recorded
+sheets/anubis/jump_light.png,anubis,jump_light,3,1 row,light gray,not recorded
+sheets/anubis/forward_heavy.png,anubis,forward_heavy,4,2x2,light gray,not recorded
+sheets/anubis/back_heavy.png,anubis,back_heavy,4,2x2,light gray,not recorded
+sheets/anubis/jump_heavy.png,anubis,jump_heavy,4,2x2,light gray,not recorded
+sheets/crazyhorse/forward_light.png,crazyhorse,forward_light,4,2x2,light gray,not recorded
+sheets/crazyhorse/back_light.png,crazyhorse,back_light,3,1 row,light gray,not recorded
+sheets/crazyhorse/jump_light.png,crazyhorse,jump_light,3,1 row,light gray,not recorded
+sheets/crazyhorse/forward_heavy.png,crazyhorse,forward_heavy,4,2x2,light gray,not recorded
+sheets/crazyhorse/back_heavy.png,crazyhorse,back_heavy,4,2x2,light gray,not recorded
+sheets/crazyhorse/jump_heavy.png,crazyhorse,jump_heavy,4,2x2,light gray,not recorded
+fx/crazyhorse_spirit_charge.png,fx,crazyhorse_spirit_charge,4,2x2,black (additive),n/a
+fx/naikhanomtom_tiger_aura.png,fx,naikhanomtom_tiger_aura,4,2x2,black (additive),n/a
+fx/leonidas_phalanx_spears.png,fx,leonidas_phalanx_spears,4,2x2,black (additive),n/a
+ui/lock_crest_pixel.png,ui,lock_crest_pixel,1,single image,light gray,n/a
+ui/home_turf_badge.png,ui,home_turf_badge,1,single image,light gray,n/a
+stages/stage_ayutthaya_ring.png,stage,stage_ayutthaya_ring,1,single image,full scene,n/a
+stages/stage_duat_temple.png,stage,stage_duat_temple,1,single image,full scene,n/a
+stages/stage_great_plains.png,stage,stage_great_plains,1,single image,full scene,n/a
+stages/stage_kyoto_shrine.png,stage,stage_kyoto_shrine,1,single image,full scene,n/a
+stages/stage_mactan_shore.png,stage,stage_mactan_shore,1,single image,full scene,n/a
+stages/stage_viking_fjord.png,stage,stage_viking_fjord,1,single image,full scene,n/a
+stages/stage_winter_forest.png,stage,stage_winter_forest,1,single image,full scene,n/a

@@ -41,6 +41,7 @@ const ART_ID_MAP := {
 	&"thor": "thor",
 	&"susanoo": "susanoo",
 	&"anubis": "anubis",
+	&"crazy_horse": "crazyhorse",
 }
 
 const P1_COLOR := Color(0.35, 0.75, 1.0)

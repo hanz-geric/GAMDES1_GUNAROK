@@ -30,6 +30,7 @@ let ART_TO_WARRIOR: [String: String] = [
     "thor": "thor",
     "susanoo": "susanoo",
     "anubis": "anubis",
+    "crazyhorse": "crazy_horse",
 ]
 
 let STAND_HEIGHT_OVERRIDES: [String: Double] = [
