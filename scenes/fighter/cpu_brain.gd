@@ -96,16 +96,16 @@ func sample_bits() -> int:
 	_update_guard(opponent, dist)
 
 	# Simo Häyhä AI: uses evasive tools occasionally when pressured (gated on attack gap so he isn't uncatchable!)
-	if fighter.data.id == &"simo_hayha" and dist < 190.0 and fighter.grounded and _guard_frames <= 0 and _attack_gap_frames <= 0:
+	if fighter.data.id == &"simo_hayha" and dist < 190.0 and fighter.grounded and _guard_frames <= 0 and _attack_frames <= 0:
 		if fighter.is_cornered() and fighter.is_skill_ready(&"skill_forward") and _rng.randf() < 0.06 + skill_lvl * 0.08:
-			_attack_gap_frames = _next_gap_frames()
+			_attack_frames = _next_gap_frames()
 			return _compose_bits(0, &"skill_forward", false, false, false)
 		if not fighter.is_cornered():
 			if fighter.is_skill_ready(&"skill_back") and _rng.randf() < 0.04 + skill_lvl * 0.07:
-				_attack_gap_frames = _next_gap_frames()
+				_attack_frames = _next_gap_frames()
 				return _compose_bits(0, &"skill_back", false, false, false)
 			if fighter.is_move_ready(&"back_seize") and _rng.randf() < 0.04 + skill_lvl * 0.06:
-				_attack_gap_frames = _next_gap_frames()
+				_attack_frames = _next_gap_frames()
 				return _compose_bits(0, &"back_seize", false, false, false)
 
 	# Block incoming projectiles cleanly!
