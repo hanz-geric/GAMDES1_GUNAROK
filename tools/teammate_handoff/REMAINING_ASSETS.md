@@ -1,7 +1,7 @@
 # Gunarok — Remaining Assets & Teammate Generation Checklist
 
-> **Zero-Conflict Split:** Christian's machine has finished **Lapu-Lapu (100%)** and is finishing the remaining **19 Phase-1 weapon/hallucination fixes** (`zeus/ultimate_2`, `leonidas` ×2, `caesar/seize_throw`, `ragnar/skill_low`, `musashi` ×14).
-> **Do NOT regenerate those 19 files.** Everything below is 100% yours to generate in parallel!
+> **Zero-Conflict Split:** Christian's machine has finished **Lapu-Lapu, Zeus, Leonidas, Caesar, and Ragnar (all 100%)** and only has the last **7 Musashi Phase-1 fixes** left (`musashi/crouch_heavy`, `seize_throw`, `victory`, `parry`, `hitstun`, `getup`, `ko`).
+> **Do NOT regenerate those 7 files.** Everything below is 100% yours to generate in parallel!
 
 ---
 
