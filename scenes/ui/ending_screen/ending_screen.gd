@@ -18,12 +18,17 @@ extends Control
 
 
 func _ready() -> void:
-	var unlock_sb := StyleBoxFlat.new()
-	unlock_sb.bg_color = Color(0.11, 0.09, 0.08, 0.94)
-	unlock_sb.border_color = Color(0.84, 0.66, 0.30, 0.96)
-	unlock_sb.set_border_width_all(1)
-	unlock_sb.border_width_left = 4
-	unlock_panel.add_theme_stylebox_override("panel", unlock_sb)
+	unlock_panel.add_theme_stylebox_override("panel", UiStyle.make_plate_stylebox(Color(0.90, 0.68, 0.24), 0.94, 18.0, 10.0))
+
+	var rail_l := Label.new()
+	rail_l.offset_left = 26.0
+	rail_l.offset_top = 8.0
+	rail_l.offset_right = 460.0
+	rail_l.offset_bottom = 30.0
+	rail_l.text = "GUNAROK   //   CHAMPION ASCENSION"
+	rail_l.add_theme_font_size_override("font_size", 11)
+	rail_l.add_theme_color_override("font_color", Color(0.84, 0.70, 0.36, 0.78))
+	add_child(rail_l)
 
 	var champion: WarriorData = GameState.picks[0]
 	var defeated_god: WarriorData = GameState.last_result.get("defeated_god")
@@ -56,7 +61,7 @@ func _ready() -> void:
 		else:
 			god_unlock_text.text = "PANTHEON CONQUERED\n%d / %d GODS UNLOCKED" % [GameState.unlocked_god_count(), GameState.bosses.size()]
 
-	UiStyle.style_button(continue_button, 20)
+	UiStyle.style_button(continue_button, 18)
 	continue_button.pressed.connect(_on_continue_pressed)
 	continue_button.grab_focus.call_deferred()
 	AudioManager.play_sfx(&"win")

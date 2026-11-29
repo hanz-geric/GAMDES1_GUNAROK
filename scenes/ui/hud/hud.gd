@@ -5,41 +5,47 @@ extends CanvasLayer
 ## Includes skill cooldown badges, live combo counters, counter-hit callouts,
 ## and the 0.90 s Ultimate side cut-in (Section 8).
 
-const BAR_WIDTH := 456.0
-const P1_COLOR := Color(0.94, 0.90, 0.82)
-const P2_COLOR := Color(0.94, 0.90, 0.82)
-const HEALTH_COLOR := Color(0.88, 0.68, 0.22)
-const HEALTH_LOW_COLOR := Color(0.86, 0.22, 0.16)
-const METER_COLOR := Color(0.78, 0.62, 0.28)
-const METER_READY_COLOR := Color(0.98, 0.84, 0.32)
+const GAUGE_SHADER := preload("res://scenes/ui/hud/hud_gauge.gdshader")
+const BAR_WIDTH := 464.0
+const P1_COLOR := Color(0.96, 0.93, 0.86)
+const P2_COLOR := Color(0.96, 0.93, 0.86)
+const HEALTH_COLOR := Color(0.92, 0.68, 0.18)
+const HEALTH_LOW_COLOR := Color(0.92, 0.20, 0.15)
+const METER_COLOR := Color(0.22, 0.58, 0.88)
+const METER_READY_COLOR := Color(1.0, 0.86, 0.34)
 const MARKER_OFF := Color(0.11, 0.10, 0.11, 0.95)
 const MARKER_ON := Color(0.88, 0.24, 0.18, 1.0)
 const SKILL_READY_BG := Color(0.14, 0.12, 0.12, 0.92)
 const SKILL_COOL_BG := Color(0.07, 0.06, 0.07, 0.85)
 const SKILL_SLOTS := [
-	{"key": &"skill_ground", "tag": "G"},
-	{"key": &"skill_forward", "tag": "F"},
-	{"key": &"skill_back", "tag": "B"},
-	{"key": &"skill_air", "tag": "A"},
-	{"key": &"skill_low", "tag": "L"},
+	{"key": &"skill_ground", "tag": "SKL"},
+	{"key": &"skill_forward", "tag": "FWD"},
+	{"key": &"skill_back", "tag": "BCK"},
+	{"key": &"skill_air", "tag": "AIR"},
+	{"key": &"skill_low", "tag": "LOW"},
 ]
 
 var _rounds_won := [0, 0]
 var _max_health := [100.0, 100.0]
+var _health_low := [false, false]
 var _meter_ready := [false, false]
+var _timer_low := false
 var _meter_tweens: Array = [null, null]
 var _timer_tween: Tween
 var _announce_serial := 0
 var _callout_serial := 0
 var _combo_serial := [0, 0]
-var _cooldown_panels: Array = [{}, {}]
-var _cooldown_labels: Array = [{}, {}]
-var _combo_labels: Array[Label] = []
+var _cooldown_pips: Array = [{}, {}]
+var _combo_plates: Array = []
 var _move_labels: Array[Label] = []
 var _move_serial := [0, 0]
-var _health_bgs: Array[NinePatchRect] = []
-var _health_trails: Array[ColorRect] = []
+var _hp_gauges: Array[ColorRect] = []
+var _hp_mats: Array[ShaderMaterial] = []
+var _hp_trail_ratios: Array[float] = [1.0, 1.0]
+var _meter_gauges: Array[ColorRect] = []
+var _meter_mats: Array[ShaderMaterial] = []
 var _trail_tweens: Array = [null, null]
+var _flash_hp_tweens: Array = [null, null]
 var _rage_labels: Array[Label] = []
 var _portrait_textures: Array[TextureRect] = []
 var _hud_chrome: HudChrome
@@ -96,19 +102,20 @@ func _ready() -> void:
 	_hud_chrome.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(_hud_chrome)
 	root.move_child(_hud_chrome, 0)
+	intro_card.add_theme_stylebox_override("panel", UiStyle.make_plate_stylebox(Color(0.90, 0.68, 0.24), 0.96, 26.0, 16.0))
 	for i in 2:
 		var bar: TextureProgressBar = health_bars[i]
-		bar.tint_progress = HEALTH_COLOR
+		bar.visible = false
 		var meter: TextureProgressBar = meter_bars[i]
-		meter.tint_progress = METER_COLOR
+		meter.visible = false
 		meter.value = 0.0
 		(ready_labels[i] as Label).visible = false
 		(name_labels[i] as Label).add_theme_color_override("font_color", P1_COLOR if i == 0 else P2_COLOR)
+		_build_shader_gauges(i)
 		_build_portrait_medallion(i)
 		_build_markers(i)
 		_build_cooldown_icons(i)
 		_build_combo_label(i)
-		_build_health_trail_and_rage(i)
 	_build_screen_flash()
 	_build_cutin_overlay()
 
@@ -120,21 +127,27 @@ func _exit_tree() -> void:
 
 func _on_match_started(_stage: StringName, p1: WarriorData, opponent: WarriorData) -> void:
 	_rounds_won = [0, 0]
+	_health_low = [false, false]
+	_meter_ready = [false, false]
+	_timer_low = false
 	_max_health = [float(p1.max_health), float(GameState.opponent_max_health())]
 	for i in 2:
 		var bar: TextureProgressBar = health_bars[i]
 		bar.max_value = _max_health[i]
 		bar.value = _max_health[i]
+		(meter_bars[i] as TextureProgressBar).value = 0.0
+		(ready_labels[i] as Label).visible = false
+		_hp_mats[i].set_shader_parameter(&"fill_ratio", 1.0)
+		_hp_mats[i].set_shader_parameter(&"trail_ratio", 1.0)
+		_hp_mats[i].set_shader_parameter(&"is_low", 0.0)
+		_hp_mats[i].set_shader_parameter(&"hit_flash", 0.0)
+		_hp_trail_ratios[i] = 1.0
+		_meter_mats[i].set_shader_parameter(&"fill_ratio", 0.0)
+		_meter_mats[i].set_shader_parameter(&"is_ready", 0.0)
 		_update_markers(i)
-		_combo_labels[i].visible = false
+		(_combo_plates[i] as Control).visible = false
 		_rage_labels[i].visible = false
-	var p2_bar: TextureProgressBar = health_bars[1]
-	var width := BAR_WIDTH * clampf(_max_health[1] / float(Balance.START_HEALTH), 1.0, 1.0)
-	p2_bar.offset_left = p2_bar.offset_right - width
-	_health_bgs[1].offset_left = p2_bar.offset_left
-	_health_bgs[1].offset_right = p2_bar.offset_right
-	for i in 2:
-		_sync_health_trail_immediate(i, _max_health[i])
+	_sync_chrome_state()
 	_set_portrait_medallion(0, p1)
 	_set_portrait_medallion(1, opponent)
 	(name_labels[0] as Label).text = p1.display_name.to_upper()
@@ -171,11 +184,16 @@ func _show_intro(p1: WarriorData, opponent: WarriorData) -> void:
 
 func _on_round_started(round_no: int) -> void:
 	_reset_timer_label()
-	for lbl in _combo_labels:
-		lbl.visible = false
+	for plate in _combo_plates:
+		(plate as Control).visible = false
 	_announce("ROUND %d" % round_no, "", 0.85, &"round")
 	await _wait(0.85)
 	_announce("FIGHT!", "", 0.75, &"fight")
+
+
+func _sync_chrome_state() -> void:
+	if _hud_chrome != null:
+		_hud_chrome.set_reactive_state(_health_low[0], _health_low[1], _meter_ready[0], _meter_ready[1], _timer_low)
 
 
 func _on_health_changed(fighter: Fighter, value: float) -> void:
@@ -184,9 +202,13 @@ func _on_health_changed(fighter: Fighter, value: float) -> void:
 	var prev := bar.value
 	bar.value = value
 	var max_value: float = _max_health[i]
+	var ratio := clampf(value / maxf(max_value, 1.0), 0.0, 1.0)
 	var low := value > 0.0 and value <= max_value * 0.25
-	bar.tint_progress = HEALTH_LOW_COLOR if low else HEALTH_COLOR
+	_health_low[i] = low
+	_hp_mats[i].set_shader_parameter(&"fill_ratio", ratio)
+	_hp_mats[i].set_shader_parameter(&"is_low", 1.0 if low else 0.0)
 	_rage_labels[i].visible = low
+	_sync_chrome_state()
 	if value >= prev:
 		_sync_health_trail_immediate(i, value)
 	else:
@@ -207,65 +229,71 @@ func _on_meter_changed(fighter: Fighter, value: float) -> void:
 	var i := fighter.player_index - 1
 	var bar: TextureProgressBar = meter_bars[i]
 	bar.value = value
+	var ratio := clampf(value / maxf(Balance.METER_MAX, 1.0), 0.0, 1.0)
+	_meter_mats[i].set_shader_parameter(&"fill_ratio", ratio)
 	var is_ready := value >= Balance.ULTIMATE_COST
 	if is_ready == _meter_ready[i]:
 		return
 	_meter_ready[i] = is_ready
-	(ready_labels[i] as Label).visible = is_ready
+	_meter_mats[i].set_shader_parameter(&"is_ready", 1.0 if is_ready else 0.0)
+	var rlbl := ready_labels[i] as Label
+	rlbl.visible = is_ready
 	var old_tween: Tween = _meter_tweens[i]
 	if old_tween != null:
 		old_tween.kill()
-	bar.modulate = Color.WHITE
+	rlbl.modulate = Color.WHITE
 	if is_ready:
-		bar.tint_progress = METER_READY_COLOR
 		var tween := create_tween().set_loops()
-		tween.tween_property(bar, "modulate", Color(1.4, 1.4, 1.4), 0.3)
-		tween.tween_property(bar, "modulate", Color.WHITE, 0.3)
+		tween.tween_property(rlbl, "modulate", Color(1.3, 1.22, 0.85), 0.32)
+		tween.tween_property(rlbl, "modulate", Color.WHITE, 0.32)
 		_meter_tweens[i] = tween
 		AudioManager.play_sfx(&"special_ready", -4.0)
 	else:
-		bar.tint_progress = METER_COLOR
 		_meter_tweens[i] = null
+	_sync_chrome_state()
 
 
 func _on_cooldowns_changed(fighter: Fighter, cooldowns: Dictionary) -> void:
 	var i := fighter.player_index - 1
-	var panels: Dictionary = _cooldown_panels[i]
-	var labels: Dictionary = _cooldown_labels[i]
+	var pips: Dictionary = _cooldown_pips[i]
 	for slot in SKILL_SLOTS:
 		var key: StringName = slot["key"]
 		var tag: String = slot["tag"]
 		var frames: int = int(cooldowns.get(key, 0))
-		var panel: ColorRect = panels[key]
-		var label: Label = labels[key]
+		var pip: HudElements.SkillPip = pips[key]
 		if frames <= 0:
-			panel.color = SKILL_READY_BG
-			label.text = tag
-			label.add_theme_color_override("font_color", Color(0.95, 0.95, 1.0))
+			pip.set_state(true, tag)
 		else:
 			var secs := ceili(float(frames) / float(Balance.TICK_RATE))
-			panel.color = SKILL_COOL_BG
-			label.text = "%s %d" % [tag, secs]
-			label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.72))
+			pip.set_state(false, "%s %d" % [tag, secs])
 
 
 func _on_time_changed(seconds: int) -> void:
 	timer_label.text = str(maxi(seconds, 0))
-	if seconds <= 10 and seconds > 0:
-		timer_label.add_theme_color_override("font_color", Color(1.0, 0.25, 0.2))
+	var is_t_low := seconds <= 10 and seconds > 0
+	if _timer_low != is_t_low:
+		_timer_low = is_t_low
+		_sync_chrome_state()
+	if is_t_low:
+		timer_label.add_theme_color_override("font_color", Color(1.0, 0.32, 0.24))
 		if _timer_tween != null:
 			_timer_tween.kill()
-		timer_label.scale = Vector2(1.5, 1.5)
+		timer_label.scale = Vector2(1.38, 1.38)
 		_timer_tween = create_tween()
-		_timer_tween.tween_property(timer_label, "scale", Vector2(1.2, 1.2), 0.4)
+		_timer_tween.tween_property(timer_label, "scale", Vector2(1.10, 1.10), 0.36)
 		AudioManager.play_sfx(&"timer_tick", -6.0)
 
 
 func _on_hit_landed(attacker: Fighter, defender: Fighter, _damage: float, blocked: bool, move_name: StringName, is_counter: bool, combo_count: int) -> void:
-	var bar: TextureProgressBar = health_bars[defender.player_index - 1]
-	bar.modulate = Color(1.0, 0.45, 0.45) if not blocked else Color(0.6, 0.85, 1.0)
-	var tween := create_tween()
-	tween.tween_property(bar, "modulate", Color.WHITE, 0.25)
+	var di := defender.player_index - 1
+	var old_ftw: Tween = _flash_hp_tweens[di]
+	if old_ftw != null:
+		old_ftw.kill()
+	var mat: ShaderMaterial = _hp_mats[di]
+	mat.set_shader_parameter(&"hit_flash", 1.0 if not blocked else 0.45)
+	var ftw := create_tween()
+	ftw.tween_method(func(v: float) -> void: mat.set_shader_parameter(&"hit_flash", v), 1.0 if not blocked else 0.45, 0.0, 0.20)
+	_flash_hp_tweens[di] = ftw
 	if not blocked:
 		if combo_count >= 2:
 			_show_combo(attacker.player_index - 1, combo_count)
@@ -276,10 +304,11 @@ func _on_hit_landed(attacker: Fighter, defender: Fighter, _damage: float, blocke
 
 
 func _on_parry_landed(defender: Fighter, _attacker: Fighter) -> void:
-	var bar: TextureProgressBar = meter_bars[defender.player_index - 1]
-	bar.modulate = Color(1.3, 1.2, 0.4)
+	var pi := defender.player_index - 1
+	var mg: ColorRect = _meter_gauges[pi]
+	mg.modulate = Color(1.4, 1.32, 0.8)
 	var tween := create_tween()
-	tween.tween_property(bar, "modulate", Color.WHITE, 0.25)
+	tween.tween_property(mg, "modulate", Color.WHITE, 0.25)
 	_show_callout("PARRY!", 0.55, Color(1.0, 0.92, 0.35))
 
 
@@ -331,25 +360,18 @@ func show_move_name(fighter: Fighter, label_text: String) -> void:
 func _show_combo(attacker_idx: int, count: int) -> void:
 	_combo_serial[attacker_idx] += 1
 	var serial: int = _combo_serial[attacker_idx]
-	var lbl := _combo_labels[attacker_idx]
-	var tag := ""
-	if count >= 5:
-		tag = "\nGODLIKE!"
-	elif count >= 4:
-		tag = "\nSUPER!"
-	elif count >= 3:
-		tag = "\nGREAT!"
-	lbl.text = "%d HITS!%s" % [count, tag]
-	lbl.visible = true
-	lbl.modulate.a = 1.0
-	lbl.scale = Vector2(1.45, 1.45)
+	var plate: HudElements.ComboPlate = _combo_plates[attacker_idx]
+	plate.set_combo(count)
+	plate.visible = true
+	plate.modulate.a = 1.0
+	plate.scale = Vector2(1.32, 1.32)
 	var tw := create_tween()
-	tw.tween_property(lbl, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.95)
-	tw.tween_property(lbl, "modulate:a", 0.0, 0.25)
+	tw.tween_property(plate, "scale", Vector2.ONE, 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(1.00)
+	tw.tween_property(plate, "modulate:a", 0.0, 0.24)
 	tw.tween_callback(func() -> void:
 		if serial == _combo_serial[attacker_idx]:
-			lbl.visible = false
+			plate.visible = false
 	)
 
 
@@ -684,46 +706,121 @@ func _announce(text: String, sub_text: String, duration: float, sound: StringNam
 func _reset_timer_label() -> void:
 	if _timer_tween != null:
 		_timer_tween.kill()
+	_timer_low = false
+	_sync_chrome_state()
 	timer_label.text = str(Balance.ROUND_TIME)
 	timer_label.scale = Vector2.ONE
 	timer_label.remove_theme_color_override("font_color")
 
 
-func _build_portrait_medallion(i: int) -> void:
-	var frame := Panel.new()
-	frame.name = "PortraitFrame%d" % (i + 1)
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.clip_contents = true
+func _build_shader_gauges(i: int) -> void:
+	# Slanted Liquid-Metal Health Gauge (anchored inside HudChrome's blade-wing channel)
+	var hp := ColorRect.new()
+	hp.name = "HealthGauge%d" % (i + 1)
+	hp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if i == 0:
-		frame.offset_left = 16.0
-		frame.offset_right = 88.0
+		hp.offset_left = 96.0
+		hp.offset_right = 560.0
 	else:
-		frame.offset_left = 1192.0
-		frame.offset_right = 1264.0
-	frame.offset_top = 14.0
-	frame.offset_bottom = 86.0
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.07, 0.08, 0.96)
-	sb.border_color = Color(0.79, 0.62, 0.30, 0.96)
-	sb.set_border_width_all(2)
-	sb.border_width_bottom = 3
-	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
-	sb.shadow_size = 5
-	frame.add_theme_stylebox_override("panel", sb)
-	root.add_child(frame)
+		hp.offset_left = 720.0
+		hp.offset_right = 1184.0
+	hp.offset_top = 22.0
+	hp.offset_bottom = 50.0
+	var hp_mat := ShaderMaterial.new()
+	hp_mat.shader = GAUGE_SHADER
+	hp_mat.set_shader_parameter(&"flip_dir", 0.0 if i == 0 else 1.0)
+	hp_mat.set_shader_parameter(&"skew_px", 12.0)
+	hp_mat.set_shader_parameter(&"bar_size", Vector2(464.0, 28.0))
+	hp_mat.set_shader_parameter(&"is_meter", 0.0)
+	hp_mat.set_shader_parameter(&"fill_ratio", 1.0)
+	hp_mat.set_shader_parameter(&"trail_ratio", 1.0)
+	hp.material = hp_mat
+	root.add_child(hp)
+	root.move_child(hp, 1 + i)
+	_hp_gauges.append(hp)
+	_hp_mats.append(hp_mat)
+
+	# Slanted 4-Segment Super Meter Gauge (bottom corners)
+	var mg := ColorRect.new()
+	mg.name = "MeterGauge%d" % (i + 1)
+	mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if i == 0:
+		mg.offset_left = 30.0
+		mg.offset_right = 374.0
+	else:
+		mg.offset_left = 906.0
+		mg.offset_right = 1250.0
+	mg.offset_top = 674.0
+	mg.offset_bottom = 694.0
+	var mg_mat := ShaderMaterial.new()
+	mg_mat.shader = GAUGE_SHADER
+	mg_mat.set_shader_parameter(&"flip_dir", 0.0 if i == 0 else 1.0)
+	mg_mat.set_shader_parameter(&"skew_px", 10.0)
+	mg_mat.set_shader_parameter(&"bar_size", Vector2(344.0, 20.0))
+	mg_mat.set_shader_parameter(&"is_meter", 1.0)
+	mg_mat.set_shader_parameter(&"fill_ratio", 0.0)
+	mg_mat.set_shader_parameter(&"trail_ratio", 0.0)
+	mg.material = mg_mat
+	root.add_child(mg)
+	root.move_child(mg, 1 + i)
+	_meter_gauges.append(mg)
+	_meter_mats.append(mg_mat)
+
+	var rage := Label.new()
+	rage.name = "RageLabel%d" % (i + 1)
+	rage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rage.visible = false
+	rage.text = "RAGE +12%"
+	rage.offset_top = 56.0
+	rage.offset_bottom = 78.0
+	if i == 0:
+		rage.offset_left = 324.0
+		rage.offset_right = 462.0
+		rage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	else:
+		rage.offset_left = 818.0
+		rage.offset_right = 956.0
+		rage.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	rage.add_theme_font_size_override("font_size", 14)
+	rage.add_theme_color_override("font_color", Color(1.0, 0.34, 0.22))
+	rage.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.04, 1.0))
+	rage.add_theme_constant_override("outline_size", 5)
+	root.add_child(rage)
+	_rage_labels.append(rage)
+
+
+func _build_portrait_medallion(i: int) -> void:
+	# Razor-sharp octagonal clip sitting cleanly inside HudChrome's forged gold/steel warrior crest!
+	var holder := Control.new()
+	holder.name = "PortraitFrame%d" % (i + 1)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if i == 0:
+		holder.offset_left = 22.0
+		holder.offset_right = 90.0
+	else:
+		holder.offset_left = 1190.0
+		holder.offset_right = 1258.0
+	holder.offset_top = 18.0
+	holder.offset_bottom = 86.0
+	root.add_child(holder)
+
+	var mask := Polygon2D.new()
+	mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	mask.polygon = PackedVector2Array([
+		Vector2(10, 0), Vector2(58, 0), Vector2(68, 10), Vector2(68, 58),
+		Vector2(58, 68), Vector2(10, 68), Vector2(0, 58), Vector2(0, 10),
+	])
+	holder.add_child(mask)
 
 	var tex_rect := TextureRect.new()
-	tex_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tex_rect.offset_left = 3.0
-	tex_rect.offset_top = 3.0
-	tex_rect.offset_right = -3.0
-	tex_rect.offset_bottom = -3.0
+	tex_rect.position = Vector2.ZERO
+	tex_rect.size = Vector2(68.0, 68.0)
 	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	tex_rect.flip_h = (i == 1)
 	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_child(tex_rect)
+	mask.add_child(tex_rect)
 	_portrait_textures.append(tex_rect)
 
 
@@ -744,26 +841,17 @@ func _build_markers(i: int) -> void:
 	for child in box.get_children():
 		child.queue_free()
 	for k in Balance.ROUNDS_TO_WIN:
-		var marker := Panel.new()
-		marker.custom_minimum_size = Vector2(22.0, 12.0)
-		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = MARKER_OFF
-		sb.border_color = Color(0.78, 0.62, 0.30, 0.92)
-		sb.set_border_width_all(2)
-		marker.add_theme_stylebox_override("panel", sb)
-		box.add_child(marker)
+		var gem := HudElements.RoundGem.new()
+		box.add_child(gem)
 
 
 func _update_markers(i: int) -> void:
 	var box: HBoxContainer = round_markers[i]
 	var markers := box.get_children()
 	for k in markers.size():
-		var marker := markers[k] as Panel
-		var sb := marker.get_theme_stylebox("panel") as StyleBoxFlat
-		if sb != null:
-			sb.bg_color = MARKER_ON if k < _rounds_won[i] else MARKER_OFF
-			sb.border_color = Color(0.98, 0.86, 0.48) if k < _rounds_won[i] else Color(0.54, 0.42, 0.22, 0.85)
+		var gem := markers[k] as HudElements.RoundGem
+		if gem != null:
+			gem.set_won(k < _rounds_won[i])
 
 
 func _build_cooldown_icons(i: int) -> void:
@@ -771,142 +859,55 @@ func _build_cooldown_icons(i: int) -> void:
 	box.name = "SkillCooldowns%d" % (i + 1)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 5)
-	box.offset_top = 646.0
-	box.offset_bottom = 666.0
+	box.offset_top = 640.0
+	box.offset_bottom = 664.0
 	if i == 0:
-		box.offset_left = 26.0
-		box.offset_right = 310.0
+		box.offset_left = 28.0
+		box.offset_right = 330.0
 	else:
-		box.offset_left = 970.0
-		box.offset_right = 1254.0
+		box.offset_left = 950.0
+		box.offset_right = 1252.0
 		box.alignment = BoxContainer.ALIGNMENT_END
 	root.add_child(box)
 
-	var panels: Dictionary = _cooldown_panels[i]
-	var labels: Dictionary = _cooldown_labels[i]
+	var pips: Dictionary = _cooldown_pips[i]
 	for slot in SKILL_SLOTS:
 		var key: StringName = slot["key"]
 		var tag: String = slot["tag"]
-		var panel := ColorRect.new()
-		panel.custom_minimum_size = Vector2(40.0, 19.0)
-		panel.color = SKILL_READY_BG
-		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.add_child(panel)
-
-		var label := Label.new()
-		label.set_anchors_preset(Control.PRESET_FULL_RECT)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", 12)
-		label.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.04, 1.0))
-		label.add_theme_constant_override("outline_size", 3)
-		label.text = tag
-		panel.add_child(label)
-
-		panels[key] = panel
-		labels[key] = label
+		var pip := HudElements.SkillPip.new(tag)
+		box.add_child(pip)
+		pips[key] = pip
 
 
 func _build_combo_label(i: int) -> void:
-	var lbl := Label.new()
-	lbl.name = "ComboLabel%d" % (i + 1)
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl.visible = false
-	lbl.offset_top = 132.0
-	lbl.offset_bottom = 220.0
-	if i == 0:
-		lbl.offset_left = 28.0
-		lbl.offset_right = 360.0
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	else:
-		lbl.offset_left = 920.0
-		lbl.offset_right = 1252.0
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	lbl.pivot_offset = Vector2(166.0, 32.0)
-	lbl.add_theme_font_size_override("font_size", 36)
-	lbl.add_theme_color_override("font_color", Color(0.98, 0.86, 0.34))
-	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.04, 1.0))
-	lbl.add_theme_constant_override("outline_size", 10)
-	root.add_child(lbl)
-	_combo_labels.append(lbl)
+	var plate := HudElements.ComboPlate.new(i == 1)
+	plate.name = "ComboPlate%d" % (i + 1)
+	plate.visible = false
+	plate.position = Vector2(24.0 if i == 0 else 1028.0, 128.0)
+	root.add_child(plate)
+	_combo_plates.append(plate)
 
 	var mv := Label.new()
 	mv.name = "MoveLabel%d" % (i + 1)
 	mv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mv.visible = false
-	mv.offset_top = 96.0
+	mv.offset_top = 98.0
 	mv.offset_bottom = 124.0
 	if i == 0:
-		mv.offset_left = 28.0
-		mv.offset_right = 390.0
+		mv.offset_left = 26.0
+		mv.offset_right = 386.0
 		mv.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	else:
-		mv.offset_left = 890.0
-		mv.offset_right = 1252.0
+		mv.offset_left = 894.0
+		mv.offset_right = 1254.0
 		mv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	mv.pivot_offset = Vector2(176.0, 14.0)
-	mv.add_theme_font_size_override("font_size", 17)
-	mv.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78))
+	mv.pivot_offset = Vector2(180.0, 13.0)
+	mv.add_theme_font_size_override("font_size", 16)
+	mv.add_theme_color_override("font_color", Color(0.95, 0.90, 0.78))
 	mv.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.04, 1.0))
 	mv.add_theme_constant_override("outline_size", 5)
 	root.add_child(mv)
 	_move_labels.append(mv)
-
-
-func _build_health_trail_and_rage(i: int) -> void:
-	var bar: TextureProgressBar = health_bars[i]
-	# Move bar_under texture to a dedicated NinePatchRect behind the red trail so
-	# the empty portion of TextureProgressBar reveals the crimson damage chunk!
-	var bg := NinePatchRect.new()
-	bg.name = "HealthBarBg%d" % (i + 1)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.texture = bar.texture_under
-	bg.patch_margin_left = bar.stretch_margin_left
-	bg.patch_margin_top = bar.stretch_margin_top
-	bg.patch_margin_right = bar.stretch_margin_right
-	bg.patch_margin_bottom = bar.stretch_margin_bottom
-	bg.offset_left = bar.offset_left
-	bg.offset_top = bar.offset_top
-	bg.offset_right = bar.offset_right
-	bg.offset_bottom = bar.offset_bottom
-	bar.texture_under = null
-	root.add_child(bg)
-	root.move_child(bg, bar.get_index())
-	_health_bgs.append(bg)
-
-	var trail := ColorRect.new()
-	trail.name = "HealthTrail%d" % (i + 1)
-	trail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	trail.color = Color(0.95, 0.22, 0.18, 0.94)
-	trail.offset_top = bar.offset_top + 4.0
-	trail.offset_bottom = bar.offset_bottom - 4.0
-	trail.offset_left = bar.offset_left + 4.0
-	trail.offset_right = bar.offset_right - 4.0
-	root.add_child(trail)
-	root.move_child(trail, bar.get_index())
-	_health_trails.append(trail)
-
-	var rage := Label.new()
-	rage.name = "RageLabel%d" % (i + 1)
-	rage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rage.visible = false
-	rage.text = "RAGE +12%"
-	rage.offset_top = 56.0
-	rage.offset_bottom = 78.0
-	if i == 0:
-		rage.offset_left = 320.0
-		rage.offset_right = 462.0
-		rage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	else:
-		rage.offset_left = 818.0
-		rage.offset_right = 960.0
-		rage.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	rage.add_theme_font_size_override("font_size", 15)
-	rage.add_theme_color_override("font_color", Color(1.0, 0.3, 0.2))
-	rage.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.04, 1.0))
-	rage.add_theme_constant_override("outline_size", 5)
-	root.add_child(rage)
-	_rage_labels.append(rage)
 
 
 func _sync_health_trail_immediate(i: int, value: float) -> void:
@@ -914,32 +915,24 @@ func _sync_health_trail_immediate(i: int, value: float) -> void:
 	if old_tw != null:
 		old_tw.kill()
 		_trail_tweens[i] = null
-	var bar: TextureProgressBar = health_bars[i]
-	var trail := _health_trails[i]
 	var ratio := clampf(value / maxf(_max_health[i], 1.0), 0.0, 1.0)
-	var inner_w := (bar.offset_right - bar.offset_left) - 8.0
-	if i == 0:
-		trail.offset_left = bar.offset_left + 4.0
-		trail.offset_right = trail.offset_left + inner_w * ratio
-	else:
-		trail.offset_right = bar.offset_right - 4.0
-		trail.offset_left = trail.offset_right - inner_w * ratio
+	_hp_trail_ratios[i] = ratio
+	_hp_mats[i].set_shader_parameter(&"trail_ratio", ratio)
 
 
 func _animate_health_trail(i: int, value: float) -> void:
 	var old_tw: Tween = _trail_tweens[i]
 	if old_tw != null:
 		old_tw.kill()
-	var bar: TextureProgressBar = health_bars[i]
-	var trail := _health_trails[i]
-	var ratio := clampf(value / maxf(_max_health[i], 1.0), 0.0, 1.0)
-	var inner_w := (bar.offset_right - bar.offset_left) - 8.0
+	var target_ratio := clampf(value / maxf(_max_health[i], 1.0), 0.0, 1.0)
+	var start_ratio: float = maxf(_hp_trail_ratios[i], target_ratio)
+	var mat: ShaderMaterial = _hp_mats[i]
 	var tw := create_tween()
 	tw.tween_interval(0.28)
-	if i == 0:
-		tw.tween_property(trail, "offset_right", bar.offset_left + 4.0 + inner_w * ratio, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	else:
-		tw.tween_property(trail, "offset_left", bar.offset_right - 4.0 - inner_w * ratio, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(v: float) -> void:
+		_hp_trail_ratios[i] = v
+		mat.set_shader_parameter(&"trail_ratio", v)
+	, start_ratio, target_ratio, 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_trail_tweens[i] = tw
 
 

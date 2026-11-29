@@ -23,9 +23,53 @@ const VICTORY_QUOTES := {
 	&"anubis": "\"Your heart has been weighed — and found wanting.\"",
 }
 
+class GradeCrest extends Control:
+	var is_perfect := false
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+
+	func _octa(cx: float, cy: float, r: float, cut: float) -> PackedVector2Array:
+		return PackedVector2Array([
+			Vector2(cx - r + cut, cy - r), Vector2(cx + r - cut, cy - r),
+			Vector2(cx + r, cy - r + cut), Vector2(cx + r, cy + r - cut),
+			Vector2(cx + r - cut, cy + r), Vector2(cx - r + cut, cy + r),
+			Vector2(cx - r, cy + r - cut), Vector2(cx - r, cy - r + cut),
+		])
+
+	func _draw() -> void:
+		var cx := size.x * 0.5
+		var cy := size.y * 0.5
+		var r := minf(cx, cy) - 2.0
+		var obsidian := Color(0.025, 0.025, 0.035, 1.0)
+		# Outer obsidian keyline
+		draw_colored_polygon(_octa(cx, cy, r + 1.8, r * 0.36), obsidian)
+		# Multi-stop forged gold octagonal bezel
+		var bezel := _octa(cx, cy, r, r * 0.34)
+		var g_hi := Color(1.0, 0.96, 0.72) if is_perfect else Color(0.98, 0.88, 0.52)
+		var g_mid := Color(0.90, 0.66, 0.20)
+		var g_lo := Color(0.46, 0.28, 0.08)
+		draw_polygon(bezel, PackedColorArray([g_hi, g_hi, g_mid, g_lo, g_lo, g_lo, g_mid, g_hi]))
+		# Inner dark keyline
+		draw_colored_polygon(_octa(cx, cy, r - 4.5, r * 0.28), obsidian)
+		# Faceted crimson-to-burgundy championship core
+		var core := _octa(cx, cy, r - 6.2, r * 0.26)
+		var c_hi := Color(0.78, 0.20, 0.16) if is_perfect else Color(0.62, 0.14, 0.12)
+		var c_lo := Color(0.28, 0.04, 0.06)
+		draw_polygon(core, PackedColorArray([c_hi, c_hi, c_hi.lerp(c_lo, 0.45), c_lo, c_lo, c_lo, c_hi.lerp(c_lo, 0.45), c_hi]))
+		# Crisp diagonal glass reflection streak across top-left half
+		var glint := PackedVector2Array([
+			Vector2(cx - r * 0.52, cy - r * 0.78), Vector2(cx + r * 0.52, cy - r * 0.78),
+			Vector2(cx + r * 0.74, cy - r * 0.26), Vector2(cx - r * 0.74, cy + r * 0.12),
+		])
+		draw_colored_polygon(glint, Color(1.0, 0.96, 0.84, 0.14))
+
+
 var _outcome: StringName = &""
 var _target_portrait_x := -160.0
 var _target_shadow_x := -174.0
+var _grade_crest: GradeCrest
 
 @onready var victory_fx: VictoryFx = $VictoryFx
 @onready var hero_shadow: TextureRect = $HeroClip/HeroShadow
@@ -54,28 +98,30 @@ func _ready() -> void:
 	retry_chosen.connect(GameState.on_retry_chosen)
 	quit_chosen.connect(GameState.on_quit_chosen)
 
-	# Hard-edged forged-iron & bronze editorial accents (zero rounded corners!)
-	var seal_sb := StyleBoxFlat.new()
-	seal_sb.bg_color = Color(0.46, 0.10, 0.09, 0.96)
-	seal_sb.border_color = Color(0.86, 0.68, 0.32, 1.0)
-	seal_sb.set_border_width_all(2)
-	rank_panel.add_theme_stylebox_override("panel", seal_sb)
+	# Custom-drawn faceted octagonal Championship Grade Crest (replaces flat square panel!)
+	var transparent_sb := StyleBoxEmpty.new()
+	rank_panel.add_theme_stylebox_override("panel", transparent_sb)
+	_grade_crest = GradeCrest.new()
+	rank_panel.add_child(_grade_crest)
+	rank_panel.move_child(_grade_crest, 0)
 
-	var quote_sb := StyleBoxFlat.new()
-	quote_sb.bg_color = Color(0.09, 0.085, 0.095, 0.84)
-	quote_sb.border_color = Color(0.79, 0.62, 0.30, 0.95)
-	quote_sb.border_width_left = 4
-	quote_box.add_theme_stylebox_override("panel", quote_sb)
+	# Bespoke chamfered forged-steel & metallic-gold editorial plates (matching arcade_button_pixel.png!)
+	quote_box.add_theme_stylebox_override("panel", UiStyle.make_plate_stylebox(Color(0.88, 0.66, 0.24), 0.92, 22.0, 12.0))
+	next_rival_panel.add_theme_stylebox_override("panel", UiStyle.make_plate_stylebox(Color(0.76, 0.58, 0.26), 0.94, 16.0, 8.0))
 
-	var next_sb := StyleBoxFlat.new()
-	next_sb.bg_color = Color(0.09, 0.085, 0.095, 0.92)
-	next_sb.border_color = Color(0.62, 0.48, 0.24, 0.90)
-	next_sb.set_border_width_all(1)
-	next_sb.border_width_left = 4
-	next_rival_panel.add_theme_stylebox_override("panel", next_sb)
+	# Subtle AAA cinema rail watermark on the top letterbox bar
+	var rail_l := Label.new()
+	rail_l.offset_left = 26.0
+	rail_l.offset_top = 8.0
+	rail_l.offset_right = 420.0
+	rail_l.offset_bottom = 30.0
+	rail_l.text = "GUNAROK   //   BATTLE RECORD"
+	rail_l.add_theme_font_size_override("font_size", 11)
+	rail_l.add_theme_color_override("font_color", Color(0.72, 0.62, 0.42, 0.72))
+	add_child(rail_l)
 
 	for button: Button in [primary_button, secondary_button]:
-		UiStyle.style_button(button, 20)
+		UiStyle.style_button(button, 18)
 	primary_button.pressed.connect(_on_primary_pressed)
 	secondary_button.pressed.connect(_on_secondary_pressed)
 	primary_button.focus_entered.connect(_on_focus_changed)
@@ -117,6 +163,8 @@ func _show(result: Dictionary) -> void:
 			var perfect: bool = bool(result.get("perfect", false))
 			var gained: int = int(result.get("gained", 0))
 			rank_badge.text = "S+" if perfect else ("S" if gained >= 2400 else "A")
+			_grade_crest.is_perfect = perfect
+			_grade_crest.queue_redraw()
 			rank_panel.visible = true
 			subtitle_label.text = "+%d PTS   /   TOTAL SCORE  %d" % [gained, GameState.score]
 			detail_label.text = "%s defeated %s." % [p1.display_name, opp.display_name]
@@ -124,7 +172,8 @@ func _show(result: Dictionary) -> void:
 			if next_rival != null:
 				next_rival_panel.visible = true
 				_set_portrait(next_portrait, next_rival)
-				var boss_tag := "FINAL GOD BOSS\n" if next_rival.is_boss else "NEXT CHALLENGER\n"
+				var is_final := GameState.ladder_step + 1 >= GameState.LADDER.size() - 1
+				var boss_tag := "FINAL BOSS\n" if is_final else ("GOD BOSS\n" if next_rival.is_boss else "NEXT CHALLENGER\n")
 				next_info.text = "%s%s  —  %s" % [boss_tag, next_rival.display_name.to_upper(), next_rival.homeland]
 			primary_button.text = "NEXT MATCH"
 			secondary_button.text = "QUIT RUN"
@@ -155,7 +204,9 @@ func _show(result: Dictionary) -> void:
 			title_label.add_theme_color_override("font_color", Color(0.96, 0.90, 0.76))
 			var perfect: bool = bool(result.get("perfect", false))
 			rank_badge.text = "S+" if perfect else "WIN"
-			rank_badge.add_theme_font_size_override("font_size", 34 if perfect else 24)
+			rank_badge.add_theme_font_size_override("font_size", 32 if perfect else 22)
+			_grade_crest.is_perfect = perfect
+			_grade_crest.queue_redraw()
 			rank_panel.visible = true
 			subtitle_label.text = "PERFECT VICTORY" if perfect else "CHAMPION OF THE ARENA"
 			detail_label.text = "Signature Ultimate: %s" % champion.special_name

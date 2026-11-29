@@ -226,15 +226,15 @@ layout_mode = 1
 offset_top = 536.0
 offset_right = 620.0
 offset_bottom = 594.0
-theme_override_constants/separation = 16
+theme_override_constants/separation = 18
 
 [node name="PrimaryButton" type="Button" parent="RightColumn/Buttons"]
-custom_minimum_size = Vector2(280, 54)
+custom_minimum_size = Vector2(292, 56)
 layout_mode = 2
 text = "NEXT MATCH"
 
 [node name="SecondaryButton" type="Button" parent="RightColumn/Buttons"]
-custom_minimum_size = Vector2(250, 54)
+custom_minimum_size = Vector2(284, 56)
 layout_mode = 2
 text = "QUIT RUN"
 
