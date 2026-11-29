@@ -626,13 +626,14 @@ func _end_final_slowmo() -> void:
 # --- AAA Champion Signature Skills & Multi-Phase Ultimate Spectacles -------
 
 func _play_champion_power_sfx(id: StringName, is_ultimate: bool) -> void:
-	var vol := 0.5 if is_ultimate else -4.5
-	var pitch := 1.0 if is_ultimate else 1.12
+	var vol := 1.5 if is_ultimate else -2.0
+	var pitch := 1.0 if is_ultimate else 1.04
 	match id:
 		&"nai_khanom_tom": AudioManager.play_sfx(&"sfx_tiger_roar", vol, pitch)
 		&"crazy_horse": AudioManager.play_sfx(&"sfx_horse_gallop", vol, pitch)
 		&"leonidas": AudioManager.play_sfx(&"sfx_phalanx_spears", vol, pitch)
-		&"musashi", &"julius_caesar": AudioManager.play_sfx(&"sfx_sword_storm", vol, pitch)
+		&"julius_caesar": AudioManager.play_sfx(&"sfx_phalanx_spears", vol, pitch)
+		&"musashi": AudioManager.play_sfx(&"sfx_sword_storm", vol, pitch)
 		&"lapu_lapu": AudioManager.play_sfx(&"sfx_tidal_wave", vol, pitch)
 		&"ragnar": AudioManager.play_sfx(&"sfx_viking_warhorn", vol, pitch)
 		&"simo_hayha": AudioManager.play_sfx(&"sfx_sniper_deadeye", vol, pitch)

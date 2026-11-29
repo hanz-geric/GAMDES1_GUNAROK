@@ -3008,7 +3008,7 @@ func _swing_sound_for(is_heavy: bool) -> StringName:
 	if data != null:
 		if data.id in BLADE_CHAMPIONS:
 			return &"whoosh_blade"
-		if is_heavy and data.id in HEAVY_WEAPON_CHAMPIONS:
+		if data.id in HEAVY_WEAPON_CHAMPIONS:
 			return &"whoosh_heavy_weapon"
 	return &"whoosh_kick" if is_heavy else &"whoosh_punch"
 
@@ -3016,9 +3016,15 @@ func _swing_sound_for(is_heavy: bool) -> StringName:
 func _hit_sound_for(attacker: Fighter, is_heavy: bool, is_counter: bool) -> StringName:
 	if is_counter:
 		return &"hit_counter"
-	if attacker != null and attacker.data != null and attacker.data.id in BLADE_CHAMPIONS:
-		return &"hit_slash_heavy" if is_heavy else &"hit_slash_light"
-	return &"hit_blunt_heavy" if is_heavy else &"hit_light"
+	if attacker != null and attacker.data != null:
+		var aid := attacker.data.id
+		if aid in BLADE_CHAMPIONS:
+			return &"hit_slash_heavy" if is_heavy else &"hit_slash_light"
+		if aid == &"ragnar":
+			return &"hit_slash_heavy" if is_heavy else &"hit_slash_light"
+		if aid in HEAVY_WEAPON_CHAMPIONS:
+			return &"hit_blunt_heavy" if is_heavy else &"hit_light"
+	return &"hit_heavy" if is_heavy else &"hit_light"
 
 
 func _resolve_sound(key: StringName) -> AudioStream:
