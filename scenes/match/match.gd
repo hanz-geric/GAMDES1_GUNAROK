@@ -626,8 +626,8 @@ func _end_final_slowmo() -> void:
 # --- AAA Champion Signature Skills & Multi-Phase Ultimate Spectacles -------
 
 func _play_champion_power_sfx(id: StringName, is_ultimate: bool) -> void:
-	var vol := 1.5 if is_ultimate else -2.0
-	var pitch := 1.0 if is_ultimate else 1.04
+	var vol := 1.0 if is_ultimate else -3.5
+	var pitch := 1.0
 	match id:
 		&"nai_khanom_tom": AudioManager.play_sfx(&"sfx_tiger_roar", vol, pitch)
 		&"crazy_horse": AudioManager.play_sfx(&"sfx_horse_gallop", vol, pitch)
@@ -648,7 +648,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	var dir := float(attacker.facing)
 	var hand_pos := attacker.sim_pos + Vector2(dir * 58.0, -104.0)
 	var floor_front := Vector2(attacker.sim_pos.x + dir * 74.0, Balance.FLOOR_Y)
-	if Balance.SKILL_COOLDOWNS.has(move_name):
+	# Fire signature animal/power SFX ONLY on the big signature skills (not back-evade, sweeps, or air pokes!)
+	if move_name == &"skill_ground" or move_name == &"skill_forward":
 		_play_champion_power_sfx(id, false)
 
 	# ==================== SIMO BOLT-ACTION RIFLE HEAVY & EVASIVE SNIPE ====================

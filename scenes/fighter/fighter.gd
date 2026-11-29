@@ -63,18 +63,18 @@ const SPRITE_SHADER := preload("res://scenes/fighter/fighter_sprite.gdshader")
 const LIGHT_FAMILY := [&"light", &"forward_light", &"back_light", &"crouch_light", &"jump_light"]
 const HEAVY_FAMILY := [&"heavy", &"forward_heavy", &"back_heavy", &"crouch_heavy", &"jump_heavy"]
 const CHAMPION_VOICE_PITCH := {
-	&"zeus": 0.74,
-	&"anubis": 0.72,
-	&"thor": 0.78,
-	&"ragnar": 0.82,
-	&"leonidas": 0.86,
-	&"susanoo": 0.88,
-	&"simo_hayha": 0.92,
-	&"julius_caesar": 0.94,
-	&"musashi": 0.98,
+	&"zeus": 0.84,
+	&"anubis": 0.82,
+	&"thor": 0.86,
+	&"ragnar": 0.90,
+	&"leonidas": 0.93,
+	&"susanoo": 0.95,
+	&"simo_hayha": 0.97,
+	&"julius_caesar": 0.98,
+	&"musashi": 1.00,
 	&"crazy_horse": 1.02,
-	&"lapu_lapu": 1.04,
-	&"nai_khanom_tom": 1.10,
+	&"lapu_lapu": 1.03,
+	&"nai_khanom_tom": 1.05,
 }
 const BLADE_CHAMPIONS := [&"musashi", &"julius_caesar", &"lapu_lapu", &"susanoo"]
 const HEAVY_WEAPON_CHAMPIONS := [&"leonidas", &"ragnar", &"thor", &"anubis", &"crazy_horse"]
@@ -3068,9 +3068,12 @@ func _play_voice(key: StringName, jitter: float = 0.0, vol_db: float = -2.0) -> 
 
 func _play_attack_voice(is_heavy: bool) -> void:
 	_voice_serial += 1
-	var alt := (_voice_serial % 2 == 0)
-	var jitter := 0.04 if (_voice_serial % 3 == 0) else (-0.03 if (_voice_serial % 3 == 1) else 0.0)
-	var vol := -5.0 if (data != null and data.id == &"simo_hayha" and not is_heavy) else (-1.5 if is_heavy else -3.5)
+	# Keep light jabs clean: grunt every 2nd light strike so crisp fist/sword foley shines!
+	if not is_heavy and (_voice_serial % 2 != 0):
+		return
+	var alt := ((_voice_serial / 2) % 2 == 0) if not is_heavy else (_voice_serial % 2 == 0)
+	var jitter := 0.03 if (_voice_serial % 3 == 0) else (-0.02 if (_voice_serial % 3 == 1) else 0.0)
+	var vol := -6.5 if (data != null and data.id == &"simo_hayha" and not is_heavy) else (-2.5 if is_heavy else -5.5)
 	if is_heavy:
 		_play_voice(&"voice_grunt_heavy_1" if alt else &"voice_grunt_heavy_2", jitter, vol)
 	else:
