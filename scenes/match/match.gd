@@ -1654,7 +1654,7 @@ class TrainingDummyInput extends InputSource:
 			1: # BLOCK ALL
 				return InputSource.BLOCK
 			2: # AUTO JUMP
-				return InputSource.JUMP if fighter != null and fighter.grounded else 0
+				return InputSource.UP if fighter != null and fighter.grounded else 0
 			3: # CPU FIGHT
 				return cpu_brain.sample_bits() if cpu_brain != null else 0
 			_: # STAND

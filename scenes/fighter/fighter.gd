@@ -392,27 +392,25 @@ func swap_warrior_mid_match(new_warrior: WarriorData, carry_hp: float, new_max_h
 		sprite.sprite_frames = new_warrior.sprite_frames
 		sprite.visible = true
 		rig.visible = false
-		_configure_sprite_shader(new_warrior, alt_palette)
+		_sprite_mat = ShaderMaterial.new()
+		_sprite_mat.shader = SPRITE_SHADER
+		_sprite_mat.set_shader_parameter(&"alt_palette", alt_palette)
+		_sprite_mat.set_shader_parameter(&"alt_tint", Vector3(new_warrior.alt_primary_color.r, new_warrior.alt_primary_color.g, new_warrior.alt_primary_color.b))
+		sprite.material = _sprite_mat
 		if sprite.sprite_frames.has_animation(&"idle"):
 			sprite.play(&"idle")
 	else:
 		sprite.visible = false
+		sprite.material = null
+		_sprite_mat = null
 		rig.visible = true
-	_cancel_attack()
-	_clear_chord()
-	_clear_parry_hold()
-	_stun_frames = 0
-	_blockstun_frames = 0
-	combo_count = 0
-	guard_meter = GUARD_METER_MAX
+	_setup_aura(new_warrior)
+	_reset_round_state()
 	wakeup_invuln_frames = 22
 	sim_vel = Vector2(float(facing) * 240.0, 0.0)
 	grounded = true
 	sim_pos.y = Balance.FLOOR_Y
-	hurtbox.set_crouching(false)
 	state_machine.force(StateMachine.State.IDLE)
-	for sk in skill_cooldowns:
-		skill_cooldowns[sk] = 0
 	set_home_turf(stage_id)
 	health_changed.emit(self, health)
 	cooldowns_changed.emit(self, skill_cooldowns.duplicate())

@@ -678,7 +678,7 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _starting or not (event.is_pressed() and not event.is_echo()):
 		return
-	var no_picks := not _locked[0] and not _locked[1] and (_tag_draft[0] as Array).is_empty() and (_tag_draft[1] as Array).is_empty()
+	var no_picks: bool = (not bool(_locked[0])) and (not bool(_locked[1])) and (_tag_draft[0] as Array).is_empty() and (_tag_draft[1] as Array).is_empty()
 	if event.is_action_pressed(&"menu_back") and no_picks and not _picking_stage:
 		get_viewport().set_input_as_handled()
 		AudioManager.play_sfx(&"ui_back")
