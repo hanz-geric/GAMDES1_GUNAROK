@@ -1,6 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scenes/ui/result_screen/result_screen.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/menu_background.png" id="2_bg"]
+[ext_resource type="Script" path="res://scenes/ui/result_screen/victory_fx.gd" id="3_vfx"]
 
 [node name="ResultScreen" type="Control"]
 layout_mode = 3
@@ -11,68 +13,237 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_script")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="BgArt" type="TextureRect" parent="."]
+modulate = Color(0.14, 0.13, 0.16, 1)
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.04, 0.03, 0.07, 0.94)
+texture = ExtResource("2_bg")
+expand_mode = 1
+stretch_mode = 6
 
-[node name="Center" type="CenterContainer" parent="."]
+[node name="VictoryFx" type="Control" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+script = ExtResource("3_vfx")
 
-[node name="VBox" type="VBoxContainer" parent="Center"]
-custom_minimum_size = Vector2(760, 0)
-layout_mode = 2
-theme_override_constants/separation = 20
+[node name="HeroClip" type="Control" parent="."]
+clip_contents = true
+layout_mode = 1
+offset_top = 38.0
+offset_right = 582.0
+offset_bottom = 682.0
+mouse_filter = 2
 
-[node name="Title" type="Label" parent="Center/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.84, 0.35, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 14
-theme_override_font_sizes/font_size = 80
+[node name="HeroShadow" type="TextureRect" parent="HeroClip"]
+layout_mode = 1
+offset_left = -174.0
+offset_top = 12.0
+offset_right = 728.0
+offset_bottom = 656.0
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="HeroPortrait" type="TextureRect" parent="HeroClip"]
+layout_mode = 1
+offset_left = -160.0
+offset_top = 0.0
+offset_right = 742.0
+offset_bottom = 644.0
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="RightColumn" type="Control" parent="."]
+layout_mode = 1
+offset_left = 612.0
+offset_top = 56.0
+offset_right = 1236.0
+offset_bottom = 664.0
+
+[node name="ModeTag" type="Label" parent="RightColumn"]
+layout_mode = 1
+offset_top = 12.0
+offset_right = 620.0
+offset_bottom = 36.0
+theme_override_colors/font_color = Color(0.68, 0.64, 0.58, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 14
+text = "ARCADE LADDER  /  MATCH RESULT"
+
+[node name="Title" type="Label" parent="RightColumn"]
+layout_mode = 1
+offset_top = 36.0
+offset_right = 620.0
+offset_bottom = 114.0
+theme_override_colors/font_color = Color(0.95, 0.90, 0.78, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 10
+theme_override_font_sizes/font_size = 66
 text = "VICTORY"
-horizontal_alignment = 1
-autowrap_mode = 3
 
-[node name="Subtitle" type="Label" parent="Center/VBox"]
-layout_mode = 2
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 32
-text = ""
-horizontal_alignment = 1
-autowrap_mode = 3
+[node name="IdentityRow" type="HBoxContainer" parent="RightColumn"]
+layout_mode = 1
+offset_top = 144.0
+offset_right = 620.0
+offset_bottom = 224.0
+theme_override_constants/separation = 18
 
-[node name="Detail" type="Label" parent="Center/VBox"]
+[node name="RankPanel" type="Panel" parent="RightColumn/IdentityRow"]
+custom_minimum_size = Vector2(78, 78)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.88, 0.86, 0.8, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
+size_flags_vertical = 4
+
+[node name="RankBadge" type="Label" parent="RightColumn/IdentityRow/RankPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+pivot_offset = Vector2(39, 39)
+theme_override_colors/font_color = Color(0.98, 0.86, 0.44, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.02, 0.03, 1)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 24
-text = ""
+theme_override_font_sizes/font_size = 36
+text = "S+"
 horizontal_alignment = 1
-autowrap_mode = 3
+vertical_alignment = 1
 
-[node name="Buttons" type="HBoxContainer" parent="Center/VBox"]
+[node name="HeroMeta" type="VBoxContainer" parent="RightColumn/IdentityRow"]
 layout_mode = 2
-theme_override_constants/separation = 24
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
 alignment = 1
 
-[node name="PrimaryButton" type="Button" parent="Center/VBox/Buttons"]
-custom_minimum_size = Vector2(360, 56)
+[node name="HeroName" type="Label" parent="RightColumn/IdentityRow/HeroMeta"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.76, 0.38, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 36
+text = "CHAMPION"
+
+[node name="HeroOrigin" type="Label" parent="RightColumn/IdentityRow/HeroMeta"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.70, 0.66, 0.60, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 15
+text = "HOMELAND  /  ERA"
+
+[node name="QuoteBox" type="Panel" parent="RightColumn"]
+layout_mode = 1
+offset_top = 244.0
+offset_right = 620.0
+offset_bottom = 324.0
+
+[node name="HeroQuote" type="Label" parent="RightColumn/QuoteBox"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = 10.0
+offset_right = -16.0
+offset_bottom = -10.0
+theme_override_colors/font_color = Color(0.94, 0.91, 0.85, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 19
+text = "\"VICTORY QUOTE\""
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Subtitle" type="Label" parent="RightColumn"]
+layout_mode = 1
+offset_top = 344.0
+offset_right = 620.0
+offset_bottom = 378.0
+theme_override_colors/font_color = Color(0.95, 0.92, 0.84, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 22
+text = ""
+
+[node name="Detail" type="Label" parent="RightColumn"]
+layout_mode = 1
+offset_top = 380.0
+offset_right = 620.0
+offset_bottom = 426.0
+theme_override_colors/font_color = Color(0.72, 0.70, 0.66, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 17
+text = ""
+autowrap_mode = 3
+
+[node name="NextRivalPanel" type="Panel" parent="RightColumn"]
+visible = false
+layout_mode = 1
+offset_top = 434.0
+offset_right = 620.0
+offset_bottom = 516.0
+
+[node name="NextHBox" type="HBoxContainer" parent="RightColumn/NextRivalPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = 8.0
+offset_right = -14.0
+offset_bottom = -8.0
+theme_override_constants/separation = 16
+
+[node name="NextPortrait" type="TextureRect" parent="RightColumn/NextRivalPanel/NextHBox"]
+custom_minimum_size = Vector2(82, 66)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="NextInfo" type="Label" parent="RightColumn/NextRivalPanel/NextHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.92, 0.86, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 17
+text = "NEXT CHALLENGER"
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="RightColumn"]
+layout_mode = 1
+offset_top = 536.0
+offset_right = 620.0
+offset_bottom = 594.0
+theme_override_constants/separation = 16
+
+[node name="PrimaryButton" type="Button" parent="RightColumn/Buttons"]
+custom_minimum_size = Vector2(280, 54)
 layout_mode = 2
 text = "NEXT MATCH"
 
-[node name="SecondaryButton" type="Button" parent="Center/VBox/Buttons"]
-custom_minimum_size = Vector2(300, 56)
+[node name="SecondaryButton" type="Button" parent="RightColumn/Buttons"]
+custom_minimum_size = Vector2(250, 54)
 layout_mode = 2
 text = "QUIT RUN"
+
+[node name="FlashOverlay" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.96, 0.94, 0.88, 0.55)

@@ -14,13 +14,13 @@ const FLOOR_Y := 620.0
 const SCREEN_WIDTH := 1280.0
 const MAX_SEPARATION := 1120.0 # screen width minus a 160 px margin
 const SPAWN_OFFSET := 240.0 # fighters spawn at mid-distance
-const BODY_HALF_WIDTH := 48.0 # minimum grounded centre-to-centre gap = 96 px
-const HURTBOX_STAND_SIZE := Vector2(76.0, 170.0)
-const HURTBOX_CROUCH_SIZE := Vector2(76.0, 118.0)
+const BODY_HALF_WIDTH := 42.0 # minimum grounded centre-to-centre gap = 84 px (matches torso width!)
+const HURTBOX_STAND_SIZE := Vector2(86.0, 166.0)
+const HURTBOX_CROUCH_SIZE := Vector2(88.0, 112.0)
 
 # Rounds (counted in 60 Hz frames; *_TIME constants are visual tween hints only)
-const START_HEALTH := 100
-const ROUND_TIME := 60
+const START_HEALTH := 220
+const ROUND_TIME := 99
 const ROUND_TIME_FRAMES := ROUND_TIME * TICK_RATE
 const ROUNDS_TO_WIN := 2
 const MAX_DRAW_REPLAYS := 2
@@ -32,311 +32,328 @@ const INTRO_CARD_TIME := 2.0
 const BANNER_TIME := 1.6
 const ROUND_END_TIME := 2.4
 
-# Ultimate bar (tuned so active play earns Ultimates mid-match before KO!)
+# Ultimate bar (tuned so active play earns Ultimates & Rush Cancels organically!)
 const METER_MAX := 100.0
 const ULTIMATE_COST := 100.0
-const METER_GAIN_LIGHT := 10.0
-const METER_GAIN_HEAVY := 16.0
+const RUSH_CANCEL_COST := 25.0 # SF6 Drive-Rush-style forward dash-cancel on hit!
+const METER_GAIN_LIGHT := 9.0
+const METER_GAIN_HEAVY := 15.0
 const METER_GAIN_SEIZE := 18.0
 const METER_GAIN_SKILL := 14.0
-const METER_GAIN_PARRY := 15.0
-const METER_GAIN_BLOCKED_ATTACKER := 3.0
-const METER_GAIN_BLOCKED_DEFENDER := 4.0
-const METER_PER_DAMAGE_TAKEN := 0.55 # comeback meter on damage taken (Open Decision 2)
+const METER_GAIN_PARRY := 18.0
+const METER_GAIN_BLOCKED_ATTACKER := 3.5
+const METER_GAIN_BLOCKED_DEFENDER := 5.0
+const METER_PER_DAMAGE_TAKEN := 0.34 # comeback meter on damage taken (scaled for 220 HP rounds)
 
-# Damage, chip, combos & counter-hits
-const CHIP_RATIO := 0.25
-const ULTIMATE_CHIP_RATIO := 0.50
-const DAMAGE_BY_RATING := [0.85, 0.92, 1.0, 1.08, 1.15]
-const COMBO_SCALING := [1.0, 0.85, 0.70, 0.58, 0.48]
-const COUNTER_DAMAGE_MULT := 1.30
-const COUNTER_EXTRA_HITSTUN := 8
+# Damage, chip, combos & counter-hits (balanced for 220 HP Mortals / 280 HP Gods)
+const CHIP_RATIO := 0.20
+const ULTIMATE_CHIP_RATIO := 0.35
+const DAMAGE_BY_RATING := [0.88, 0.94, 1.0, 1.06, 1.12]
+const COMBO_SCALING := [1.0, 0.90, 0.78, 0.66, 0.56, 0.46, 0.38]
+const COUNTER_DAMAGE_MULT := 1.25
+const COUNTER_EXTRA_HITSTUN := 7
 
-# Hitstop (impact freeze frames for AAA crunchy game feel)
-const HITSTOP_LIGHT := 3
-const HITSTOP_HEAVY := 6
-const HITSTOP_SKILL := 5
-const HITSTOP_PARRY := 8
-const HITSTOP_COUNTER := 7
-const HITSTOP_ULTIMATE := 10
+# Hitstop (crisp SF6/Tekken impact freeze frames; inputs are buffered DURING hitstop!)
+const HITSTOP_LIGHT := 4
+const HITSTOP_HEAVY := 7
+const HITSTOP_SKILL := 6
+const HITSTOP_PARRY := 10
+const HITSTOP_COUNTER := 9
+const HITSTOP_ULTIMATE := 11
 
-# Input chords, anti-spam punish, landing recovery, parry & seize
-const CHORD_BUFFER_FRAMES := 4 # ~0.067 s wait for simultaneous F+G
-const SKILL_CANCEL_WINDOW_FRAMES := 6 # startup frames where pressing other attack upgrades to skill
-const COMBO_CANCEL_EXTRA_FRAMES := 10 # recovery frames after hit where higher-tier cancels work
-const SPAM_MEMORY_FRAMES := 180 # 3.0 s decay window per move for anti-spam heat
-const LANDING_RECOVERY_FRAMES := 16 # landing lag after air dive attacks (punishes W+G spam!)
-const PARRY_WINDOW_FRAMES := 8 # ~0.13 s
-const PARRY_HOLD_THRESHOLD_FRAMES := 15 # 0.25 s (Open Decision 12)
-const PARRY_LOCKOUT_FRAMES := 18 # 0.30 s unable to block on mistimed tap
-const PARRY_FAIL_ANIM_FRAMES := 10
-const PARRY_SUCCESS_ANIM_FRAMES := 8
-const PARRY_STAGGER_FRAMES := 32 # 0.53 s attacker stagger
-const SEIZE_THROW_FRAMES := 24 # 0.40 s lock before knockdown release
-const SEIZE_TECH_WINDOW_FRAMES := 9 # 0.15 s defender press-H escape window
-const SEIZE_TECH_RECOVERY_FRAMES := 12
-const SEIZE_TECH_PUSHBACK := 340.0
+# Blockstun frames (authentic fighting-game frame advantage & punishability!)
+const BLOCKSTUN_LIGHT := 11
+const BLOCKSTUN_HEAVY := 16
+const BLOCKSTUN_SKILL := 17
+const BLOCKSTUN_ULTIMATE := 22
 
-# Skill cooldowns in frames (5 directional F+G skills, start on press, reset each round)
+# Air-juggle & Wall-Bounce physics (Tekken + SF6 fluid aerial conversions!)
+const AIR_JUGGLE_POP := Vector2(135.0, -760.0)
+const WALL_BOUNCE_VEL := Vector2(265.0, -780.0)
+
+# Input cancels, anti-spam punish, landing recovery, parry & seize
+const CHORD_BUFFER_FRAMES := 0 # ZERO input lag! Normals fire on Frame 1; startup-cancel upgrades F+G / F+H / G+H!
+const SKILL_CANCEL_WINDOW_FRAMES := 6 # startup frames where pressing 2nd attack seamlessly upgrades to F+G / F+H / G+H
+const COMBO_CANCEL_EXTRA_FRAMES := 14 # generous recovery cancel window on hit OR block!
+const SPAM_MEMORY_FRAMES := 150 # 2.5 s decay window (only penalizes repetitive 3-4x identical spam, never real strings!)
+const LANDING_RECOVERY_FRAMES := 10 # landing recovery on whiffed/blocked dive attacks (0f on hit!)
+const PARRY_WINDOW_FRAMES := 10 # ~0.167 s rewarding Perfect Parry window
+const JUST_GUARD_WINDOW_FRAMES := 6 # tapping Block right as blockstun ends parries the next blockstring hit!
+const PARRY_HOLD_THRESHOLD_FRAMES := 8 # quick deliberate parry tap only; normal guard checks never lock out!
+const PARRY_LOCKOUT_FRAMES := 6
+const PARRY_FAIL_ANIM_FRAMES := 5
+const PARRY_SUCCESS_ANIM_FRAMES := 7
+const PARRY_STAGGER_FRAMES := 30 # 0.50 s attacker stagger
+const SEIZE_THROW_FRAMES := 22 # 0.37 s crisp throw animation before knockdown release
+const SEIZE_TECH_WINDOW_FRAMES := 11 # ~0.18 s fair SF/Tekken throw-tech window
+const SEIZE_TECH_RECOVERY_FRAMES := 10
+const SEIZE_TECH_PUSHBACK := 320.0
+
+# Skill cooldowns in frames (5 directional F+G skills: 3.0s-4.0s for lively SF/Tekken flow!)
 const SKILL_COOLDOWNS := {
-	&"skill_ground": 270,
-	&"skill_forward": 300,
-	&"skill_back": 300,
-	&"skill_air": 330,
-	&"skill_low": 330,
+	&"skill_ground": 180,
+	&"skill_forward": 210,
+	&"skill_back": 210,
+	&"skill_air": 225,
+	&"skill_low": 225,
 }
 
 ## Frame data for directional normals, seize, skills, and ultimate (60 Hz frames
 ## before speed-rating scaling).
-## cancel_tier: on hit, moves cancel cleanly into any higher cancel_tier (1 -> 2 -> 3 -> 4)!
+## 5-Tier Street Fighter / Tekken Cancel Ladder:
+##   Tier 1: Fast Light Starters (can 2-hit jab chain -> Tier 2 / 3 / 4 / 5)
+##   Tier 2: Command Lights, Neutral Heavy & Shadow Step Linkers (-> Tier 3 / 4 / 5)
+##   Tier 3: Heavy Finishers, Sweeps, Launchers & Breakers (-> Tier 4 / 5, or W Super-Jump on Launch!)
+##   Tier 4: 5 Directional Signature Skills (WASD + F+G -> Tier 5 Ultimate!)
+##   Tier 5: Ultimate Finisher (T)
 const ATTACKS := {
-	# --- Light (F) directional family (Tier 1 combo starters) ---
+	# --- Light (F) directional family (Tier 1 fast SF/Tekken starters; Forward+F = Tier 2 command linker) ---
 	&"light": {
-		"base_damage": 6.0, "startup": 5, "active": 5, "recovery": 9,
-		"height": &"high", "hitstun": 20, "reach_scale": 1.0,
+		"base_damage": 8.0, "startup": 4, "active": 5, "recovery": 8,
+		"height": &"mid", "hitstun": 21, "reach_scale": 1.06,
 		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_LIGHT, "category": &"normal",
-		"cancel_tier": 1, "hitstop": HITSTOP_LIGHT,
+		"cancel_tier": 1, "rush_cancelable": true, "hitstop": HITSTOP_LIGHT,
 		"anim": &"light", "move_cooldown": 0,
 	},
 	&"forward_light": {
-		"base_damage": 7.0, "startup": 8, "active": 5, "recovery": 12,
-		"height": &"mid", "hitstun": 22, "reach_scale": 1.18,
+		"base_damage": 10.0, "startup": 6, "active": 5, "recovery": 10,
+		"height": &"mid", "hitstun": 25, "reach_scale": 1.20,
 		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_LIGHT + 2.0, "category": &"normal",
-		"cancel_tier": 2, "hitstop": HITSTOP_LIGHT + 1,
-		"lunge_speed": 240.0, "anim": &"light", "move_cooldown": 36,
+		"cancel_tier": 2, "rush_cancelable": true, "hitstop": HITSTOP_LIGHT + 1,
+		"lunge_speed": 280.0, "anim": &"light", "move_cooldown": 0,
 	},
 	&"back_light": {
-		"base_damage": 6.0, "startup": 7, "active": 5, "recovery": 11,
-		"height": &"high", "hitstun": 19, "reach_scale": 1.08,
+		"base_damage": 8.5, "startup": 5, "active": 5, "recovery": 9,
+		"height": &"mid", "hitstun": 22, "reach_scale": 1.14,
 		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_LIGHT, "category": &"normal",
-		"cancel_tier": 1, "hitstop": HITSTOP_LIGHT,
-		"lunge_speed": -170.0, "anim": &"parry", "move_cooldown": 36,
+		"cancel_tier": 1, "rush_cancelable": true, "hitstop": HITSTOP_LIGHT,
+		"lunge_speed": -175.0, "anim": &"parry", "move_cooldown": 0,
 	},
 	&"crouch_light": {
-		"base_damage": 5.0, "startup": 5, "active": 5, "recovery": 8,
-		"height": &"low", "hitstun": 19, "reach_scale": 1.02,
+		"base_damage": 7.5, "startup": 4, "active": 5, "recovery": 8,
+		"height": &"low", "hitstun": 21, "reach_scale": 1.08,
 		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_LIGHT, "category": &"normal",
-		"cancel_tier": 1, "hitstop": HITSTOP_LIGHT,
+		"cancel_tier": 1, "rush_cancelable": true, "hitstop": HITSTOP_LIGHT,
 		"anim": &"crouch_light", "move_cooldown": 0,
 	},
 	&"jump_light": {
-		"base_damage": 6.0, "startup": 6, "active": 8, "recovery": 10,
-		"height": &"mid", "hitstun": 22, "reach_scale": 1.10,
+		"base_damage": 9.0, "startup": 5, "active": 9, "recovery": 8,
+		"height": &"overhead", "hitstun": 26, "reach_scale": 1.16,
 		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_LIGHT, "category": &"normal",
 		"cancel_tier": 1, "hitstop": HITSTOP_LIGHT,
-		"air_only": true, "anim": &"light", "move_cooldown": 34,
+		"air_only": true, "anim": &"light", "move_cooldown": 0,
 	},
-	# --- Heavy (G) directional family (Tier 2 linkers & finishers) ---
+	# --- Heavy (G) directional family (Neutral G = Tier 2 linker; Directional Heavies = Tier 3 finishers/launchers!) ---
 	&"heavy": {
-		"base_damage": 12.0, "startup": 11, "active": 6, "recovery": 16,
-		"height": &"mid", "hitstun": 24, "reach_scale": 1.15,
-		"knockdown": true, "parriable": true, "is_grab": false,
+		"base_damage": 14.5, "startup": 9, "active": 6, "recovery": 14,
+		"height": &"mid", "hitstun": 28, "reach_scale": 1.18,
+		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_HEAVY, "category": &"normal",
-		"cancel_tier": 2, "hitstop": HITSTOP_HEAVY,
+		"cancel_tier": 2, "rush_cancelable": true, "hitstop": HITSTOP_HEAVY,
 		"anim": &"heavy", "move_cooldown": 0,
 	},
 	&"forward_heavy": {
-		"base_damage": 14.0, "startup": 14, "active": 6, "recovery": 20,
-		"height": &"mid", "hitstun": 24, "reach_scale": 1.28,
-		"knockdown": true, "parriable": true, "is_grab": false,
+		"base_damage": 18.0, "startup": 12, "active": 6, "recovery": 19,
+		"height": &"mid", "hitstun": 28, "reach_scale": 1.30,
+		"knockdown": true, "wall_bounce": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_HEAVY + 2.0, "category": &"normal",
-		"cancel_tier": 2, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 310.0, "anim": &"heavy", "move_cooldown": 52,
+		"cancel_tier": 3, "hitstop": HITSTOP_HEAVY,
+		"lunge_speed": 345.0, "anim": &"heavy", "move_cooldown": 0,
 	},
 	&"back_heavy": {
-		"base_damage": 11.0, "startup": 9, "active": 7, "recovery": 18,
-		"height": &"anti_air", "hitstun": 26, "reach_scale": 1.14,
+		"base_damage": 13.5, "startup": 8, "active": 7, "recovery": 16,
+		"height": &"anti_air", "hitstun": 30, "reach_scale": 1.18,
 		"knockdown": false, "launcher": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_HEAVY, "category": &"normal",
-		"cancel_tier": 2, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": -80.0, "anim": &"victory", "move_cooldown": 45,
+		"cancel_tier": 3, "hitstop": HITSTOP_HEAVY,
+		"lunge_speed": -75.0, "anim": &"victory", "move_cooldown": 0,
 	},
 	&"crouch_heavy": {
-		"base_damage": 9.0, "startup": 10, "active": 6, "recovery": 16,
-		"height": &"low", "hitstun": 22, "reach_scale": 1.16,
+		"base_damage": 13.0, "startup": 9, "active": 6, "recovery": 16,
+		"height": &"low", "hitstun": 26, "reach_scale": 1.20,
 		"knockdown": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_HEAVY, "category": &"normal",
-		"cancel_tier": 2, "hitstop": HITSTOP_HEAVY - 1,
-		"anim": &"crouch_heavy", "move_cooldown": 38,
+		"cancel_tier": 3, "hitstop": HITSTOP_HEAVY - 1,
+		"anim": &"crouch_heavy", "move_cooldown": 0,
 	},
 	&"jump_heavy": {
-		"base_damage": 11.0, "startup": 10, "active": 8, "recovery": 16,
-		"height": &"mid", "hitstun": 22, "reach_scale": 1.18,
-		"knockdown": true, "parriable": true, "is_grab": false,
+		"base_damage": 14.5, "startup": 7, "active": 10, "recovery": 11,
+		"height": &"overhead", "hitstun": 28, "reach_scale": 1.24,
+		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_HEAVY, "category": &"normal",
 		"cancel_tier": 2, "hitstop": HITSTOP_HEAVY,
-		"air_only": true, "dive_speed": 460.0, "landing_lag": LANDING_RECOVERY_FRAMES,
-		"anim": &"heavy", "move_cooldown": 54,
+		"air_only": true, "dive_speed": 240.0, "landing_lag": LANDING_RECOVERY_FRAMES,
+		"anim": &"heavy", "move_cooldown": 0,
 	},
 	# --- Seize / Tactical Arts (WASD + H — all 5 directions!) ---
 	&"seize": {
-		"base_damage": 10.0, "startup": 10, "active": 6, "recovery": 18,
-		"height": &"grab", "hitstun": 0, "reach_scale": 1.12,
+		"base_damage": 20.0, "startup": 7, "active": 5, "recovery": 16,
+		"height": &"grab", "hitstun": 0, "reach_scale": 1.16,
 		"knockdown": true, "parriable": false, "is_grab": true,
 		"meter_gain": METER_GAIN_SEIZE, "category": &"normal",
 		"cancel_tier": 0, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 165.0, "anim": &"seize", "move_cooldown": 38,
+		"lunge_speed": 185.0, "anim": &"seize", "move_cooldown": 14,
 	},
 	&"forward_seize": {
-		"base_damage": 12.0, "startup": 12, "active": 7, "recovery": 18,
-		"height": &"mid", "hitstun": 26, "reach_scale": 1.24,
-		"knockdown": true, "guard_crush": true, "parriable": true, "is_grab": false,
+		"base_damage": 16.0, "startup": 15, "active": 6, "recovery": 18,
+		"height": &"mid", "hitstun": 30, "reach_scale": 1.26,
+		"knockdown": true, "guard_crush": true, "wall_bounce": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_SEIZE, "category": &"normal",
-		"cancel_tier": 2, "hitstop": HITSTOP_HEAVY + 1,
-		"lunge_speed": 395.0, "anim": &"seize_throw", "move_cooldown": 56,
+		"cancel_tier": 3, "hitstop": HITSTOP_HEAVY + 1,
+		"lunge_speed": 410.0, "anim": &"seize_throw", "move_cooldown": 24,
 	},
 	&"back_seize": {
-		"base_damage": 8.0, "startup": 6, "active": 7, "recovery": 13,
-		"height": &"mid", "hitstun": 22, "reach_scale": 1.15,
+		"base_damage": 10.5, "startup": 6, "active": 7, "recovery": 12,
+		"height": &"mid", "hitstun": 24, "reach_scale": 1.16,
 		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_LIGHT + 4.0, "category": &"normal",
 		"cancel_tier": 2, "hitstop": HITSTOP_LIGHT + 1,
-		"lunge_speed": -540.0, "hop_vel": -320.0, "evade_invuln": 10,
-		"anim": &"parry", "move_cooldown": 46,
+		"lunge_speed": -520.0, "hop_vel": -300.0, "evade_invuln": 10,
+		"anim": &"parry", "move_cooldown": 24,
 	},
 	&"crouch_seize": {
-		"base_damage": 9.5, "startup": 8, "active": 7, "recovery": 16,
-		"height": &"low", "hitstun": 24, "reach_scale": 1.24,
+		"base_damage": 13.5, "startup": 8, "active": 7, "recovery": 16,
+		"height": &"low", "hitstun": 25, "reach_scale": 1.26,
 		"knockdown": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_HEAVY, "category": &"normal",
-		"cancel_tier": 2, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 320.0, "anim": &"crouch_heavy", "move_cooldown": 48,
+		"cancel_tier": 3, "hitstop": HITSTOP_HEAVY,
+		"lunge_speed": 335.0, "anim": &"crouch_heavy", "move_cooldown": 20,
 	},
 	&"jump_seize": {
-		"base_damage": 12.0, "startup": 8, "active": 9, "recovery": 14,
-		"height": &"mid", "hitstun": 28, "reach_scale": 1.22,
-		"knockdown": false, "launcher": true, "parriable": true, "is_grab": false,
+		"base_damage": 15.0, "startup": 8, "active": 9, "recovery": 12,
+		"height": &"overhead", "hitstun": 28, "reach_scale": 1.24,
+		"knockdown": true, "wall_bounce": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_HEAVY, "category": &"normal",
-		"cancel_tier": 2, "hitstop": HITSTOP_HEAVY,
-		"air_only": true, "dive_speed": 560.0, "landing_lag": 12,
-		"anim": &"skill_air", "move_cooldown": 50,
+		"cancel_tier": 3, "hitstop": HITSTOP_HEAVY,
+		"air_only": true, "dive_speed": 520.0, "landing_lag": LANDING_RECOVERY_FRAMES,
+		"anim": &"skill_air", "move_cooldown": 20,
 	},
 	# --- F+H & G+H Combination Arts (full WASD x F/G/H arsenal!) ---
 	&"feint_step": {
-		"base_damage": 8.5, "startup": 6, "active": 6, "recovery": 11,
-		"height": &"mid", "hitstun": 24, "reach_scale": 1.25,
+		"base_damage": 11.5, "startup": 5, "active": 6, "recovery": 10,
+		"height": &"mid", "hitstun": 27, "reach_scale": 1.28,
 		"knockdown": false, "parriable": true, "is_grab": false,
-		"meter_gain": METER_GAIN_LIGHT + 4.0, "category": &"normal",
-		"cancel_tier": 2, "hitstop": HITSTOP_LIGHT + 2,
-		"lunge_speed": 490.0, "evade_invuln": 6, "anim": &"skill_ground", "move_cooldown": 44,
+		"meter_gain": METER_GAIN_LIGHT + 5.0, "category": &"normal",
+		"cancel_tier": 2, "rush_cancelable": true, "hitstop": HITSTOP_LIGHT + 2,
+		"lunge_speed": 520.0, "evade_invuln": 8, "anim": &"skill_ground", "move_cooldown": 18,
 	},
 	&"power_launcher": {
-		"base_damage": 13.0, "startup": 11, "active": 7, "recovery": 18,
-		"height": &"mid", "hitstun": 34, "reach_scale": 1.20,
+		"base_damage": 15.5, "startup": 11, "active": 7, "recovery": 18,
+		"height": &"mid", "hitstun": 38, "reach_scale": 1.24,
 		"knockdown": false, "launcher": true, "super_launch": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_HEAVY + 2.0, "category": &"normal",
-		"cancel_tier": 2, "hitstop": HITSTOP_HEAVY + 1,
-		"lunge_speed": 170.0, "anim": &"heavy", "move_cooldown": 54,
+		"cancel_tier": 3, "hitstop": HITSTOP_HEAVY + 1,
+		"lunge_speed": 195.0, "anim": &"heavy", "move_cooldown": 22,
 	},
-	# --- 5 Directional Skills (WASD + F+G chords — Tier 3, cancelable into Ultimate!) ---
+	# --- 5 Directional Skills (WASD + F+G chords — Tier 4, cancelable into Ultimate!) ---
 	&"skill_ground": {
-		"base_damage": 15.0, "startup": 9, "active": 7, "recovery": 17,
-		"height": &"mid", "hitstun": 26, "reach_scale": 1.38,
+		"base_damage": 17.0, "startup": 9, "active": 7, "recovery": 16,
+		"height": &"mid", "hitstun": 28, "reach_scale": 1.38,
 		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_SKILL, "category": &"skill",
-		"cancel_tier": 3, "hitstop": HITSTOP_SKILL,
-		"lunge_speed": 190.0, "anim": &"skill_ground", "move_cooldown": 0,
+		"cancel_tier": 4, "rush_cancelable": true, "hitstop": HITSTOP_SKILL,
+		"lunge_speed": 210.0, "anim": &"skill_ground", "move_cooldown": 0,
 	},
 	&"skill_forward": {
-		"base_damage": 16.0, "startup": 10, "active": 9, "recovery": 18,
+		"base_damage": 19.0, "startup": 11, "active": 9, "recovery": 18,
 		"height": &"mid", "hitstun": 28, "reach_scale": 1.42,
-		"knockdown": true, "guard_crush": true, "parriable": true, "is_grab": false,
+		"knockdown": true, "guard_crush": true, "wall_bounce": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_SKILL + 2.0, "category": &"skill",
-		"cancel_tier": 3, "hitstop": HITSTOP_SKILL + 1,
-		"lunge_speed": 460.0, "anim": &"heavy", "move_cooldown": 0,
+		"cancel_tier": 4, "hitstop": HITSTOP_SKILL + 1,
+		"lunge_speed": 470.0, "anim": &"heavy", "move_cooldown": 0,
 	},
 	&"skill_back": {
-		"base_damage": 13.0, "startup": 7, "active": 8, "recovery": 15,
+		"base_damage": 14.5, "startup": 7, "active": 8, "recovery": 14,
 		"height": &"mid", "hitstun": 26, "reach_scale": 1.30,
 		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_SKILL, "category": &"skill",
-		"cancel_tier": 3, "hitstop": HITSTOP_SKILL,
-		"lunge_speed": -540.0, "hop_vel": -280.0, "evade_invuln": 11,
+		"cancel_tier": 4, "hitstop": HITSTOP_SKILL,
+		"lunge_speed": -520.0, "hop_vel": -270.0, "evade_invuln": 11,
 		"anim": &"skill_ground", "move_cooldown": 0,
 	},
 	&"skill_air": {
-		"base_damage": 14.0, "startup": 8, "active": 10, "recovery": 14,
-		"height": &"mid", "hitstun": 24, "reach_scale": 1.25,
+		"base_damage": 16.5, "startup": 8, "active": 10, "recovery": 13,
+		"height": &"overhead", "hitstun": 26, "reach_scale": 1.26,
 		"knockdown": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_SKILL, "category": &"skill",
-		"cancel_tier": 3, "hitstop": HITSTOP_SKILL,
-		"air_only": true, "landing_lag": 12, "anim": &"skill_air", "move_cooldown": 0,
+		"cancel_tier": 4, "hitstop": HITSTOP_SKILL,
+		"air_only": true, "landing_lag": LANDING_RECOVERY_FRAMES, "anim": &"skill_air", "move_cooldown": 0,
 	},
 	&"skill_low": {
-		"base_damage": 13.0, "startup": 10, "active": 7, "recovery": 17,
-		"height": &"low", "hitstun": 24, "reach_scale": 1.28,
-		"knockdown": true, "parriable": true, "is_grab": false,
+		"base_damage": 15.0, "startup": 10, "active": 7, "recovery": 15,
+		"height": &"low", "hitstun": 32, "reach_scale": 1.30,
+		"knockdown": false, "launcher": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_SKILL, "category": &"skill",
-		"cancel_tier": 3, "hitstop": HITSTOP_SKILL,
-		"lunge_speed": 140.0, "anim": &"skill_low", "move_cooldown": 0,
+		"cancel_tier": 4, "rush_cancelable": true, "hitstop": HITSTOP_SKILL,
+		"lunge_speed": 155.0, "anim": &"skill_low", "move_cooldown": 0,
 	},
-	# --- Ultimate (T — Tier 4 Super Cancel Finisher with Dynamic Movement Choreography!) ---
+	# --- Ultimate (T — Tier 5 Super Cancel Finisher with Dynamic Movement Choreography!) ---
 	&"ultimate": {
-		"base_damage": 35.0, "startup": 14, "active": 24, "recovery": 20,
+		"base_damage": 54.0, "startup": 14, "active": 24, "recovery": 20,
 		"height": &"mid", "hitstun": 0, "reach_scale": 1.65,
 		"knockdown": true, "parriable": false, "is_grab": false,
 		"meter_gain": 0.0, "flat_damage": true, "chip_ratio": ULTIMATE_CHIP_RATIO,
-		"category": &"ultimate", "cancel_tier": 4, "hitstop": HITSTOP_ULTIMATE,
+		"category": &"ultimate", "cancel_tier": 5, "hitstop": HITSTOP_ULTIMATE,
 		"lunge_speed": 280.0, "anim": &"ultimate", "move_cooldown": 0,
 	},
 }
 
-# Movement (snappy SF6/KOF feel: brisk walk, crisp arc jump, fast double-tap dash)
-const WALK_SPEED_BASE := 275.0
+# Movement (snappy SF6/Tekken feel: brisk walk, crisp arc jump, fast double-tap dash + quick-rise!)
+const WALK_SPEED_BASE := 285.0
 const WALK_SPEED_PER_RATING := 42.0
-const BACKWALK_SCALE := 0.88
-const REACH_BASE := 76.0
-const REACH_PER_RATING := 17.0
-const TIMING_SCALE_BY_SPEED := [1.08, 1.03, 0.98, 0.92, 0.86]
+const BACKWALK_SCALE := 0.90
+const REACH_BASE := 46.0
+const REACH_PER_RATING := 13.0
+const TIMING_SCALE_BY_SPEED := [1.06, 1.02, 0.98, 0.93, 0.88]
 const GRAVITY := 4100.0
 const JUMP_VELOCITY := -1130.0
 const DOUBLE_JUMP_VELOCITY := -980.0 # mid-air second jump to vault over opponents & corners!
-const JUMP_FORWARD_SPEED := 365.0
-const AIR_DRIFT_ACCEL := 1150.0
-const AIR_MAX_SPEED := 385.0
-const DASH_TAP_WINDOW_FRAMES := 14 # forgiving double-tap window (~0.23 s)
+const JUMP_FORWARD_SPEED := 375.0
+const AIR_DRIFT_ACCEL := 1250.0
+const AIR_MAX_SPEED := 395.0
+const DASH_TAP_WINDOW_FRAMES := 15 # forgiving SF/Tekken double-tap window (0.25 s)
 const DASH_FRAMES := 11
-const DASH_COOLDOWN_FRAMES := 10
-const DASH_FORWARD_SPEED := 760.0
-const DASH_BACK_SPEED := 660.0
-const BACKDASH_INVULN_FRAMES := 5 # brief backdash evade frames!
-const INPUT_BUFFER_FRAMES := 6 # buffered attacks fire on frame 1 after recovery!
-const GROUND_FRICTION := 3100.0
-const KNOCKDOWN_FRAMES := 42 # 0.70 s
-const GETUP_FRAMES := 24 # 0.40 s
+const DASH_COOLDOWN_FRAMES := 8
+const DASH_FORWARD_SPEED := 790.0
+const DASH_BACK_SPEED := 680.0
+const BACKDASH_INVULN_FRAMES := 6 # crisp Tekken backdash evade frames!
+const INPUT_BUFFER_FRAMES := 10 # generous SF6/Tekken 10-frame buffer (captures during hitstop too!)
+const GROUND_FRICTION := 3200.0
+const KNOCKDOWN_FRAMES := 30 # 0.50 s snappy knockdown (or instant Tekken Quick-Rise on button tap!)
+const GETUP_FRAMES := 18 # 0.30 s brisk recovery (or Back-Roll holding away!)
 const WAKEUP_INVULN_FRAMES := 12 # brief wakeup invulnerability without killing corner pressure
 const BURST_METER_COST := 25.0 # Block+Seize (J+H) guard burst (FREE after 3 corner hits!)
 const BURST_PUSHBACK := 540.0
-const CORNER_WALL_BOUNCE_X := 220.0
+const CORNER_WALL_BOUNCE_X := 240.0
 const JUMP_LAND_GRACE_FRAMES := 3 # 0.05 s
-const HIT_PUSHBACK := 215.0
-const BLOCK_PUSHBACK := 185.0
-const PARRY_PUSHBACK := 150.0
+const HIT_PUSHBACK := 160.0
+const BLOCK_PUSHBACK := 175.0
+const PARRY_PUSHBACK := 145.0
 const KNOCKDOWN_LAUNCH := Vector2(325.0, -455.0)
-const ANTI_AIR_LAUNCH := Vector2(145.0, -590.0)
-const SUPER_LAUNCH := Vector2(130.0, -690.0) # G+H sky launcher for air-juggle combos!
+const ANTI_AIR_LAUNCH := Vector2(125.0, -980.0)
+const SUPER_LAUNCH := Vector2(110.0, -1240.0) # G+H sky launcher for high anime air-juggle combos!
 
 # Per-champion kit specializations so every warrior plays & feels unmistakable!
 const CHAMPION_KITS := {
 	&"zeus": {
 		"skill_ground_lunge": 90.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -560.0,
 		"skill_air_dive": 540.0, "skill_low_lunge": 110.0,
-		"damage_bonus": 1.08, "reach_bonus": 20.0,
+		"damage_bonus": 1.08, "reach_bonus": 12.0,
 	},
 	&"leonidas": {
 		"skill_ground_lunge": 460.0, "skill_forward_lunge": 540.0, "skill_back_lunge": -320.0,
 		"skill_air_dive": 560.0, "skill_low_lunge": 220.0,
-		"forward_heavy_armor": true, "reach_bonus": 16.0,
+		"forward_heavy_armor": true, "reach_bonus": 10.0,
 	},
 	&"julius_caesar": {
 		"skill_ground_lunge": 290.0, "skill_forward_lunge": 460.0, "skill_back_lunge": -420.0,
 		"skill_air_dive": 500.0, "skill_low_lunge": 140.0,
-		"reach_bonus": 10.0,
+		"reach_bonus": 6.0,
 	},
 	&"ragnar": {
 		"skill_ground_lunge": 120.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -420.0,
@@ -346,7 +363,7 @@ const CHAMPION_KITS := {
 	&"musashi": {
 		"skill_ground_lunge": 320.0, "skill_forward_lunge": 640.0, "skill_back_lunge": -520.0,
 		"skill_air_dive": 460.0, "skill_low_lunge": 260.0,
-		"timing_bonus": 0.93, "reach_bonus": 10.0,
+		"timing_bonus": 0.93, "reach_bonus": 6.0,
 	},
 	&"lapu_lapu": {
 		"skill_ground_lunge": 280.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -480.0,
@@ -357,7 +374,7 @@ const CHAMPION_KITS := {
 		"skill_ground_lunge": -180.0, "skill_forward_lunge": 560.0, "skill_forward_hop": -520.0,
 		"skill_back_lunge": -700.0, "skill_back_hop": -320.0,
 		"skill_air_dive": -150.0, "skill_low_lunge": -160.0,
-		"reach_bonus": 18.0,
+		"reach_bonus": 10.0,
 	},
 	&"nai_khanom_tom": {
 		"skill_ground_lunge": 490.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -480.0,
@@ -367,17 +384,17 @@ const CHAMPION_KITS := {
 	&"thor": {
 		"skill_ground_lunge": 140.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -440.0,
 		"skill_air_dive": 640.0, "skill_low_lunge": 180.0,
-		"forward_heavy_armor": true, "damage_bonus": 1.10, "reach_bonus": 16.0,
+		"forward_heavy_armor": true, "damage_bonus": 1.10, "reach_bonus": 10.0,
 	},
 	&"susanoo": {
 		"skill_ground_lunge": 240.0, "skill_forward_lunge": 640.0, "skill_back_lunge": -520.0,
 		"skill_air_dive": 520.0, "skill_low_lunge": 200.0,
-		"timing_bonus": 0.94, "damage_bonus": 1.08, "reach_bonus": 22.0,
+		"timing_bonus": 0.94, "damage_bonus": 1.08, "reach_bonus": 14.0,
 	},
 	&"anubis": {
 		"skill_ground_lunge": 120.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -560.0,
 		"skill_air_dive": 540.0, "skill_low_lunge": 140.0,
-		"timing_bonus": 0.94, "damage_bonus": 1.06, "reach_bonus": 24.0,
+		"timing_bonus": 0.94, "damage_bonus": 1.06, "reach_bonus": 14.0,
 	},
 }
 
@@ -398,12 +415,12 @@ static func combo_scale(combo_hit_index: int) -> float:
 
 
 ## Simo Häyhä ("The White Death") distance sniper multiplier:
-## Modest damage at point-blank CQC, devastating high-caliber damage at long range!
+## Balanced: modest at point-blank CQC, rewarding (not oppressive) at long range!
 static func simo_distance_multiplier(dist: float) -> float:
 	if dist >= 640.0:
-		return 1.70
+		return 1.45
 	if dist >= 420.0:
-		return 1.40
+		return 1.25
 	if dist >= 220.0:
-		return 1.10
+		return 1.05
 	return 0.85

@@ -19,6 +19,8 @@ signal seize_teched(attacker: Fighter, defender: Fighter)
 signal burst_triggered(defender: Fighter, attacker: Fighter)
 signal sniper_shot_landed(label: String)
 signal guard_crushed()
+signal wall_bounced(defender: Fighter, attacker: Fighter)
+signal rush_canceled(fighter: Fighter)
 signal move_executed(fighter: Fighter, label: String)
 signal ultimate_triggered(fighter: Fighter)
 signal ultimate_interrupted(fighter: Fighter)
@@ -42,6 +44,17 @@ const ART_ID_MAP := {
 
 const P1_COLOR := Color(0.35, 0.75, 1.0)
 const P2_COLOR := Color(1.0, 0.55, 0.2)
+const BLOCKSTUN_LIGHT := 11
+const BLOCKSTUN_HEAVY := 16
+const BLOCKSTUN_SKILL := 17
+const BLOCKSTUN_ULTIMATE := 22
+const SKY_LAUNCH_VEL := Vector2(110.0, -1240.0)
+const ANTI_AIR_LAUNCH_VEL := Vector2(125.0, -980.0)
+const AIR_JUGGLE_POP := Vector2(135.0, -760.0)
+const WALL_BOUNCE_VEL := Vector2(265.0, -780.0)
+const RUSH_CANCEL_COST := 25.0
+const JUST_GUARD_WINDOW_FRAMES := 6
+const JUGGLE_GRAVITY_SCALE := 0.68
 const HIT_SPARK_SCENE := preload("res://scenes/effects/hit_spark.tscn")
 const SPRITE_SHADER := preload("res://scenes/fighter/fighter_sprite.gdshader")
 const LIGHT_FAMILY := [&"light", &"forward_light", &"back_light", &"crouch_light", &"jump_light"]
@@ -89,12 +102,16 @@ var _startup_frames := 1
 var _active_frames := 1
 var _recovery_frames := 1
 var _stun_frames := 0
+var _blockstun_frames := 0
+var _dash_carry_vx := 0.0
 var seize_frames := 0
 
 # Combo cancel & combo counter state
 var combo_cancel_ready := false
+var combo_hit_landed := false
 var combo_cancel_frames := 0
 var combo_taken := 0
+var wall_bounce_used := false
 
 # Skill cooldowns & anti-spam punish heat
 var skill_cooldowns := {
@@ -107,6 +124,7 @@ var skill_cooldowns := {
 var move_cooldowns := {}
 var spam_heat := {} # move_name -> {"count": int, "decay": int}
 var is_spam_unsafe := false
+var _last_used_move: StringName = &""
 var _prev_spam_move: StringName = &""
 var _prev_spam_entry: Dictionary = {}
 
@@ -118,6 +136,13 @@ var last_tap_dir := 0
 var last_tap_frames := 0
 var buffered_attack: StringName = &""
 var buffer_frames := 0
+var buffered_dash_dir := 0
+var buffered_dash_frames := 0
+var buffered_jump_frames := 0
+var _rush_dash_active := false
+var _quick_rise_active := false
+var _back_roll_active := false
+var _forward_roll_active := false
 var armor_active := false
 var evade_invuln_frames := 0
 var wakeup_invuln_frames := 0
@@ -127,7 +152,9 @@ var air_jumps_left := 1
 var _landing_squash := 0.0
 var _attack_punch := 0.0
 var _kd_landed := false
+var _kd_landed_frames := 0
 var _ko_from_knockdown := false
+var _jab_chain_used := false
 
 # Input edge & chord buffer state
 var prev_input_bits := 0
@@ -239,13 +266,17 @@ func _reset_round_state() -> void:
 	_cancel_attack()
 	hurtbox.set_crouching(false)
 	_stun_frames = 0
+	_blockstun_frames = 0
+	_dash_carry_vx = 0.0
 	seize_frames = 0
 	combo_taken = 0
+	wall_bounce_used = false
 	for k in skill_cooldowns:
 		skill_cooldowns[k] = 0
 	move_cooldowns.clear()
 	spam_heat.clear()
 	is_spam_unsafe = false
+	_last_used_move = &""
 	dash_frames = 0
 	dash_dir = 0
 	dash_cooldown_frames = 0
@@ -253,6 +284,13 @@ func _reset_round_state() -> void:
 	last_tap_frames = 0
 	buffered_attack = &""
 	buffer_frames = 0
+	buffered_dash_dir = 0
+	buffered_dash_frames = 0
+	buffered_jump_frames = 0
+	_rush_dash_active = false
+	_quick_rise_active = false
+	_back_roll_active = false
+	_forward_roll_active = false
 	armor_active = false
 	evade_invuln_frames = 0
 	wakeup_invuln_frames = 0
@@ -262,7 +300,9 @@ func _reset_round_state() -> void:
 	_landing_squash = 0.0
 	_attack_punch = 0.0
 	_kd_landed = false
+	_kd_landed_frames = 0
 	_ko_from_knockdown = false
+	_jab_chain_used = false
 	prev_input_bits = 0
 	_clear_chord()
 	_clear_parry_hold()
@@ -305,42 +345,54 @@ func can_be_hit() -> bool:
 		and s != StateMachine.State.SEIZE_THROW
 
 
+## True when Shadow-Stepping, Wall-Kick Vaulting, or Forward Corner Tech-Rolling
+## so the fighter smoothly passes through a corner oppressor instead of getting wall-trapped!
+func is_phasing_through() -> bool:
+	if _forward_roll_active and state_machine.state == StateMachine.State.GETUP:
+		return true
+	if evade_invuln_frames > 0 and state_machine.state == StateMachine.State.ATTACK \
+			and attack_name in [&"feint_step", &"back_seize", &"skill_back"]:
+		return true
+	return false
+
+
 func can_burst_escape() -> bool:
 	if not input_enabled or burst_cooldown_frames > 0 or opponent == null:
 		return false
 	var s := state_machine.state
 	if s == StateMachine.State.KO or s == StateMachine.State.KNOCKDOWN or s == StateMachine.State.GRABBED or s == StateMachine.State.SEIZE_THROW:
 		return false
-	var free_corner_escape := is_cornered() and corner_hits_taken >= 3
+	var free_corner_escape := is_cornered() and corner_hits_taken >= 2
 	if not free_corner_escape and meter < Balance.BURST_METER_COST:
 		return false
 	return s == StateMachine.State.HITSTUN or s == StateMachine.State.BLOCK or s == StateMachine.State.CROUCH_BLOCK or is_cornered()
 
 
 func _trigger_burst_escape() -> void:
-	var free_corner_escape := is_cornered() and corner_hits_taken >= 3
+	var free_corner_escape := is_cornered() and corner_hits_taken >= 2
 	if not free_corner_escape:
 		meter = maxf(meter - Balance.BURST_METER_COST, 0.0)
 		meter_changed.emit(self, meter)
 	corner_hits_taken = 0
-	burst_cooldown_frames = 180 # 3.0 s cooldown
-	wakeup_invuln_frames = 12
+	burst_cooldown_frames = 150 # 2.5 s cooldown
+	wakeup_invuln_frames = 15
 	_cancel_attack()
 	_clear_chord()
 	_clear_parry_hold()
 	_stun_frames = 0
+	_blockstun_frames = 0
 	combo_taken = 0
 	hurtbox.set_crouching(false)
 	state_machine.force(StateMachine.State.IDLE if grounded else StateMachine.State.JUMP)
-	# Blast opponent away cleanly + nudge self slightly out of the corner!
+	# Blast opponent away cleanly + push self comfortably out of the corner!
 	var away_opp := 1.0 if opponent.sim_pos.x >= sim_pos.x else -1.0
 	opponent._cancel_attack()
-	opponent.sim_vel = Vector2(away_opp * Balance.BURST_PUSHBACK, -180.0)
+	opponent.sim_vel = Vector2(away_opp * (Balance.BURST_PUSHBACK * 1.15), -210.0)
 	opponent.grounded = false
-	opponent._stun_frames = 18
+	opponent._stun_frames = 20
 	opponent.state_machine.force(StateMachine.State.HITSTUN)
 	if is_cornered():
-		nudge(away_opp * 36.0)
+		nudge(away_opp * 54.0)
 	if effects_layer != null:
 		CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -96), Color(1.0, 0.92, 0.35), 200.0, 0.32, 1.0, 12.0)
 		CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -96), Color(1.0, 0.94, 0.45), 16, 480.0, 0.30)
@@ -391,6 +443,20 @@ func is_blocking() -> bool:
 		and grounded and block_lockout_frames <= 0
 
 
+## Authentic AAA High / Low / Overhead guard rules:
+## - Low attacks MUST be blocked crouching (CROUCH_BLOCK).
+## - Overhead / jumping attacks MUST be blocked standing (BLOCK).
+## - Mid / High attacks are blocked by either stance.
+func blocks_attack_height(attack_height: StringName) -> bool:
+	if not is_blocking():
+		return false
+	if attack_height == &"low":
+		return state_machine.state == StateMachine.State.CROUCH_BLOCK
+	if attack_height == &"overhead":
+		return state_machine.state == StateMachine.State.BLOCK
+	return true
+
+
 func is_in_parry_window() -> bool:
 	return is_blocking() and parry_window_frames > 0
 
@@ -435,7 +501,7 @@ func attack_length(attack: StringName) -> float:
 
 
 func attack_range(attack: StringName) -> float:
-	return Balance.BODY_HALF_WIDTH * 2.0 + attack_length(attack)
+	return Balance.BODY_HALF_WIDTH + Balance.HURTBOX_STAND_SIZE.x * 0.5 + attack_length(attack)
 
 
 func nudge(amount: float) -> float:
@@ -463,6 +529,35 @@ func sample_input_bits() -> int:
 	if input_source == null:
 		return 0
 	return input_source.sample_bits()
+
+
+## Street Fighter 6 / Tekken 8 Hitstop Input Buffering:
+## Captures button presses, Super-Jump Chase (W), and Rush Dash Cancels (fwd, fwd)
+## DURING impact hitstop freeze frames so NO combo input is EVER dropped!
+func capture_hitstop_input(bits: int) -> void:
+	if data == null or not input_enabled:
+		prev_input_bits = bits
+		return
+	var pressed := bits & ~prev_input_bits
+	prev_input_bits = bits
+	if pressed == 0:
+		return
+	var buf_atk := _peek_buffered_attack(bits, pressed)
+	if buf_atk != &"":
+		buffered_attack = buf_atk
+		buffer_frames = Balance.INPUT_BUFFER_FRAMES
+	if (pressed & InputSource.UP) != 0:
+		buffered_jump_frames = Balance.INPUT_BUFFER_FRAMES
+	var tap_dir := int((pressed & InputSource.RIGHT) != 0) - int((pressed & InputSource.LEFT) != 0)
+	if tap_dir != 0:
+		if tap_dir == last_tap_dir and last_tap_frames > 0:
+			buffered_dash_dir = tap_dir
+			buffered_dash_frames = Balance.INPUT_BUFFER_FRAMES
+			last_tap_dir = 0
+			last_tap_frames = 0
+		else:
+			last_tap_dir = tap_dir
+			last_tap_frames = Balance.DASH_TAP_WINDOW_FRAMES
 
 
 func step_tick(bits: int, sim_frame: int) -> void:
@@ -522,6 +617,12 @@ func step_tick(bits: int, sim_frame: int) -> void:
 		buffer_frames -= 1
 		if buffer_frames <= 0:
 			buffered_attack = &""
+	if buffered_dash_frames > 0:
+		buffered_dash_frames -= 1
+		if buffered_dash_frames <= 0:
+			buffered_dash_dir = 0
+	if buffered_jump_frames > 0:
+		buffered_jump_frames -= 1
 
 	state_machine.step_tick()
 
@@ -536,21 +637,36 @@ func step_tick(bits: int, sim_frame: int) -> void:
 		prev_input_bits = bits
 		return
 
-	# Capture 6-frame input buffer during late recovery/stun/getup so inputs never feel dropped!
-	if input_enabled and (state_machine.state == StateMachine.State.HITSTUN \
-			or state_machine.state == StateMachine.State.GETUP \
-			or state_machine.state == StateMachine.State.PARRY \
-			or (state_machine.state == StateMachine.State.ATTACK and attack_phase == Phase.RECOVERY)):
+	# SF6 / Tekken 10-frame Input Buffer during ACTIVE, RECOVERY, HITSTUN, BLOCKSTUN, GETUP & PARRY!
+	# Captures attacks, Super-Jump Chase (W), AND double-tap dashes so cancels & reversals NEVER drop!
+	var in_bufferable_state := state_machine.state == StateMachine.State.HITSTUN \
+		or state_machine.state == StateMachine.State.GETUP \
+		or state_machine.state == StateMachine.State.PARRY \
+		or _blockstun_frames > 0 \
+		or (state_machine.state == StateMachine.State.ATTACK and (attack_phase == Phase.ACTIVE or attack_phase == Phase.RECOVERY))
+	if input_enabled and in_bufferable_state and pressed != 0:
 		var buf_atk := _peek_buffered_attack(bits, pressed)
 		if buf_atk != &"":
 			buffered_attack = buf_atk
 			buffer_frames = Balance.INPUT_BUFFER_FRAMES
+		if (pressed & InputSource.UP) != 0:
+			buffered_jump_frames = Balance.INPUT_BUFFER_FRAMES
+		var b_tap := int((pressed & InputSource.RIGHT) != 0) - int((pressed & InputSource.LEFT) != 0)
+		if b_tap != 0:
+			if b_tap == last_tap_dir and last_tap_frames > 0:
+				buffered_dash_dir = b_tap
+				buffered_dash_frames = Balance.INPUT_BUFFER_FRAMES
+				last_tap_dir = 0
+				last_tap_frames = 0
+			else:
+				last_tap_dir = b_tap
+				last_tap_frames = Balance.DASH_TAP_WINDOW_FRAMES
 
-	# Track ongoing parry/block hold and detect mistimed tap release.
+	# Track ongoing parry/block hold and detect mistimed tap release (ignore while locked in blockstun!).
 	if parry_active_hold:
 		if not input_enabled or not grounded or not _is_block_state():
 			_clear_parry_hold()
-		elif not block_held:
+		elif not block_held and _blockstun_frames <= 0:
 			var was_short_tap := block_hold_frames < Balance.PARRY_HOLD_THRESHOLD_FRAMES
 			var succeeded := parry_succeeded_this_hold
 			_clear_parry_hold()
@@ -573,9 +689,9 @@ func step_tick(bits: int, sim_frame: int) -> void:
 		StateMachine.State.PARRY, StateMachine.State.PARRY_FAIL, StateMachine.State.PARRIED, StateMachine.State.HITSTUN:
 			_process_timed_recovery()
 		StateMachine.State.KNOCKDOWN:
-			_process_knockdown()
+			_process_knockdown(bits, pressed)
 		StateMachine.State.GETUP:
-			_process_getup()
+			_process_getup(bits)
 		StateMachine.State.KO, StateMachine.State.VICTORY:
 			_apply_friction()
 		StateMachine.State.JUMP:
@@ -587,6 +703,7 @@ func step_tick(bits: int, sim_frame: int) -> void:
 	_integrate_kinematics()
 
 	# Crisp landing dust puff, micro-squash & dive-impact shockwave!
+	# Rewarding SF/Tekken rule: landing after a HIT-CONFIRMED aerial attack has ZERO landing lag!
 	if was_airborne and grounded:
 		_landing_squash = 1.0
 		if effects_layer != null:
@@ -595,21 +712,29 @@ func step_tick(bits: int, sim_frame: int) -> void:
 			var info: Dictionary = Balance.ATTACKS.get(attack_name, {})
 			var lag: int = int(info.get("landing_lag", 0))
 			if lag > 0:
-				if effects_layer != null and (attack_name == &"skill_air" or attack_name == &"jump_heavy"):
-					CombatVfx.spawn_ground_shatter(effects_layer, sim_pos, data.accent_color, 0.85)
-					CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos, data.accent_color, 130.0, 0.28, 0.26, 8.0)
+				if effects_layer != null and (attack_name == &"skill_air" or attack_name == &"jump_heavy" or attack_name == &"jump_seize"):
+					CombatVfx.spawn_ground_shatter(effects_layer, sim_pos, data.accent_color, 0.78)
+					CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos, data.accent_color, 120.0, 0.26, 0.26, 7.5)
+				var hit_confirmed := combo_hit_landed
 				_cancel_attack()
-				hurtbox.set_crouching(true)
-				sim_vel.x *= 0.25
-				_stun_frames = lag
-				state_machine.force(StateMachine.State.PARRY_FAIL)
+				if hit_confirmed:
+					hurtbox.set_crouching(false)
+					sim_vel.x *= 0.35
+					state_machine.force(StateMachine.State.IDLE)
+				else:
+					hurtbox.set_crouching(true)
+					sim_vel.x *= 0.25
+					_stun_frames = lag
+					state_machine.force(StateMachine.State.PARRY_FAIL)
 
 	prev_input_bits = bits
 
 
 func _integrate_kinematics() -> void:
 	if not grounded:
-		sim_vel.y += Balance.GRAVITY * Balance.DT
+		# Slightly floatier anime juggle gravity while airborne in HITSTUN so Sky Launcher & air combos shine!
+		var grav_mult := JUGGLE_GRAVITY_SCALE if state_machine.state == StateMachine.State.HITSTUN else 1.0
+		sim_vel.y += Balance.GRAVITY * grav_mult * Balance.DT
 	sim_pos += sim_vel * Balance.DT
 	if sim_pos.y >= Balance.FLOOR_Y:
 		sim_pos.y = Balance.FLOOR_Y
@@ -628,11 +753,14 @@ func _is_block_state() -> bool:
 
 func _process_free(bits: int, pressed: int) -> void:
 	combo_taken = 0
+	wall_bounce_used = false
 	if not grounded:
+		_blockstun_frames = 0
 		_clear_parry_hold()
 		state_machine.change(StateMachine.State.JUMP)
 		return
 	if not input_enabled:
+		_blockstun_frames = 0
 		_apply_friction()
 		hurtbox.set_crouching(false)
 		state_machine.change(StateMachine.State.IDLE)
@@ -640,10 +768,20 @@ func _process_free(bits: int, pressed: int) -> void:
 		return
 
 	_face_opponent()
+	var crouching := (bits & InputSource.DOWN) != 0
+
+	# Authentic fighting-game Blockstun with SF6 / 3rd Strike Just-Guard Parry window on fresh tap!
+	if _blockstun_frames > 0:
+		_blockstun_frames -= 1
+		if (pressed & InputSource.BLOCK) != 0 and _blockstun_frames <= JUST_GUARD_WINDOW_FRAMES:
+			parry_window_frames = JUST_GUARD_WINDOW_FRAMES
+		_apply_friction()
+		hurtbox.set_crouching(crouching)
+		state_machine.change(StateMachine.State.CROUCH_BLOCK if crouching else StateMachine.State.BLOCK)
+		return
 
 	var move_dir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
 	var up_held := (bits & InputSource.UP) != 0
-	var crouching := (bits & InputSource.DOWN) != 0
 	var block_held := (bits & InputSource.BLOCK) != 0
 	var block_just := (pressed & InputSource.BLOCK) != 0
 
@@ -655,23 +793,33 @@ func _process_free(bits: int, pressed: int) -> void:
 	if attack != &"" and _can_use(attack):
 		_clear_parry_hold()
 		if Balance.ATTACKS[attack].get("air_only", false) and grounded:
-			sim_vel.y = Balance.JUMP_VELOCITY * (0.72 if attack == &"skill_air" else 0.65)
+			sim_vel.y = Balance.JUMP_VELOCITY * (0.72 if attack == &"skill_air" else 0.62)
 			sim_vel.x = float(move_dir) * Balance.JUMP_FORWARD_SPEED
 			grounded = false
 		_start_attack(attack)
 		return
 
-	if up_held and chord_pending_bit == 0:
+	if buffered_dash_dir != 0 and dash_cooldown_frames <= 0:
+		var ddir := buffered_dash_dir
+		buffered_dash_dir = 0
+		buffered_dash_frames = 0
+		_start_dash(ddir)
+		return
+
+	if (up_held or buffered_jump_frames > 0) and chord_pending_bit == 0:
+		buffered_jump_frames = 0
 		_clear_chord()
 		_clear_parry_hold()
-		sim_vel.y = Balance.JUMP_VELOCITY
-		sim_vel.x = float(move_dir) * Balance.JUMP_FORWARD_SPEED
+		# Corner Vault Boost: jumping forward out of the wall clears corner bullies effortlessly!
+		var corner_vault := is_cornered() and move_dir != 0 and move_dir == facing
+		sim_vel.y = Balance.JUMP_VELOCITY * (1.06 if corner_vault else 1.0)
+		sim_vel.x = float(move_dir) * Balance.JUMP_FORWARD_SPEED * (1.28 if corner_vault else 1.0)
 		grounded = false
 		hurtbox.set_crouching(false)
 		state_machine.change(StateMachine.State.JUMP)
 		if effects_layer != null:
-			CombatVfx.spawn_dust_puff(effects_layer, sim_pos, 0, 7)
-		_play(&"jump")
+			CombatVfx.spawn_dust_puff(effects_layer, sim_pos, move_dir if corner_vault else 0, 9 if corner_vault else 7)
+		_play(&"jump", 1.08 if corner_vault else 1.0)
 		return
 
 	hurtbox.set_crouching(crouching)
@@ -705,40 +853,53 @@ func _process_free(bits: int, pressed: int) -> void:
 	state_machine.change(StateMachine.State.WALK if move_dir != 0 else StateMachine.State.IDLE)
 
 
-func _start_dash(dir: int) -> void:
+func _start_dash(dir: int, is_rush_cancel: bool = false) -> void:
 	dash_dir = dir
-	dash_frames = Balance.DASH_FRAMES
-	dash_cooldown_frames = Balance.DASH_FRAMES + Balance.DASH_COOLDOWN_FRAMES
+	_rush_dash_active = is_rush_cancel
+	dash_frames = Balance.DASH_FRAMES + (2 if is_rush_cancel else 0)
+	dash_cooldown_frames = Balance.DASH_FRAMES + (4 if is_rush_cancel else Balance.DASH_COOLDOWN_FRAMES)
 	last_tap_dir = 0
 	last_tap_frames = 0
-	var speed := Balance.DASH_FORWARD_SPEED if dir == facing else Balance.DASH_BACK_SPEED
+	var base_speed := Balance.DASH_FORWARD_SPEED if dir == facing else Balance.DASH_BACK_SPEED
+	var speed := base_speed * (1.20 if is_rush_cancel else 1.0)
 	sim_vel.x = float(dir) * speed
 	hurtbox.set_crouching(false)
 	state_machine.force(StateMachine.State.DASH)
 	if effects_layer != null:
-		CombatVfx.spawn_dust_puff(effects_layer, sim_pos, dir, 9)
-		if data.id == &"zeus":
+		CombatVfx.spawn_dust_puff(effects_layer, sim_pos, dir, 10)
+		if is_rush_cancel:
+			var rush_col := Color(0.32, 0.96, 1.0) if player_index == 1 else Color(1.0, 0.65, 0.25)
+			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -92), rush_col, 155.0, 0.26, 0.72, 10.0)
+			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -92), rush_col, 14, 420.0, 0.24)
+		elif data.id == &"zeus":
 			CombatVfx.spawn_lightning_arc(effects_layer, sim_pos + Vector2(0, -85), sim_pos + Vector2(-float(dir) * 90.0, -70), Color(1.0, 0.94, 0.4), 0.18, 4.5, 1)
-	_play(&"whoosh_punch")
+	_play(&"parry_success" if is_rush_cancel else &"whoosh_punch", 1.15 if is_rush_cancel else 1.0)
 
 
 func _process_dash(bits: int, pressed: int) -> void:
 	combo_taken = 0
+	wall_bounce_used = false
 	if not input_enabled or not grounded:
 		dash_frames = 0
+		_rush_dash_active = false
 		state_machine.change(StateMachine.State.IDLE if grounded else StateMachine.State.JUMP)
 		return
 	_face_opponent()
 	var attack := _resolve_attack_input(bits, pressed, false)
 	if attack != &"" and _can_use(attack):
+		# Carry forward dash momentum smoothly into dash-normals (SF6 Drive Rush / Tekken dash-jab kinetic feel!)
+		var carry_ratio := 0.72 if _rush_dash_active else 0.58
+		_dash_carry_vx = sim_vel.x * carry_ratio if dash_dir == facing else 0.0
 		dash_frames = 0
+		_rush_dash_active = false
 		if Balance.ATTACKS[attack].get("air_only", false):
-			sim_vel.y = Balance.JUMP_VELOCITY * (0.72 if attack == &"skill_air" else 0.65)
+			sim_vel.y = Balance.JUMP_VELOCITY * (0.72 if attack == &"skill_air" else 0.62)
 			grounded = false
 		_start_attack(attack)
 		return
 	if (bits & InputSource.UP) != 0 and chord_pending_bit == 0:
 		dash_frames = 0
+		_rush_dash_active = false
 		sim_vel.y = Balance.JUMP_VELOCITY
 		sim_vel.x = float(dash_dir) * Balance.JUMP_FORWARD_SPEED * 1.15
 		grounded = false
@@ -747,19 +908,31 @@ func _process_dash(bits: int, pressed: int) -> void:
 		return
 	if (bits & InputSource.BLOCK) != 0 and block_lockout_frames <= 0:
 		dash_frames = 0
+		_rush_dash_active = false
 		sim_vel.x = 0.0
+		var crouching := (bits & InputSource.DOWN) != 0
+		hurtbox.set_crouching(crouching)
 		if (pressed & InputSource.BLOCK) != 0:
 			parry_active_hold = true
 			parry_succeeded_this_hold = false
 			block_hold_frames = 1
 			parry_window_frames = Balance.PARRY_WINDOW_FRAMES
-		state_machine.change(StateMachine.State.BLOCK)
+		state_machine.change(StateMachine.State.CROUCH_BLOCK if crouching else StateMachine.State.BLOCK)
+		return
+	# Tekken Dash Crouch-Cancel (press S mid-dash to brake on a dime into crouch / wave-dash!)
+	if (bits & InputSource.DOWN) != 0 and dash_frames <= Balance.DASH_FRAMES - 2:
+		dash_frames = 0
+		_rush_dash_active = false
+		sim_vel.x *= 0.25
+		hurtbox.set_crouching(true)
+		state_machine.change(StateMachine.State.CROUCH)
 		return
 
-	var speed := Balance.DASH_FORWARD_SPEED if dash_dir == facing else Balance.DASH_BACK_SPEED
-	sim_vel.x = float(dash_dir) * speed
+	var base_speed := Balance.DASH_FORWARD_SPEED if dash_dir == facing else Balance.DASH_BACK_SPEED
+	sim_vel.x = float(dash_dir) * base_speed * (1.20 if _rush_dash_active else 1.0)
 	dash_frames -= 1
 	if dash_frames <= 0:
+		_rush_dash_active = false
 		sim_vel.x *= 0.35
 		state_machine.change(StateMachine.State.IDLE)
 
@@ -782,6 +955,9 @@ func _process_jump(bits: int, pressed: int) -> void:
 			return
 		if move_dir != 0:
 			sim_vel.x = clampf(sim_vel.x + float(move_dir) * Balance.AIR_DRIFT_ACCEL * Balance.DT, -Balance.AIR_MAX_SPEED, Balance.AIR_MAX_SPEED)
+		# Responsive Fast-Fall (hold Down while descending to snap cleanly to the floor!)
+		if (bits & InputSource.DOWN) != 0 and sim_vel.y > 120.0:
+			sim_vel.y += Balance.GRAVITY * 0.65 * Balance.DT
 		var air_attack := _resolve_attack_input(bits, pressed, true)
 		if air_attack != &"" and _can_use(air_attack):
 			_start_attack(air_attack)
@@ -802,33 +978,75 @@ func _process_timed_recovery() -> void:
 		state_machine.change(StateMachine.State.IDLE if grounded else StateMachine.State.JUMP)
 		if grounded:
 			combo_taken = 0
+			wall_bounce_used = false
 			_face_opponent()
 
 
-func _process_knockdown() -> void:
+func _process_knockdown(bits: int, pressed: int) -> void:
 	if grounded:
 		if not _kd_landed:
 			_kd_landed = true
-			_landing_squash = 0.85
+			_kd_landed_frames = 0
+			_landing_squash = 0.75
 			if effects_layer != null:
-				CombatVfx.spawn_dust_puff(effects_layer, sim_pos, 0, 12)
-				CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos, Color(0.85, 0.82, 0.78), 110.0, 0.24, 0.24, 6.0)
+				CombatVfx.spawn_dust_puff(effects_layer, sim_pos, 0, 10)
+				CombatVfx.spawn_ground_shatter(effects_layer, Vector2(sim_pos.x, Balance.FLOOR_Y), data.accent_color, 0.72)
 			_play(&"knockdown", 0.92)
+		_kd_landed_frames += 1
 		_apply_friction()
 	if grounded and _kd_landed:
 		if health <= 0.0:
-			if state_machine.frames_in_state >= 16:
+			if _kd_landed_frames >= 6:
 				_ko_from_knockdown = true
 				state_machine.change(StateMachine.State.KO)
-		elif state_machine.frames_in_state >= Balance.KNOCKDOWN_FRAMES:
-			state_machine.change(StateMachine.State.GETUP)
+		else:
+			# Tekken Quick-Rise, Back-Roll, AND Corner Forward Tech-Roll Side-Switch!
+			var move_dir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
+			var quick_tap := input_enabled and _kd_landed_frames >= 4 and (
+				(pressed & (InputSource.UP | InputSource.LIGHT | InputSource.HEAVY | InputSource.SEIZE)) != 0
+				or buffered_jump_frames > 0
+			)
+			var wants_forward_roll := input_enabled and move_dir != 0 and move_dir == facing and is_cornered()
+			var wants_back_roll := input_enabled and move_dir != 0 and move_dir == -facing and not is_cornered()
+			if quick_tap or (wants_forward_roll and _kd_landed_frames >= 6):
+				buffered_jump_frames = 0
+				_quick_rise_active = true
+				_forward_roll_active = wants_forward_roll
+				_back_roll_active = wants_back_roll and not wants_forward_roll
+				if _forward_roll_active:
+					sim_vel.x = float(facing) * 640.0
+				elif _back_roll_active:
+					sim_vel.x = -float(facing) * 420.0
+				if effects_layer != null:
+					CombatVfx.spawn_dust_puff(effects_layer, sim_pos, facing if _forward_roll_active else (-facing if _back_roll_active else 0), 9)
+				_play(&"whoosh_punch", 1.18)
+				state_machine.change(StateMachine.State.GETUP)
+			elif state_machine.frames_in_state >= Balance.KNOCKDOWN_FRAMES:
+				_quick_rise_active = false
+				_forward_roll_active = wants_forward_roll
+				_back_roll_active = wants_back_roll
+				if _forward_roll_active:
+					sim_vel.x = float(facing) * 620.0
+				elif _back_roll_active:
+					sim_vel.x = -float(facing) * 380.0
+				state_machine.change(StateMachine.State.GETUP)
 
 
-func _process_getup() -> void:
+func _process_getup(_bits: int) -> void:
 	combo_taken = 0
+	wall_bounce_used = false
 	corner_hits_taken = 0
-	_apply_friction()
-	if state_machine.frames_in_state >= Balance.GETUP_FRAMES:
+	if _forward_roll_active and state_machine.frames_in_state < 12:
+		sim_vel.x = float(facing) * 620.0
+	elif _back_roll_active and state_machine.frames_in_state < 10:
+		sim_vel.x = -float(facing) * 380.0
+	else:
+		_apply_friction()
+	var target_frames := 12 if _quick_rise_active else Balance.GETUP_FRAMES
+	if state_machine.frames_in_state >= target_frames:
+		_quick_rise_active = false
+		_back_roll_active = false
+		_forward_roll_active = false
 		wakeup_invuln_frames = Balance.WAKEUP_INVULN_FRAMES
 		state_machine.change(StateMachine.State.IDLE)
 		_face_opponent()
@@ -862,7 +1080,7 @@ func _process_grabbed(pressed: int) -> void:
 		resolve_seize_tech(opponent, self)
 
 
-# --- Chord Buffer & Directional Normal Resolver ----------------------------
+# --- Zero-Delay Frame-1 Input & Directional Normal Resolver ----------------
 
 func _resolve_attack_input(bits: int, pressed: int, airborne: bool) -> StringName:
 	var light_just := (pressed & InputSource.LIGHT) != 0
@@ -877,7 +1095,7 @@ func _resolve_attack_input(bits: int, pressed: int, airborne: bool) -> StringNam
 		_clear_chord()
 		return &"ultimate"
 
-	# Simultaneous dual-button chords (F+G Skills, F+H Shadow Step, G+H Sky Launcher!)
+	# Simultaneous dual-button chords fire immediately on Frame 1!
 	if light_just and heavy_just:
 		_clear_chord()
 		return _chord_skill_name(airborne or up_held, down_held, move_dir)
@@ -888,44 +1106,14 @@ func _resolve_attack_input(bits: int, pressed: int, airborne: bool) -> StringNam
 		_clear_chord()
 		return &"power_launcher"
 
-	if chord_pending_bit != 0:
-		var fg_done := (chord_pending_bit == InputSource.LIGHT and heavy_just) \
-			or (chord_pending_bit == InputSource.HEAVY and light_just)
-		var fh_done := (chord_pending_bit == InputSource.LIGHT and seize_just) \
-			or (chord_pending_bit == InputSource.SEIZE and light_just)
-		var gh_done := (chord_pending_bit == InputSource.HEAVY and seize_just) \
-			or (chord_pending_bit == InputSource.SEIZE and heavy_just)
-		if fg_done:
-			var is_air := airborne or chord_airborne or up_held or chord_up
-			var is_low := down_held or chord_crouching
-			var dir := move_dir if move_dir != 0 else chord_move_dir
-			_clear_chord()
-			return _chord_skill_name(is_air, is_low, dir)
-		if fh_done and not airborne:
-			_clear_chord()
-			return &"feint_step"
-		if gh_done and not airborne:
-			_clear_chord()
-			return &"power_launcher"
-
-		chord_timer -= 1
-		if chord_timer <= 0:
-			var pending := chord_pending_bit
-			var was_air := airborne or chord_airborne
-			var was_up := up_held or chord_up
-			var was_low := down_held or chord_crouching
-			var dir := move_dir if move_dir != 0 else chord_move_dir
-			_clear_chord()
-			return _directional_normal(pending, was_air, was_up, was_low, dir)
-		return &""
-
-	if light_just or heavy_just or seize_just:
-		chord_pending_bit = InputSource.LIGHT if light_just else (InputSource.HEAVY if heavy_just else InputSource.SEIZE)
-		chord_timer = Balance.CHORD_BUFFER_FRAMES
-		chord_crouching = down_held
-		chord_up = up_held
-		chord_airborne = airborne
-		chord_move_dir = move_dir
+	# ZERO-DELAY Frame-1 normals! Pressing a 2nd chord button within the first 6 startup frames
+	# seamlessly upgrades the startup into F+G Skill / F+H Shadow Step / G+H Sky Launcher!
+	if seize_just:
+		return _directional_normal(InputSource.SEIZE, airborne, up_held, down_held, move_dir)
+	if heavy_just:
+		return _directional_normal(InputSource.HEAVY, airborne, up_held, down_held, move_dir)
+	if light_just:
+		return _directional_normal(InputSource.LIGHT, airborne, up_held, down_held, move_dir)
 	return &""
 
 
@@ -1028,8 +1216,10 @@ func _can_use(attack: StringName) -> bool:
 	return true
 
 
-func on_hit_confirmed() -> void:
+func on_hit_confirmed(was_blocked: bool = false) -> void:
 	combo_cancel_ready = true
+	if not was_blocked:
+		combo_hit_landed = true
 	combo_cancel_frames = Balance.COMBO_CANCEL_EXTRA_FRAMES
 
 
@@ -1040,6 +1230,7 @@ func _start_attack(attack: StringName) -> void:
 	_phase_frames = 0
 	attack_serial += 1
 	combo_cancel_ready = false
+	combo_hit_landed = false
 	combo_cancel_frames = 0
 	is_spam_unsafe = false
 
@@ -1047,47 +1238,85 @@ func _start_attack(attack: StringName) -> void:
 	_active_frames = Balance.scale_frames(info["active"], _timing_scale)
 	_recovery_frames = Balance.scale_frames(info["recovery"], _timing_scale)
 
-	# Anti-spam heat: repeated use of the same move within 3 s reduces damage,
-	# extends recovery (unsafe / counter-hittable!), and scales up cooldown!
+	# Smart SF/Tekken Anti-Spam Heat:
+	# Mixing into ANY different move cools prior heat so real footsies & 2-hit jabs NEVER feel sluggish!
+	# Only 3-4+ consecutive repeats of the exact same move build punishable recovery heat.
 	var spam_dmg_mult := 1.0
 	var spam_cd_mult := 1.0
+	if _last_used_move != &"" and _last_used_move != attack:
+		var cool_erase: Array[StringName] = []
+		for hm in spam_heat:
+			if hm == attack:
+				continue
+			var he: Dictionary = spam_heat[hm]
+			var nc: int = int(he["count"]) - 1
+			if nc <= 0:
+				cool_erase.append(hm)
+			else:
+				he["count"] = nc
+		for hm in cool_erase:
+			spam_heat.erase(hm)
+	_last_used_move = attack
 	_prev_spam_move = attack
 	_prev_spam_entry = (spam_heat[attack] as Dictionary).duplicate() if spam_heat.has(attack) else {}
 	if info.get("category", &"normal") == &"normal":
 		var prev_count: int = int(_prev_spam_entry.get("count", 0))
 		var count := prev_count + 1
 		spam_heat[attack] = {"count": count, "decay": Balance.SPAM_MEMORY_FRAMES}
-		if count == 2:
-			spam_dmg_mult = 0.80
-			_recovery_frames += 6
-			spam_cd_mult = 1.5
-		elif count >= 3:
-			spam_dmg_mult = 0.55
-			_recovery_frames += 14
-			spam_cd_mult = 2.2
+		if count == 3:
+			spam_dmg_mult = 0.85
+			_recovery_frames += 5
+			spam_cd_mult = 1.35
+		elif count >= 4:
+			spam_dmg_mult = 0.62
+			_recovery_frames += 12
+			spam_cd_mult = 1.85
 			is_spam_unsafe = true
-			move_cooldowns[attack] = maxi(int(move_cooldowns.get(attack, 0)), 26)
 
 	var base_cd: int = int(info.get("move_cooldown", 0))
 	if base_cd > 0:
 		var scaled_cd := roundi(float(base_cd) * spam_cd_mult)
 		move_cooldowns[attack] = maxi(int(move_cooldowns.get(attack, 0)), scaled_cd)
 
+	# Simo Häyhä Bolt-Action Rifle Nerf: real bolt-cycle cooldown shared across G & Fwd+G
+	# + honest aim/cycle frames so he can NEVER spam infinite full-screen rifle shots!
+	if data.id == &"simo_hayha" and (attack == &"heavy" or attack == &"forward_heavy"):
+		var bolt_cd := 60 if attack == &"forward_heavy" else 48
+		move_cooldowns[&"heavy"] = maxi(int(move_cooldowns.get(&"heavy", 0)), bolt_cd)
+		move_cooldowns[&"forward_heavy"] = maxi(int(move_cooldowns.get(&"forward_heavy", 0)), bolt_cd)
+		_startup_frames += 4
+		_recovery_frames += 8
+
+	# Always face opponent cleanly when initiating an attack (fixes mid-air cross-ups & turnaround combos!)
+	_face_opponent()
+
 	if grounded:
-		sim_vel.x = 0.0
+		# Preserve forward dash momentum smoothly into dash-normals instead of dead-stopping!
+		sim_vel.x = _dash_carry_vx
+	_dash_carry_vx = 0.0
 	var kit: Dictionary = Balance.CHAMPION_KITS.get(data.id, {})
 	armor_active = ((attack == &"forward_heavy" or attack == &"skill_forward") and bool(kit.get("forward_heavy_armor", false)))
 	evade_invuln_frames = maxi(evade_invuln_frames, int(info.get("evade_invuln", 0)))
-	var hop: float = float(info.get("hop_vel", 0.0))
-	if attack == &"skill_forward" and kit.has("skill_forward_hop"):
-		hop = float(kit["skill_forward_hop"])
-	elif attack == &"skill_back" and kit.has("skill_back_hop"):
-		hop = float(kit["skill_back_hop"])
-	if hop < 0.0 and grounded:
-		sim_vel.y = hop
+	# Corner Wall-Kick Vault: pressing Back+H or Back+F+G while pinned against the wall
+	# kicks OFF the wall forward & up over the opponent instead of bouncing into the wall!
+	if is_cornered() and grounded and (attack == &"back_seize" or attack == &"skill_back"):
+		evade_invuln_frames = maxi(evade_invuln_frames, 12)
+		sim_vel = Vector2(float(facing) * 440.0, -680.0)
 		grounded = false
 		if effects_layer != null:
-			CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 9)
+			CombatVfx.spawn_dust_puff(effects_layer, sim_pos, facing, 10)
+			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(-float(facing) * 18.0, -84.0), data.accent_color, 95.0, 0.22, 0.5, 6.0)
+	else:
+		var hop: float = float(info.get("hop_vel", 0.0))
+		if attack == &"skill_forward" and kit.has("skill_forward_hop"):
+			hop = float(kit["skill_forward_hop"])
+		elif attack == &"skill_back" and kit.has("skill_back_hop"):
+			hop = float(kit["skill_back_hop"])
+		if hop < 0.0 and grounded:
+			sim_vel.y = hop
+			grounded = false
+			if effects_layer != null:
+				CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 9)
 	var dive: float = float(info.get("dive_speed", 0.0))
 	if attack == &"skill_air" and kit.has("skill_air_dive"):
 		dive = float(kit["skill_air_dive"])
@@ -1214,38 +1443,102 @@ func _move_display_name(atk: StringName) -> String:
 
 
 func _process_attack(bits: int, pressed: int) -> void:
-	# 1. Forgiving startup-cancel into F+G skill.
+	# 1. Forgiving 6-frame startup-upgrade into F+G Skill, F+H Shadow Step, or G+H Sky Launcher!
+	# Lets single-button attacks fire with ZERO Frame-1 delay while 2-button chords remain effortless!
 	if input_enabled and attack_phase == Phase.STARTUP and _phase_frames <= Balance.SKILL_CANCEL_WINDOW_FRAMES:
-		var cancel_to_skill := (attack_name in LIGHT_FAMILY and (pressed & InputSource.HEAVY) != 0) \
-			or (attack_name in HEAVY_FAMILY and (pressed & InputSource.LIGHT) != 0)
+		var in_light := attack_name in LIGHT_FAMILY
+		var in_heavy := attack_name in HEAVY_FAMILY
+		var in_seize := attack_name in [&"seize", &"forward_seize", &"back_seize", &"crouch_seize", &"jump_seize"]
+		var cancel_to_skill := (in_light and (pressed & InputSource.HEAVY) != 0) \
+			or (in_heavy and (pressed & InputSource.LIGHT) != 0)
+		var cancel_to_fh := grounded and ((in_light and (pressed & InputSource.SEIZE) != 0) \
+			or (in_seize and (pressed & InputSource.LIGHT) != 0))
+		var cancel_to_gh := grounded and ((in_heavy and (pressed & InputSource.SEIZE) != 0) \
+			or (in_seize and (pressed & InputSource.HEAVY) != 0))
+
+		var upgrade_move: StringName = &""
 		if cancel_to_skill:
 			var is_air := (not grounded) or ((bits & InputSource.UP) != 0)
 			var is_low := (bits & InputSource.DOWN) != 0
 			var move_dir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
 			var target_skill := _chord_skill_name(is_air, is_low, move_dir)
 			if is_skill_ready(target_skill):
-				move_cooldowns.erase(attack_name)
-				if _prev_spam_entry.is_empty():
-					spam_heat.erase(_prev_spam_move)
-				else:
-					spam_heat[_prev_spam_move] = _prev_spam_entry.duplicate()
-				if target_skill == &"skill_air" and grounded:
-					sim_vel.y = Balance.JUMP_VELOCITY * 0.72
-					grounded = false
-				_start_attack(target_skill)
-				return
+				upgrade_move = target_skill
+		elif cancel_to_fh and is_move_ready(&"feint_step"):
+			upgrade_move = &"feint_step"
+		elif cancel_to_gh and is_move_ready(&"power_launcher"):
+			upgrade_move = &"power_launcher"
 
-	# 2. AAA Hit-Confirm Chain Combo Cancel (Tier 1 -> Tier 2 -> Tier 3 -> Tier 4 Ultimate!).
+		if upgrade_move != &"":
+			move_cooldowns.erase(attack_name)
+			if _prev_spam_entry.is_empty():
+				spam_heat.erase(_prev_spam_move)
+			else:
+				spam_heat[_prev_spam_move] = _prev_spam_entry.duplicate()
+			if upgrade_move == &"skill_air" and grounded:
+				sim_vel.y = Balance.JUMP_VELOCITY * 0.72
+				grounded = false
+			_start_attack(upgrade_move)
+			return
+
+	# 2. Fluid Street Fighter 6 / Tekken 8 Hit-Confirm Chain, Target-Combo, Super-Jump & Rush Cancel!
+	# Checks BOTH live presses AND buffered inputs (including presses captured during hitstop!).
 	if input_enabled and combo_cancel_ready and (attack_phase == Phase.ACTIVE or (attack_phase == Phase.RECOVERY and combo_cancel_frames > 0)):
-		var cur_tier: int = int(Balance.ATTACKS[attack_name].get("cancel_tier", 0))
+		var cur_info: Dictionary = Balance.ATTACKS[attack_name]
+		# (A) Instant Super-Jump Chase Cancel (W) after ANY Launcher, Skill-Lift, or Sky-Launch Ultimate!
+		var opp_launched := opponent != null and not opponent.grounded and opponent.state_machine.state == StateMachine.State.HITSTUN
+		if grounded and combo_hit_landed and ((bits & InputSource.UP) != 0 or buffered_jump_frames > 0) \
+				and (bool(cur_info.get("launcher", false)) or opp_launched):
+			buffered_jump_frames = 0
+			buffered_attack = &""
+			buffer_frames = 0
+			_cancel_attack()
+			_face_opponent()
+			sim_vel = Vector2(float(facing) * 285.0, Balance.JUMP_VELOCITY * 1.06)
+			grounded = false
+			hurtbox.set_crouching(false)
+			state_machine.force(StateMachine.State.JUMP)
+			if effects_layer != null:
+				CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos, data.accent_color, 115.0, 0.22, 0.28, 7.5)
+				CombatVfx.spawn_dust_puff(effects_layer, sim_pos, facing, 9)
+			_play(&"jump", 1.14)
+			return
+
+		# (B) SF6-Style Rush Dash-Cancel (Forward, Forward on HIT for 25 meter -> explosive combo extension!)
+		if grounded and combo_hit_landed and bool(cur_info.get("rush_cancelable", false)) \
+				and meter >= RUSH_CANCEL_COST and buffered_dash_dir == facing and buffered_dash_frames > 0:
+			buffered_dash_dir = 0
+			buffered_dash_frames = 0
+			buffered_attack = &""
+			buffer_frames = 0
+			meter = maxf(meter - RUSH_CANCEL_COST, 0.0)
+			meter_changed.emit(self, meter)
+			_cancel_attack()
+			_face_opponent()
+			_start_dash(facing, true)
+			rush_canceled.emit(self)
+			return
+
+		# (C) 5-Tier Street Fighter + Tekken Combo Cancel Tree (Light -> Light -> Linker -> Finisher/Launcher -> Skill -> Ult!)
+		var cur_tier: int = int(cur_info.get("cancel_tier", 0))
 		if cur_tier > 0:
 			var next_move := _resolve_attack_input(bits, pressed, not grounded)
+			var used_buffer := false
+			if next_move == &"" and buffered_attack != &"":
+				next_move = buffered_attack
+				used_buffer = true
 			if next_move != &"" and _can_use(next_move):
 				var next_tier: int = int(Balance.ATTACKS[next_move].get("cancel_tier", 0))
-				if next_tier > cur_tier:
+				var allow_jab_chain := (cur_tier == 1 and next_tier == 1 and not _jab_chain_used)
+				if next_tier > cur_tier or allow_jab_chain:
+					if allow_jab_chain:
+						_jab_chain_used = true
+					if used_buffer:
+						buffered_attack = &""
+						buffer_frames = 0
 					_face_opponent()
 					if Balance.ATTACKS[next_move].get("air_only", false) and grounded:
-						sim_vel.y = Balance.JUMP_VELOCITY * 0.68
+						sim_vel.y = Balance.JUMP_VELOCITY * 0.66
 						grounded = false
 					_start_attack(next_move)
 					return
@@ -1254,6 +1547,11 @@ func _process_attack(bits: int, pressed: int) -> void:
 	var info: Dictionary = Balance.ATTACKS[attack_name]
 	match attack_phase:
 		Phase.STARTUP:
+			# Readable orange flash telegraph on Guard-Crush breakers (SF6/Tekken reactable counter-play!)
+			if _phase_frames == 3 and bool(info.get("guard_crush", false)):
+				_flash_visual(Color(1.0, 0.56, 0.16))
+				if effects_layer != null:
+					CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(float(facing) * 32.0, -104.0), Color(1.0, 0.56, 0.16), 92.0, 0.20, 1.0, 7.0)
 			var lunge: float = float(info.get("lunge_speed", 0.0))
 			var kit: Dictionary = Balance.CHAMPION_KITS.get(data.id, {})
 			if attack_name == &"skill_ground" and kit.has("skill_ground_lunge"):
@@ -1265,7 +1563,9 @@ func _process_attack(bits: int, pressed: int) -> void:
 			elif attack_name == &"skill_low" and kit.has("skill_low_lunge"):
 				lunge = float(kit["skill_low_lunge"])
 			if not is_zero_approx(lunge):
-				sim_vel.x = float(facing) * lunge
+				# Never override our forward Corner Wall-Kick Vault velocity with backward lunge!
+				if not (lunge < 0.0 and not grounded and signf(sim_vel.x) == float(facing)):
+					sim_vel.x = float(facing) * lunge
 			elif grounded:
 				_apply_friction()
 			if _phase_frames >= _startup_frames:
@@ -1361,12 +1661,16 @@ func _step_ultimate_choreography() -> void:
 			elif grounded:
 				_apply_friction()
 		&"ragnar":
-			# Raging Viking leap throwing war-axes from the air -> axe-first Bifrost meteor slam!
-			if f == 1:
-				sim_vel = Vector2(dir * 440.0, -490.0)
+			# Grounded 2-stage Viking Berserker Charge -> high forward vault -> brutal axe-first meteor slam!
+			if f <= 5:
+				sim_vel.x = dir * 520.0
+			elif f == 6:
+				sim_vel = Vector2(dir * 380.0, -520.0)
 				grounded = false
-			elif f == 14:
-				sim_vel = Vector2(dir * 280.0, 780.0)
+			elif f == 15:
+				sim_vel = Vector2(dir * 200.0, 920.0)
+			elif grounded:
+				_apply_friction()
 		&"lapu_lapu":
 			# Whirling advancing typhoon leap & second cyclone lunge!
 			if f == 1:
@@ -1418,7 +1722,9 @@ func _cancel_attack() -> void:
 	attack_phase = Phase.NONE
 	_phase_frames = 0
 	combo_cancel_ready = false
+	combo_hit_landed = false
 	combo_cancel_frames = 0
+	_jab_chain_used = false
 	is_spam_unsafe = false
 	armor_active = false
 	hitbox.deactivate()
@@ -1443,7 +1749,7 @@ func evaluate_hitbox_against(defender: Fighter) -> StringName:
 		return &"grab"
 	if hitbox.parriable and defender.is_in_parry_window():
 		return &"parry"
-	if defender.is_blocking():
+	if defender.blocks_attack_height(hitbox.height):
 		return &"block"
 	return &"hit"
 
@@ -1551,9 +1857,10 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 	if blocked:
 		damage = raw_damage * attacker.hitbox.chip_ratio
 		attacker.register_chip_dealt(damage, sim_frame)
+		attacker.on_hit_confirmed(true) # Enable genuine AAA blockstrings (Light -> Heavy -> Skill on block!)
 		attacker.add_meter(Balance.METER_GAIN_BLOCKED_ATTACKER)
 		add_meter(Balance.METER_GAIN_BLOCKED_DEFENDER)
-		hitstop = maxi(2, hitstop - 2)
+		hitstop = maxi(3, hitstop - 1)
 	else:
 		combo_taken += 1
 		combo_num = combo_taken
@@ -1563,7 +1870,7 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 			hitstop = maxi(hitstop, Balance.HITSTOP_COUNTER)
 		damage = raw_damage * scale_mult
 		attacker.register_hit_dealt(damage, attacker.hitbox.meter_gain, sim_frame)
-		attacker.on_hit_confirmed()
+		attacker.on_hit_confirmed(false)
 		add_meter(damage * Balance.METER_PER_DAMAGE_TAKEN)
 
 	health = maxf(health - damage, 0.0)
@@ -1573,23 +1880,34 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 	var atk_info: Dictionary = Balance.ATTACKS.get(move_name, {})
 	if blocked and health > 0.0:
 		if bool(atk_info.get("guard_crush", false)):
-			# Forward+H / Forward+F+G Guard Crush shatters turtling blockers!
+			# Forward+H / Forward+F+G Guard Crush shatters turtling blockers and leaves them WIDE OPEN close up!
 			_cancel_attack()
 			_clear_chord()
 			_clear_parry_hold()
+			_blockstun_frames = 0
 			hurtbox.set_crouching(false)
-			_stun_frames = 22
-			sim_vel.x = away * Balance.BLOCK_PUSHBACK * 1.35
+			_stun_frames = 38
+			sim_vel.x = away * 80.0
+			hitstop = maxi(hitstop, 10)
 			state_machine.force(StateMachine.State.PARRIED)
 			_flash_visual(Color(1.0, 0.45, 0.15))
 			if effects_layer != null:
-				CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -104), Color(1.0, 0.45, 0.15), 165.0, 0.30, 1.0, 12.0)
-				CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -104), Color(1.0, 0.55, 0.2), 18, 460.0, 0.30)
-			_play(&"hit_heavy", 0.85)
+				CombatVfx.spawn_impact_frame(effects_layer, sim_pos + Vector2(0, -104), Color(0.95, 0.32, 0.16), 0.065)
+				CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -104), Color(1.0, 0.55, 0.22), 165.0, 0.26, 1.0, 9.0)
+				CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -104), Color(1.0, 0.65, 0.28), 16, 460.0, 0.26)
+			_play(&"hit_heavy", 0.82)
 			guard_crushed.emit()
 		else:
 			_play(&"block")
 			sim_vel.x = away * Balance.BLOCK_PUSHBACK
+			var bstun: int = BLOCKSTUN_LIGHT
+			if move_name == &"ultimate":
+				bstun = BLOCKSTUN_ULTIMATE
+			elif Balance.SKILL_COOLDOWNS.has(move_name):
+				bstun = BLOCKSTUN_SKILL
+			elif move_name in HEAVY_FAMILY or move_name in [&"forward_seize", &"crouch_seize", &"jump_seize", &"power_launcher"]:
+				bstun = BLOCKSTUN_HEAVY
+			_blockstun_frames = maxi(_blockstun_frames, bstun)
 	elif armor_active and health > 0.0 and move_name != &"ultimate" and not attacker.hitbox.is_grab:
 		# Spartan / Berserker Armor: absorbs 1 hit cleanly without interrupting the swing!
 		armor_active = false
@@ -1610,33 +1928,63 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 		if is_counter and effects_layer != null:
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -105), Color(1.0, 0.45, 0.15), 130.0, 0.26, 1.0, 9.0)
 			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -105), Color(1.0, 0.55, 0.2), 14, 420.0, 0.30)
-		if health <= 0.0 or attacker.hitbox.knockdown:
+		var near_wall := sim_pos.x <= _min_x() + 95.0 or sim_pos.x >= _max_x() - 95.0
+		var do_wall_bounce := health > 0.0 and near_wall and not wall_bounce_used \
+			and bool(atk_info.get("wall_bounce", false)) and combo_num < 6
+		if do_wall_bounce:
+			# Tekken-style WALL BOUNCE (1 per combo!): pops defender off the corner wall for a hype follow-up!
+			wall_bounce_used = true
+			var wall_dir := -1.0 if sim_pos.x <= _min_x() + 95.0 else 1.0
+			_stun_frames = 44
+			sim_vel = Vector2(-wall_dir * WALL_BOUNCE_VEL.x, WALL_BOUNCE_VEL.y)
+			grounded = false
+			hitstop = maxi(hitstop, 9)
+			state_machine.force(StateMachine.State.HITSTUN)
+			if effects_layer != null:
+				var wall_pt := Vector2(_min_x() if wall_dir < 0.0 else _max_x(), sim_pos.y - 104.0)
+				CombatVfx.spawn_impact_frame(effects_layer, wall_pt, Color(0.98, 0.68, 0.22), 0.065)
+				CombatVfx.spawn_shockwave_ring(effects_layer, wall_pt, Color(1.0, 0.72, 0.25), 160.0, 0.24, 0.45, 9.0)
+				CombatVfx.spawn_radial_burst(effects_layer, wall_pt, Color(1.0, 0.85, 0.35), 16, 440.0, 0.26)
+			_play(&"hit_heavy", 0.88)
+			wall_bounced.emit(self, attacker)
+		elif health <= 0.0 or attacker.hitbox.knockdown:
 			_knock_down(away)
 			_play(&"hit_special" if move_name == &"ultimate" else &"hit_heavy")
 		elif attacker.hitbox.launcher:
-			# Anti-air / G+H Sky Launcher pops opponent cleanly for jump & double-jump air juggles!
-			var launch_v: Vector2 = Vector2(130.0, -690.0) if bool(atk_info.get("super_launch", false)) else Balance.ANTI_AIR_LAUNCH
-			_stun_frames = attacker.hitbox.hitstun_frames + (Balance.COUNTER_EXTRA_HITSTUN if is_counter else 0)
+			# Anti-air / G+H Sky Launcher sends the opponent SOARING high into the air for true anime air-juggles!
+			var is_super_launch := bool(atk_info.get("super_launch", false))
+			var launch_v: Vector2 = SKY_LAUNCH_VEL if is_super_launch else ANTI_AIR_LAUNCH_VEL
+			_stun_frames = maxi(46 if is_super_launch else 34, attacker.hitbox.hitstun_frames + (Balance.COUNTER_EXTRA_HITSTUN if is_counter else 0))
 			sim_vel = Vector2(away * launch_v.x, launch_v.y)
 			grounded = false
 			state_machine.force(StateMachine.State.HITSTUN)
-			_play(&"hit_heavy")
+			if effects_layer != null:
+				CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -80), attacker.data.accent_color, 160.0 if is_super_launch else 120.0, 0.28, 0.30, 10.0)
+				CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -100), attacker.data.accent_color, 16, 460.0, 0.28)
+			_play(&"hit_heavy", 1.12 if is_super_launch else 1.0)
+		elif not grounded and health > 0.0:
+			# Authentic AAA Air-Juggle Physics: keeps launched targets popped cleanly for aerial combos!
+			_stun_frames = maxi(26, attacker.hitbox.hitstun_frames + (Balance.COUNTER_EXTRA_HITSTUN if is_counter else 0))
+			state_machine.force(StateMachine.State.HITSTUN)
+			sim_vel = Vector2(away * AIR_JUGGLE_POP.x, AIR_JUGGLE_POP.y)
+			var pitch := clampf(1.0 + float(maxi(combo_num - 1, 0)) * 0.08, 1.0, 1.45)
+			_play(&"hit_light" if move_name in LIGHT_FAMILY else &"hit_heavy", pitch)
 		else:
 			_stun_frames = maxi(1, attacker.hitbox.hitstun_frames + (Balance.COUNTER_EXTRA_HITSTUN if is_counter else 0))
 			state_machine.force(StateMachine.State.HITSTUN)
 			# Simo's Back+F Bayonet Push-Kick shoves brawlers far away to keep sniper range!
-			var push_mult := 1.85 if (attacker.data.id == &"simo_hayha" and move_name == &"back_light") else (0.72 if combo_num <= 2 else 1.0)
+			var push_mult := 1.85 if (attacker.data.id == &"simo_hayha" and move_name == &"back_light") else (0.62 if combo_num <= 2 else 0.92)
 			sim_vel.x = away * Balance.HIT_PUSHBACK * push_mult
 			var pitch := clampf(1.0 + float(maxi(combo_num - 1, 0)) * 0.07, 1.0, 1.4)
 			_play(&"hit_light" if move_name in LIGHT_FAMILY else &"hit_heavy", pitch)
 
 	if is_cornered():
-		# Allow rewarding 4-5 hit corner combos while still preventing infinite wall-traps!
-		var recoil := (Balance.BLOCK_PUSHBACK * 0.85) if blocked else (Balance.HIT_PUSHBACK * 0.55)
+		# Keep corner block pushback honest while letting grounded corner combos connect cleanly!
+		var recoil := (Balance.BLOCK_PUSHBACK * 0.85) if blocked else (Balance.HIT_PUSHBACK * 0.22)
 		attacker.sim_vel.x = -away * recoil
 		if not blocked:
 			corner_hits_taken += 1
-			if combo_num >= 6 and health > 0.0:
+			if combo_num >= 7 and health > 0.0:
 				_knock_down(-away)
 	health_changed.emit(self, health)
 	hit_landed.emit(attacker, self, damage, blocked, move_name, is_counter, combo_num)
@@ -1656,15 +2004,18 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 		base_dmg *= dist_mult
 		if not blocked:
 			if shot_dist >= 640.0:
-				sniper_label = "DEADEYE! +70%"
+				sniper_label = "DEADEYE! +45%"
 			elif shot_dist >= 420.0:
-				sniper_label = "LONG SHOT! +40%"
+				sniper_label = "LONG SHOT! +25%"
 	var damage := base_dmg
 	var hitstop := proj.hitstop_frames
+	var is_simo_basic := attacker != null and attacker.data.id == &"simo_hayha" and (proj.move_name == &"heavy" or proj.move_name == &"forward_heavy")
 
 	if blocked:
 		damage = base_dmg * proj.chip_ratio
 		attacker.register_chip_dealt(damage, sim_frame)
+		if not is_simo_basic:
+			attacker.on_hit_confirmed(true)
 		attacker.add_meter(Balance.METER_GAIN_BLOCKED_ATTACKER)
 		add_meter(Balance.METER_GAIN_BLOCKED_DEFENDER)
 		hitstop = maxi(2, hitstop - 2)
@@ -1674,6 +2025,8 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 		var scale_mult := 1.0 if proj.is_ultimate else Balance.combo_scale(combo_num)
 		damage = base_dmg * scale_mult
 		attacker.register_hit_dealt(damage, proj.meter_gain, sim_frame)
+		if not is_simo_basic:
+			attacker.on_hit_confirmed(false)
 		add_meter(damage * Balance.METER_PER_DAMAGE_TAKEN)
 		if sniper_label != "":
 			sniper_shot_landed.emit(sniper_label)
@@ -1688,6 +2041,8 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 	if blocked and health > 0.0:
 		_play(&"block")
 		sim_vel.x = away * Balance.BLOCK_PUSHBACK * 0.85
+		var p_bstun := BLOCKSTUN_ULTIMATE if proj.is_ultimate else (BLOCKSTUN_LIGHT if is_simo_basic else BLOCKSTUN_SKILL)
+		_blockstun_frames = maxi(_blockstun_frames, p_bstun)
 	else:
 		var was_ult := (state_machine.state == StateMachine.State.ATTACK and attack_name == &"ultimate")
 		_cancel_attack()
@@ -1701,6 +2056,15 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 		if health <= 0.0 or (proj.knockdown and is_last_hit):
 			_knock_down(away)
 			_play(&"hit_special" if proj.is_ultimate else &"hit_heavy")
+		elif proj.launcher and health > 0.0:
+			# Combo-Extender Sky-Launch Skill / Ultimate! Pops enemy cleanly into mid-air juggle tumble!
+			_stun_frames = maxi(42 if proj.is_ultimate else 36, proj.hitstun_frames)
+			sim_vel = Vector2(away * proj.launch_vel.x, proj.launch_vel.y)
+			grounded = false
+			state_machine.force(StateMachine.State.HITSTUN)
+			if effects_layer != null:
+				CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -84), proj.trail_color, 140.0, 0.24, 0.30, 8.0)
+			_play(&"hit_special" if proj.is_ultimate else &"hit_heavy", 1.12)
 		else:
 			_stun_frames = maxi(14, proj.hitstun_frames)
 			state_machine.force(StateMachine.State.HITSTUN)
@@ -1732,20 +2096,20 @@ func add_meter(amount: float) -> void:
 
 func _knock_down(away: float) -> void:
 	_kd_landed = false
+	_kd_landed_frames = 0
 	_ko_from_knockdown = false
 	state_machine.force(StateMachine.State.KNOCKDOWN)
-	var launch_x := away * Balance.KNOCKDOWN_LAUNCH.x
+	var launch_x := away * (225.0 if health <= 0.0 else Balance.KNOCKDOWN_LAUNCH.x)
 	# Corner wall-bounce: if knocked down pinned on the wall, bounce slightly inward instead of sticking!
 	if is_cornered():
 		var wall_dir := -1.0 if sim_pos.x <= _min_x() + 10.0 else 1.0
 		launch_x = -wall_dir * Balance.CORNER_WALL_BOUNCE_X
-	# Slightly lower launch arc on K.O. so the defeated body lands solidly on the ground instead of lingering in mid-air!
-	var launch_y: float = Balance.KNOCKDOWN_LAUNCH.y * (0.68 if health <= 0.0 else 1.0)
+	# Crisp low heavy tumble on K.O. so the defeated warrior hits the arena floor cleanly instead of floating!
+	var launch_y: float = -180.0 if health <= 0.0 else Balance.KNOCKDOWN_LAUNCH.y
 	sim_vel = Vector2(launch_x, launch_y)
 	grounded = false
 	if effects_layer != null:
-		CombatVfx.spawn_dust_puff(effects_layer, sim_pos, int(signf(launch_x)), 10)
-		CombatVfx.spawn_ground_shatter(effects_layer, Vector2(sim_pos.x, Balance.FLOOR_Y), data.accent_color, 0.72)
+		CombatVfx.spawn_dust_puff(effects_layer, sim_pos, int(signf(launch_x)), 8)
 	_play(&"knockdown")
 
 
@@ -1788,10 +2152,16 @@ func export_state() -> Dictionary:
 		"active_frames": _active_frames,
 		"recovery_frames": _recovery_frames,
 		"stun_frames": _stun_frames,
+		"blockstun_frames": _blockstun_frames,
 		"seize_frames": seize_frames,
 		"combo_cancel_ready": combo_cancel_ready,
+		"combo_hit_landed": combo_hit_landed,
 		"combo_cancel_frames": combo_cancel_frames,
 		"combo_taken": combo_taken,
+		"wall_bounce_used": wall_bounce_used,
+		"buffered_dash_dir": buffered_dash_dir,
+		"buffered_dash_frames": buffered_dash_frames,
+		"buffered_jump_frames": buffered_jump_frames,
 		"skill_cooldowns": skill_cooldowns.duplicate(),
 		"move_cooldowns": move_cooldowns.duplicate(),
 		"spam_heat": spam_heat.duplicate(true),
@@ -1837,10 +2207,16 @@ func import_state(state_data: Dictionary) -> void:
 	_active_frames = state_data["active_frames"]
 	_recovery_frames = state_data["recovery_frames"]
 	_stun_frames = state_data["stun_frames"]
+	_blockstun_frames = int(state_data.get("blockstun_frames", 0))
 	seize_frames = state_data["seize_frames"]
 	combo_cancel_ready = state_data["combo_cancel_ready"]
+	combo_hit_landed = bool(state_data.get("combo_hit_landed", false))
 	combo_cancel_frames = state_data["combo_cancel_frames"]
 	combo_taken = state_data["combo_taken"]
+	wall_bounce_used = bool(state_data.get("wall_bounce_used", false))
+	buffered_dash_dir = int(state_data.get("buffered_dash_dir", 0))
+	buffered_dash_frames = int(state_data.get("buffered_dash_frames", 0))
+	buffered_jump_frames = int(state_data.get("buffered_jump_frames", 0))
 	skill_cooldowns = (state_data["skill_cooldowns"] as Dictionary).duplicate()
 	move_cooldowns = (state_data["move_cooldowns"] as Dictionary).duplicate()
 	spam_heat = (state_data["spam_heat"] as Dictionary).duplicate(true)
@@ -1872,14 +2248,24 @@ func import_state(state_data: Dictionary) -> void:
 
 # --- Visuals & Audio (react only; never change fight state) ----------------
 
+func _is_lying_flat() -> bool:
+	if not grounded:
+		return false
+	if state_machine.state == StateMachine.State.KO:
+		return true
+	return state_machine.state == StateMachine.State.KNOCKDOWN and _kd_landed
+
+
 func _draw() -> void:
-	# Soft ground contact shadow under the fighter (stays on floor while jumping).
+	# Soft ground contact shadow under the fighter (widens into full body shadow when lying flat on floor!).
 	var altitude := maxf(0.0, Balance.FLOOR_Y - sim_pos.y)
 	var shadow_scale := clampf(1.0 - altitude / 420.0, 0.4, 1.0)
-	var rx := 52.0 * shadow_scale
-	var ry := 12.0 * shadow_scale
-	var alpha := 0.36 * shadow_scale
-	draw_set_transform(Vector2(0.0, altitude), 0.0, Vector2(1.0, ry / maxf(rx, 1.0)))
+	var lying := _is_lying_flat()
+	var rx := (88.0 if lying else 52.0) * shadow_scale
+	var ry := (14.0 if lying else 12.0) * shadow_scale
+	var y_off := altitude + (16.0 if lying else 0.0)
+	var alpha := (0.44 if lying else 0.36) * shadow_scale
+	draw_set_transform(Vector2(0.0, y_off), 0.0, Vector2(1.0, ry / maxf(rx, 1.0)))
 	draw_circle(Vector2.ZERO, rx, Color(0.02, 0.02, 0.05, alpha))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -1941,6 +2327,11 @@ func _spawn_attack_vfx() -> void:
 			# Sky-piercing rising juggle uppercut!
 			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 14.0, -42.0), facing, accent, 108.0, 1.05, -1.65, 19.0, 0.24)
 			CombatVfx.spawn_energy_pillar(effects_layer, sim_pos + Vector2(dir * 52.0, 0.0), accent, 58.0, 0.26)
+		&"back_seize", &"skill_back":
+			# Sleek upright Shadow-Vault Evade: forward blast ring + wind sweep (no goofy spinning!)
+			CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 10)
+			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(dir * 20.0, -90.0), accent, 105.0, 0.22, 0.55, 8.0)
+			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 16.0, 0.0), facing, accent, 74.0, -0.95, 0.95, 12.0, 0.16)
 		&"feint_step":
 			CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 10)
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -90), accent, 88.0, 0.20, 0.55, 7.0)
@@ -2058,11 +2449,13 @@ func _process(delta: float) -> void:
 	if _attack_punch > 0.0:
 		_attack_punch = maxf(_attack_punch - delta * 11.0, 0.0)
 
-	# Crisp AAA squash-and-stretch with feet mathematically glued to y = 0.0!
+	# Crisp AAA squash-and-stretch with feet mathematically glued to y = 0.0
+	# (+22px floor settle when lying flat in KO/Knockdown so fallen bodies rest solidly in the sand!).
 	var sx := 2.0 + _landing_squash * 0.16 + _attack_punch * 0.14
 	var sy := 2.0 - _landing_squash * 0.14 - _attack_punch * 0.07
+	var floor_settle := 22.0 if _is_lying_flat() else 0.0
 	sprite.scale = Vector2(sx, sy)
-	sprite.position.y = -60.0 * sy
+	sprite.position.y = -60.0 * sy + floor_settle
 
 
 func _select_attack_frame(fc: int) -> int:
@@ -2125,27 +2518,38 @@ func sync_visuals() -> void:
 					sprite.animation = anim
 				sprite.pause()
 				sprite.frame = _select_attack_frame(fc)
+			elif state_machine.state == StateMachine.State.HITSTUN and not grounded and fc >= 2:
+				# Sky Launcher / Air-Juggle tumble: enemy lays horizontally back while flying in mid-air!
+				if sprite.animation != anim:
+					sprite.animation = anim
+				sprite.pause()
+				if sim_vel.y < -220.0:
+					sprite.frame = mini(1, fc - 1)
+				else:
+					sprite.frame = mini(2, fc - 1)
 			elif state_machine.state == StateMachine.State.KNOCKDOWN and fc >= 2:
-				# Altitude-locked knockdown: NEVER show lying-flat frame while still in mid-air!
+				# Altitude-locked knockdown: holds airborne frames while flying, snaps IMMEDIATELY to lying-flat frame on floor contact!
 				if sprite.animation != anim:
 					sprite.animation = anim
 				sprite.pause()
 				if not grounded:
-					sprite.frame = 0 if sim_vel.y < -60.0 else mini(1, fc - 1)
+					if sim_vel.y < -80.0:
+						sprite.frame = 0
+					elif sim_vel.y < 140.0:
+						sprite.frame = mini(1, fc - 1)
+					else:
+						sprite.frame = mini(2, fc - 1)
 				else:
-					sprite.frame = mini(2, fc - 1) if state_machine.frames_in_state < 18 else (fc - 1)
+					sprite.frame = fc - 1
 			elif state_machine.state == StateMachine.State.KO and fc >= 2:
-				# Ground-locked K.O.: stays flat on the floor without standing back up or floating!
+				# Ground-locked K.O.: stays cleanly flat on the arena floor without standing back up or floating!
 				if sprite.animation != anim:
 					sprite.animation = anim
 				sprite.pause()
-				if _ko_from_knockdown:
+				if _ko_from_knockdown or grounded:
 					sprite.frame = fc - 1
-				elif not grounded:
-					sprite.frame = mini(1, fc - 1)
 				else:
-					var ko_f := clampi(state_machine.frames_in_state / 6, 0, fc - 1)
-					sprite.frame = ko_f
+					sprite.frame = mini(1, fc - 1)
 			else:
 				sprite.speed_scale = _compute_sprite_speed_scale(anim)
 				if sprite.animation != anim:
@@ -2153,25 +2557,25 @@ func sync_visuals() -> void:
 				elif sprite.sprite_frames.get_animation_loop(anim) and not sprite.is_playing():
 					sprite.play(anim)
 
-	# Dynamic FighterAura + Shader Silhouette Rim-Glow (radiates organically from the warrior!)
+	# Restrained FighterAura & subtle rim highlight (never washes out pixel art in neon!)
 	var is_ult := state_machine.state == StateMachine.State.ATTACK and attack_name == &"ultimate"
 	var ult_ready := meter >= Balance.ULTIMATE_COST
 	var rage := is_in_rage()
 	var aura_lvl := 0.0
 	var aura_col := data.accent_color
 	if is_ult:
-		aura_lvl = 1.0
-		aura_col = data.accent_color.lightened(0.25)
-	elif rage:
-		aura_lvl = 0.72
-		aura_col = Color(1.0, 0.28, 0.16)
-	elif ult_ready:
-		aura_lvl = 0.45
+		aura_lvl = 0.55
 		aura_col = data.accent_color
+	elif rage:
+		aura_lvl = 0.45
+		aura_col = Color(0.95, 0.28, 0.16)
+	elif ult_ready:
+		aura_lvl = 0.24
+		aura_col = Color(0.92, 0.74, 0.28)
 	if _aura != null:
 		_aura.set_aura(aura_lvl, aura_col)
 	if _sprite_mat != null:
-		_sprite_mat.set_shader_parameter(&"aura_intensity", aura_lvl)
+		_sprite_mat.set_shader_parameter(&"aura_intensity", aura_lvl * 0.48)
 		_sprite_mat.set_shader_parameter(&"aura_color", Vector3(aura_col.r, aura_col.g, aura_col.b))
 
 	# Subtle cyan shimmer during wakeup invulnerability so anti-pinning safety is readable!
@@ -2180,41 +2584,43 @@ func sync_visuals() -> void:
 	else:
 		sprite.modulate = Color.WHITE
 
-	# Crisp AAA kinetic anticipation/lunge offset (keeps pixel art razor-sharp with ZERO ugly grounded tilt!).
+	# Crisp AAA kinetic anticipation/lunge offset — ZERO goofy pinwheel 360° spinning!
+	# Evasive vaults (back_seize / skill_back) stay razor-sharp upright with rapid shadow-vault afterimages!
 	var lunge_x := 0.0
-	var rot_deg := 0.0
 	if state_machine.state == StateMachine.State.ATTACK:
-		var prog := attack_progress()
-		if attack_name == &"back_seize" or attack_name == &"skill_back" or (attack_name == &"ultimate" and data.id == &"simo_hayha" and not grounded):
-			rot_deg = -float(facing) * prog * 360.0
-		else:
-			var is_back_move := attack_name == &"back_light" or attack_name == &"back_heavy"
-			var is_big_move := attack_name in HEAVY_FAMILY or Balance.SKILL_COOLDOWNS.has(attack_name) or attack_name == &"forward_seize" or attack_name == &"power_launcher" or attack_name == &"ultimate"
-			match attack_phase:
-				Phase.STARTUP:
-					var st := clampf(float(_phase_frames) / float(maxi(1, _startup_frames)), 0.0, 1.0)
-					lunge_x = -float(facing) * (7.0 if is_big_move else 4.0) * st
-				Phase.ACTIVE:
-					if is_back_move:
-						lunge_x = -float(facing) * 6.0
-					else:
-						lunge_x = float(facing) * (16.0 if is_big_move else 9.0)
-				Phase.RECOVERY:
-					var rt := 1.0 - clampf(float(_phase_frames) / float(maxi(1, _recovery_frames)), 0.0, 1.0)
-					lunge_x = float(facing) * (10.0 if is_big_move else 5.0) * rt
+		var is_back_move := attack_name in [&"back_light", &"back_heavy", &"back_seize", &"skill_back"]
+		var is_big_move := attack_name in HEAVY_FAMILY or Balance.SKILL_COOLDOWNS.has(attack_name) or attack_name == &"forward_seize" or attack_name == &"power_launcher" or attack_name == &"ultimate"
+		match attack_phase:
+			Phase.STARTUP:
+				var st := clampf(float(_phase_frames) / float(maxi(1, _startup_frames)), 0.0, 1.0)
+				lunge_x = -float(facing) * (7.0 if is_big_move else 4.0) * st
+			Phase.ACTIVE:
+				if is_back_move:
+					lunge_x = -float(facing) * 8.0
+				else:
+					lunge_x = float(facing) * (16.0 if is_big_move else 9.0)
+			Phase.RECOVERY:
+				var rt := 1.0 - clampf(float(_phase_frames) / float(maxi(1, _recovery_frames)), 0.0, 1.0)
+				lunge_x = float(facing) * (10.0 if is_big_move else 5.0) * rt
 	sprite.position.x = lunge_x
-	sprite.rotation_degrees = rot_deg
+	sprite.rotation_degrees = 0.0
 
-	# Ghost afterimage trails on Dash, Heavy Lunges, Evasive Arts, Combo Arts, Skills, and Ultimates!
+	# Ghost afterimage trails on Dash, Evasive Shadow-Vaults, Heavy Lunges, Combo Arts, Skills & Ultimates!
+	var is_evade_vault := state_machine.state == StateMachine.State.ATTACK and (
+		attack_name in [&"back_seize", &"skill_back", &"feint_step"]
+		or (attack_name == &"ultimate" and data.id == &"simo_hayha" and not grounded)
+	)
 	var wants_trail := state_machine.state == StateMachine.State.DASH \
+		or is_evade_vault \
 		or (state_machine.state == StateMachine.State.ATTACK and (
 			attack_name == &"ultimate"
 			or Balance.SKILL_COOLDOWNS.has(attack_name)
-			or attack_name in [&"feint_step", &"back_seize", &"forward_seize", &"power_launcher", &"forward_heavy", &"back_heavy"]
+			or attack_name in [&"forward_seize", &"power_launcher", &"forward_heavy", &"back_heavy"]
 		))
 	if wants_trail:
 		_trail_tick += 1
-		if _trail_tick % 3 == 0:
+		var cadence := 2 if is_evade_vault else 3
+		if _trail_tick % cadence == 0:
 			_spawn_afterimage()
 	else:
 		_trail_tick = 0
@@ -2274,7 +2680,7 @@ func _pose_name() -> StringName:
 		StateMachine.State.GRABBED:
 			return &"grabbed"
 		StateMachine.State.HITSTUN:
-			return &"hitstun"
+			return &"knockdown" if not grounded else &"hitstun"
 		StateMachine.State.KNOCKDOWN:
 			return &"knockdown"
 		StateMachine.State.GETUP:

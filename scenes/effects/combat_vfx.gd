@@ -17,6 +17,7 @@ enum Kind {
 	SUPER_BACKDROP,
 	SPEAR_THRUST,
 	ENERGY_PILLAR,
+	IMPACT_FRAME,
 }
 
 var kind: Kind = Kind.SHOCKWAVE_RING
@@ -108,18 +109,40 @@ static func spawn_energy_pillar(
 	parent: Node,
 	pos: Vector2,
 	col: Color,
-	width: float = 110.0,
-	dur: float = 0.38
+	width: float = 95.0,
+	dur: float = 0.28
 ) -> CombatVfx:
-	var fx := _make(parent, pos, Kind.ENERGY_PILLAR, col, dur, 7, true)
+	# Crisp tapered ink-and-force shock-geyser (NO cheap neon laser rectangles!)
+	var fx := _make(parent, pos, Kind.ENERGY_PILLAR, col, dur, 7, false)
 	fx._radius = width
-	for i in 14:
+	for i in 12:
 		fx._particles.append({
-			"x": fx._rng.randf_range(-width * 0.6, width * 0.6),
-			"y": fx._rng.randf_range(-40.0, 0.0),
-			"vy": -fx._rng.randf_range(420.0, 880.0),
-			"len": fx._rng.randf_range(24.0, 64.0),
-			"w": fx._rng.randf_range(2.5, 5.5),
+			"x": fx._rng.randf_range(-width * 0.55, width * 0.55),
+			"y": fx._rng.randf_range(-35.0, 0.0),
+			"vy": -fx._rng.randf_range(520.0, 980.0),
+			"len": fx._rng.randf_range(36.0, 96.0),
+			"w": fx._rng.randf_range(2.0, 4.5),
+		})
+	return fx
+
+
+static func spawn_impact_frame(
+	parent: Node,
+	focus_pos: Vector2,
+	accent_col: Color = Color(0.95, 0.22, 0.16),
+	dur: float = 0.075
+) -> CombatVfx:
+	# Authentic 2-to-4-frame high-contrast B&W anime/manga IMPACT FRAME!
+	# Stark ink-black & crisp white radial manga speed needles converging on the exact hit point.
+	var fx := _make(parent, focus_pos, Kind.IMPACT_FRAME, accent_col, dur, 12, false)
+	fx._radius = 220.0
+	for i in 28:
+		var ang := (float(i) / 28.0) * TAU + fx._rng.randf_range(-0.04, 0.04)
+		fx._particles.append({
+			"ang": ang,
+			"r0": fx._rng.randf_range(65.0, 185.0),
+			"w": fx._rng.randf_range(5.0, 18.0),
+			"accent": (i % 7 == 0),
 		})
 	return fx
 
@@ -128,12 +151,13 @@ static func spawn_shockwave_ring(
 	parent: Node,
 	pos: Vector2,
 	col: Color,
-	max_radius: float = 140.0,
-	dur: float = 0.30,
+	max_radius: float = 125.0,
+	dur: float = 0.22,
 	tilt_y: float = 1.0,
-	thickness: float = 10.0
+	thickness: float = 7.0
 ) -> CombatVfx:
-	var fx := _make(parent, pos, Kind.SHOCKWAVE_RING, col, dur, 6, true)
+	# Clean single high-contrast force ring (never blinding multi-ring neon!)
+	var fx := _make(parent, pos, Kind.SHOCKWAVE_RING, col, dur, 6, false)
 	fx._radius = max_radius
 	fx._tilt_y = tilt_y
 	fx._thickness = thickness
@@ -145,27 +169,29 @@ static func spawn_ground_shatter(
 	pos: Vector2,
 	col: Color = Color(1.0, 0.85, 0.42),
 	scale_mult: float = 1.0,
-	dur: float = 0.58
+	dur: float = 0.48
 ) -> CombatVfx:
-	var fx := _make(parent, pos, Kind.GROUND_SHATTER, col, dur, 4, false)
-	fx._radius = 130.0 * scale_mult
-	for c in 8:
-		var ang := lerpf(-PI * 0.94, -PI * 0.06, float(c) / 7.0) + fx._rng.randf_range(-0.07, 0.07)
-		var pts := PackedVector2Array([Vector2.ZERO])
-		var cur := Vector2.ZERO
-		for seg in 5:
-			var step_len := fx._rng.randf_range(18.0, 34.0) * scale_mult
-			cur += Vector2(cos(ang) * step_len, sin(ang) * step_len * 0.24)
-			cur.y += fx._rng.randf_range(-3.0, 4.0)
-			pts.append(cur)
-		fx._cracks.append(pts)
-	for i in 16:
-		var vx := fx._rng.randf_range(-310.0, 310.0) * scale_mult
-		var vy := fx._rng.randf_range(-460.0, -150.0) * scale_mult
+	# Sleek, perspective-grounded AAA impact crater + radial floor rays + crisp flying shard streaks!
+	var fx := _make(parent, pos, Kind.GROUND_SHATTER, col, dur, 4, true)
+	fx._radius = 128.0 * scale_mult
+	# 10 clean, symmetrical perspective-flattened ground fracture rays (NO wanky spaghetti!)
+	for c in 10:
+		var ang := (float(c) / 10.0) * TAU + fx._rng.randf_range(-0.08, 0.08)
+		var ray_len := fx._rng.randf_range(0.62, 1.05) * fx._radius
+		var dir_v := Vector2(cos(ang), sin(ang) * 0.24)
+		var mid := dir_v * (ray_len * 0.52) + Vector2(0.0, fx._rng.randf_range(-2.5, 2.5))
+		var tip := dir_v * ray_len
+		fx._cracks.append(PackedVector2Array([Vector2.ZERO, mid, tip]))
+	# 12 crisp luminous shard streaks arcing cleanly upward from ground contact
+	for i in 12:
+		var side := -1.0 if (i % 2 == 0) else 1.0
+		var vx := side * fx._rng.randf_range(70.0, 290.0) * scale_mult
+		var vy := fx._rng.randf_range(-340.0, -140.0) * scale_mult
 		fx._particles.append({
-			"pos": Vector2(fx._rng.randf_range(-30.0, 30.0) * scale_mult, -4.0),
+			"pos": Vector2(side * fx._rng.randf_range(8.0, 34.0) * scale_mult, -2.0),
 			"vel": Vector2(vx, vy),
-			"size": fx._rng.randf_range(4.0, 10.0) * scale_mult,
+			"len": fx._rng.randf_range(12.0, 26.0) * scale_mult,
+			"size": fx._rng.randf_range(2.2, 4.4) * scale_mult,
 		})
 	return fx
 
@@ -175,21 +201,29 @@ static func spawn_dust_puff(
 	pos: Vector2,
 	dir: int = 0,
 	count: int = 8,
-	col: Color = Color(0.90, 0.86, 0.78, 0.82),
-	dur: float = 0.34
+	col: Color = Color(0.96, 0.91, 0.82, 0.85),
+	dur: float = 0.30
 ) -> CombatVfx:
+	# Clean symmetrical ground-hugging anime shock-plume & soft billowing sand wisps (NO random floating bubbles!).
 	var fx := _make(parent, pos, Kind.DUST_PUFF, col, dur, 3, false)
-	for i in count:
-		var vx: float
+	fx._facing = dir
+	fx._radius = clampf(44.0 + float(count) * 4.5, 58.0, 108.0)
+	var wisps := clampi(count, 6, 12)
+	for i in wisps:
+		var side: float
 		if dir == 0:
-			vx = fx._rng.randf_range(-175.0, 175.0)
+			side = -1.0 if (i % 2 == 0) else 1.0
 		else:
-			vx = -float(dir) * fx._rng.randf_range(75.0, 240.0) + fx._rng.randf_range(-40.0, 40.0)
-		var vy := fx._rng.randf_range(-110.0, -20.0)
+			side = -float(dir)
+		var tier := float(i / 2) / maxf(1.0, float(wisps / 2))
+		var vx := side * lerpf(95.0, 235.0, tier) * fx._rng.randf_range(0.88, 1.12)
+		var vy := -lerpf(18.0, 68.0, 1.0 - tier)
 		fx._particles.append({
-			"pos": Vector2(fx._rng.randf_range(-16.0, 16.0), -fx._rng.randf_range(2.0, 10.0)),
+			"pos": Vector2(side * (10.0 + tier * 18.0), -2.0),
 			"vel": Vector2(vx, vy),
-			"size": fx._rng.randf_range(10.0, 20.0),
+			"rx": fx._rng.randf_range(14.0, 26.0),
+			"ry": fx._rng.randf_range(6.0, 12.0),
+			"side": side,
 		})
 	return fx
 
@@ -273,18 +307,17 @@ static func spawn_super_backdrop(
 	parent: Node,
 	center_pos: Vector2,
 	col: Color,
-	dur: float = 1.25
+	dur: float = 1.15
 ) -> CombatVfx:
-	# Dramatic Tekken/SF Super-Art stage dim + luminous speed streaks & energy core flash!
+	# Dramatic moody dark-ink Super-Art dim + crisp manga radial focus needles (NO neon rectangles!)
 	var fx := _make(parent, center_pos, Kind.SUPER_BACKDROP, col, dur, -1, false)
-	fx._radius = 360.0
-	for i in 22:
+	fx._radius = 320.0
+	for i in 24:
+		var ang := (float(i) / 24.0) * TAU + fx._rng.randf_range(-0.05, 0.05)
 		fx._particles.append({
-			"y": fx._rng.randf_range(-440.0, 260.0),
-			"x": fx._rng.randf_range(-1100.0, 1100.0),
-			"w": fx._rng.randf_range(180.0, 520.0),
-			"h": fx._rng.randf_range(2.5, 7.0),
-			"spd": fx._rng.randf_range(1400.0, 2600.0) * (1.0 if i % 2 == 0 else -1.0),
+			"ang": ang,
+			"r0": fx._rng.randf_range(160.0, 320.0),
+			"w": fx._rng.randf_range(2.5, 7.5),
 		})
 	return fx
 
@@ -331,14 +364,8 @@ func _process(delta: float) -> void:
 			for p in _particles:
 				p["pos"] = (p["pos"] as Vector2) + (p["vel"] as Vector2) * delta
 				p["vel"] = (p["vel"] as Vector2) * 0.87
-		Kind.SUPER_BACKDROP:
-			for p in _particles:
-				var nx: float = float(p["x"]) + float(p["spd"]) * delta
-				if nx > 1200.0:
-					nx = -1200.0
-				elif nx < -1200.0:
-					nx = 1200.0
-				p["x"] = nx
+		Kind.SUPER_BACKDROP, Kind.IMPACT_FRAME:
+			pass
 	queue_redraw()
 
 
@@ -413,49 +440,128 @@ func _draw() -> void:
 				draw_line(tail, pos, Color(1.0, 0.92, 0.55, alpha * 0.9), float(p["size"]))
 
 		Kind.ENERGY_PILLAR:
-			# Blazing vertical sky-to-earth / eruption energy column (Zeus, Leonidas, Ragnar finishers!)
-			var w := _radius * (1.15 - 0.85 * t)
-			draw_rect(Rect2(-w * 0.85, -640.0, w * 1.7, 640.0), Color(color.r, color.g, color.b, alpha * 0.35))
-			draw_rect(Rect2(-w * 0.48, -640.0, w * 0.96, 640.0), Color(color.r, color.g, color.b, alpha * 0.72))
-			draw_rect(Rect2(-w * 0.22, -640.0, w * 0.44, 640.0), Color(1.0, 0.99, 0.92, alpha * 0.95))
+			# Handcrafted tapered ink-and-force eruption spire (replaces cheap neon rectangles!)
+			var w := _radius * (0.95 - 0.72 * t)
+			var h := lerpf(160.0, 440.0, ease_out)
+			var outer_spire := PackedVector2Array([
+				Vector2(-w * 0.58, 0.0),
+				Vector2(-w * 0.14, -h),
+				Vector2(0.0, -h - 36.0),
+				Vector2(w * 0.14, -h),
+				Vector2(w * 0.58, 0.0),
+			])
+			var inner_spire := PackedVector2Array([
+				Vector2(-w * 0.24, 0.0),
+				Vector2(-w * 0.05, -h * 0.88),
+				Vector2(0.0, -h * 0.96),
+				Vector2(w * 0.05, -h * 0.88),
+				Vector2(w * 0.24, 0.0),
+			])
+			draw_colored_polygon(outer_spire, Color(0.06, 0.05, 0.08, alpha * 0.65))
+			draw_colored_polygon(inner_spire, Color(color.r, color.g, color.b, alpha * 0.52))
+			draw_line(Vector2(0.0, 0.0), Vector2(0.0, -h * 0.92), Color(1.0, 0.97, 0.90, alpha * 0.88), maxf(2.0, w * 0.10), true)
 			for p in _particles:
-				var px: float = float(p["x"])
+				var px: float = float(p["x"]) * (1.0 - t * 0.35)
 				var py: float = float(p["y"])
 				var pl: float = float(p["len"])
-				draw_line(Vector2(px, py), Vector2(px, py + pl), Color(1.0, 0.96, 0.8, alpha * 0.9), float(p["w"]))
+				draw_line(Vector2(px, py), Vector2(px, py + pl), Color(1.0, 0.96, 0.86, alpha * 0.80), float(p["w"]), true)
+
+		Kind.IMPACT_FRAME:
+			# Authentic 2-stage anime/manga Impact Frame!
+			# Phase 1 (first 45%): Stark ink-black frame with razor-white manga flash needles!
+			# Phase 2 (last 55%): Blinding ivory-white reverse flash with ink-black impact needles!
+			var phase_invert := t >= 0.45
+			var bg_col := Color(0.96, 0.94, 0.90, 0.82) if phase_invert else Color(0.03, 0.02, 0.04, 0.86)
+			var ray_col := Color(0.04, 0.03, 0.05, 0.92) if phase_invert else Color(0.98, 0.96, 0.92, 0.92)
+			draw_rect(Rect2(-2400.0, -1400.0, 4800.0, 2800.0), bg_col)
+			for p in _particles:
+				var ang: float = float(p["ang"])
+				var r0: float = float(p["r0"]) * (0.75 + 0.45 * t)
+				var w_tip: float = float(p["w"])
+				var d := Vector2(cos(ang), sin(ang))
+				var perp := Vector2(-d.y, d.x)
+				var tip := d * r0
+				var far_c := d * 1450.0
+				var tri := PackedVector2Array([tip, far_c + perp * w_tip, far_c - perp * w_tip])
+				var c := Color(color.r, color.g, color.b, 0.90) if (bool(p["accent"]) and not phase_invert) else ray_col
+				draw_colored_polygon(tri, c)
+			# Crisp anime cross-slash star right on the contact point
+			var star_r := 118.0 * (1.0 - t * 0.25)
+			var star_col := Color(0.04, 0.03, 0.05, 0.95) if phase_invert else Color(1.0, 0.98, 0.94, 0.98)
+			var h_star := PackedVector2Array([Vector2(-star_r, 0), Vector2(0, -14), Vector2(star_r, 0), Vector2(0, 14)])
+			var v_star := PackedVector2Array([Vector2(0, -star_r * 0.82), Vector2(12, 0), Vector2(0, star_r * 0.82), Vector2(-12, 0)])
+			draw_colored_polygon(h_star, star_col)
+			draw_colored_polygon(v_star, star_col)
 
 		Kind.SHOCKWAVE_RING:
-			var r := lerpf(_radius * 0.16, _radius, ease_out)
-			var thick := maxf(1.5, _thickness * (1.0 - t * 0.78))
+			var r := lerpf(_radius * 0.20, _radius, ease_out)
+			var thick := maxf(1.5, _thickness * (1.0 - t * 0.82))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, _tilt_y))
-			draw_arc(Vector2.ZERO, r, 0.0, TAU, 36, Color(color.r, color.g, color.b, alpha * 0.48), thick * 2.2)
-			draw_arc(Vector2.ZERO, r, 0.0, TAU, 36, Color(color.r, color.g, color.b, alpha * 0.92), thick)
-			draw_arc(Vector2.ZERO, r * 0.96, 0.0, TAU, 36, Color(1.0, 1.0, 0.95, alpha), thick * 0.42)
-			draw_arc(Vector2.ZERO, r * 0.62, 0.0, TAU, 28, Color(color.r, color.g, color.b, alpha * 0.35), thick * 0.45)
+			draw_arc(Vector2.ZERO, r, 0.0, TAU, 36, Color(0.05, 0.04, 0.06, alpha * 0.45), thick * 1.45, true)
+			draw_arc(Vector2.ZERO, r, 0.0, TAU, 36, Color(color.r, color.g, color.b, alpha * 0.68), thick, true)
+			draw_arc(Vector2.ZERO, r * 0.97, 0.0, TAU, 36, Color(1.0, 0.97, 0.90, alpha * 0.85), maxf(1.2, thick * 0.36), true)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 		Kind.GROUND_SHATTER:
-			var crack_a := clampf(1.35 - t * 1.35, 0.0, 1.0)
+			var env := clampf(1.0 - pow(t, 1.5), 0.0, 1.0)
+			# Perspective-flattened glowing crater shockwave rings along the arena floor
+			var ring_r := lerpf(_radius * 0.22, _radius * 1.12, ease_out)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.24))
+			draw_circle(Vector2.ZERO, ring_r * 0.65, Color(color.r, color.g, color.b, env * 0.28))
+			draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 40, Color(color.r, color.g, color.b, env * 0.65), 11.0 * (1.0 - t * 0.65), true)
+			draw_arc(Vector2.ZERO, ring_r * 0.94, 0.0, TAU, 36, Color(1.0, 0.98, 0.90, env * 0.92), 3.2, true)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			# Symmetrical glowing fracture rays radiating cleanly along ground plane
+			var ray_grow := clampf(ease_out * 1.15, 0.0, 1.0)
 			for pts in _cracks:
-				draw_polyline(pts, Color(0.05, 0.03, 0.02, crack_a * 0.95), 6.0)
-				draw_polyline(pts, Color(color.r, color.g, color.b, crack_a * 0.82), 2.5)
-			if t < 0.38:
-				var ft := 1.0 - t / 0.38
-				draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.25))
-				draw_circle(Vector2.ZERO, _radius * 0.65 * (1.0 - ft * 0.45), Color(color.r, color.g, color.b, ft * 0.50))
-				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				var p0 := pts[0]
+				var p1 := p0.lerp(pts[1], ray_grow)
+				var p2 := p0.lerp(pts[2], ray_grow)
+				draw_line(p0, p1, Color(color.r, color.g, color.b, env * 0.72), 4.5, true)
+				draw_line(p1, p2, Color(color.r, color.g, color.b, env * 0.55), 2.4, true)
+				draw_line(p0, p1, Color(1.0, 0.98, 0.90, env * 0.85), 1.8, true)
+			# Crisp luminous spark streaks arcing cleanly off the impact point
 			for p in _particles:
-				var sz := float(p["size"]) * clampf(1.1 - t * 0.75, 0.25, 1.0)
 				var pos: Vector2 = p["pos"]
-				draw_rect(Rect2(pos - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), Color(0.24, 0.20, 0.16, crack_a))
-				draw_rect(Rect2(pos - Vector2(sz * 0.5, sz * 0.5), Vector2(sz * 0.55, sz * 0.55)), Color(color.r, color.g, color.b, crack_a * 0.75))
+				var v: Vector2 = p["vel"]
+				var tail := pos - v.normalized() * float(p["len"]) * (1.0 - t * 0.6)
+				var sz := float(p["size"]) * (1.0 - t * 0.5)
+				draw_line(tail, pos, Color(color.r, color.g, color.b, env * 0.85), sz * 1.5, true)
+				draw_line(tail.lerp(pos, 0.5), pos, Color(1.0, 0.98, 0.92, env), maxf(1.2, sz * 0.65), true)
 
 		Kind.DUST_PUFF:
+			# Sleek ground-hugging anime dust-wave wings + feathered billowing sand mist!
+			var env := clampf(1.0 - pow(t, 1.45), 0.0, 1.0)
+			var wing_span := _radius * (0.35 + 0.85 * ease_out)
+			var wing_h := 16.0 * (1.0 - t * 0.55)
+			# Symmetrical left/right (or single-direction) tapered wind-dust floor sweep
+			var sides := PackedFloat32Array([-1.0, 1.0]) if _facing == 0 else PackedFloat32Array([-float(_facing)])
+			for s in sides:
+				var poly := PackedVector2Array([
+					Vector2(s * 6.0, 2.0),
+					Vector2(s * wing_span, 2.0),
+					Vector2(s * wing_span * 0.76, -wing_h * 0.85),
+					Vector2(s * wing_span * 0.34, -wing_h * 1.15),
+					Vector2(s * 8.0, -wing_h * 0.35),
+				])
+				draw_colored_polygon(poly, Color(color.r * 0.82, color.g * 0.78, color.b * 0.72, color.a * env * 0.34))
+				# Crisp ground air-gust rim streak along the leading edge
+				draw_line(
+					Vector2(s * wing_span * 0.28, -wing_h * 0.82),
+					Vector2(s * wing_span * 0.96, -2.0),
+					Color(1.0, 0.98, 0.94, color.a * env * 0.55),
+					2.5 * (1.0 - t * 0.5),
+					true
+				)
+			# Soft elliptical ground-hugging mist puffs curling outward
 			for p in _particles:
-				var sz := float(p["size"]) * (0.65 + 0.90 * ease_out)
 				var pos: Vector2 = p["pos"]
-				draw_circle(pos, sz * 0.52, Color(color.r * 0.65, color.g * 0.60, color.b * 0.55, color.a * alpha * 0.55))
-				draw_circle(pos + Vector2(-sz * 0.12, -sz * 0.14), sz * 0.36, Color(1.0, 0.98, 0.94, color.a * alpha * 0.52))
+				var rx := float(p["rx"]) * (0.7 + 0.85 * ease_out)
+				var ry := float(p["ry"]) * (0.7 + 0.65 * ease_out)
+				draw_set_transform(pos, 0.0, Vector2(1.0, ry / maxf(rx, 1.0)))
+				draw_circle(Vector2.ZERO, rx, Color(color.r * 0.78, color.g * 0.74, color.b * 0.68, color.a * env * 0.32))
+				draw_circle(Vector2(-rx * 0.12, -rx * 0.14), rx * 0.62, Color(1.0, 0.98, 0.94, color.a * env * 0.28))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 		Kind.LIGHTNING_ARC:
 			var flicker := 1.0 if int(_life * 60.0) % 2 == 0 else 0.75
@@ -508,12 +614,19 @@ func _draw() -> void:
 				draw_line(tail.lerp(pos, 0.45), pos, Color(1.0, 1.0, 0.96, alpha), maxf(1.2, sz * 0.75))
 
 		Kind.SUPER_BACKDROP:
-			var env := clampf(minf(t * 7.5, (1.0 - t) * 3.8), 0.0, 1.0)
-			draw_rect(Rect2(-2400.0, -1200.0, 4800.0, 2400.0), Color(0.02, 0.02, 0.06, env * 0.62))
+			# Moody dark-ink stage vignette + crisp radial manga focus needles (NO neon scrolling bars!)
+			var env := clampf(minf(t * 8.0, (1.0 - t) * 4.0), 0.0, 1.0)
+			draw_rect(Rect2(-2400.0, -1200.0, 4800.0, 2400.0), Color(0.03, 0.02, 0.04, env * 0.68))
 			for p in _particles:
-				draw_rect(Rect2(float(p["x"]), float(p["y"]), float(p["w"]), float(p["h"])), Color(color.r, color.g, color.b, env * 0.22))
-			# Blinding initial Super-Art ignition flash at caster
-			if t < 0.28:
-				var ft := 1.0 - t / 0.28
-				draw_circle(Vector2.ZERO, _radius * 0.72 * (0.4 + 0.8 * (1.0 - ft)), Color(color.r, color.g, color.b, ft * 0.35))
-				draw_circle(Vector2.ZERO, _radius * 0.30 * ft, Color(1.0, 0.98, 0.92, ft * 0.55))
+				var ang: float = float(p["ang"])
+				var r0: float = float(p["r0"]) * (0.9 + 0.2 * sin(_life * 18.0 + ang * 3.0))
+				var w_tip: float = float(p["w"])
+				var d := Vector2(cos(ang), sin(ang))
+				var perp := Vector2(-d.y, d.x)
+				var far_c := d * 1350.0
+				var tri := PackedVector2Array([d * r0, far_c + perp * w_tip, far_c - perp * w_tip])
+				draw_colored_polygon(tri, Color(0.96, 0.93, 0.86, env * 0.14))
+			# Subtle focused rim burst right behind caster on ignition
+			if t < 0.20:
+				var ft := 1.0 - t / 0.20
+				draw_arc(Vector2.ZERO, _radius * 0.42 * (0.4 + 0.9 * (1.0 - ft)), 0.0, TAU, 32, Color(color.r, color.g, color.b, ft * 0.55), 4.0, true)

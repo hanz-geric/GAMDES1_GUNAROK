@@ -1,22 +1,22 @@
 class_name PauseMenu
 extends CanvasLayer
-## Pause menu (GDD Section 4.4): resume, restart the match, or quit to the
-## main menu. It keeps running while the rest of the game is paused and
-## shows the key layout as a reminder (GDD Section IX).
+## AAA In-Battle Tactical Pause Menu with live matchup header & full Move List.
 
 signal resume_chosen
 signal restart_chosen
 signal menu_chosen
 
-@onready var resume_button: Button = $Root/Panel/VBox/ResumeButton
-@onready var restart_button: Button = $Root/Panel/VBox/RestartButton
-@onready var menu_button: Button = $Root/Panel/VBox/MenuButton
+@onready var panel: PanelContainer = $Root/Panel
+@onready var matchup_label: Label = $Root/Panel/MainHBox/LeftVBox/MatchupLabel
+@onready var resume_button: Button = $Root/Panel/MainHBox/LeftVBox/ResumeButton
+@onready var restart_button: Button = $Root/Panel/MainHBox/LeftVBox/RestartButton
+@onready var menu_button: Button = $Root/Panel/MainHBox/LeftVBox/MenuButton
 
 
 func _ready() -> void:
 	visible = false
 	for button: Button in [resume_button, restart_button, menu_button]:
-		UiStyle.style_button(button, 24)
+		UiStyle.style_button(button, 22)
 		button.focus_entered.connect(_on_focus_changed)
 	resume_button.pressed.connect(_on_resume_pressed)
 	restart_button.pressed.connect(_on_restart_pressed)
@@ -25,7 +25,17 @@ func _ready() -> void:
 
 ## Connected to Main.pause_pressed (GDD 8.5).
 func open() -> void:
+	var p1: WarriorData = GameState.picks[0]
+	var opp: WarriorData = GameState.current_opponent()
+	if p1 != null and opp != null:
+		matchup_label.text = "%s   VS   %s" % [p1.display_name.to_upper(), opp.display_name.to_upper()]
+	else:
+		matchup_label.text = "GUNAROK ARENA"
 	visible = true
+	panel.modulate.a = 0.0
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(panel, "modulate:a", 1.0, 0.14)
 	resume_button.grab_focus()
 	AudioManager.play_sfx(&"ui_confirm")
 

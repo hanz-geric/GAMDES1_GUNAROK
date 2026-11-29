@@ -5,17 +5,17 @@ extends CanvasLayer
 ## Includes skill cooldown badges, live combo counters, counter-hit callouts,
 ## and the 0.90 s Ultimate side cut-in (Section 8).
 
-const BAR_WIDTH := 400.0
-const P1_COLOR := Color(0.35, 0.75, 1.0)
-const P2_COLOR := Color(1.0, 0.55, 0.2)
-const HEALTH_COLOR := Color(0.95, 0.82, 0.25)
-const HEALTH_LOW_COLOR := Color(0.95, 0.3, 0.2)
-const METER_COLOR := Color(0.4, 0.8, 1.0)
-const METER_READY_COLOR := Color(1.0, 0.9, 0.35)
-const MARKER_OFF := Color(0.2, 0.2, 0.24)
-const MARKER_ON := Color(1.0, 0.82, 0.3)
-const SKILL_READY_BG := Color(0.14, 0.24, 0.34, 0.92)
-const SKILL_COOL_BG := Color(0.12, 0.11, 0.15, 0.88)
+const BAR_WIDTH := 456.0
+const P1_COLOR := Color(0.94, 0.90, 0.82)
+const P2_COLOR := Color(0.94, 0.90, 0.82)
+const HEALTH_COLOR := Color(0.88, 0.68, 0.22)
+const HEALTH_LOW_COLOR := Color(0.86, 0.22, 0.16)
+const METER_COLOR := Color(0.78, 0.62, 0.28)
+const METER_READY_COLOR := Color(0.98, 0.84, 0.32)
+const MARKER_OFF := Color(0.11, 0.10, 0.11, 0.95)
+const MARKER_ON := Color(0.88, 0.24, 0.18, 1.0)
+const SKILL_READY_BG := Color(0.14, 0.12, 0.12, 0.92)
+const SKILL_COOL_BG := Color(0.07, 0.06, 0.07, 0.85)
 const SKILL_SLOTS := [
 	{"key": &"skill_ground", "tag": "G"},
 	{"key": &"skill_forward", "tag": "F"},
@@ -41,6 +41,8 @@ var _health_bgs: Array[NinePatchRect] = []
 var _health_trails: Array[ColorRect] = []
 var _trail_tweens: Array = [null, null]
 var _rage_labels: Array[Label] = []
+var _portrait_textures: Array[TextureRect] = []
+var _hud_chrome: HudChrome
 var _screen_flash: ColorRect
 var _flash_tween: Tween
 
@@ -55,11 +57,15 @@ var _cutin_glows: Array[ColorRect] = []
 var _cutin_top_rails: Array[Polygon2D] = []
 var _cutin_bot_rails: Array[Polygon2D] = []
 var _cutin_speed_lines: Array = [[], []]
+var _cutin_portrait_clips: Array[Polygon2D] = []
+var _cutin_title_shades: Array[Polygon2D] = []
+var _cutin_portrait_shadows: Array[TextureRect] = []
 var _cutin_portraits: Array[TextureRect] = []
 var _cutin_titles: Array[Label] = []
 var _cutin_tags: Array[Label] = []
 var _cutin_clash_divider: Polygon2D
 var _cutin_clash_label: Label
+var _cutin_fx_bg: CutinFxLayer
 var _cutin_fx: CutinFxLayer
 var _cutin_tween: Tween
 var _letterbox_tween: Tween
@@ -85,6 +91,11 @@ func _ready() -> void:
 	announcer.visible = false
 	sub_announcer.visible = false
 	intro_card.visible = false
+	_hud_chrome = HudChrome.new()
+	_hud_chrome.name = "HudChrome"
+	_hud_chrome.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(_hud_chrome)
+	root.move_child(_hud_chrome, 0)
 	for i in 2:
 		var bar: TextureProgressBar = health_bars[i]
 		bar.tint_progress = HEALTH_COLOR
@@ -93,6 +104,7 @@ func _ready() -> void:
 		meter.value = 0.0
 		(ready_labels[i] as Label).visible = false
 		(name_labels[i] as Label).add_theme_color_override("font_color", P1_COLOR if i == 0 else P2_COLOR)
+		_build_portrait_medallion(i)
 		_build_markers(i)
 		_build_cooldown_icons(i)
 		_build_combo_label(i)
@@ -117,12 +129,14 @@ func _on_match_started(_stage: StringName, p1: WarriorData, opponent: WarriorDat
 		_combo_labels[i].visible = false
 		_rage_labels[i].visible = false
 	var p2_bar: TextureProgressBar = health_bars[1]
-	var width := BAR_WIDTH * clampf(_max_health[1] / 100.0, 1.0, 1.35)
+	var width := BAR_WIDTH * clampf(_max_health[1] / float(Balance.START_HEALTH), 1.0, 1.0)
 	p2_bar.offset_left = p2_bar.offset_right - width
 	_health_bgs[1].offset_left = p2_bar.offset_left
 	_health_bgs[1].offset_right = p2_bar.offset_right
 	for i in 2:
 		_sync_health_trail_immediate(i, _max_health[i])
+	_set_portrait_medallion(0, p1)
+	_set_portrait_medallion(1, opponent)
 	(name_labels[0] as Label).text = p1.display_name.to_upper()
 	(name_labels[1] as Label).text = opponent.display_name.to_upper()
 	info_label.text = GameState.match_label()
@@ -278,6 +292,14 @@ func show_guard_crush_callout() -> void:
 	_show_callout("GUARD CRUSH!", 0.65, Color(1.0, 0.45, 0.18))
 
 
+func show_wall_bounce_callout() -> void:
+	_show_callout("WALL BOUNCE!", 0.65, Color(1.0, 0.80, 0.25))
+
+
+func show_rush_cancel_callout() -> void:
+	_show_callout("RUSH CANCEL!", 0.55, Color(0.32, 0.96, 1.0))
+
+
 func show_move_name(fighter: Fighter, label_text: String) -> void:
 	var i := fighter.player_index - 1
 	if i < 0 or i >= _move_labels.size():
@@ -352,6 +374,9 @@ func _configure_cutin_slot(slot: int, fighter: Fighter, dual: bool) -> void:
 	var band := _cutin_bands[slot]
 	var top_rail := _cutin_top_rails[slot]
 	var bot_rail := _cutin_bot_rails[slot]
+	var p_clip := _cutin_portrait_clips[slot]
+	var title_shade := _cutin_title_shades[slot]
+	var shadow := _cutin_portrait_shadows[slot]
 	var portrait := _cutin_portraits[slot]
 	var title := _cutin_titles[slot]
 	var tag := _cutin_tags[slot]
@@ -374,65 +399,89 @@ func _configure_cutin_slot(slot: int, fighter: Fighter, dual: bool) -> void:
 	portrait.flip_h = not is_left
 	portrait.scale = Vector2.ONE
 
+	# 3D pop-out depth shadow silhouette behind the champion bust!
+	shadow.texture = portrait.texture
+	shadow.visible = portrait.visible
+	shadow.flip_h = portrait.flip_h
+	shadow.modulate = Color(accent.r * 0.45, accent.g * 0.45, accent.b * 0.45, 0.65)
+	shadow.scale = Vector2.ONE
+
 	title.text = fighter.data.special_name.to_upper() + "!"
 	tag.text = "%s  •  %s" % [fighter.data.display_name.to_upper(), fighter.data.homeland.to_upper()]
 
-	# Clean cinema-strip polygon (clip_children clips any bottom waist seam flush with the rail!).
+	# Mathematically exact 50/50 mirrored 3D FRAME-BREAK polygons:
+	# Bust pops boldly OUT above y=225 while clipped cleanly along the bottom rail (y=505)
+	# AND along the exact diagonal center seam (x=676@225 -> x=604@505) so both sides are 100% equal!
+	var shadow_off := Vector2(-16.0, 10.0) if is_left else Vector2(16.0, 10.0)
 	if dual:
 		if is_left:
-			band.polygon = PackedVector2Array([Vector2(0, 175), Vector2(675, 175), Vector2(605, 515), Vector2(0, 515)])
-			top_rail.polygon = PackedVector2Array([Vector2(0, 166), Vector2(678, 166), Vector2(674, 179), Vector2(0, 179)])
-			bot_rail.polygon = PackedVector2Array([Vector2(0, 511), Vector2(608, 511), Vector2(604, 524), Vector2(0, 524)])
-			portrait.size = Vector2(540, 385)
-			portrait.position = Vector2(20, 145)
-			portrait.pivot_offset = Vector2(270, 260)
+			# Panel hold_x = 0.0 -> screen x: 0..676 (top), 0..604 (bottom), exact midpoint 640!
+			band.polygon = PackedVector2Array([Vector2(0, 225), Vector2(676, 225), Vector2(604, 505), Vector2(0, 505)])
+			top_rail.polygon = PackedVector2Array([Vector2(0, 218), Vector2(678, 218), Vector2(675, 229), Vector2(0, 229)])
+			bot_rail.polygon = PackedVector2Array([Vector2(0, 501), Vector2(605, 501), Vector2(602, 513), Vector2(0, 513)])
+			p_clip.polygon = PackedVector2Array([Vector2(0, 0), Vector2(734, 0), Vector2(604, 505), Vector2(0, 505)])
+			title_shade.polygon = PackedVector2Array([Vector2(0, 412), Vector2(628, 412), Vector2(604, 505), Vector2(0, 505)])
+			portrait.size = Vector2(540, 420)
+			portrait.position = Vector2(40, 96)
+			portrait.pivot_offset = Vector2(270, 320)
 			title.size = Vector2(560, 56)
-			title.position = Vector2(28, 424)
+			title.position = Vector2(28, 420)
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			tag.size = Vector2(560, 26)
-			tag.position = Vector2(30, 478)
+			tag.position = Vector2(30, 474)
 			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		else:
-			band.polygon = PackedVector2Array([Vector2(68, 175), Vector2(760, 175), Vector2(760, 515), Vector2(0, 515)])
-			top_rail.polygon = PackedVector2Array([Vector2(66, 166), Vector2(760, 166), Vector2(760, 179), Vector2(62, 179)])
-			bot_rail.polygon = PackedVector2Array([Vector2(0, 511), Vector2(760, 511), Vector2(760, 524), Vector2(-4, 524)])
-			portrait.size = Vector2(540, 385)
-			portrait.position = Vector2(180, 145)
-			portrait.pivot_offset = Vector2(270, 260)
+			# Panel hold_x = 604.0 -> screen x: 676..1280 (top), 604..1280 (bottom), 100% mirror of P1!
+			band.polygon = PackedVector2Array([Vector2(72, 225), Vector2(676, 225), Vector2(676, 505), Vector2(0, 505)])
+			top_rail.polygon = PackedVector2Array([Vector2(74, 218), Vector2(676, 218), Vector2(676, 229), Vector2(71, 229)])
+			bot_rail.polygon = PackedVector2Array([Vector2(1, 501), Vector2(676, 501), Vector2(676, 513), Vector2(-2, 513)])
+			p_clip.polygon = PackedVector2Array([Vector2(130, 0), Vector2(676, 0), Vector2(676, 505), Vector2(0, 505)])
+			title_shade.polygon = PackedVector2Array([Vector2(24, 412), Vector2(676, 412), Vector2(676, 505), Vector2(0, 505)])
+			portrait.size = Vector2(540, 420)
+			portrait.position = Vector2(96, 96)
+			portrait.pivot_offset = Vector2(270, 320)
 			title.size = Vector2(560, 56)
-			title.position = Vector2(168, 424)
+			title.position = Vector2(88, 420)
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			tag.size = Vector2(560, 26)
-			tag.position = Vector2(168, 478)
+			tag.position = Vector2(86, 474)
 			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	else:
-		# Sleek widescreen cinema bar — flush bottom edge so portrait NEVER looks chopped floating in air!
 		if is_left:
-			band.polygon = PackedVector2Array([Vector2(0, 175), Vector2(880, 175), Vector2(780, 515), Vector2(0, 515)])
-			top_rail.polygon = PackedVector2Array([Vector2(0, 166), Vector2(885, 166), Vector2(880, 179), Vector2(0, 179)])
-			bot_rail.polygon = PackedVector2Array([Vector2(0, 511), Vector2(785, 511), Vector2(779, 524), Vector2(0, 524)])
-			portrait.size = Vector2(590, 415)
-			portrait.position = Vector2(40, 118)
-			portrait.pivot_offset = Vector2(295, 290)
+			# Single Left hold_x = 0.0 -> screen x: 0..880 (top), 0..790 (bottom)
+			band.polygon = PackedVector2Array([Vector2(0, 225), Vector2(880, 225), Vector2(790, 505), Vector2(0, 505)])
+			top_rail.polygon = PackedVector2Array([Vector2(0, 218), Vector2(883, 218), Vector2(879, 229), Vector2(0, 229)])
+			bot_rail.polygon = PackedVector2Array([Vector2(0, 501), Vector2(792, 501), Vector2(788, 513), Vector2(0, 513)])
+			p_clip.polygon = PackedVector2Array([Vector2(0, 0), Vector2(952, 0), Vector2(790, 505), Vector2(0, 505)])
+			title_shade.polygon = PackedVector2Array([Vector2(0, 412), Vector2(820, 412), Vector2(790, 505), Vector2(0, 505)])
+			portrait.size = Vector2(665, 475)
+			portrait.position = Vector2(28, 60)
+			portrait.pivot_offset = Vector2(332, 370)
 			title.size = Vector2(720, 62)
-			title.position = Vector2(44, 420)
+			title.position = Vector2(44, 416)
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			tag.size = Vector2(720, 28)
-			tag.position = Vector2(46, 478)
+			tag.position = Vector2(46, 472)
 			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		else:
-			band.polygon = PackedVector2Array([Vector2(100, 175), Vector2(900, 175), Vector2(900, 515), Vector2(0, 515)])
-			top_rail.polygon = PackedVector2Array([Vector2(96, 166), Vector2(900, 166), Vector2(900, 179), Vector2(92, 179)])
-			bot_rail.polygon = PackedVector2Array([Vector2(0, 511), Vector2(900, 511), Vector2(900, 524), Vector2(-5, 524)])
-			portrait.size = Vector2(590, 415)
-			portrait.position = Vector2(260, 118)
-			portrait.pivot_offset = Vector2(295, 290)
+			# Single Right hold_x = 400.0 -> screen x: 490..1280 (top), 400..1280 (bottom) — exact mirror of Left!
+			band.polygon = PackedVector2Array([Vector2(90, 225), Vector2(880, 225), Vector2(880, 505), Vector2(0, 505)])
+			top_rail.polygon = PackedVector2Array([Vector2(92, 218), Vector2(880, 218), Vector2(880, 229), Vector2(88, 229)])
+			bot_rail.polygon = PackedVector2Array([Vector2(1, 501), Vector2(880, 501), Vector2(880, 513), Vector2(-3, 513)])
+			p_clip.polygon = PackedVector2Array([Vector2(162, 0), Vector2(880, 0), Vector2(880, 505), Vector2(0, 505)])
+			title_shade.polygon = PackedVector2Array([Vector2(30, 412), Vector2(880, 412), Vector2(880, 505), Vector2(0, 505)])
+			portrait.size = Vector2(665, 475)
+			portrait.position = Vector2(187, 60)
+			portrait.pivot_offset = Vector2(332, 370)
 			title.size = Vector2(720, 62)
-			title.position = Vector2(132, 420)
+			title.position = Vector2(116, 416)
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			tag.size = Vector2(720, 28)
-			tag.position = Vector2(132, 478)
+			tag.position = Vector2(114, 472)
 			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	shadow.size = portrait.size
+	shadow.position = portrait.position + shadow_off
+	shadow.pivot_offset = portrait.pivot_offset
 
 
 func _trigger_letterbox(hold_sec: float = 1.45) -> void:
@@ -467,15 +516,18 @@ func play_ultimate_cutin(fighter: Fighter) -> void:
 	_cutin_clash_label.visible = false
 
 	var start_x := -940.0 if slot == 0 else 1340.0
-	var hold_x := 0.0 if slot == 0 else 380.0
+	var hold_x := 0.0 if slot == 0 else 400.0
 	var exit_x := -940.0 if slot == 0 else 1340.0
 
 	_cutin_root.visible = true
 	_cutin_dim.color.a = 0.0
+	if _cutin_fx_bg != null:
+		_cutin_fx_bg.start_single(slot, fighter.data.accent_color)
 	if _cutin_fx != null:
 		_cutin_fx.start_single(slot, fighter.data.accent_color)
 	_cutin_panels[slot].position = Vector2(start_x, 0.0)
-	_cutin_portraits[slot].scale = Vector2(1.32, 1.32)
+	_cutin_portraits[slot].scale = Vector2(0.76, 0.76)
+	_cutin_portrait_shadows[slot].scale = Vector2(0.76, 0.76)
 	_cutin_titles[slot].scale = Vector2(1.85, 1.85)
 	AudioManager.play_sfx(&"special_ready", 3.5)
 	flash_screen(Color(1.0, 0.98, 0.92), 0.65)
@@ -483,16 +535,21 @@ func play_ultimate_cutin(fighter: Fighter) -> void:
 	_cutin_tween = create_tween()
 	_cutin_tween.tween_property(_cutin_dim, "color:a", 0.74, 0.08)
 	_cutin_tween.parallel().tween_property(_cutin_panels[slot], "position:x", hold_x, 0.15).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	_cutin_tween.parallel().tween_property(_cutin_portraits[slot], "scale", Vector2(1.04, 1.04), 0.17).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# 3D POP-OUT overshoot right out of the frame!
+	_cutin_tween.parallel().tween_property(_cutin_portraits[slot], "scale", Vector2(1.10, 1.10), 0.19).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_cutin_tween.parallel().tween_property(_cutin_portrait_shadows[slot], "scale", Vector2(1.14, 1.14), 0.21).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_cutin_tween.parallel().tween_property(_cutin_titles[slot], "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	# Impact shudder right as the panel slams in!
 	_cutin_tween.tween_property(_cutin_panels[slot], "position:y", -8.0, 0.03)
 	_cutin_tween.tween_property(_cutin_panels[slot], "position:y", 6.0, 0.03)
 	_cutin_tween.tween_property(_cutin_panels[slot], "position:y", 0.0, 0.03)
-	_cutin_tween.tween_property(_cutin_portraits[slot], "scale", Vector2(1.13, 1.13), 0.45)
+	_cutin_tween.tween_property(_cutin_portraits[slot], "scale", Vector2(1.18, 1.18), 0.45)
+	_cutin_tween.parallel().tween_property(_cutin_portrait_shadows[slot], "scale", Vector2(1.23, 1.23), 0.45)
 	_cutin_tween.tween_property(_cutin_panels[slot], "position:x", exit_x, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 	_cutin_tween.parallel().tween_property(_cutin_dim, "color:a", 0.0, 0.14)
 	_cutin_tween.tween_callback(func() -> void:
+		if _cutin_fx_bg != null:
+			_cutin_fx_bg.stop_fx()
 		if _cutin_fx != null:
 			_cutin_fx.stop_fx()
 		_cutin_root.visible = false
@@ -509,16 +566,20 @@ func play_dual_ultimate_cutin(f1: Fighter, f2: Fighter) -> void:
 	_cutin_panels[1].visible = true
 	_cutin_clash_divider.visible = false
 	_cutin_clash_label.visible = true
-	_cutin_clash_label.text = "⚡ ULTIMATE CLASH! ⚡"
+	_cutin_clash_label.text = "ULTIMATE CLASH!"
 
 	_cutin_root.visible = true
 	_cutin_dim.color.a = 0.0
+	if _cutin_fx_bg != null:
+		_cutin_fx_bg.start_dual(f1.data.accent_color, f2.data.accent_color)
 	if _cutin_fx != null:
 		_cutin_fx.start_dual(f1.data.accent_color, f2.data.accent_color)
-	_cutin_panels[0].position = Vector2(-740.0, 0.0)
-	_cutin_panels[1].position = Vector2(1340.0, 0.0)
-	_cutin_portraits[0].scale = Vector2(1.30, 1.30)
-	_cutin_portraits[1].scale = Vector2(1.30, 1.30)
+	_cutin_panels[0].position = Vector2(-720.0, 0.0)
+	_cutin_panels[1].position = Vector2(1324.0, 0.0)
+	_cutin_portraits[0].scale = Vector2(0.78, 0.78)
+	_cutin_portraits[1].scale = Vector2(0.78, 0.78)
+	_cutin_portrait_shadows[0].scale = Vector2(0.78, 0.78)
+	_cutin_portrait_shadows[1].scale = Vector2(0.78, 0.78)
 	_cutin_titles[0].scale = Vector2(1.75, 1.75)
 	_cutin_titles[1].scale = Vector2(1.75, 1.75)
 	_cutin_clash_label.scale = Vector2(2.6, 2.6)
@@ -529,9 +590,11 @@ func play_dual_ultimate_cutin(f1: Fighter, f2: Fighter) -> void:
 	_cutin_tween = create_tween()
 	_cutin_tween.tween_property(_cutin_dim, "color:a", 0.82, 0.08)
 	_cutin_tween.parallel().tween_property(_cutin_panels[0], "position:x", 0.0, 0.15).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	_cutin_tween.parallel().tween_property(_cutin_panels[1], "position:x", 520.0, 0.15).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	_cutin_tween.parallel().tween_property(_cutin_portraits[0], "scale", Vector2(1.04, 1.04), 0.17).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_cutin_tween.parallel().tween_property(_cutin_portraits[1], "scale", Vector2(1.04, 1.04), 0.17).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_cutin_tween.parallel().tween_property(_cutin_panels[1], "position:x", 604.0, 0.15).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_cutin_tween.parallel().tween_property(_cutin_portraits[0], "scale", Vector2(1.08, 1.08), 0.19).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_cutin_tween.parallel().tween_property(_cutin_portraits[1], "scale", Vector2(1.08, 1.08), 0.19).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_cutin_tween.parallel().tween_property(_cutin_portrait_shadows[0], "scale", Vector2(1.12, 1.12), 0.21).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_cutin_tween.parallel().tween_property(_cutin_portrait_shadows[1], "scale", Vector2(1.12, 1.12), 0.21).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_cutin_tween.parallel().tween_property(_cutin_titles[0], "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_cutin_tween.parallel().tween_property(_cutin_titles[1], "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_cutin_tween.parallel().tween_property(_cutin_clash_label, "modulate:a", 1.0, 0.10)
@@ -543,15 +606,19 @@ func play_dual_ultimate_cutin(f1: Fighter, f2: Fighter) -> void:
 	_cutin_tween.parallel().tween_property(_cutin_panels[1], "position:y", -7.0, 0.03)
 	_cutin_tween.tween_property(_cutin_panels[0], "position:y", 0.0, 0.03)
 	_cutin_tween.parallel().tween_property(_cutin_panels[1], "position:y", 0.0, 0.03)
-	# Intense rival stare-down push-in!
-	_cutin_tween.tween_property(_cutin_portraits[0], "scale", Vector2(1.15, 1.15), 0.52)
-	_cutin_tween.parallel().tween_property(_cutin_portraits[1], "scale", Vector2(1.15, 1.15), 0.52)
+	# Intense rival stare-down push-in popping out of the frame!
+	_cutin_tween.tween_property(_cutin_portraits[0], "scale", Vector2(1.18, 1.18), 0.52)
+	_cutin_tween.parallel().tween_property(_cutin_portraits[1], "scale", Vector2(1.18, 1.18), 0.52)
+	_cutin_tween.parallel().tween_property(_cutin_portrait_shadows[0], "scale", Vector2(1.23, 1.23), 0.52)
+	_cutin_tween.parallel().tween_property(_cutin_portrait_shadows[1], "scale", Vector2(1.23, 1.23), 0.52)
 	_cutin_tween.parallel().tween_property(_cutin_clash_label, "scale", Vector2(1.10, 1.10), 0.52)
-	_cutin_tween.tween_property(_cutin_panels[0], "position:x", -740.0, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
-	_cutin_tween.parallel().tween_property(_cutin_panels[1], "position:x", 1340.0, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	_cutin_tween.tween_property(_cutin_panels[0], "position:x", -720.0, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	_cutin_tween.parallel().tween_property(_cutin_panels[1], "position:x", 1324.0, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 	_cutin_tween.parallel().tween_property(_cutin_clash_label, "modulate:a", 0.0, 0.12)
 	_cutin_tween.parallel().tween_property(_cutin_dim, "color:a", 0.0, 0.14)
 	_cutin_tween.tween_callback(func() -> void:
+		if _cutin_fx_bg != null:
+			_cutin_fx_bg.stop_fx()
 		if _cutin_fx != null:
 			_cutin_fx.stop_fx()
 		_cutin_root.visible = false
@@ -609,14 +676,69 @@ func _reset_timer_label() -> void:
 	timer_label.remove_theme_color_override("font_color")
 
 
+func _build_portrait_medallion(i: int) -> void:
+	var frame := Panel.new()
+	frame.name = "PortraitFrame%d" % (i + 1)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.clip_contents = true
+	if i == 0:
+		frame.offset_left = 16.0
+		frame.offset_right = 88.0
+	else:
+		frame.offset_left = 1192.0
+		frame.offset_right = 1264.0
+	frame.offset_top = 14.0
+	frame.offset_bottom = 86.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.07, 0.08, 0.96)
+	sb.border_color = Color(0.79, 0.62, 0.30, 0.96)
+	sb.set_border_width_all(2)
+	sb.border_width_bottom = 3
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	sb.shadow_size = 5
+	frame.add_theme_stylebox_override("panel", sb)
+	root.add_child(frame)
+
+	var tex_rect := TextureRect.new()
+	tex_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tex_rect.offset_left = 3.0
+	tex_rect.offset_top = 3.0
+	tex_rect.offset_right = -3.0
+	tex_rect.offset_bottom = -3.0
+	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tex_rect.flip_h = (i == 1)
+	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(tex_rect)
+	_portrait_textures.append(tex_rect)
+
+
+func _set_portrait_medallion(i: int, warrior: WarriorData) -> void:
+	if i < 0 or i >= _portrait_textures.size() or warrior == null:
+		return
+	var tr := _portrait_textures[i]
+	if warrior.cutin_texture != null:
+		tr.texture = warrior.cutin_texture
+	elif warrior.sprite_frames != null and warrior.sprite_frames.has_animation(&"idle"):
+		tr.texture = warrior.sprite_frames.get_frame_texture(&"idle", 0)
+	else:
+		tr.texture = null
+
+
 func _build_markers(i: int) -> void:
 	var box: HBoxContainer = round_markers[i]
 	for child in box.get_children():
 		child.queue_free()
 	for k in Balance.ROUNDS_TO_WIN:
-		var marker := ColorRect.new()
-		marker.custom_minimum_size = Vector2(22.0, 14.0)
-		marker.color = MARKER_OFF
+		var marker := Panel.new()
+		marker.custom_minimum_size = Vector2(22.0, 12.0)
+		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = MARKER_OFF
+		sb.border_color = Color(0.78, 0.62, 0.30, 0.92)
+		sb.set_border_width_all(2)
+		marker.add_theme_stylebox_override("panel", sb)
 		box.add_child(marker)
 
 
@@ -624,23 +746,26 @@ func _update_markers(i: int) -> void:
 	var box: HBoxContainer = round_markers[i]
 	var markers := box.get_children()
 	for k in markers.size():
-		var marker := markers[k] as ColorRect
-		marker.color = MARKER_ON if k < _rounds_won[i] else MARKER_OFF
+		var marker := markers[k] as Panel
+		var sb := marker.get_theme_stylebox("panel") as StyleBoxFlat
+		if sb != null:
+			sb.bg_color = MARKER_ON if k < _rounds_won[i] else MARKER_OFF
+			sb.border_color = Color(0.98, 0.86, 0.48) if k < _rounds_won[i] else Color(0.54, 0.42, 0.22, 0.85)
 
 
 func _build_cooldown_icons(i: int) -> void:
 	var box := HBoxContainer.new()
 	box.name = "SkillCooldowns%d" % (i + 1)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 6)
-	box.offset_top = 138.0
-	box.offset_bottom = 162.0
+	box.add_theme_constant_override("separation", 5)
+	box.offset_top = 646.0
+	box.offset_bottom = 666.0
 	if i == 0:
-		box.offset_left = 30.0
+		box.offset_left = 26.0
 		box.offset_right = 310.0
 	else:
 		box.offset_left = 970.0
-		box.offset_right = 1250.0
+		box.offset_right = 1254.0
 		box.alignment = BoxContainer.ALIGNMENT_END
 	root.add_child(box)
 
@@ -650,7 +775,7 @@ func _build_cooldown_icons(i: int) -> void:
 		var key: StringName = slot["key"]
 		var tag: String = slot["tag"]
 		var panel := ColorRect.new()
-		panel.custom_minimum_size = Vector2(40.0, 22.0)
+		panel.custom_minimum_size = Vector2(40.0, 19.0)
 		panel.color = SKILL_READY_BG
 		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(panel)
@@ -659,8 +784,8 @@ func _build_cooldown_icons(i: int) -> void:
 		label.set_anchors_preset(Control.PRESET_FULL_RECT)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", 13)
-		label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.06, 1.0))
+		label.add_theme_font_size_override("font_size", 12)
+		label.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.04, 1.0))
 		label.add_theme_constant_override("outline_size", 3)
 		label.text = tag
 		panel.add_child(label)
@@ -674,20 +799,20 @@ func _build_combo_label(i: int) -> void:
 	lbl.name = "ComboLabel%d" % (i + 1)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.visible = false
-	lbl.offset_top = 178.0
-	lbl.offset_bottom = 264.0
+	lbl.offset_top = 132.0
+	lbl.offset_bottom = 220.0
 	if i == 0:
-		lbl.offset_left = 32.0
-		lbl.offset_right = 340.0
+		lbl.offset_left = 28.0
+		lbl.offset_right = 360.0
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	else:
-		lbl.offset_left = 940.0
-		lbl.offset_right = 1248.0
+		lbl.offset_left = 920.0
+		lbl.offset_right = 1252.0
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	lbl.pivot_offset = Vector2(154.0, 32.0)
-	lbl.add_theme_font_size_override("font_size", 34)
-	lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.25))
-	lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.03, 0.05, 1.0))
+	lbl.pivot_offset = Vector2(166.0, 32.0)
+	lbl.add_theme_font_size_override("font_size", 36)
+	lbl.add_theme_color_override("font_color", Color(0.98, 0.86, 0.34))
+	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.04, 1.0))
 	lbl.add_theme_constant_override("outline_size", 10)
 	root.add_child(lbl)
 	_combo_labels.append(lbl)
@@ -696,21 +821,21 @@ func _build_combo_label(i: int) -> void:
 	mv.name = "MoveLabel%d" % (i + 1)
 	mv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mv.visible = false
-	mv.offset_top = 152.0
-	mv.offset_bottom = 180.0
+	mv.offset_top = 96.0
+	mv.offset_bottom = 124.0
 	if i == 0:
-		mv.offset_left = 32.0
-		mv.offset_right = 380.0
+		mv.offset_left = 28.0
+		mv.offset_right = 390.0
 		mv.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	else:
-		mv.offset_left = 900.0
-		mv.offset_right = 1248.0
+		mv.offset_left = 890.0
+		mv.offset_right = 1252.0
 		mv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	mv.pivot_offset = Vector2(170.0, 14.0)
-	mv.add_theme_font_size_override("font_size", 19)
-	mv.add_theme_color_override("font_color", Color(0.68, 0.94, 1.0) if i == 0 else Color(1.0, 0.78, 0.48))
-	mv.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.06, 1.0))
-	mv.add_theme_constant_override("outline_size", 6)
+	mv.pivot_offset = Vector2(176.0, 14.0)
+	mv.add_theme_font_size_override("font_size", 17)
+	mv.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78))
+	mv.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.04, 1.0))
+	mv.add_theme_constant_override("outline_size", 5)
 	root.add_child(mv)
 	_move_labels.append(mv)
 
@@ -752,17 +877,17 @@ func _build_health_trail_and_rage(i: int) -> void:
 	rage.name = "RageLabel%d" % (i + 1)
 	rage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rage.visible = false
-	rage.text = "RAGE! +12% DMG"
-	rage.offset_top = 92.0
-	rage.offset_bottom = 112.0
+	rage.text = "RAGE +12%"
+	rage.offset_top = 56.0
+	rage.offset_bottom = 78.0
 	if i == 0:
-		rage.offset_left = 190.0
-		rage.offset_right = 400.0
-		rage.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	else:
-		rage.offset_left = 880.0
-		rage.offset_right = 1090.0
+		rage.offset_left = 320.0
+		rage.offset_right = 462.0
 		rage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	else:
+		rage.offset_left = 818.0
+		rage.offset_right = 960.0
+		rage.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	rage.add_theme_font_size_override("font_size", 15)
 	rage.add_theme_color_override("font_color", Color(1.0, 0.3, 0.2))
 	rage.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.04, 1.0))
@@ -884,31 +1009,47 @@ func _build_cutin_overlay() -> void:
 			lines.append(line)
 		_cutin_speed_lines[slot] = lines
 
+		var top_rail := Polygon2D.new()
+		top_rail.z_index = 1
+		panel.add_child(top_rail)
+		_cutin_top_rails.append(top_rail)
+
+		# 3D FRAME-BREAK POP-OUT CLIP (z_index = 3: IN FRONT of ribbon, top rail, AND bg speed-lines/top-rail glow!)
+		var p_clip := Polygon2D.new()
+		p_clip.z_index = 3
+		p_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+		panel.add_child(p_clip)
+		_cutin_portrait_clips.append(p_clip)
+
+		var shadow := TextureRect.new()
+		shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		shadow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		shadow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p_clip.add_child(shadow)
+		_cutin_portrait_shadows.append(shadow)
+
 		var portrait := TextureRect.new()
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		band.add_child(portrait)
+		p_clip.add_child(portrait)
 		_cutin_portraits.append(portrait)
 
-		# Subtle dark bottom banner strip inside the cinema bar so title text pops cleanly!
-		var title_shade := ColorRect.new()
-		title_shade.position = Vector2(0, 412)
-		title_shade.size = Vector2(900, 110)
-		title_shade.color = Color(0.03, 0.02, 0.06, 0.68)
-		title_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		band.add_child(title_shade)
-
-		var top_rail := Polygon2D.new()
-		panel.add_child(top_rail)
-		_cutin_top_rails.append(top_rail)
+		# Sleek slanted dark bottom title strip matching the exact ribbon polygon!
+		var title_shade := Polygon2D.new()
+		title_shade.color = Color(0.03, 0.02, 0.06, 0.72)
+		p_clip.add_child(title_shade)
+		_cutin_title_shades.append(title_shade)
 
 		var bot_rail := Polygon2D.new()
+		bot_rail.z_index = 4
 		panel.add_child(bot_rail)
 		_cutin_bot_rails.append(bot_rail)
 
 		var title := Label.new()
+		title.z_index = 6
 		title.pivot_offset = Vector2(280, 30)
 		title.add_theme_font_size_override("font_size", 42)
 		title.add_theme_color_override("font_color", Color(1.0, 0.94, 0.42))
@@ -918,6 +1059,7 @@ func _build_cutin_overlay() -> void:
 		_cutin_titles.append(title)
 
 		var tag := Label.new()
+		tag.z_index = 6
 		tag.add_theme_font_size_override("font_size", 17)
 		tag.add_theme_color_override("font_color", Color(0.95, 0.96, 1.0))
 		tag.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.05, 1.0))
@@ -925,9 +1067,20 @@ func _build_cutin_overlay() -> void:
 		panel.add_child(tag)
 		_cutin_tags.append(tag)
 
-	# Live 60 FPS procedural anime speed lines, energy halos & crackling lightning fissure!
+	# Background FX layer (z_index = 2: halos, scrolling speed-lines, & top rail glow strictly BEHIND bust!)
+	_cutin_fx_bg = CutinFxLayer.new()
+	_cutin_fx_bg.name = "CutinFxBg"
+	_cutin_fx_bg.is_foreground = false
+	_cutin_fx_bg.z_index = 2
+	_cutin_fx_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cutin_fx_bg.visible = false
+	_cutin_root.add_child(_cutin_fx_bg)
+
+	# Foreground FX layer (z_index = 5: bottom rail glow, center crackling lightning fissure, clash rings & sparks!)
 	_cutin_fx = CutinFxLayer.new()
 	_cutin_fx.name = "CutinFxLayer"
+	_cutin_fx.is_foreground = true
+	_cutin_fx.z_index = 5
 	_cutin_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_cutin_fx.visible = false
 	_cutin_root.add_child(_cutin_fx)
@@ -942,7 +1095,8 @@ func _build_cutin_overlay() -> void:
 	_cutin_root.add_child(_cutin_clash_divider)
 
 	_cutin_clash_label = Label.new()
-	_cutin_clash_label.text = "⚡ ULTIMATE CLASH! ⚡"
+	_cutin_clash_label.z_index = 6
+	_cutin_clash_label.text = "ULTIMATE CLASH!"
 	_cutin_clash_label.position = Vector2(260, 96)
 	_cutin_clash_label.size = Vector2(760, 68)
 	_cutin_clash_label.pivot_offset = Vector2(380, 34)

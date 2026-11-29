@@ -124,18 +124,35 @@ func sample_bits() -> int:
 			_guard_frames = 0
 			return _compose_bits(0, &"skill_air", false, false, false)
 
-	# Smart Multi-Stage Hit-Confirm Combo Cancel (Tier 1 -> Tier 2 -> Tier 3 -> Ultimate)!
+	# Tekken Quick-Rise on knockdown (higher tiers quick-tech smoothly instead of lying flat!)
+	if fighter.state_machine.state == StateMachine.State.KNOCKDOWN and fighter.grounded \
+			and _rng.randf() < 0.08 + skill_lvl * 0.22:
+		var back_bit := LEFT if fighter.facing >= 0 else RIGHT
+		return UP | (back_bit if _rng.randf() < 0.45 else 0)
+
+	# Smart 5-Tier Hit-Confirm Combo Cancel (Light -> Linker -> Finisher/Launcher -> Skill -> Ultimate)!
 	if fighter.combo_cancel_ready:
 		var combo_chance := 0.42 + skill_lvl * 0.55
 		if _rng.randf() < combo_chance:
-			var cur_tier: int = int(Balance.ATTACKS.get(fighter.attack_name, {}).get("cancel_tier", 1))
-			if fighter.meter >= Balance.ULTIMATE_COST and (cur_tier >= 2 or fighter.is_in_rage() or opponent.health <= 38.0):
+			var cur_info: Dictionary = Balance.ATTACKS.get(fighter.attack_name, {})
+			var cur_tier: int = int(cur_info.get("cancel_tier", 1))
+			# Super-Jump Chase after landing a Sky Launcher / Anti-Air!
+			if fighter.combo_hit_landed and bool(cur_info.get("launcher", false)) and _rng.randf() < 0.30 + skill_lvl * 0.45:
+				return UP
+			if fighter.meter >= Balance.ULTIMATE_COST and (cur_tier >= 3 or fighter.is_in_rage() or opponent.health <= 58.0):
 				return _compose_bits(0, &"ultimate", false, false, false)
 			if cur_tier == 1:
-				if fighter.is_move_ready(&"forward_heavy") and _rng.randf() < 0.50:
-					return _compose_bits(0, &"forward_heavy", false, false, false)
+				if _rng.randf() < 0.42:
+					return _compose_bits(0, &"forward_light", false, false, false)
 				return _compose_bits(0, &"heavy", false, false, false)
 			if cur_tier == 2:
+				var r2 := _rng.randf()
+				if r2 < 0.36 and fighter.is_move_ready(&"power_launcher"):
+					return _compose_bits(0, &"power_launcher", false, false, false)
+				if r2 < 0.70:
+					return _compose_bits(0, &"forward_heavy", false, false, false)
+				return _compose_bits(0, &"crouch_heavy", false, false, false)
+			if cur_tier == 3:
 				if fighter.is_skill_ready(&"skill_ground") and _rng.randf() < 0.60:
 					return _compose_bits(0, &"skill_ground", false, false, false)
 				if fighter.is_skill_ready(&"skill_low") and _rng.randf() < 0.55:

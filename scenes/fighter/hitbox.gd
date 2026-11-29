@@ -4,22 +4,25 @@ extends RefCounted
 ## Design Plan v3 Section 13.3). Evaluated symmetrically by Match each 60 Hz tick.
 
 ## Vertical centre (offset from feet y = 0) and vertical height per attack height.
+## Calibrated 1:1 to 2x 192x128 pixel-art warriors (standing head y = -168, crouch head y = -112).
 const HEIGHT_Y := {
-	&"high": -136.0,
-	&"mid": -125.0,
-	&"low": -44.0,
-	&"anti_air": -168.0,
-	&"grab": -95.0,
+	&"high": -132.0,
+	&"mid": -102.0,
+	&"low": -38.0,
+	&"overhead": -76.0,
+	&"anti_air": -164.0,
+	&"grab": -92.0,
 }
 const HEIGHT_SIZE := {
-	&"high": 62.0,
-	&"mid": 210.0,
-	&"low": 64.0,
-	&"anti_air": 190.0,
-	&"grab": 135.0,
+	&"high": 64.0,
+	&"mid": 108.0,
+	&"low": 68.0,
+	&"overhead": 124.0,
+	&"anti_air": 160.0,
+	&"grab": 112.0,
 }
-## Slight inner overlap from fighter centre so point-blank hits never whiff.
-const INNER_OFFSET := 8.0
+## Tiny inner overlap so point-blank strikes never whiff without hitting behind the fighter's back.
+const INNER_OFFSET := -6.0
 
 var active := false
 var has_hit := false

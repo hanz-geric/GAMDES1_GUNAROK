@@ -5,16 +5,13 @@
 [ext_resource type="Texture2D" uid="uid://blxi88fqa6y4" path="res://assets/sprites/ui/bar_fill.png" id="3_bar_fill"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_intro"]
-bg_color = Color(0.06, 0.05, 0.1, 0.88)
-border_width_left = 3
+bg_color = Color(0.06, 0.05, 0.06, 0.94)
 border_width_top = 3
-border_width_right = 3
 border_width_bottom = 3
-border_color = Color(1, 0.82, 0.3, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
+border_color = Color(0.79, 0.62, 0.30, 1)
+shadow_color = Color(0, 0, 0, 0.65)
+shadow_size = 16
+shadow_offset = Vector2(0, 6)
 
 [node name="HUD" type="CanvasLayer" unique_id=569531670]
 script = ExtResource("1_hud")
@@ -30,10 +27,10 @@ mouse_filter = 2
 
 [node name="HealthBar1" type="TextureProgressBar" parent="Root" unique_id=1543163448]
 layout_mode = 1
-offset_left = 30.0
-offset_top = 30.0
-offset_right = 430.0
-offset_bottom = 60.0
+offset_left = 98.0
+offset_top = 22.0
+offset_right = 554.0
+offset_bottom = 50.0
 step = 0.01
 value = 100.0
 nine_patch_stretch = true
@@ -46,10 +43,10 @@ texture_progress = ExtResource("3_bar_fill")
 
 [node name="HealthBar2" type="TextureProgressBar" parent="Root" unique_id=2048465545]
 layout_mode = 1
-offset_left = 850.0
-offset_top = 30.0
-offset_right = 1250.0
-offset_bottom = 60.0
+offset_left = 726.0
+offset_top = 22.0
+offset_right = 1182.0
+offset_bottom = 50.0
 step = 0.01
 value = 100.0
 fill_mode = 1
@@ -63,54 +60,54 @@ texture_progress = ExtResource("3_bar_fill")
 
 [node name="NameLabel1" type="Label" parent="Root" unique_id=1469056479]
 layout_mode = 1
-offset_left = 30.0
-offset_top = 62.0
-offset_right = 430.0
-offset_bottom = 90.0
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
+offset_left = 98.0
+offset_top = 55.0
+offset_right = 370.0
+offset_bottom = 80.0
+theme_override_colors/font_outline_color = Color(0.04, 0.02, 0.06, 1)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 21
 text = "PLAYER 1"
 vertical_alignment = 1
 
 [node name="NameLabel2" type="Label" parent="Root" unique_id=386930035]
 layout_mode = 1
-offset_left = 850.0
-offset_top = 62.0
-offset_right = 1250.0
-offset_bottom = 90.0
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
+offset_left = 910.0
+offset_top = 55.0
+offset_right = 1182.0
+offset_bottom = 80.0
+theme_override_colors/font_outline_color = Color(0.04, 0.02, 0.06, 1)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 21
 text = "PLAYER 2"
 horizontal_alignment = 2
 vertical_alignment = 1
 
 [node name="RoundMarkers1" type="HBoxContainer" parent="Root" unique_id=1611808725]
 layout_mode = 1
-offset_left = 30.0
-offset_top = 94.0
-offset_right = 180.0
-offset_bottom = 108.0
+offset_left = 468.0
+offset_top = 58.0
+offset_right = 554.0
+offset_bottom = 76.0
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
+alignment = 2
 
 [node name="RoundMarkers2" type="HBoxContainer" parent="Root" unique_id=1988348036]
 layout_mode = 1
-offset_left = 1100.0
-offset_top = 94.0
-offset_right = 1250.0
-offset_bottom = 108.0
+offset_left = 726.0
+offset_top = 58.0
+offset_right = 812.0
+offset_bottom = 76.0
 mouse_filter = 2
-theme_override_constants/separation = 6
-alignment = 2
+theme_override_constants/separation = 8
 
 [node name="MeterBar1" type="TextureProgressBar" parent="Root" unique_id=375798794]
 layout_mode = 1
 offset_left = 30.0
-offset_top = 116.0
-offset_right = 290.0
-offset_bottom = 132.0
+offset_top = 676.0
+offset_right = 366.0
+offset_bottom = 692.0
 step = 0.01
 nine_patch_stretch = true
 stretch_margin_left = 4
@@ -122,10 +119,10 @@ texture_progress = ExtResource("3_bar_fill")
 
 [node name="MeterBar2" type="TextureProgressBar" parent="Root" unique_id=434392875]
 layout_mode = 1
-offset_left = 990.0
-offset_top = 116.0
+offset_left = 914.0
+offset_top = 676.0
 offset_right = 1250.0
-offset_bottom = 132.0
+offset_bottom = 692.0
 step = 0.01
 fill_mode = 1
 nine_patch_stretch = true
@@ -138,125 +135,126 @@ texture_progress = ExtResource("3_bar_fill")
 
 [node name="ReadyLabel1" type="Label" parent="Root" unique_id=1312318250]
 layout_mode = 1
-offset_left = 298.0
-offset_top = 110.0
-offset_right = 520.0
-offset_bottom = 138.0
-theme_override_colors/font_color = Color(1, 0.9, 0.35, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 18
-text = "ULTIMATE READY"
+offset_left = 380.0
+offset_top = 671.0
+offset_right = 560.0
+offset_bottom = 697.0
+theme_override_colors/font_color = Color(0.96, 0.84, 0.36, 1)
+theme_override_colors/font_outline_color = Color(0.04, 0.03, 0.04, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 15
+text = "SUPER READY [T]"
 vertical_alignment = 1
 
 [node name="ReadyLabel2" type="Label" parent="Root" unique_id=1263277184]
 layout_mode = 1
-offset_left = 760.0
-offset_top = 110.0
-offset_right = 982.0
-offset_bottom = 138.0
-theme_override_colors/font_color = Color(1, 0.9, 0.35, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 18
-text = "ULTIMATE READY"
+offset_left = 700.0
+offset_top = 671.0
+offset_right = 900.0
+offset_bottom = 697.0
+theme_override_colors/font_color = Color(0.96, 0.84, 0.36, 1)
+theme_override_colors/font_outline_color = Color(0.04, 0.03, 0.04, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 15
+text = "[L / ENTER] SUPER READY"
 horizontal_alignment = 2
 vertical_alignment = 1
 
 [node name="TimerLabel" type="Label" parent="Root" unique_id=1578566450]
 layout_mode = 1
-offset_left = 570.0
-offset_top = 18.0
-offset_right = 710.0
-offset_bottom = 88.0
-pivot_offset = Vector2(70, 35)
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 10
-theme_override_font_sizes/font_size = 56
-text = "60"
+offset_left = 576.0
+offset_top = 14.0
+offset_right = 704.0
+offset_bottom = 78.0
+pivot_offset = Vector2(64, 32)
+theme_override_colors/font_color = Color(0.96, 0.92, 0.82, 1)
+theme_override_colors/font_outline_color = Color(0.04, 0.03, 0.04, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 48
+text = "99"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="InfoLabel" type="Label" parent="Root" unique_id=1699584915]
 layout_mode = 1
-offset_left = 420.0
-offset_top = 88.0
-offset_right = 860.0
-offset_bottom = 112.0
-theme_override_colors/font_color = Color(0.9, 0.88, 0.8, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 16
+offset_left = 506.0
+offset_top = 86.0
+offset_right = 774.0
+offset_bottom = 108.0
+theme_override_colors/font_color = Color(0.86, 0.78, 0.62, 1)
+theme_override_colors/font_outline_color = Color(0.04, 0.03, 0.04, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 12
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Announcer" type="Label" parent="Root" unique_id=752573050]
 layout_mode = 1
-offset_top = 220.0
+offset_top = 216.0
 offset_right = 1280.0
-offset_bottom = 360.0
+offset_bottom = 356.0
 pivot_offset = Vector2(640, 70)
-theme_override_colors/font_color = Color(1, 0.85, 0.3, 1)
+theme_override_colors/font_color = Color(1, 0.86, 0.3, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 16
-theme_override_font_sizes/font_size = 104
+theme_override_constants/outline_size = 18
+theme_override_font_sizes/font_size = 108
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="SubAnnouncer" type="Label" parent="Root" unique_id=1901728879]
 layout_mode = 1
-offset_top = 360.0
+offset_top = 356.0
 offset_right = 1280.0
 offset_bottom = 412.0
 theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
 theme_override_constants/outline_size = 10
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 34
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="IntroCard" type="Panel" parent="Root" unique_id=1679834576]
 layout_mode = 1
-offset_left = 290.0
-offset_top = 190.0
-offset_right = 990.0
-offset_bottom = 420.0
+offset_left = 240.0
+offset_top = 186.0
+offset_right = 1040.0
+offset_bottom = 426.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_intro")
 
 [node name="IntroTitle" type="Label" parent="Root/IntroCard" unique_id=686342928]
 layout_mode = 1
-offset_top = 22.0
-offset_right = 700.0
-offset_bottom = 62.0
-theme_override_colors/font_color = Color(1, 0.85, 0.3, 1)
+offset_top = 24.0
+offset_right = 800.0
+offset_bottom = 64.0
+theme_override_colors/font_color = Color(1, 0.86, 0.32, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 24
 text = "MATCH 1   VS"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="IntroName" type="Label" parent="Root/IntroCard" unique_id=2062057042]
 layout_mode = 1
-offset_top = 66.0
-offset_right = 700.0
-offset_bottom = 150.0
+offset_top = 68.0
+offset_right = 800.0
+offset_bottom = 154.0
 theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 10
-theme_override_font_sizes/font_size = 64
+theme_override_constants/outline_size = 12
+theme_override_font_sizes/font_size = 56
 text = "OPPONENT"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="IntroOrigin" type="Label" parent="Root/IntroCard" unique_id=1347524569]
 layout_mode = 1
-offset_top = 156.0
-offset_right = 700.0
-offset_bottom = 196.0
-theme_override_colors/font_color = Color(0.85, 0.85, 0.9, 1)
+offset_top = 162.0
+offset_right = 800.0
+offset_bottom = 204.0
+theme_override_colors/font_color = Color(0.86, 0.88, 0.95, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 22
 text = "Homeland  |  Era"
 horizontal_alignment = 1
 vertical_alignment = 1

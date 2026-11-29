@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scenes/ui/game_over_screen/game_over_screen.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/menu_background.png" id="2_bg"]
 
 [node name="GameOverScreen" type="Control"]
 layout_mode = 3
@@ -11,6 +12,18 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_script")
 
+[node name="BgArt" type="TextureRect" parent="."]
+modulate = Color(0.28, 0.12, 0.14, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+stretch_mode = 6
+
 [node name="Background" type="ColorRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
@@ -18,7 +31,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.06, 0.02, 0.03, 0.96)
+color = Color(0.06, 0.01, 0.02, 0.78)
 
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
@@ -28,31 +41,43 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="VBox" type="VBoxContainer" parent="Center"]
-custom_minimum_size = Vector2(760, 0)
+[node name="Card" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(780, 420)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="Center/Card"]
+layout_mode = 2
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 34
+theme_override_constants/margin_right = 40
+theme_override_constants/margin_bottom = 34
+
+[node name="VBox" type="VBoxContainer" parent="Center/Card/Margin"]
 layout_mode = 2
 theme_override_constants/separation = 20
+alignment = 1
 
-[node name="Title" type="Label" parent="Center/VBox"]
+[node name="Title" type="Label" parent="Center/Card/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.9, 0.3, 0.25, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 14
-theme_override_font_sizes/font_size = 96
+theme_override_colors/font_color = Color(0.96, 0.28, 0.22, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.02, 0.04, 1)
+theme_override_constants/outline_size = 16
+theme_override_font_sizes/font_size = 86
 text = "GAME OVER"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="Line" type="Label" parent="Center/VBox"]
+[node name="Line" type="Label" parent="Center/Card/Margin/VBox"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.88, 0.88, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 28
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 25
 text = ""
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="Score" type="Label" parent="Center/VBox"]
+[node name="Score" type="Label" parent="Center/Card/Margin/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.84, 0.35, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
@@ -62,7 +87,7 @@ text = "SCORE"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="ContinueButton" type="Button" parent="Center/VBox"]
+[node name="ContinueButton" type="Button" parent="Center/Card/Margin/VBox"]
 custom_minimum_size = Vector2(360, 56)
 layout_mode = 2
 size_flags_horizontal = 4

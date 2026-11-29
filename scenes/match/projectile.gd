@@ -18,6 +18,8 @@ var height: StringName = &"mid"
 var is_ultimate := false
 var cancel_on_owner_hit := false # true for melee/rush Ults; false for already-fired projectiles!
 var knockdown := false
+var launcher := false
+var launch_vel := Vector2(120.0, -920.0)
 var hitstun_frames := 20
 var hitstop_frames := 4
 var meter_gain := 6.0
@@ -35,6 +37,11 @@ var impact_shatter := false
 var launch_pillar := false
 var launch_slash := false
 var launch_spear := false
+var follow_owner_on_delay := false
+var spawn_offset := Vector2.ZERO
+var track_target_x := false
+var target_x_offset := 0.0
+var spin_dps := 0.0
 var _active_started := false
 var _tick_count := 0
 
@@ -65,6 +72,8 @@ func setup_travel(
 	is_ultimate = bool(opts.get("is_ultimate", false))
 	cancel_on_owner_hit = bool(opts.get("cancel_on_owner_hit", false))
 	knockdown = bool(opts.get("knockdown", is_ultimate))
+	launcher = bool(opts.get("launcher", false))
+	launch_vel = opts.get("launch_vel", Vector2(120.0, -920.0))
 	hitstun_frames = int(opts.get("hitstun", 22))
 	hitstop_frames = int(opts.get("hitstop", 5 if is_ultimate else 4))
 	meter_gain = float(opts.get("meter_gain", 0.0 if is_ultimate else Balance.METER_GAIN_SKILL))
@@ -79,12 +88,18 @@ func setup_travel(
 	launch_pillar = bool(opts.get("launch_pillar", false))
 	launch_slash = bool(opts.get("launch_slash", false))
 	launch_spear = bool(opts.get("launch_spear", false))
+	follow_owner_on_delay = bool(opts.get("follow_owner_on_delay", false))
+	spawn_offset = opts.get("spawn_offset", Vector2.ZERO)
+	spin_dps = float(opts.get("spin_dps", 0.0))
 
 	var scale_val: float = float(opts.get("scale", 1.75))
 	var additive: bool = bool(opts.get("additive", true))
 	var tint: Color = opts.get("tint", Color.WHITE)
 	var rot_deg: float = float(opts.get("rotation_deg", 0.0))
 	_build_sprite(fx_frames_path, scale_val, additive, tint, rot_deg)
+	if not is_zero_approx(spin_dps) and _sprite != null:
+		_sprite.pause()
+		_sprite.frame = 0
 	if delay_frames > 0:
 		visible = false
 	global_position = sim_pos
@@ -105,7 +120,7 @@ func setup_sky_strike(
 	kind = Kind.SKY_STRIKE
 	facing = attacker.facing
 	sim_pos = Vector2(target_x, Balance.FLOOR_Y)
-	box_size = Vector2(148.0, 460.0)
+	box_size = Vector2(188.0, 460.0)
 	damage = dmg
 	move_name = move_id
 	height = &"mid"
@@ -119,6 +134,8 @@ func setup_sky_strike(
 	delay_frames = delay
 	life_frames = 28
 	hits_left = 1
+	track_target_x = true
+	target_x_offset = target_x - (attacker.opponent.sim_pos.x if attacker.opponent != null else target_x)
 	trail_color = Color(1.0, 0.94, 0.36)
 
 	if ResourceLoader.exists(telegraph_frames_path):
@@ -172,6 +189,20 @@ func step_tick(arena_width: float) -> void:
 	var fx_parent := get_parent()
 	if delay_frames > 0:
 		delay_frames -= 1
+		# Track moving fighter or sky-strike target while waiting to fire so moving Ultimates ALWAYS connect!
+		if follow_owner_on_delay and owner_fighter != null:
+			facing = owner_fighter.facing
+			sim_pos = Vector2(
+				clampf(owner_fighter.sim_pos.x + float(facing) * spawn_offset.x, 48.0, arena_width - 48.0),
+				owner_fighter.sim_pos.y + spawn_offset.y
+			)
+			sim_vel.x = absf(sim_vel.x) * float(facing)
+			if _sprite != null:
+				_sprite.flip_h = facing < 0
+			global_position = sim_pos
+		elif kind == Kind.SKY_STRIKE and track_target_x and delay_frames >= 5 and owner_fighter != null and owner_fighter.opponent != null:
+			sim_pos.x = clampf(owner_fighter.opponent.sim_pos.x + target_x_offset, 95.0, arena_width - 95.0)
+			global_position = sim_pos
 		if kind == Kind.SKY_STRIKE and delay_frames % 5 == 0 and fx_parent != null:
 			CombatVfx.spawn_shockwave_ring(fx_parent, sim_pos, trail_color, 95.0, 0.22, 0.25, 5.0)
 		if delay_frames == 0:
@@ -185,27 +216,25 @@ func step_tick(arena_width: float) -> void:
 					_sprite.frame = 0
 					_sprite.play(&"default")
 				if fx_parent != null:
-					CombatVfx.spawn_energy_pillar(fx_parent, sim_pos, trail_color, 130.0, 0.34)
-					CombatVfx.spawn_lightning_arc(fx_parent, Vector2(sim_pos.x, sim_pos.y - 600.0), sim_pos, trail_color, 0.34, 11.0, 4)
-					CombatVfx.spawn_ground_shatter(fx_parent, sim_pos, trail_color, 1.45)
-					CombatVfx.spawn_shockwave_ring(fx_parent, sim_pos, trail_color, 235.0, 0.38, 0.26, 13.0)
-					CombatVfx.spawn_radial_burst(fx_parent, sim_pos + Vector2(0, -35), trail_color, 22, 540.0, 0.36)
+					CombatVfx.spawn_energy_pillar(fx_parent, sim_pos, trail_color, 110.0, 0.28)
+					CombatVfx.spawn_lightning_arc(fx_parent, Vector2(sim_pos.x, sim_pos.y - 600.0), sim_pos, trail_color, 0.32, 10.0, 4)
+					CombatVfx.spawn_ground_shatter(fx_parent, sim_pos, trail_color, 1.35)
+					CombatVfx.spawn_shockwave_ring(fx_parent, sim_pos, trail_color, 210.0, 0.32, 0.26, 9.0)
 				AudioManager.play_sfx(&"thunder", 2.5)
 			else:
 				if _sprite != null:
-					_sprite.frame = 0
-					_sprite.play(&"default")
+					if is_zero_approx(spin_dps):
+						_sprite.frame = 0
+						_sprite.play(&"default")
 				if fx_parent != null:
 					if launch_slash:
-						CombatVfx.spawn_slash_arc(fx_parent, sim_pos, facing, trail_color, 135.0, -1.45, 1.35, 22.0, 0.24)
-						CombatVfx.spawn_slash_arc(fx_parent, sim_pos, -facing, Color(1.0, 1.0, 1.0), 120.0, -1.35, 1.35, 14.0, 0.22)
+						CombatVfx.spawn_slash_arc(fx_parent, sim_pos, facing, trail_color, 130.0, -1.45, 1.35, 18.0, 0.22)
+						CombatVfx.spawn_slash_arc(fx_parent, sim_pos, -facing, Color(1.0, 1.0, 1.0), 112.0, -1.35, 1.35, 11.0, 0.20)
 					if launch_spear:
-						CombatVfx.spawn_spear_thrust(fx_parent, sim_pos, facing, trail_color, 220.0, 0.28)
+						CombatVfx.spawn_spear_thrust(fx_parent, sim_pos, facing, trail_color, 210.0, 0.24)
 					if launch_pillar:
-						CombatVfx.spawn_energy_pillar(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 125.0, 0.38)
-						CombatVfx.spawn_ground_shatter(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 1.35)
-					if is_ultimate:
-						CombatVfx.spawn_shockwave_ring(fx_parent, sim_pos, trail_color, 115.0, 0.24, 1.0, 8.0)
+						CombatVfx.spawn_energy_pillar(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 105.0, 0.28)
+						CombatVfx.spawn_ground_shatter(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 1.25)
 		return
 
 	_active_started = true
@@ -216,17 +245,21 @@ func step_tick(arena_width: float) -> void:
 	if kind == Kind.TRAVEL:
 		sim_vel.y += gravity * Balance.DT
 		sim_pos += sim_vel * Balance.DT
+		if not is_zero_approx(spin_dps) and _sprite != null:
+			_sprite.rotation_degrees += spin_dps * float(facing) * Balance.DT
 		if fx_parent != null and trail_type != &"":
 			if trail_type == &"dust" and _tick_count % 4 == 0:
 				CombatVfx.spawn_dust_puff(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), facing, 5)
 			elif trail_type == &"lightning" and _tick_count % 4 == 0:
 				CombatVfx.spawn_lightning_arc(fx_parent, sim_pos, sim_pos + Vector2(-float(facing) * 75.0, -20.0), trail_color, 0.16, 5.0, 2)
 			elif trail_type == &"fire" and _tick_count % 4 == 0:
-				CombatVfx.spawn_radial_burst(fx_parent, sim_pos, trail_color, 6, 190.0, 0.20)
+				CombatVfx.spawn_radial_burst(fx_parent, sim_pos, trail_color, 5, 170.0, 0.16)
 			elif trail_type == &"slash" and _tick_count % 6 == 0:
-				CombatVfx.spawn_shockwave_ring(fx_parent, sim_pos, trail_color, 85.0, 0.20, 1.0, 6.0)
+				CombatVfx.spawn_shockwave_ring(fx_parent, sim_pos, trail_color, 72.0, 0.16, 1.0, 5.0)
+			elif trail_type == &"steel" and _tick_count % 3 == 0:
+				CombatVfx.spawn_slash_arc(fx_parent, sim_pos, facing, Color(0.92, 0.94, 0.98), 34.0, -1.2, 1.2, 4.5, 0.09)
 			elif trail_type == &"frost" and _tick_count % 3 == 0:
-				CombatVfx.spawn_radial_burst(fx_parent, sim_pos, trail_color, 7, 220.0, 0.18)
+				CombatVfx.spawn_radial_burst(fx_parent, sim_pos, trail_color, 6, 195.0, 0.15)
 
 		if sim_pos.y > Balance.FLOOR_Y - 12.0:
 			sim_pos.y = Balance.FLOOR_Y - 12.0
@@ -265,7 +298,7 @@ func check_hit(defender: Fighter) -> StringName:
 		return &""
 	if not get_rect().intersects(defender.hurtbox.get_rect(defender.sim_pos)):
 		return &""
-	return &"block" if defender.is_blocking() else &"hit"
+	return &"block" if defender.blocks_attack_height(height) else &"hit"
 
 
 func register_contact() -> void:

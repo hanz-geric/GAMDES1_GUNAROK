@@ -79,44 +79,17 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if intensity <= 0.02:
 		return
-	var pulse := 0.85 + 0.15 * sin(_time * 12.0)
+	var pulse := 0.88 + 0.12 * sin(_time * 8.0)
 
-	# 1. Soft ground-anchored energy pool & pulsing oval rings around the fighter's boots!
-	draw_set_transform(Vector2(0.0, -4.0), 0.0, Vector2(1.0, 0.24))
-	draw_circle(Vector2.ZERO, 66.0 * (0.85 + intensity * 0.35) * pulse, Color(primary_color.r, primary_color.g, primary_color.b, 0.22 * intensity))
-	draw_circle(Vector2.ZERO, 40.0 * pulse, Color(core_color.r, core_color.g, core_color.b, 0.26 * intensity))
-	var ring_r := 44.0 + fmod(_time * 85.0, 48.0)
-	var ring_a := (1.0 - (ring_r - 44.0) / 48.0) * 0.55 * intensity
-	draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 32, Color(primary_color.r, primary_color.g, primary_color.b, ring_a), 3.5)
+	# 1. Restrained ground-anchored heat ring at the boots (no distracting neon blobs!)
+	draw_set_transform(Vector2(0.0, -2.0), 0.0, Vector2(1.0, 0.24))
+	var ring_r := 38.0 + fmod(_time * 62.0, 34.0)
+	var ring_a := (1.0 - (ring_r - 38.0) / 34.0) * 0.32 * intensity
+	draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 28, Color(primary_color.r, primary_color.g, primary_color.b, ring_a), 2.2)
+	draw_circle(Vector2.ZERO, 36.0 * pulse, Color(primary_color.r, primary_color.g, primary_color.b, 0.10 * intensity))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 2. Organic rising flame/energy wisps curving upward around the body (NOT a static flame sticker!)
-	for w in _wisps:
-		var prog: float = float(w["y"])
-		var env := sin(prog * PI) # smooth fade-in at feet, fade-out above head
-		if env <= 0.04:
-			continue
-		var sway := sin(_time * 9.0 + float(w["phase"]) + prog * 5.0) * 9.0
-		var base_x: float = float(w["x"]) * (1.0 - prog * 0.35) + sway
-		var base_y := -12.0 - prog * (155.0 + intensity * 55.0)
-		var ww: float = float(w["width"]) * (1.0 - prog * 0.55) * (0.75 + intensity * 0.45)
-		var hh: float = float(w["height"]) * (0.75 + intensity * 0.45)
-		var poly := PackedVector2Array([
-			Vector2(base_x, base_y - hh * 0.65),
-			Vector2(base_x + ww * 0.55, base_y),
-			Vector2(base_x, base_y + hh * 0.35),
-			Vector2(base_x - ww * 0.55, base_y),
-		])
-		draw_colored_polygon(poly, Color(primary_color.r, primary_color.g, primary_color.b, env * 0.28 * intensity))
-		var inner := PackedVector2Array([
-			Vector2(base_x, base_y - hh * 0.42),
-			Vector2(base_x + ww * 0.28, base_y),
-			Vector2(base_x, base_y + hh * 0.22),
-			Vector2(base_x - ww * 0.28, base_y),
-		])
-		draw_colored_polygon(inner, Color(core_color.r, core_color.g, core_color.b, env * 0.24 * intensity))
-
-	# 3. Back-layer rising embers
+	# 2. Subtle rising heat embers behind the warrior (keeps pixel-art silhouette razor clear!)
 	for s in _sparks:
 		if bool(s["front"]):
 			continue
@@ -128,11 +101,11 @@ func _draw_spark(s: Dictionary) -> void:
 	var env := sin(prog * PI)
 	if env <= 0.05:
 		return
-	var sx: float = float(s["x"]) + sin(_time * 8.0 + float(s["phase"])) * 12.0
-	var sy := -10.0 - prog * (175.0 + intensity * 65.0)
-	var sz: float = float(s["size"]) * (0.7 + intensity * 0.5)
-	draw_line(Vector2(sx, sy), Vector2(sx, sy + sz * 3.2), Color(primary_color.r, primary_color.g, primary_color.b, env * 0.75 * intensity), sz * 0.9)
-	draw_circle(Vector2(sx, sy), sz * 0.55, Color(1.0, 0.98, 0.9, env * 0.9 * intensity))
+	var sx: float = float(s["x"]) + sin(_time * 6.0 + float(s["phase"])) * 8.0
+	var sy := -10.0 - prog * (150.0 + intensity * 40.0)
+	var sz: float = float(s["size"]) * (0.55 + intensity * 0.25)
+	draw_line(Vector2(sx, sy), Vector2(sx, sy + sz * 2.2), Color(primary_color.r, primary_color.g, primary_color.b, env * 0.45 * intensity), maxf(1.2, sz * 0.65))
+	draw_circle(Vector2(sx, sy), sz * 0.42, Color(1.0, 0.96, 0.88, env * 0.65 * intensity))
 
 
 class _FrontAuraSparks extends Node2D:

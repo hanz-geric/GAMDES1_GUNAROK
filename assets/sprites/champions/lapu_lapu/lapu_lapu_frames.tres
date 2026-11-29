@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=105 format=3]
+[gd_resource type="SpriteFrames" load_steps=103 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/sprites/champions/lapu_lapu/sheet.png" id="1_sheet"]
 
@@ -406,14 +406,6 @@ region = Rect2(1728, 1152, 192, 128)
 atlas = ExtResource("1_sheet")
 region = Rect2(0, 1280, 192, 128)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_102"]
-atlas = ExtResource("1_sheet")
-region = Rect2(192, 1280, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_103"]
-atlas = ExtResource("1_sheet")
-region = Rect2(384, 1280, 192, 128)
-
 [resource]
 animations = [{
 "frames": [{
@@ -602,9 +594,6 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_42")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_43")
 }],
 "loop": false,
 "name": &"parry_fail",
@@ -612,13 +601,10 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": SubResource("AtlasTexture_43")
+}, {
+"duration": 1.0,
 "texture": SubResource("AtlasTexture_44")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_45")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_46")
 }],
 "loop": false,
 "name": &"parried",
@@ -626,10 +612,10 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_47")
+"texture": SubResource("AtlasTexture_45")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_48")
+"texture": SubResource("AtlasTexture_46")
 }],
 "loop": true,
 "name": &"grabbed",
@@ -637,22 +623,28 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": SubResource("AtlasTexture_47")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_48")
+}, {
+"duration": 1.0,
 "texture": SubResource("AtlasTexture_49")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_50")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_51")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_52")
 }],
 "loop": false,
 "name": &"light",
 "speed": 12.0
 }, {
 "frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_51")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_52")
+}, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_53")
 }, {
@@ -664,18 +656,18 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_56")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_57")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_58")
 }],
 "loop": false,
 "name": &"heavy",
 "speed": 12.0
 }, {
 "frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_57")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_58")
+}, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_59")
 }, {
@@ -684,18 +676,18 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_61")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_62")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_63")
 }],
 "loop": false,
 "name": &"seize",
 "speed": 12.0
 }, {
 "frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_62")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_63")
+}, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_64")
 }, {
@@ -707,12 +699,6 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_67")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_68")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_69")
 }],
 "loop": false,
 "name": &"seize_throw",
@@ -720,13 +706,13 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": SubResource("AtlasTexture_68")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_69")
+}, {
+"duration": 1.0,
 "texture": SubResource("AtlasTexture_70")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_71")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_72")
 }],
 "loop": false,
 "name": &"crouch_light",
@@ -734,22 +720,28 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
+"texture": SubResource("AtlasTexture_71")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_72")
+}, {
+"duration": 1.0,
 "texture": SubResource("AtlasTexture_73")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_74")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_75")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_76")
 }],
 "loop": false,
 "name": &"crouch_heavy",
 "speed": 12.0
 }, {
 "frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_75")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_76")
+}, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_77")
 }, {
@@ -761,18 +753,18 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_80")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_81")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_82")
 }],
 "loop": false,
 "name": &"skill_ground",
 "speed": 12.0
 }, {
 "frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_81")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_82")
+}, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_83")
 }, {
@@ -784,18 +776,18 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_86")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_87")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_88")
 }],
 "loop": false,
 "name": &"skill_air",
 "speed": 12.0
 }, {
 "frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_87")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_88")
+}, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_89")
 }, {
@@ -804,18 +796,18 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_91")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_92")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_93")
 }],
 "loop": false,
 "name": &"skill_low",
 "speed": 12.0
 }, {
 "frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_92")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_93")
+}, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_94")
 }, {
@@ -839,12 +831,6 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_101")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_102")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_103")
 }],
 "loop": false,
 "name": &"ultimate",

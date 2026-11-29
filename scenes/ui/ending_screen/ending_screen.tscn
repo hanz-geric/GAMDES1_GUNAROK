@@ -1,6 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scenes/ui/ending_screen/ending_screen.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/ui/menu_background.png" id="2_bg"]
+[ext_resource type="Script" path="res://scenes/ui/result_screen/victory_fx.gd" id="3_vfx"]
 
 [node name="EndingScreen" type="Control"]
 layout_mode = 3
@@ -11,59 +13,157 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_script")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="BgArt" type="TextureRect" parent="."]
+modulate = Color(0.16, 0.14, 0.18, 1)
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.1, 0.07, 0.16, 0.96)
+texture = ExtResource("2_bg")
+expand_mode = 1
+stretch_mode = 6
 
-[node name="Center" type="CenterContainer" parent="."]
+[node name="VictoryFx" type="Control" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+script = ExtResource("3_vfx")
 
-[node name="VBox" type="VBoxContainer" parent="Center"]
-custom_minimum_size = Vector2(760, 0)
-layout_mode = 2
-theme_override_constants/separation = 20
+[node name="ChampClip" type="Control" parent="."]
+clip_contents = true
+layout_mode = 1
+offset_top = 38.0
+offset_right = 582.0
+offset_bottom = 682.0
+mouse_filter = 2
 
-[node name="Title" type="Label" parent="Center/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.84, 0.35, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 14
-theme_override_font_sizes/font_size = 80
-text = "ZEUS HAS FALLEN"
-horizontal_alignment = 1
-autowrap_mode = 3
+[node name="ChampShadow" type="TextureRect" parent="ChampClip"]
+layout_mode = 1
+offset_left = -174.0
+offset_top = 12.0
+offset_right = 728.0
+offset_bottom = 656.0
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
 
-[node name="Line" type="Label" parent="Center/VBox"]
-layout_mode = 2
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 28
-text = ""
-horizontal_alignment = 1
-autowrap_mode = 3
+[node name="ChampPortrait" type="TextureRect" parent="ChampClip"]
+layout_mode = 1
+offset_left = -160.0
+offset_top = 0.0
+offset_right = 742.0
+offset_bottom = 644.0
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
 
-[node name="Score" type="Label" parent="Center/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.84, 0.35, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.03, 0.06, 1)
+[node name="RightColumn" type="Control" parent="."]
+layout_mode = 1
+offset_left = 612.0
+offset_top = 56.0
+offset_right = 1236.0
+offset_bottom = 664.0
+
+[node name="Banner" type="Label" parent="RightColumn"]
+layout_mode = 1
+offset_top = 12.0
+offset_right = 620.0
+offset_bottom = 36.0
+theme_override_colors/font_color = Color(0.82, 0.68, 0.36, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 15
+text = "GOD SLAYER   /   ARCADE CHAMPION"
+
+[node name="Title" type="Label" parent="RightColumn"]
+layout_mode = 1
+offset_top = 40.0
+offset_right = 620.0
+offset_bottom = 114.0
+theme_override_colors/font_color = Color(0.96, 0.90, 0.76, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.03, 1)
 theme_override_constants/outline_size = 10
-theme_override_font_sizes/font_size = 40
-text = "FINAL SCORE"
-horizontal_alignment = 1
+theme_override_font_sizes/font_size = 50
+text = "THE GOD HAS FALLEN"
 autowrap_mode = 3
 
-[node name="ContinueButton" type="Button" parent="Center/VBox"]
-custom_minimum_size = Vector2(360, 56)
+[node name="Line" type="Label" parent="RightColumn"]
+layout_mode = 1
+offset_top = 148.0
+offset_right = 620.0
+offset_bottom = 248.0
+theme_override_colors/font_color = Color(0.88, 0.85, 0.78, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 21
+text = ""
+autowrap_mode = 3
+
+[node name="UnlockPanel" type="Panel" parent="RightColumn"]
+visible = false
+layout_mode = 1
+offset_top = 266.0
+offset_right = 620.0
+offset_bottom = 382.0
+
+[node name="UnlockHBox" type="HBoxContainer" parent="RightColumn/UnlockPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = 10.0
+offset_right = -16.0
+offset_bottom = -10.0
+theme_override_constants/separation = 16
+
+[node name="GodPortrait" type="TextureRect" parent="RightColumn/UnlockPanel/UnlockHBox"]
+custom_minimum_size = Vector2(106, 94)
 layout_mode = 2
-size_flags_horizontal = 4
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="GodUnlockText" type="Label" parent="RightColumn/UnlockPanel/UnlockHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.95, 0.84, 0.44, 1)
+theme_override_colors/font_outline_color = Color(0.04, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 19
+text = "GOD UNLOCKED"
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Score" type="Label" parent="RightColumn"]
+layout_mode = 1
+offset_top = 416.0
+offset_right = 620.0
+offset_bottom = 470.0
+theme_override_colors/font_color = Color(0.92, 0.76, 0.38, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.03, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 34
+text = "FINAL SCORE"
+
+[node name="ContinueButton" type="Button" parent="RightColumn"]
+layout_mode = 1
+offset_top = 516.0
+offset_right = 340.0
+offset_bottom = 572.0
 text = "CHARACTER SELECT"
+
+[node name="FlashOverlay" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.96, 0.94, 0.88, 0.6)
