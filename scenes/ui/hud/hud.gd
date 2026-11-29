@@ -566,7 +566,7 @@ func play_dual_ultimate_cutin(f1: Fighter, f2: Fighter) -> void:
 	_cutin_panels[1].visible = true
 	_cutin_clash_divider.visible = false
 	_cutin_clash_label.visible = true
-	_cutin_clash_label.text = "ULTIMATE CLASH!"
+	_cutin_clash_label.text = "ULTIMATE SHOWDOWN!"
 
 	_cutin_root.visible = true
 	_cutin_dim.color.a = 0.0

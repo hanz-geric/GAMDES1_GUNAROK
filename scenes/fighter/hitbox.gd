@@ -9,7 +9,7 @@ const HEIGHT_Y := {
 	&"high": -132.0,
 	&"mid": -102.0,
 	&"low": -38.0,
-	&"overhead": -76.0,
+	&"overhead": -92.0,
 	&"anti_air": -164.0,
 	&"grab": -92.0,
 }
@@ -17,7 +17,7 @@ const HEIGHT_SIZE := {
 	&"high": 64.0,
 	&"mid": 108.0,
 	&"low": 68.0,
-	&"overhead": 124.0,
+	&"overhead": 148.0,
 	&"anti_air": 160.0,
 	&"grab": 112.0,
 }

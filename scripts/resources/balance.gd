@@ -67,8 +67,8 @@ const BLOCKSTUN_HEAVY := 16
 const BLOCKSTUN_SKILL := 17
 const BLOCKSTUN_ULTIMATE := 22
 
-# Air-juggle & Wall-Bounce physics (Tekken + SF6 fluid aerial conversions!)
-const AIR_JUGGLE_POP := Vector2(135.0, -760.0)
+# Air-juggle & Wall-Bounce physics (silky synchronized DBFZ / Tekken air-combos!)
+const AIR_JUGGLE_POP := Vector2(115.0, -540.0)
 const WALL_BOUNCE_VEL := Vector2(265.0, -780.0)
 
 # Input cancels, anti-spam punish, landing recovery, parry & seize
@@ -183,11 +183,11 @@ const ATTACKS := {
 	},
 	&"jump_heavy": {
 		"base_damage": 14.5, "startup": 7, "active": 10, "recovery": 11,
-		"height": &"overhead", "hitstun": 28, "reach_scale": 1.24,
+		"height": &"overhead", "hitstun": 30, "reach_scale": 1.26,
 		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_HEAVY, "category": &"normal",
 		"cancel_tier": 2, "hitstop": HITSTOP_HEAVY,
-		"air_only": true, "dive_speed": 240.0, "landing_lag": LANDING_RECOVERY_FRAMES,
+		"air_only": true, "landing_lag": 6,
 		"anim": &"heavy", "move_cooldown": 0,
 	},
 	# --- Seize / Tactical Arts (WASD + H — all 5 directions!) ---

@@ -30,6 +30,7 @@ var life_frames := 90
 var hits_left := 1
 var hit_cooldown := 0
 var hit_interval := 8
+var clash_fx_cooldown := 0
 var finished := false
 var trail_type: StringName = &""
 var trail_color: Color = Color(1.0, 0.88, 0.35)
@@ -241,6 +242,8 @@ func step_tick(arena_width: float) -> void:
 	_tick_count += 1
 	if hit_cooldown > 0:
 		hit_cooldown -= 1
+	if clash_fx_cooldown > 0:
+		clash_fx_cooldown -= 1
 
 	if kind == Kind.TRAVEL:
 		sim_vel.y += gravity * Balance.DT

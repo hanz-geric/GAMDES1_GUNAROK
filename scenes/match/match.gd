@@ -14,6 +14,7 @@ var hitstop_frames := 0
 var cutin_frames := 0
 var _cutin_owner: Fighter
 var _dual_cutin_active := false
+var ultimate_showdown_frames := 0
 var ko_slowmo_frames := 0
 var _slowmo_tick := 0
 var projectiles: Array[Projectile] = []
@@ -41,6 +42,7 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	cutin_frames = 0
 	_cutin_owner = null
 	_dual_cutin_active = false
+	ultimate_showdown_frames = 0
 	ko_slowmo_frames = 0
 	_slowmo_tick = 0
 	_clear_projectiles()
@@ -110,6 +112,7 @@ func _on_round_started(_round_no: int) -> void:
 	cutin_frames = 0
 	_cutin_owner = null
 	_dual_cutin_active = false
+	ultimate_showdown_frames = 0
 	ko_slowmo_frames = 0
 	_slowmo_tick = 0
 	camera_rig.clear_focus()
@@ -130,7 +133,10 @@ func _on_rush_canceled(fighter: Fighter) -> void:
 
 ## If a fighter is struck mid-Ultimate, cancel all melee/rush Ultimate hits AND
 ## any not-yet-launched delayed waves; already-fired projectiles keep flying!
+## During an Ultimate Showdown, NEITHER fighter's Ultimate is cancelled!
 func _on_ultimate_interrupted(fighter: Fighter) -> void:
+	if ultimate_showdown_frames > 0:
+		return
 	var canceled := false
 	for p: Projectile in projectiles:
 		if p.finished or p.owner_fighter != fighter:
@@ -140,6 +146,13 @@ func _on_ultimate_interrupted(fighter: Fighter) -> void:
 			canceled = true
 	if canceled:
 		camera_rig.clear_focus()
+
+
+func _has_active_ultimate_projectile(owner_f: Fighter) -> bool:
+	for p: Projectile in projectiles:
+		if not p.finished and p.is_ultimate and p.owner_fighter == owner_f:
+			return true
+	return false
 
 
 func _on_ultimate_triggered(fighter: Fighter) -> void:
@@ -170,10 +183,18 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 			if fighter.opponent != null:
 				_spawn_visual("res://assets/sprites/fx/anubis_scale_glyph_frames.tres", fighter.opponent.sim_pos + Vector2(0, -210), fighter.facing, 1.75, 34, true)
 
-	# Simultaneous Dual Ultimate Clash!
-	if cutin_frames > 0 and _cutin_owner != null and _cutin_owner != fighter:
+	# Simultaneous or Mid-Ultimate Clashing Showdown! Neither Ultimate cancels — BOTH unleash full power!
+	var other_f := fighter2 if fighter == fighter1 else fighter1
+	var other_in_ult := other_f != null and (
+		(other_f.state_machine.state == StateMachine.State.ATTACK and other_f.attack_name == &"ultimate")
+		or _has_active_ultimate_projectile(other_f)
+	)
+	if (cutin_frames > 0 and _cutin_owner != null and _cutin_owner != fighter) or other_in_ult:
 		_dual_cutin_active = true
 		cutin_frames = Balance.CUTIN_FRAMES + 8
+		ultimate_showdown_frames = 110
+		fighter1.clash_super_armor = true
+		fighter2.clash_super_armor = true
 		camera_rig.clear_focus()
 		camera_rig.add_shake(1.15)
 		camera_rig.punch_zoom(0.28)
@@ -199,8 +220,10 @@ func _on_round_ended(_winner: int, reason: StringName) -> void:
 	cutin_frames = 0
 	_cutin_owner = null
 	_dual_cutin_active = false
+	ultimate_showdown_frames = 0
 	camera_rig.clear_focus()
 	for fighter: Fighter in [fighter1, fighter2]:
+		fighter.clash_super_armor = false
 		fighter.sprite.offset = Vector2.ZERO
 		fighter.set_input_enabled(false)
 	if reason == &"KO" or reason == &"DOUBLE KO":
@@ -282,6 +305,12 @@ func step_simulation(bits1: int, bits2: int) -> void:
 		_slowmo_tick += 1
 		if _slowmo_tick % 3 != 0:
 			return
+
+	if ultimate_showdown_frames > 0:
+		ultimate_showdown_frames -= 1
+		if ultimate_showdown_frames == 0:
+			fighter1.clash_super_armor = false
+			fighter2.clash_super_armor = false
 
 	round_manager.step_tick()
 	fighter1.step_tick(bits1, sim_frame)
@@ -850,24 +879,35 @@ func _resolve_projectile_clashes() -> void:
 			if a.owner_fighter == b.owner_fighter:
 				continue
 			if a.get_rect().intersects(b.get_rect()):
+				var both_ult := a.is_ultimate and b.is_ultimate
+				if both_ult and (a.clash_fx_cooldown > 0 or b.clash_fx_cooldown > 0):
+					continue
 				var mid := (a.sim_pos + b.sim_pos) * 0.5
 				var col_a := a.owner_fighter.data.accent_color if a.owner_fighter != null else Color(0.4, 0.8, 1.0)
 				var col_b := b.owner_fighter.data.accent_color if b.owner_fighter != null else Color(1.0, 0.6, 0.2)
-				var both_ult := a.is_ultimate and b.is_ultimate
-				CombatVfx.spawn_shockwave_ring(effects, mid, col_a, 290.0 if both_ult else 205.0, 0.46 if both_ult else 0.36, 1.0, 18.0 if both_ult else 14.0)
-				CombatVfx.spawn_shockwave_ring(effects, mid, col_b, 220.0 if both_ult else 155.0, 0.40 if both_ult else 0.30, 1.0, 14.0 if both_ult else 10.0)
+				CombatVfx.spawn_shockwave_ring(effects, mid, col_a, 290.0 if both_ult else 205.0, 0.46 if both_ult else 0.36, 1.0, 16.0 if both_ult else 12.0)
+				CombatVfx.spawn_shockwave_ring(effects, mid, col_b, 220.0 if both_ult else 155.0, 0.40 if both_ult else 0.30, 1.0, 12.0 if both_ult else 9.0)
 				CombatVfx.spawn_lightning_arc(effects, mid + Vector2(-90, -70), mid + Vector2(90, 70), Color(1.0, 0.96, 0.55), 0.42, 10.0 if both_ult else 8.0, 4)
 				CombatVfx.spawn_lightning_arc(effects, mid + Vector2(-90, 70), mid + Vector2(90, -70), col_a.lerp(col_b, 0.5), 0.40, 9.0, 3)
-				CombatVfx.spawn_radial_burst(effects, mid, Color(1.0, 0.94, 0.48), 32 if both_ult else 22, 640.0 if both_ult else 520.0, 0.44 if both_ult else 0.34)
+				CombatVfx.spawn_radial_burst(effects, mid, Color(1.0, 0.94, 0.48), 28 if both_ult else 20, 620.0 if both_ult else 500.0, 0.42 if both_ult else 0.32)
 				if both_ult:
-					CombatVfx.spawn_energy_pillar(effects, Vector2(mid.x, Balance.FLOOR_Y), Color(1.0, 0.95, 0.52), 130.0, 0.50)
+					# Ultimate Showdown! Both Ultimates clash in an anime impact explosion and SURGE STRAIGHT THROUGH!
+					CombatVfx.spawn_impact_frame(effects, mid, Color(1.0, 0.88, 0.36), 0.09)
 					CombatVfx.spawn_ground_shatter(effects, Vector2(mid.x, Balance.FLOOR_Y), Color(1.0, 0.92, 0.45), 1.25)
 					camera_rig.punch_zoom(0.24)
-					hud.flash_screen(Color(1.0, 0.97, 0.72), 0.55)
+					hud.flash_screen(Color(1.0, 0.97, 0.72), 0.42)
+					a.clash_fx_cooldown = 18
+					b.clash_fx_cooldown = 18
+					ultimate_showdown_frames = maxi(ultimate_showdown_frames, 60)
+					fighter1.clash_super_armor = true
+					fighter2.clash_super_armor = true
+					hitstop_frames = maxi(hitstop_frames, 8)
 				else:
-					hud.flash_screen(Color(1.0, 0.96, 0.65), 0.28)
+					hud.flash_screen(Color(1.0, 0.96, 0.65), 0.24)
 				camera_rig.add_shake(1.05 if both_ult else 0.62)
 				AudioManager.play_sfx(&"hit_special", 1.0)
+				if both_ult:
+					continue
 				if a.is_ultimate and not b.is_ultimate:
 					b.finished = true
 				elif b.is_ultimate and not a.is_ultimate:
@@ -875,7 +915,7 @@ func _resolve_projectile_clashes() -> void:
 				else:
 					a.finished = true
 					b.finished = true
-					hitstop_frames = maxi(hitstop_frames, 12 if both_ult else 7)
+					hitstop_frames = maxi(hitstop_frames, 7)
 				break
 
 
@@ -1034,6 +1074,7 @@ func export_state() -> Dictionary:
 		"sim_frame": sim_frame,
 		"hitstop_frames": hitstop_frames,
 		"cutin_frames": cutin_frames,
+		"ultimate_showdown_frames": ultimate_showdown_frames,
 		"ko_slowmo_frames": ko_slowmo_frames,
 		"round_manager": round_manager.export_state(),
 		"fighter1": fighter1.export_state(),
@@ -1045,6 +1086,7 @@ func import_state(data: Dictionary) -> void:
 	sim_frame = data["sim_frame"]
 	hitstop_frames = data["hitstop_frames"]
 	cutin_frames = data["cutin_frames"]
+	ultimate_showdown_frames = int(data.get("ultimate_showdown_frames", 0))
 	ko_slowmo_frames = data["ko_slowmo_frames"]
 	round_manager.import_state(data["round_manager"])
 	fighter1.import_state(data["fighter1"])
