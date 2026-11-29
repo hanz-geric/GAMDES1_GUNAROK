@@ -187,6 +187,9 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 				CombatVfx.spawn_sniper_reticle(effects, target, Color(1.0, 0.22, 0.22), 0.72)
 		&"zeus":
 			CombatVfx.spawn_lightning_arc(effects, fighter.sim_pos + Vector2(0, -145), fighter.sim_pos + Vector2(-40, -560), Color(1.0, 0.94, 0.42), 0.48, 7.0, 2)
+		&"leonidas":
+			# Subtle golden bronze aura pulse during ignition (individual spears launch AFTER cut-in!)
+			CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -102), Color(1.0, 0.80, 0.28), 165.0, 0.36, 0.35, 8.0)
 		&"ragnar":
 			CombatVfx.spawn_dust_puff(effects, fighter.sim_pos, fighter.facing, 12)
 		&"thor":
@@ -747,39 +750,42 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					 "launch_slash": true, "launch_pillar": is_finisher, "impact_shatter": is_finisher})
 
 		&"leonidas":
-			# PHALANX CHARGE (2-Stage Spartan Charge + Diving Bronze Meteor Spear Impale!):
-			# Waves 1 & 2 surge straight ahead during Leonidas's grounded sprint;
-			# Wave 3 dives diagonally downward at 32 deg synced to his mid-air leap!
+			# PHALANX CHARGE (One-By-One 16-Bit Pixel-Art Golden Spartan Spears + Ember Trails & Launch Bursts!):
+			# Every single pixel-art golden spear bursts into existence ONE BY ONE (every 3 frames):
+			# Spears 1-5 rocket straight ahead during his sprint; Spears 6-9 rain diagonally down on his meteor slam!
 			attacker.hitbox.deactivate()
 			attacker.sim_vel.x = dir * 610.0
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 12)
-			# Wave 1: Grounded Spartan Phalanx spear thrust volley
-			_spawn_travel(attacker, "res://assets/sprites/fx/leonidas_phalanx_spears_frames.tres",
-				attacker.sim_pos + Vector2(dir * 72.0, -102.0),
-				Vector2(dir * 600.0, 0.0), Vector2(180, 150), 15.0, &"ultimate",
-				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": false,
-				 "follow_owner_on_delay": true, "spawn_offset": Vector2(72.0, -102.0),
-				 "scale": 2.15, "delay_frames": 0, "life_frames": 24,
-				 "knockdown": false, "hitstun": 28, "tint": Color.WHITE,
-				 "trail_type": &"dust", "trail_color": Color(0.96, 0.76, 0.26), "launch_spear": true})
-			# Wave 2: Surging high phalanx volley
-			_spawn_travel(attacker, "res://assets/sprites/fx/leonidas_phalanx_spears_frames.tres",
-				attacker.sim_pos + Vector2(dir * 76.0, -112.0),
-				Vector2(dir * 650.0, 0.0), Vector2(185, 155), 16.0, &"ultimate",
-				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": false,
-				 "follow_owner_on_delay": true, "spawn_offset": Vector2(76.0, -112.0),
-				 "scale": 2.28, "delay_frames": 7, "life_frames": 24,
-				 "knockdown": false, "hitstun": 28, "tint": Color.WHITE,
-				 "trail_type": &"dust", "trail_color": Color(0.96, 0.76, 0.26)})
-			# Wave 3: Leaping Spartan Meteor Spear Dive synced to his mid-air slam!
-			_spawn_travel(attacker, "res://assets/sprites/fx/leonidas_phalanx_spears_frames.tres",
-				attacker.sim_pos + Vector2(dir * 58.0, -78.0),
-				Vector2(dir * 520.0, 320.0), Vector2(205, 175), 25.0, &"ultimate",
-				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": false,
-				 "follow_owner_on_delay": true, "spawn_offset": Vector2(58.0, -78.0),
-				 "scale": 2.55, "rotation_deg": 30.0, "delay_frames": 15, "life_frames": 25,
-				 "knockdown": true, "hitstun": 30, "tint": Color.WHITE,
-				 "trail_type": &"dust", "trail_color": Color(1.0, 0.80, 0.28), "impact_shatter": true})
+			var spear_specs: Array[Dictionary] = [
+				{"off": Vector2(12.0, -148.0),  "ang": 0.0,  "vx": 860.0, "vy": 0.0,   "dmg": 5.5, "sc": 2.05},
+				{"off": Vector2(26.0, -82.0),   "ang": -2.0, "vx": 880.0, "vy": 0.0,   "dmg": 5.5, "sc": 2.15},
+				{"off": Vector2(8.0,  -124.0),  "ang": 2.0,  "vx": 900.0, "vy": 0.0,   "dmg": 5.5, "sc": 2.20},
+				{"off": Vector2(22.0, -68.0),   "ang": -4.0, "vx": 920.0, "vy": 0.0,   "dmg": 5.5, "sc": 2.15},
+				{"off": Vector2(18.0, -104.0),  "ang": 0.0,  "vx": 940.0, "vy": 0.0,   "dmg": 6.0, "sc": 2.35},
+				{"off": Vector2(0.0,  -176.0),  "ang": 24.0, "vx": 740.0, "vy": 330.0, "dmg": 6.5, "sc": 2.40},
+				{"off": Vector2(16.0, -158.0),  "ang": 28.0, "vx": 720.0, "vy": 380.0, "dmg": 6.5, "sc": 2.50},
+				{"off": Vector2(4.0,  -188.0),  "ang": 32.0, "vx": 700.0, "vy": 430.0, "dmg": 7.0, "sc": 2.65},
+				{"off": Vector2(24.0, -166.0),  "ang": 34.0, "vx": 740.0, "vy": 490.0, "dmg": 11.0, "sc": 3.15},
+			]
+			for i in spear_specs.size():
+				var sp: Dictionary = spear_specs[i]
+				var is_finisher := (i == spear_specs.size() - 1)
+				var off_v: Vector2 = sp["off"]
+				var col_s := Color(1.0, 0.88, 0.36) if is_finisher else Color(1.0, 0.78, 0.24)
+				_spawn_travel(attacker, "res://assets/sprites/fx/leonidas_single_spear_frames.tres",
+					attacker.sim_pos + Vector2(dir * off_v.x, off_v.y),
+					Vector2(dir * float(sp["vx"]), float(sp["vy"])),
+					Vector2(175, 100) if not is_finisher else Vector2(230, 175),
+					float(sp["dmg"]), &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": false,
+					 "follow_owner_on_delay": true, "spawn_offset": off_v,
+					 "scale": float(sp["sc"]), "rotation_deg": float(sp["ang"]),
+					 "delay_frames": 1 + i * 3, "life_frames": 24,
+					 "knockdown": is_finisher, "hitstun": 30 if is_finisher else 26,
+					 "tint": Color.WHITE,
+					 "trail_type": &"fire", "trail_color": col_s,
+					 "launch_phalanx": true, "launch_pillar": is_finisher,
+					 "impact_shatter": is_finisher})
 
 		&"ragnar":
 			# VALHALLA'S CALL (Brutal 3-Hit Berserker Combo Ultimate -> SKY-LAUNCH COMBO EXTENDER!):
@@ -1003,14 +1009,26 @@ func _spawn_overdrive_clash_bonus(attacker: Fighter) -> void:
 				 "hitstun": 50, "hitstop": 12, "trail_type": &"fire", "trail_color": Color(1.0, 0.62, 0.20),
 				 "launch_slash": true, "impact_shatter": true})
 		&"leonidas":
-			for k in 2:
-				_spawn_travel(attacker, "res://assets/sprites/fx/leonidas_phalanx_spears_frames.tres",
-					attacker.sim_pos + Vector2(dir * 72.0, -100.0), Vector2(dir * 740.0, 0.0), Vector2(215, 175), 14.0, &"ultimate",
+			# Awakened One-By-One 16-Bit Golden Spear Storm during Overdrive Clash!
+			var od_offs: Array[Vector2] = [
+				Vector2(14.0, -148.0), Vector2(24.0, -86.0), Vector2(8.0, -124.0),
+				Vector2(20.0, -162.0), Vector2(26.0, -104.0),
+			]
+			var od_angs: Array[float] = [0.0, -3.0, 4.0, 22.0, 0.0]
+			for k in od_offs.size():
+				var is_end := (k == od_offs.size() - 1)
+				_spawn_travel(attacker, "res://assets/sprites/fx/leonidas_single_spear_frames.tres",
+					attacker.sim_pos + Vector2(dir * od_offs[k].x, od_offs[k].y),
+					Vector2(dir * 920.0, 260.0 if od_angs[k] > 10.0 else 0.0),
+					Vector2(215, 155), 6.0 if not is_end else 10.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(72.0, -100.0),
-					 "scale": 2.55, "delay_frames": 15 + k * 6, "life_frames": 24, "knockdown": k == 1, "hitstun": 30,
-					 "tint": Color.WHITE, "trail_type": &"dust", "trail_color": Color(1.0, 0.76, 0.26),
-					 "impact_shatter": true})
+					 "follow_owner_on_delay": true, "spawn_offset": od_offs[k],
+					 "scale": 3.05 if is_end else 2.45, "rotation_deg": od_angs[k],
+					 "delay_frames": 27 + k * 3, "life_frames": 24,
+					 "knockdown": is_end, "hitstun": 30, "tint": Color.WHITE,
+					 "trail_type": &"fire", "trail_color": Color(1.0, 0.84, 0.30),
+					 "launch_phalanx": true, "launch_pillar": is_end,
+					 "impact_shatter": is_end})
 		&"lapu_lapu":
 			for k in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_arc_frames.tres",

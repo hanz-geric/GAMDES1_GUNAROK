@@ -38,6 +38,11 @@ var impact_shatter := false
 var launch_pillar := false
 var launch_slash := false
 var launch_spear := false
+var launch_phalanx := false
+var phalanx_angle := 0.0
+var phalanx_count := 12
+var spear_length := 175.0
+var spear_thickness := 6.5
 var follow_owner_on_delay := false
 var floor_locked := false
 var spawn_offset := Vector2.ZERO
@@ -90,6 +95,11 @@ func setup_travel(
 	launch_pillar = bool(opts.get("launch_pillar", false))
 	launch_slash = bool(opts.get("launch_slash", false))
 	launch_spear = bool(opts.get("launch_spear", false))
+	launch_phalanx = bool(opts.get("launch_phalanx", false))
+	phalanx_angle = float(opts.get("phalanx_angle", 0.0))
+	phalanx_count = int(opts.get("phalanx_count", 12))
+	spear_length = float(opts.get("spear_length", 175.0))
+	spear_thickness = float(opts.get("spear_thickness", 6.5))
 	follow_owner_on_delay = bool(opts.get("follow_owner_on_delay", false))
 	floor_locked = bool(opts.get("floor_locked", false))
 	spawn_offset = opts.get("spawn_offset", Vector2.ZERO)
@@ -236,6 +246,10 @@ func step_tick(arena_width: float) -> void:
 						CombatVfx.spawn_slash_arc(fx_parent, sim_pos, facing, trail_color, 118.0, -1.45, 1.30, 15.0, 0.20)
 					if launch_spear:
 						CombatVfx.spawn_spear_thrust(fx_parent, sim_pos, facing, trail_color, 185.0, 0.22)
+					if launch_phalanx:
+						# Crisp golden launch ring + fiery bronze burst sparks framing each 16-bit pixel-art spear!
+						CombatVfx.spawn_shockwave_ring(fx_parent, sim_pos, trail_color, 68.0, 0.20, 0.45, 6.0)
+						CombatVfx.spawn_radial_burst(fx_parent, sim_pos, Color(1.0, 0.86, 0.36), 8, 340.0, 0.20)
 					if launch_pillar:
 						CombatVfx.spawn_energy_pillar(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 72.0, 0.24)
 						CombatVfx.spawn_ground_shatter(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 0.95)
@@ -269,10 +283,10 @@ func step_tick(arena_width: float) -> void:
 
 		if sim_pos.y > Balance.FLOOR_Y - 12.0:
 			sim_pos.y = Balance.FLOOR_Y - 12.0
-			if gravity > 0.0:
+			if gravity > 0.0 or sim_vel.y > 0.0:
 				if impact_shatter and fx_parent != null:
-					CombatVfx.spawn_ground_shatter(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 1.1)
-					CombatVfx.spawn_shockwave_ring(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 145.0, 0.28, 0.26, 9.0)
+					CombatVfx.spawn_ground_shatter(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 1.25)
+					CombatVfx.spawn_shockwave_ring(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 155.0, 0.28, 0.26, 9.0)
 				finished = true
 		if sim_pos.x < -140.0 or sim_pos.x > arena_width + 140.0:
 			finished = true

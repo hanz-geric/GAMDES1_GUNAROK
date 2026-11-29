@@ -16,6 +16,7 @@ enum Kind {
 	RADIAL_BURST,
 	SUPER_BACKDROP,
 	SPEAR_THRUST,
+	PHALANX_BARRAGE,
 	ENERGY_PILLAR,
 	IMPACT_FRAME,
 }
@@ -123,6 +124,63 @@ static func spawn_spear_thrust(
 			"vel": fwd * fx._rng.randf_range(280.0, 560.0) + perp * fx._rng.randf_range(-55.0, 55.0),
 			"len": fx._rng.randf_range(16.0, 36.0),
 			"size": fx._rng.randf_range(1.8, 3.6),
+		})
+	return fx
+
+
+static func spawn_energy_spear(
+	parent: Node,
+	pos: Vector2,
+	facing: int,
+	col: Color = Color(1.0, 0.82, 0.28),
+	angle_deg: float = 0.0,
+	length: float = 165.0,
+	travel_dist: float = 520.0,
+	dur: float = 0.34,
+	thickness: float = 6.2
+) -> CombatVfx:
+	# ONE badass animated Spartan golden energy spear:
+	# 1. Golden summoning Mach ring snaps open
+	# 2. Spear materializes tip-first out of the ring
+	# 3. Rockets forward at supersonic speed leaving a blazing plasma wake & sparks!
+	var fx := _make(parent, pos, Kind.PHALANX_BARRAGE, col, dur, 7, false)
+	fx._facing = facing
+	fx._rot_rad = deg_to_rad(angle_deg)
+	fx._particles.append({
+		"origin": Vector2.ZERO,
+		"spawn_t": 0.0,
+		"len": length,
+		"travel": travel_dist,
+		"w": thickness,
+	})
+	return fx
+
+
+static func spawn_phalanx_barrage(
+	parent: Node,
+	pos: Vector2,
+	facing: int,
+	col: Color = Color(1.0, 0.80, 0.28),
+	angle_deg: float = 0.0,
+	spear_count: int = 8,
+	dur: float = 0.72
+) -> CombatVfx:
+	# Sequential one-by-one golden Spartan energy spears (strictly ordered stagger, NEVER a block!).
+	var fx := _make(parent, pos, Kind.PHALANX_BARRAGE, col, dur, 7, false)
+	fx._facing = facing
+	fx._rot_rad = deg_to_rad(angle_deg)
+	var fwd := Vector2(cos(fx._rot_rad) * float(facing), sin(fx._rot_rad))
+	var perp := Vector2(-fwd.y, fwd.x)
+	for i in spear_count:
+		var rank := float(i) / float(maxi(1, spear_count - 1))
+		var row_off := (rank - 0.5) * 140.0
+		var back_off := -36.0 - float(i % 3) * 28.0
+		fx._particles.append({
+			"origin": fwd * back_off + perp * row_off,
+			"spawn_t": rank * 0.62,
+			"len": 155.0 + float(i % 2) * 25.0,
+			"travel": 480.0 + float(i % 3) * 55.0,
+			"w": 5.8 + float(i % 2) * 1.4,
 		})
 	return fx
 
@@ -387,7 +445,7 @@ func _process(delta: float) -> void:
 			for p in _particles:
 				p["pos"] = (p["pos"] as Vector2) + (p["vel"] as Vector2) * delta
 				p["vel"] = (p["vel"] as Vector2) * 0.87
-		Kind.SUPER_BACKDROP, Kind.IMPACT_FRAME:
+		Kind.SUPER_BACKDROP, Kind.IMPACT_FRAME, Kind.PHALANX_BARRAGE:
 			pass
 	queue_redraw()
 
@@ -705,3 +763,62 @@ func _draw() -> void:
 			if t < 0.20:
 				var ft := 1.0 - t / 0.20
 				draw_arc(Vector2.ZERO, _radius * 0.42 * (0.4 + 0.9 * (1.0 - ft)), 0.0, TAU, 32, Color(color.r, color.g, color.b, ft * 0.55), 4.0, true)
+
+		Kind.PHALANX_BARRAGE:
+			# Sequential Spartan Golden Energy-Spear Volley: materialize -> Mach ignition ring -> supersonic launch!
+			var fwd := Vector2(cos(_rot_rad) * float(_facing), sin(_rot_rad))
+			var perp := Vector2(-fwd.y, fwd.x)
+			var ang := atan2(fwd.y, fwd.x)
+			for p in _particles:
+				var st: float = float(p["spawn_t"])
+				var local_t := (t - st) / maxf(1.0 - st, 0.01)
+				if local_t <= 0.0 or local_t >= 1.0:
+					continue
+				var origin: Vector2 = p["origin"]
+				var slen: float = float(p["len"])
+				var travel: float = float(p["travel"])
+				var sw: float = float(p["w"])
+				# Phase A (0..0.30): golden portal ring opens & spear emerges tip-first
+				# Phase B (0.28..1.0): rockets violently forward leaving blazing plasma shaft + razor spearhead
+				var charge_p := clampf(local_t / 0.30, 0.0, 1.0)
+				var launch_p := clampf((local_t - 0.26) / 0.74, 0.0, 1.0)
+				var flight := pow(launch_p, 0.78) * travel
+				var env := clampf(minf(charge_p * 2.5, (1.0 - local_t) * 3.6), 0.0, 1.0)
+				var cur_len := slen * (0.25 + 0.75 * charge_p + 0.50 * launch_p)
+				var tip := origin + fwd * (flight + cur_len * 0.65)
+				var tail := tip - fwd * cur_len
+				var neck := tip - fwd * (28.0 + sw * 1.4)
+				# 1. Golden summoning Mach portal ring right at launch origin
+				if local_t < 0.55:
+					var ring_p := local_t / 0.55
+					var ra := sin(ring_p * PI) * 0.95
+					draw_set_transform(origin, ang, Vector2(0.30, 1.0))
+					draw_arc(Vector2.ZERO, 12.0 + ring_p * 30.0, 0.0, TAU, 24, Color(color.r, color.g, color.b, ra), 3.8, true)
+					draw_arc(Vector2.ZERO, 8.0 + ring_p * 20.0, 0.0, TAU, 20, Color(1.0, 0.98, 0.90, ra), 1.8, true)
+					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				# 2. Dark ink-edged plasma shaft + molten bronze core + white-hot spine
+				draw_line(tail, neck, Color(0.05, 0.03, 0.02, env * 0.78), sw + 4.5, true)
+				draw_line(tail, neck, Color(color.r, color.g, color.b, env * 0.95), sw + 0.8, true)
+				draw_line(tail.lerp(tip, 0.22), tip, Color(1.0, 0.99, 0.90, env), maxf(2.0, sw * 0.45), true)
+				# 3. Razor-sharp forged energy spearhead (diamond bronze blade + white tip)
+				var head_ink := PackedVector2Array([
+					tip + fwd * 5.0,
+					neck + perp * (sw * 1.65 + 2.5),
+					neck - fwd * 10.0,
+					neck - perp * (sw * 1.65 + 2.5),
+				])
+				var head_gold := PackedVector2Array([
+					tip,
+					neck + perp * (sw * 1.45),
+					neck - fwd * 6.0,
+					neck - perp * (sw * 1.45),
+				])
+				var head_core := PackedVector2Array([
+					tip - fwd * 2.0,
+					neck + perp * (sw * 0.60),
+					neck,
+					neck - perp * (sw * 0.60),
+				])
+				draw_colored_polygon(head_ink, Color(0.05, 0.03, 0.02, env * 0.82))
+				draw_colored_polygon(head_gold, Color(color.r, color.g, color.b, env * 0.98))
+				draw_colored_polygon(head_core, Color(1.0, 0.99, 0.92, env))

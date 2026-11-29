@@ -206,7 +206,7 @@ func colorDistSq(_ r1: Int, _ g1: Int, _ b1: Int, _ r2: Int, _ g2: Int, _ b2: In
     return dr * dr + dg * dg + db * db
 }
 
-func removeBackground(_ img: inout RGBAImage) {
+func removeBackground(_ img: inout RGBAImage, protectWhiteRobes: Bool = false) {
     let w = img.width
     let h = img.height
     let n = w * h
@@ -239,7 +239,13 @@ func removeBackground(_ img: inout RGBAImage) {
             let d2 = colorDistSq(r, g, b, bg.r, bg.g, bg.b)
             let sat = max(r, max(g, b)) - min(r, min(g, b))
             let lum = (r * 299 + g * 587 + b * 114) / 1000
-            if (d2 <= 44 * 44 && sat <= 28) || (bgLum >= 195 && lum >= bgLum - 26 && sat <= 18) {
+            if protectWhiteRobes {
+                // Tight slate-gray match only: protects white kimono, sleeve shading & steel katana!
+                if d2 <= 22 * 22 && sat <= 20 {
+                    isBg[idx] = true
+                    queue.append(idx)
+                }
+            } else if (d2 <= 44 * 44 && sat <= 28) || (bgLum >= 195 && lum >= bgLum - 26 && sat <= 18) {
                 isBg[idx] = true
                 queue.append(idx)
             }
@@ -266,6 +272,8 @@ func removeBackground(_ img: inout RGBAImage) {
 
         // Second pass: aggressively remove enclosed background pockets (arm-torso gaps,
         // between legs, shield/cape/hair loops) while protecting shaded silver blades.
+        // Skip for white-robe champions on gray bg (Susanoo) so kimono folds & steel blades stay 100% solid!
+        if !protectWhiteRobes {
         var visited = [Bool](repeating: false, count: n)
         var comp = [Int]()
         for idx in 0..<n {
@@ -341,10 +349,12 @@ func removeBackground(_ img: inout RGBAImage) {
                 }
             }
         }
+        }
     }
 
     // 3-pass anti-halo defringing (8-connected) to eliminate white/gray/green JPEG streaks.
-    for pass in 0..<3 {
+    let defringePasses = protectWhiteRobes ? 2 : 3
+    for pass in 0..<defringePasses {
         var toRemove = [Int]()
         for y in 1..<(h - 1) {
             let row = y * w
@@ -361,6 +371,12 @@ func removeBackground(_ img: inout RGBAImage) {
                 let d2 = colorDistSq(r, g, b, bg.r, bg.g, bg.b)
                 if bg.isGreen {
                     if d2 <= 82 * 82 || (g > r + 9 && g > b + 7 && g < 185) {
+                        toRemove.append(idx)
+                    }
+                } else if protectWhiteRobes {
+                    let sat = max(r, max(g, b)) - min(r, min(g, b))
+                    let thresh = pass == 0 ? 34 : 26
+                    if d2 <= thresh * thresh && sat <= 22 {
                         toRemove.append(idx)
                     }
                 } else {
@@ -1204,7 +1220,7 @@ func processCutin(srcPath: String, dstPath: String, artId: String) {
     if artId == "lapulapu" {
         removePaintedCutinBackground(&img)
     } else {
-        removeBackground(&img)
+        removeBackground(&img, protectWhiteRobes: artId == "susanoo")
     }
     // Keep only main character + connected/nearby weapon components (drops stray snow/confetti specks!).
     let w0 = img.width, h0 = img.height, n0 = w0 * h0
@@ -1447,7 +1463,7 @@ func processChampion(artId: String, entries: [ManifestEntry], rootDir: String) {
             print("  WARN: failed to load \(srcPath)")
             return
         }
-        removeBackground(&img)
+        removeBackground(&img, protectWhiteRobes: artId == "susanoo")
 
         let rowCounts = rowCountsForLayout(entry.layout, frames: entry.frames)
         var crops: [FrameCrop]
