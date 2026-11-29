@@ -18,6 +18,7 @@ signal seize_started(attacker: Fighter, defender: Fighter)
 signal seize_teched(attacker: Fighter, defender: Fighter)
 signal burst_triggered(defender: Fighter, attacker: Fighter)
 signal sniper_shot_landed(label: String)
+signal passive_triggered(fighter: Fighter, label: String, color: Color)
 signal guard_crushed()
 signal wall_bounced(defender: Fighter, attacker: Fighter)
 signal rush_canceled(fighter: Fighter)
@@ -151,6 +152,11 @@ var wakeup_invuln_frames := 0
 var corner_hits_taken := 0
 var burst_cooldown_frames := 0
 var air_jumps_left := 1
+var _passive_hits := 0
+var _riposte_frames := 0
+var _berserker_active := false
+var _tempest_frames := 0
+var _passive_callout_cd := 0
 var _landing_squash := 0.0
 var _attack_punch := 0.0
 var _kd_landed := false
@@ -300,6 +306,11 @@ func _reset_round_state() -> void:
 	corner_hits_taken = 0
 	burst_cooldown_frames = 0
 	air_jumps_left = 1
+	_passive_hits = 0
+	_riposte_frames = 0
+	_berserker_active = false
+	_tempest_frames = 0
+	_passive_callout_cd = 0
 	_landing_squash = 0.0
 	_attack_punch = 0.0
 	_kd_landed = false
@@ -337,9 +348,10 @@ func can_be_hit(allow_otg: bool = false) -> bool:
 	# then CAN be hit/interrupted mid-Ult (unless it's an already-launched projectile!).
 	if s == StateMachine.State.ATTACK and attack_name == &"ultimate" and attack_phase == Phase.STARTUP and _phase_frames < 6:
 		return false
-	# Brief backdash evade frames (Tekken / SF backdash feel).
+	# Brief backdash evade frames (Tekken / SF backdash feel; Simo's Arctic Snow-Step gets +3f!).
+	var bd_invuln := Balance.BACKDASH_INVULN_FRAMES + (3 if data != null and data.id == &"simo_hayha" else 0)
 	if s == StateMachine.State.DASH and dash_dir == -facing \
-			and dash_frames > Balance.DASH_FRAMES - Balance.BACKDASH_INVULN_FRAMES:
+			and dash_frames > Balance.DASH_FRAMES - bd_invuln:
 		return false
 	if s == StateMachine.State.KNOCKDOWN:
 		return allow_otg and health > 0.0
@@ -615,6 +627,23 @@ func step_tick(bits: int, sim_frame: int) -> void:
 		evade_invuln_frames -= 1
 	if burst_cooldown_frames > 0:
 		burst_cooldown_frames -= 1
+	if _riposte_frames > 0:
+		_riposte_frames -= 1
+	if _tempest_frames > 0:
+		_tempest_frames -= 1
+	if _passive_callout_cd > 0:
+		_passive_callout_cd -= 1
+	# Zeus Passive ("OLYMPUS SOVEREIGN"): steady neutral Super Meter generation while poised!
+	if data.id == &"zeus" and input_enabled and grounded \
+			and (state_machine.state == StateMachine.State.IDLE or state_machine.state == StateMachine.State.WALK):
+		if meter < Balance.METER_MAX:
+			add_meter(0.022)
+	# Ragnar Passive ("BERSERKER BLOOD"): ignites below 50% HP (+10% damage, +20% meter gain)!
+	if data.id == &"ragnar" and health > 0.0 and health <= max_health * 0.50 and not _berserker_active:
+		_berserker_active = true
+		_emit_passive("BERSERKER BLOOD!", Color(1.0, 0.36, 0.20))
+		if effects_layer != null:
+			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -96), Color(1.0, 0.34, 0.18), 145.0, 0.28, 1.0, 9.0)
 	if not is_cornered():
 		corner_hits_taken = 0
 	if buffer_frames > 0:
@@ -855,6 +884,8 @@ func _process_free(bits: int, pressed: int) -> void:
 		last_tap_frames = Balance.DASH_TAP_WINDOW_FRAMES
 
 	var speed := data.walk_speed()
+	if data.id == &"crazy_horse":
+		speed *= 1.10 # Unbroken Wind passive: +10% movement speed!
 	if move_dir != 0 and move_dir != facing:
 		speed *= Balance.BACKWALK_SCALE
 	sim_vel.x = float(move_dir) * speed
@@ -865,16 +896,22 @@ func _start_dash(dir: int, is_rush_cancel: bool = false) -> void:
 	dash_dir = dir
 	_rush_dash_active = is_rush_cancel
 	dash_frames = Balance.DASH_FRAMES + (2 if is_rush_cancel else 0)
-	dash_cooldown_frames = Balance.DASH_FRAMES + (4 if is_rush_cancel else Balance.DASH_COOLDOWN_FRAMES)
+	var cd_extra := 4 if is_rush_cancel else (maxi(3, Balance.DASH_COOLDOWN_FRAMES - 3) if data.id == &"lapu_lapu" else Balance.DASH_COOLDOWN_FRAMES)
+	dash_cooldown_frames = Balance.DASH_FRAMES + cd_extra
 	last_tap_dir = 0
 	last_tap_frames = 0
 	var base_speed := Balance.DASH_FORWARD_SPEED if dir == facing else Balance.DASH_BACK_SPEED
 	var speed := base_speed * (1.20 if is_rush_cancel else 1.0)
+	if data.id == &"crazy_horse":
+		speed *= 1.10 # Unbroken Wind passive
+	elif data.id == &"simo_hayha" and dir != facing:
+		speed *= 1.22 # Arctic Snow-Step backdash creates sniper space!
 	sim_vel.x = float(dir) * speed
 	hurtbox.set_crouching(false)
 	state_machine.force(StateMachine.State.DASH)
 	if effects_layer != null:
-		CombatVfx.spawn_dust_puff(effects_layer, sim_pos, dir, 10)
+		var dust_col := Color(0.84, 0.95, 1.0, 0.90) if (data.id == &"simo_hayha" and dir != facing) else Color(0.85, 0.80, 0.72, 0.85)
+		CombatVfx.spawn_dust_puff(effects_layer, sim_pos, dir, 12 if data.id == &"simo_hayha" and dir != facing else 10, dust_col)
 		if is_rush_cancel:
 			var rush_col := Color(0.32, 0.96, 1.0) if player_index == 1 else Color(1.0, 0.65, 0.25)
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -92), rush_col, 155.0, 0.26, 0.72, 10.0)
@@ -937,7 +974,12 @@ func _process_dash(bits: int, pressed: int) -> void:
 		return
 
 	var base_speed := Balance.DASH_FORWARD_SPEED if dash_dir == facing else Balance.DASH_BACK_SPEED
-	sim_vel.x = float(dash_dir) * base_speed * (1.20 if _rush_dash_active else 1.0)
+	var dash_mult := 1.20 if _rush_dash_active else 1.0
+	if data.id == &"crazy_horse":
+		dash_mult *= 1.10
+	elif data.id == &"simo_hayha" and dash_dir != facing:
+		dash_mult *= 1.22
+	sim_vel.x = float(dash_dir) * base_speed * dash_mult
 	dash_frames -= 1
 	if dash_frames <= 0:
 		_rush_dash_active = false
@@ -1291,24 +1333,22 @@ func _start_attack(attack: StringName) -> void:
 		var scaled_cd := roundi(float(base_cd) * spam_cd_mult)
 		move_cooldowns[attack] = maxi(int(move_cooldowns.get(attack, 0)), scaled_cd)
 
-	# Simo Häyhä Bolt-Action Rifle Balance: real shared bolt-cycle cooldown across G, Fwd+G & Back+H
-	# + honest aim/recovery frames so he feels like an authentic bolt-action sniper, not a machine-gunner!
+	# Simo Häyhä Bolt-Action Rifle Balance + Sniper Evasion Kit:
+	# - G & Fwd+G share a real bolt-action cycle (so he can't machine-gun rifle shots)
+	# - Back+H (Arctic Backflip) & F+H (Frost Decoy Roll) are nimble invulnerable spacing tools!
 	if data.id == &"simo_hayha":
-		if attack == &"heavy" or attack == &"forward_heavy" or attack == &"back_seize":
+		if attack == &"heavy" or attack == &"forward_heavy":
 			var bolt_cd := 78 if attack == &"forward_heavy" else 66
 			move_cooldowns[&"heavy"] = maxi(int(move_cooldowns.get(&"heavy", 0)), bolt_cd)
 			move_cooldowns[&"forward_heavy"] = maxi(int(move_cooldowns.get(&"forward_heavy", 0)), bolt_cd)
-			move_cooldowns[&"back_seize"] = maxi(int(move_cooldowns.get(&"back_seize", 0)), bolt_cd)
-			if attack == &"back_seize":
-				_recovery_frames += 4
-			else:
-				_startup_frames += 5
-				_recovery_frames += 10
+			_startup_frames += 5
+			_recovery_frames += 10
+		elif attack == &"back_seize":
+			move_cooldowns[&"back_seize"] = maxi(int(move_cooldowns.get(&"back_seize", 0)), 34)
 		elif Balance.SKILL_COOLDOWNS.has(attack):
 			# Cycling the bolt after ANY rifle skill also imposes a crisp 48f bolt beat on basic shots!
 			move_cooldowns[&"heavy"] = maxi(int(move_cooldowns.get(&"heavy", 0)), 48)
 			move_cooldowns[&"forward_heavy"] = maxi(int(move_cooldowns.get(&"forward_heavy", 0)), 48)
-			move_cooldowns[&"back_seize"] = maxi(int(move_cooldowns.get(&"back_seize", 0)), 48)
 
 	# Always face opponent cleanly when initiating an attack (fixes mid-air cross-ups & turnaround combos!)
 	_face_opponent()
@@ -1320,15 +1360,29 @@ func _start_attack(attack: StringName) -> void:
 	var kit: Dictionary = Balance.CHAMPION_KITS.get(data.id, {})
 	armor_active = ((attack == &"forward_heavy" or attack == &"skill_forward") and bool(kit.get("forward_heavy_armor", false)))
 	evade_invuln_frames = maxi(evade_invuln_frames, int(info.get("evade_invuln", 0)))
+	# Simo Sniper Evasions: Frost Decoy Roll (F+H) & Arctic Backflip (Back+H) gain extra evade frames & crisp space!
+	if data.id == &"simo_hayha" and attack == &"feint_step":
+		evade_invuln_frames = maxi(evade_invuln_frames, 14)
+		sim_vel.x = float(facing) * 640.0
+		if effects_layer != null:
+			CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 12, Color(0.84, 0.96, 1.0, 0.92))
+	elif data.id == &"simo_hayha" and attack == &"back_light":
+		sim_vel.x = -float(facing) * 165.0
 	# Corner Wall-Kick Vault: pressing Back+H or Back+F+G while pinned against the wall
 	# kicks OFF the wall forward & up over the opponent instead of bouncing into the wall!
 	if is_cornered() and grounded and (attack == &"back_seize" or attack == &"skill_back"):
-		evade_invuln_frames = maxi(evade_invuln_frames, 12)
-		sim_vel = Vector2(float(facing) * 440.0, -680.0)
+		evade_invuln_frames = maxi(evade_invuln_frames, 14 if data.id == &"simo_hayha" else 12)
+		sim_vel = Vector2(float(facing) * (490.0 if data.id == &"simo_hayha" else 440.0), -700.0 if data.id == &"simo_hayha" else -680.0)
 		grounded = false
 		if effects_layer != null:
 			CombatVfx.spawn_dust_puff(effects_layer, sim_pos, facing, 10)
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(-float(facing) * 18.0, -84.0), data.accent_color, 95.0, 0.22, 0.5, 6.0)
+	elif data.id == &"simo_hayha" and attack == &"back_seize" and grounded:
+		evade_invuln_frames = maxi(evade_invuln_frames, 14)
+		sim_vel = Vector2(-float(facing) * 620.0, -360.0)
+		grounded = false
+		if effects_layer != null:
+			CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 14, Color(0.84, 0.96, 1.0, 0.92))
 	else:
 		var hop: float = float(info.get("hop_vel", 0.0))
 		if attack == &"skill_forward" and kit.has("skill_forward_hop"):
@@ -1434,7 +1488,7 @@ func _move_display_name(atk: StringName) -> String:
 		&"jump_seize":
 			return "AIR SLAM!"
 		&"feint_step":
-			return "SHADOW STEP!"
+			return "FROST DECOY ROLL!" if data.id == &"simo_hayha" else "SHADOW STEP!"
 		&"power_launcher":
 			return "SKY LAUNCHER!"
 		&"skill_forward":
@@ -1836,7 +1890,10 @@ func receive_parry_success(attacker: Fighter) -> void:
 	_stun_frames = Balance.PARRY_SUCCESS_ANIM_FRAMES
 	sim_vel.x = 0.0
 	state_machine.force(StateMachine.State.PARRY)
-	add_meter(Balance.METER_GAIN_PARRY)
+	var parry_meter := Balance.METER_GAIN_PARRY * (1.40 if data.id == &"leonidas" else 1.0)
+	add_meter(parry_meter)
+	if data.id == &"leonidas":
+		_riposte_frames = 96
 	_flash_visual(Color(1.0, 0.9, 0.3))
 	_spawn_spark(attacker, attacker.hitbox.attack_name, false, true)
 	if effects_layer != null:
@@ -1914,22 +1971,31 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 	var hitstop := attacker.hitbox.hitstop_frames
 
 	if blocked:
-		damage = raw_damage * attacker.hitbox.chip_ratio
+		var chip_mult := attacker.hitbox.chip_ratio
+		if attacker.data.id == &"thor" and (move_name in HEAVY_FAMILY or Balance.SKILL_COOLDOWNS.has(move_name)):
+			chip_mult *= 1.18 # Stormforged passive: crushing guard chip!
+		if data.id == &"leonidas":
+			chip_mult *= 0.65 # Spartan Phalanx passive: -35% chip damage taken!
+			_riposte_frames = 96
+		damage = raw_damage * chip_mult
 		attacker.register_chip_dealt(damage, sim_frame)
 		attacker.on_hit_confirmed(true) # Enable genuine AAA blockstrings (Light -> Heavy -> Skill on block!)
 		attacker.add_meter(Balance.METER_GAIN_BLOCKED_ATTACKER)
-		add_meter(Balance.METER_GAIN_BLOCKED_DEFENDER)
+		add_meter(Balance.METER_GAIN_BLOCKED_DEFENDER * (1.40 if data.id == &"leonidas" else 1.0))
 		hitstop = maxi(3, hitstop - 1)
 	else:
 		combo_taken += 1
 		combo_num = combo_taken
+		var was_parried_punish := (state_machine.state == StateMachine.State.PARRIED)
 		var scale_mult := Balance.combo_scale(combo_num)
 		if is_counter:
 			scale_mult *= Balance.COUNTER_DAMAGE_MULT
 			hitstop = maxi(hitstop, Balance.HITSTOP_COUNTER)
-		damage = raw_damage * scale_mult
+		var passive_mult := attacker.apply_offensive_passive_mult(move_name, is_counter or was_parried_punish, combo_num, false)
+		damage = raw_damage * scale_mult * passive_mult
 		attacker.register_hit_dealt(damage, attacker.hitbox.meter_gain, sim_frame)
 		attacker.on_hit_confirmed(false)
+		attacker.on_passive_hit_landed(move_name, damage, combo_num, false)
 		add_meter(damage * Balance.METER_PER_DAMAGE_TAKEN)
 
 	health = maxf(health - damage, 0.0)
@@ -1955,6 +2021,8 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 				CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -104), Color(1.0, 0.55, 0.22), 165.0, 0.26, 1.0, 9.0)
 				CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -104), Color(1.0, 0.65, 0.28), 16, 460.0, 0.26)
 			_play(&"hit_heavy", 0.82)
+			if attacker.data.id == &"thor":
+				attacker.heal_hp(4.0, "STORMFORGED!")
 			guard_crushed.emit()
 		else:
 			_play(&"block")
@@ -2013,6 +2081,8 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 				CombatVfx.spawn_shockwave_ring(effects_layer, wall_pt, Color(1.0, 0.72, 0.25), 160.0, 0.24, 0.45, 9.0)
 				CombatVfx.spawn_radial_burst(effects_layer, wall_pt, Color(1.0, 0.85, 0.35), 16, 440.0, 0.26)
 			_play(&"hit_heavy", 0.88)
+			if attacker.data.id == &"thor":
+				attacker.heal_hp(4.0, "STORMFORGED!")
 			wall_bounced.emit(self, attacker)
 		elif health <= 0.0 or attacker.hitbox.knockdown:
 			var is_air_spike := (not grounded) and health > 0.0 and (move_name == &"jump_seize" or move_name == &"skill_air")
@@ -2043,10 +2113,11 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 			var pitch := clampf(1.0 + float(maxi(combo_num - 1, 0)) * 0.08, 1.0, 1.45)
 			_play(&"hit_light" if move_name in LIGHT_FAMILY else &"hit_heavy", pitch)
 		else:
-			_stun_frames = maxi(1, attacker.hitbox.hitstun_frames + (Balance.COUNTER_EXTRA_HITSTUN if is_counter else 0))
+			var musashi_extra := 4 if (attacker.data.id == &"musashi" and is_counter) else 0
+			_stun_frames = maxi(1, attacker.hitbox.hitstun_frames + (Balance.COUNTER_EXTRA_HITSTUN if is_counter else 0) + musashi_extra)
 			state_machine.force(StateMachine.State.HITSTUN)
 			# Simo's Back+F Bayonet Push-Kick shoves brawlers far away to keep sniper range!
-			var push_mult := 1.85 if (attacker.data.id == &"simo_hayha" and move_name == &"back_light") else (0.62 if combo_num <= 2 else 0.92)
+			var push_mult := 2.15 if (attacker.data.id == &"simo_hayha" and move_name == &"back_light") else (0.62 if combo_num <= 2 else 0.92)
 			sim_vel.x = away * Balance.HIT_PUSHBACK * push_mult
 			var pitch := clampf(1.0 + float(maxi(combo_num - 1, 0)) * 0.07, 1.0, 1.4)
 			_play(&"hit_light" if move_name in LIGHT_FAMILY else &"hit_heavy", pitch)
@@ -2085,21 +2156,30 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 	var is_simo_basic := attacker != null and attacker.data.id == &"simo_hayha" and (proj.move_name == &"heavy" or proj.move_name == &"forward_heavy" or proj.move_name == &"back_seize")
 
 	if blocked:
-		damage = base_dmg * proj.chip_ratio
+		var p_chip := proj.chip_ratio
+		if attacker != null and attacker.data.id == &"thor" and Balance.SKILL_COOLDOWNS.has(proj.move_name):
+			p_chip *= 1.18
+		if data.id == &"leonidas":
+			p_chip *= 0.65
+			_riposte_frames = 96
+		damage = base_dmg * p_chip
 		attacker.register_chip_dealt(damage, sim_frame)
 		if not is_simo_basic:
 			attacker.on_hit_confirmed(true)
 		attacker.add_meter(Balance.METER_GAIN_BLOCKED_ATTACKER)
-		add_meter(Balance.METER_GAIN_BLOCKED_DEFENDER)
+		add_meter(Balance.METER_GAIN_BLOCKED_DEFENDER * (1.40 if data.id == &"leonidas" else 1.0))
 		hitstop = maxi(2, hitstop - 2)
 	else:
 		combo_taken += 1
 		combo_num = combo_taken
 		var scale_mult := 1.0 if proj.is_ultimate else Balance.combo_scale(combo_num)
-		damage = base_dmg * scale_mult
+		var passive_mult := attacker.apply_offensive_passive_mult(proj.move_name, false, combo_num, proj.is_ultimate) if attacker != null else 1.0
+		damage = base_dmg * scale_mult * passive_mult
 		attacker.register_hit_dealt(damage, proj.meter_gain, sim_frame)
 		if not is_simo_basic:
 			attacker.on_hit_confirmed(false)
+		if attacker != null:
+			attacker.on_passive_hit_landed(proj.move_name, damage, combo_num, proj.is_ultimate)
 		add_meter(damage * Balance.METER_PER_DAMAGE_TAKEN)
 		if sniper_label != "":
 			sniper_shot_landed.emit(sniper_label)
@@ -2171,8 +2251,98 @@ func register_chip_dealt(damage: float, sim_frame: int) -> void:
 
 
 func add_meter(amount: float) -> void:
-	meter = minf(meter + amount, Balance.METER_MAX)
+	var mult := 1.20 if (data != null and data.id == &"ragnar" and _berserker_active and amount > 0.0) else 1.0
+	meter = minf(meter + amount * mult, Balance.METER_MAX)
 	meter_changed.emit(self, meter)
+
+
+func _emit_passive(label: String, col: Color) -> void:
+	if _passive_callout_cd > 0:
+		return
+	_passive_callout_cd = 36
+	passive_triggered.emit(self, label, col)
+
+
+func heal_hp(amount: float, label: String = "") -> void:
+	if health <= 0.0 or amount <= 0.0:
+		return
+	var next_hp := minf(max_health, health + amount)
+	if next_hp > health:
+		health = next_hp
+		health_changed.emit(self, health)
+		if effects_layer != null:
+			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -96), Color(0.55, 0.95, 0.65), 105.0, 0.22, 0.6, 6.0)
+	if label != "":
+		_emit_passive(label, Color(0.62, 0.98, 0.72))
+
+
+func apply_offensive_passive_mult(move_name: StringName, is_precision: bool, combo_num: int, is_ult: bool) -> float:
+	if data == null:
+		return 1.0
+	var mult := 1.0
+	match data.id:
+		&"ragnar":
+			if _berserker_active:
+				mult *= 1.10
+		&"leonidas":
+			if _riposte_frames > 0:
+				_riposte_frames = 0
+				mult *= 1.18
+				_emit_passive("PHALANX RIPOSTE!", Color(1.0, 0.82, 0.30))
+		&"musashi":
+			if is_precision:
+				mult *= 1.18
+				_emit_passive("VOID CUT!", Color(0.76, 0.94, 1.0))
+		&"lapu_lapu":
+			if (not grounded) or move_name in [&"back_heavy", &"power_launcher", &"skill_air"]:
+				mult *= 1.18
+				_emit_passive("MACTAN STRIKE!", Color(0.32, 0.98, 0.90))
+		&"nai_khanom_tom":
+			if combo_num >= 4:
+				mult *= 1.12
+				add_meter(3.0)
+				_emit_passive("EIGHT LIMBS!", Color(1.0, 0.62, 0.24))
+		&"crazy_horse":
+			if move_name in [&"forward_light", &"forward_heavy", &"feint_step", &"skill_forward"]:
+				mult *= 1.14
+				_emit_passive("WIND CHARGE!", Color(0.98, 0.78, 0.36))
+		&"zeus":
+			if is_ult or Balance.SKILL_COOLDOWNS.has(move_name):
+				mult *= 1.14
+				if is_ult:
+					_emit_passive("OLYMPUS WRATH!", Color(1.0, 0.94, 0.36))
+		&"susanoo":
+			if _tempest_frames > 0 and not Balance.SKILL_COOLDOWNS.has(move_name):
+				_tempest_frames = 0
+				mult *= 1.12
+				_emit_passive("TEMPEST FLOW!", Color(0.38, 0.86, 1.0))
+	return mult
+
+
+func on_passive_hit_landed(move_name: StringName, dealt_damage: float, _combo_num: int, is_ult: bool) -> void:
+	if data == null:
+		return
+	match data.id:
+		&"julius_caesar":
+			_passive_hits += 1
+			if _passive_hits >= 4:
+				_passive_hits = 0
+				add_meter(8.0)
+				for sk in skill_cooldowns:
+					skill_cooldowns[sk] = maxi(0, int(skill_cooldowns[sk]) - 60)
+				cooldowns_changed.emit(self, skill_cooldowns.duplicate())
+				_emit_passive("IMPERIAL COMMAND!", Color(0.92, 0.62, 1.0))
+		&"susanoo":
+			if Balance.SKILL_COOLDOWNS.has(move_name):
+				for sk in skill_cooldowns:
+					if sk != move_name:
+						skill_cooldowns[sk] = maxi(0, int(skill_cooldowns[sk]) - 45)
+				cooldowns_changed.emit(self, skill_cooldowns.duplicate())
+				_tempest_frames = 90
+		&"anubis":
+			if is_ult or Balance.SKILL_COOLDOWNS.has(move_name):
+				var drain := clampf(dealt_damage * 0.14, 1.0, 12.0)
+				heal_hp(drain, "SOUL SIPHON!")
 
 
 func _knock_down(away: float, air_spike: bool = false) -> void:
@@ -2241,6 +2411,10 @@ func export_state() -> Dictionary:
 		"combo_taken": combo_taken,
 		"wall_bounce_used": wall_bounce_used,
 		"clash_super_armor": clash_super_armor,
+		"passive_hits": _passive_hits,
+		"riposte_frames": _riposte_frames,
+		"berserker_active": _berserker_active,
+		"tempest_frames": _tempest_frames,
 		"buffered_dash_dir": buffered_dash_dir,
 		"buffered_dash_frames": buffered_dash_frames,
 		"buffered_jump_frames": buffered_jump_frames,
@@ -2297,6 +2471,10 @@ func import_state(state_data: Dictionary) -> void:
 	combo_taken = state_data["combo_taken"]
 	wall_bounce_used = bool(state_data.get("wall_bounce_used", false))
 	clash_super_armor = bool(state_data.get("clash_super_armor", false))
+	_passive_hits = int(state_data.get("passive_hits", 0))
+	_riposte_frames = int(state_data.get("riposte_frames", 0))
+	_berserker_active = bool(state_data.get("berserker_active", false))
+	_tempest_frames = int(state_data.get("tempest_frames", 0))
 	buffered_dash_dir = int(state_data.get("buffered_dash_dir", 0))
 	buffered_dash_frames = int(state_data.get("buffered_dash_frames", 0))
 	buffered_jump_frames = int(state_data.get("buffered_jump_frames", 0))
@@ -2647,8 +2825,8 @@ func sync_visuals() -> void:
 	var aura_lvl := 0.0
 	var aura_col := data.accent_color
 	if is_ult:
-		aura_lvl = 0.72 if clash_super_armor else 0.55
-		aura_col = data.accent_color
+		aura_lvl = 0.92 if clash_super_armor else 0.55
+		aura_col = Color(1.0, 0.88, 0.36).lerp(data.accent_color, 0.45) if clash_super_armor else data.accent_color
 	elif rage:
 		aura_lvl = 0.45
 		aura_col = Color(0.95, 0.28, 0.16)

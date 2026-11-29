@@ -324,6 +324,29 @@ func show_sniper_callout(text: String) -> void:
 	_show_callout(text, 0.65, Color(0.75, 0.96, 1.0))
 
 
+func show_passive_callout(fighter: Fighter, label_text: String, color: Color) -> void:
+	var i := fighter.player_index - 1
+	if i >= 0 and i < _move_labels.size():
+		_move_serial[i] += 1
+		var serial: int = _move_serial[i]
+		var lbl := _move_labels[i]
+		lbl.text = label_text
+		lbl.add_theme_color_override("font_color", color)
+		lbl.visible = true
+		lbl.modulate.a = 1.0
+		lbl.scale = Vector2(1.32, 1.32)
+		var tw := create_tween()
+		tw.tween_property(lbl, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.72)
+		tw.tween_property(lbl, "modulate:a", 0.0, 0.22)
+		tw.tween_callback(func() -> void:
+			if serial == _move_serial[i]:
+				lbl.visible = false
+				lbl.add_theme_color_override("font_color", Color(0.95, 0.90, 0.78))
+		)
+	_show_callout(label_text, 0.58, color)
+
+
 func show_guard_crush_callout() -> void:
 	_show_callout("GUARD CRUSH!", 0.65, Color(1.0, 0.45, 0.18))
 
@@ -595,7 +618,7 @@ func play_dual_ultimate_cutin(f1: Fighter, f2: Fighter) -> void:
 	_cutin_panels[1].visible = true
 	_cutin_clash_divider.visible = false
 	_cutin_clash_label.visible = true
-	_cutin_clash_label.text = "ULTIMATE SHOWDOWN!"
+	_cutin_clash_label.text = "OVERDRIVE SHOWDOWN!"
 
 	_cutin_root.visible = true
 	_cutin_dim.color.a = 0.0

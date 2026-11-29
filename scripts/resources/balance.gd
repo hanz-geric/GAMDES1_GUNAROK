@@ -48,8 +48,8 @@ const METER_PER_DAMAGE_TAKEN := 0.34 # comeback meter on damage taken (scaled fo
 # Damage, chip, combos & counter-hits (balanced for 220 HP Mortals / 280 HP Gods)
 const CHIP_RATIO := 0.20
 const ULTIMATE_CHIP_RATIO := 0.35
-const DAMAGE_BY_RATING := [0.88, 0.94, 1.0, 1.06, 1.12]
-const COMBO_SCALING := [1.0, 0.90, 0.78, 0.66, 0.56, 0.46, 0.38]
+const DAMAGE_BY_RATING := [0.90, 0.95, 1.00, 1.04, 1.08]
+const COMBO_SCALING := [1.0, 0.86, 0.72, 0.58, 0.46, 0.36, 0.28]
 const COUNTER_DAMAGE_MULT := 1.25
 const COUNTER_EXTRA_HITSTUN := 7
 
@@ -343,12 +343,12 @@ const CHAMPION_KITS := {
 	&"zeus": {
 		"skill_ground_lunge": 90.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -560.0,
 		"skill_air_dive": 540.0, "skill_low_lunge": 110.0,
-		"damage_bonus": 1.08, "reach_bonus": 12.0,
+		"damage_bonus": 1.05, "reach_bonus": 10.0,
 	},
 	&"leonidas": {
 		"skill_ground_lunge": 460.0, "skill_forward_lunge": 540.0, "skill_back_lunge": -320.0,
 		"skill_air_dive": 560.0, "skill_low_lunge": 220.0,
-		"forward_heavy_armor": true, "reach_bonus": 10.0,
+		"forward_heavy_armor": true, "reach_bonus": 8.0,
 	},
 	&"julius_caesar": {
 		"skill_ground_lunge": 290.0, "skill_forward_lunge": 460.0, "skill_back_lunge": -420.0,
@@ -356,46 +356,67 @@ const CHAMPION_KITS := {
 		"reach_bonus": 6.0,
 	},
 	&"ragnar": {
-		"skill_ground_lunge": 120.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -420.0,
-		"skill_air_dive": 600.0, "skill_low_lunge": 190.0,
-		"forward_heavy_armor": true, "damage_bonus": 1.06,
+		"skill_ground_lunge": 120.0, "skill_forward_lunge": 500.0, "skill_back_lunge": -420.0,
+		"skill_air_dive": 580.0, "skill_low_lunge": 190.0,
+		"forward_heavy_armor": true,
 	},
 	&"musashi": {
-		"skill_ground_lunge": 320.0, "skill_forward_lunge": 640.0, "skill_back_lunge": -520.0,
+		"skill_ground_lunge": 320.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -520.0,
 		"skill_air_dive": 460.0, "skill_low_lunge": 260.0,
-		"timing_bonus": 0.93, "reach_bonus": 6.0,
+		"timing_bonus": 0.94, "reach_bonus": 6.0,
 	},
 	&"lapu_lapu": {
 		"skill_ground_lunge": 280.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -480.0,
 		"skill_air_dive": 520.0, "skill_low_lunge": 240.0,
-		"forward_heavy_armor": true, "timing_bonus": 0.95,
+		"forward_heavy_armor": true, "timing_bonus": 0.96,
+	},
+	&"crazy_horse": {
+		"skill_ground_lunge": 380.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -480.0,
+		"skill_air_dive": 540.0, "skill_low_lunge": 260.0,
+		"timing_bonus": 0.95, "reach_bonus": 4.0,
 	},
 	&"simo_hayha": {
-		"skill_ground_lunge": -110.0, "skill_forward_lunge": 480.0, "skill_forward_hop": -470.0,
-		"skill_back_lunge": -520.0, "skill_back_hop": -240.0,
-		"skill_air_dive": -130.0, "skill_low_lunge": -100.0,
+		"skill_ground_lunge": -120.0, "skill_forward_lunge": 520.0, "skill_forward_hop": -500.0,
+		"skill_back_lunge": -580.0, "skill_back_hop": -290.0,
+		"skill_air_dive": -160.0, "skill_low_lunge": -110.0,
 		"reach_bonus": 4.0,
 	},
 	&"nai_khanom_tom": {
 		"skill_ground_lunge": 490.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -480.0,
 		"skill_air_dive": 560.0, "skill_low_lunge": 310.0,
-		"timing_bonus": 0.90, "damage_bonus": 1.04,
+		"timing_bonus": 0.92,
 	},
 	&"thor": {
-		"skill_ground_lunge": 140.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -440.0,
-		"skill_air_dive": 640.0, "skill_low_lunge": 180.0,
-		"forward_heavy_armor": true, "damage_bonus": 1.10, "reach_bonus": 10.0,
+		"skill_ground_lunge": 140.0, "skill_forward_lunge": 560.0, "skill_back_lunge": -440.0,
+		"skill_air_dive": 620.0, "skill_low_lunge": 180.0,
+		"forward_heavy_armor": true, "damage_bonus": 1.06, "reach_bonus": 8.0,
 	},
 	&"susanoo": {
-		"skill_ground_lunge": 240.0, "skill_forward_lunge": 640.0, "skill_back_lunge": -520.0,
+		"skill_ground_lunge": 240.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -520.0,
 		"skill_air_dive": 520.0, "skill_low_lunge": 200.0,
-		"timing_bonus": 0.94, "damage_bonus": 1.08, "reach_bonus": 14.0,
+		"timing_bonus": 0.95, "damage_bonus": 1.04, "reach_bonus": 10.0,
 	},
 	&"anubis": {
-		"skill_ground_lunge": 120.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -560.0,
+		"skill_ground_lunge": 120.0, "skill_forward_lunge": 560.0, "skill_back_lunge": -540.0,
 		"skill_air_dive": 540.0, "skill_low_lunge": 140.0,
-		"timing_bonus": 0.94, "damage_bonus": 1.06, "reach_bonus": 14.0,
+		"timing_bonus": 0.95, "damage_bonus": 1.04, "reach_bonus": 10.0,
 	},
+}
+
+# Signature Passive catalog (every champion has a distinct fighting-game passive!)
+const CHAMPION_PASSIVES := {
+	&"simo_hayha": {"name": "WHITE DEATH", "desc": "Long-range shots deal up to +28% damage; superior snow-step evasions"},
+	&"ragnar": {"name": "BERSERKER BLOOD", "desc": "Below 50% HP: +10% attack damage and +20% Super Meter gain"},
+	&"leonidas": {"name": "SPARTAN PHALANX", "desc": "-35% chip damage, +40% guard meter, and +18% next-hit riposte after block/parry"},
+	&"julius_caesar": {"name": "IMPERIAL COMMAND", "desc": "Every 4th hit grants +8 Meter and shaves 1.0s off active skill cooldowns"},
+	&"musashi": {"name": "VOID PRECISION", "desc": "Counter-hits and Parry Punishes deal +18% extra damage and +4f stun"},
+	&"lapu_lapu": {"name": "MACTAN DEFIANCE", "desc": "+18% aerial and anti-air damage with swift dash recovery"},
+	&"nai_khanom_tom": {"name": "EIGHT LIMBS FLOW", "desc": "Combos of 4+ hits gain +12% bonus damage and +3 Meter per hit"},
+	&"crazy_horse": {"name": "UNBROKEN WIND", "desc": "+10% movement speed and +14% damage on advancing/dash attacks"},
+	&"zeus": {"name": "OLYMPUS SOVEREIGN", "desc": "Steady neutral meter charge and +14% Ultimate & Lightning Skill damage"},
+	&"thor": {"name": "STORMFORGED", "desc": "+18% heavy/skill guard chip and +4 HP restored on Guard Crush or Wall Bounce"},
+	&"susanoo": {"name": "TEMPEST EDGE", "desc": "Landing Skills reduces other skill cooldowns by 0.75s and empowers follow-ups"},
+	&"anubis": {"name": "SCALES OF MA'AT", "desc": "Siphons 14% of unblocked Skill & Ultimate damage as HP"},
 }
 
 # Arcade (GDD Sections 6.1 and II Outcome)

@@ -15,6 +15,7 @@ var cutin_frames := 0
 var _cutin_owner: Fighter
 var _dual_cutin_active := false
 var ultimate_showdown_frames := 0
+var _showdown_impact_cd := 0
 var ko_slowmo_frames := 0
 var _slowmo_tick := 0
 var projectiles: Array[Projectile] = []
@@ -43,6 +44,7 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	_cutin_owner = null
 	_dual_cutin_active = false
 	ultimate_showdown_frames = 0
+	_showdown_impact_cd = 0
 	ko_slowmo_frames = 0
 	_slowmo_tick = 0
 	_clear_projectiles()
@@ -90,6 +92,7 @@ func _wire_signals() -> void:
 		fighter.seize_teched.connect(hud._on_seize_teched)
 		fighter.burst_triggered.connect(hud._on_burst_triggered)
 		fighter.sniper_shot_landed.connect(hud.show_sniper_callout)
+		fighter.passive_triggered.connect(hud.show_passive_callout)
 		fighter.guard_crushed.connect(hud.show_guard_crush_callout)
 		fighter.wall_bounced.connect(_on_wall_bounced)
 		fighter.rush_canceled.connect(_on_rush_canceled)
@@ -113,6 +116,7 @@ func _on_round_started(_round_no: int) -> void:
 	_cutin_owner = null
 	_dual_cutin_active = false
 	ultimate_showdown_frames = 0
+	_showdown_impact_cd = 0
 	ko_slowmo_frames = 0
 	_slowmo_tick = 0
 	camera_rig.clear_focus()
@@ -203,18 +207,23 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 	var other_in_ult := other_active_ult or (other_f != null and _has_threatening_ultimate_projectile(other_f, fighter))
 	if (cutin_frames > 0 and _cutin_owner != null and _cutin_owner != fighter) or other_in_ult:
 		_dual_cutin_active = true
-		cutin_frames = Balance.CUTIN_FRAMES + 8
-		ultimate_showdown_frames = 110
+		cutin_frames = Balance.CUTIN_FRAMES + 10
+		ultimate_showdown_frames = 128
+		_showdown_impact_cd = 0
 		fighter1.clash_super_armor = true
 		fighter2.clash_super_armor = true
 		camera_rig.clear_focus()
-		camera_rig.add_shake(1.15)
-		camera_rig.punch_zoom(0.28)
+		camera_rig.add_shake(1.35)
+		camera_rig.punch_zoom(0.32)
 		hud.play_dual_ultimate_cutin(fighter1, fighter2)
 		var mid := (fighter1.sim_pos + fighter2.sim_pos) * 0.5 + Vector2(0, -110)
-		CombatVfx.spawn_impact_frame(effects, mid, Color(1.0, 0.84, 0.30), 0.10)
-		CombatVfx.spawn_shockwave_ring(effects, mid, Color(1.0, 0.92, 0.45), 290.0, 0.42, 1.0, 12.0)
-		CombatVfx.spawn_ground_shatter(effects, Vector2(mid.x, Balance.FLOOR_Y), Color(1.0, 0.88, 0.42), 1.25)
+		CombatVfx.spawn_impact_frame(effects, mid, Color(1.0, 0.88, 0.34), 0.11)
+		CombatVfx.spawn_shockwave_ring(effects, mid, fighter1.data.accent_color, 340.0, 0.48, 1.0, 16.0)
+		CombatVfx.spawn_shockwave_ring(effects, mid, fighter2.data.accent_color, 260.0, 0.42, 1.0, 12.0)
+		CombatVfx.spawn_lightning_arc(effects, mid + Vector2(-130, -90), mid + Vector2(130, 90), Color(1.0, 0.96, 0.55), 0.48, 11.0, 4)
+		CombatVfx.spawn_lightning_arc(effects, mid + Vector2(-130, 90), mid + Vector2(130, -90), Color(1.0, 0.42, 0.24), 0.46, 10.0, 4)
+		CombatVfx.spawn_radial_burst(effects, mid, Color(1.0, 0.94, 0.46), 36, 720.0, 0.48)
+		CombatVfx.spawn_ground_shatter(effects, Vector2(mid.x, Balance.FLOOR_Y), Color(1.0, 0.88, 0.42), 1.45)
 		return
 
 	_cutin_owner = fighter
@@ -233,6 +242,7 @@ func _on_round_ended(_winner: int, reason: StringName) -> void:
 	_cutin_owner = null
 	_dual_cutin_active = false
 	ultimate_showdown_frames = 0
+	_showdown_impact_cd = 0
 	camera_rig.clear_focus()
 	# Instant post-K.O. immunity: disarm all lingering Ultimate hitboxes/projectiles so a dying fighter's
 	# remaining waves cannot damage or kill the round winner during K.O. slow-mo / Victory!
@@ -326,6 +336,8 @@ func step_simulation(bits1: int, bits2: int) -> void:
 		if _slowmo_tick % 3 != 0:
 			return
 
+	if _showdown_impact_cd > 0:
+		_showdown_impact_cd -= 1
 	if ultimate_showdown_frames > 0:
 		ultimate_showdown_frames -= 1
 		if ultimate_showdown_frames == 0:
@@ -373,14 +385,19 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	if move_name == &"back_seize":
 		CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, -attacker.facing, 12)
 		if id == &"simo_hayha":
-			# Simo Arctic Backflip: short-to-mid parting hip-fire shot (shares bolt-action cycle!)
-			var muzzle := attacker.sim_pos + Vector2(dir * 82.0, -96.0)
-			_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.25, 10)
-			_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-				muzzle, Vector2(dir * 1050.0, 140.0), Vector2(104, 38), 6.5, &"back_seize",
-				{"scale": 1.25, "additive": true, "hitstun": 13, "life_frames": 26, "meter_gain": 4.0,
-				 "trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
-			AudioManager.play_sfx(&"rifle")
+			# Simo Arctic Backflip: drops a blinding frost-smoke shockwave to shove close rushers back & claim sniper space!
+			var cloud_pt := attacker.sim_pos + Vector2(dir * 52.0, -88.0)
+			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 16, Color(0.84, 0.96, 1.0, 0.92))
+			CombatVfx.spawn_shockwave_ring(effects, cloud_pt, Color(0.78, 0.95, 1.0), 160.0, 0.28, 0.85, 8.0)
+			CombatVfx.spawn_radial_burst(effects, cloud_pt, Color(0.86, 0.97, 1.0), 14, 380.0, 0.26)
+			if attacker.opponent != null and attacker.opponent.can_be_hit() \
+					and absf(attacker.opponent.sim_pos.x - attacker.sim_pos.x) <= 178.0:
+				var away := 1.0 if attacker.opponent.sim_pos.x >= attacker.sim_pos.x else -1.0
+				attacker.opponent.sim_vel.x = away * 460.0
+				if attacker.opponent.grounded:
+					attacker.opponent.sim_vel.y = -180.0
+					attacker.opponent.grounded = false
+			AudioManager.play_sfx(&"whoosh_special", 1.15)
 		elif id == &"zeus":
 			CombatVfx.spawn_lightning_arc(effects, attacker.sim_pos + Vector2(0, -100), attacker.sim_pos + Vector2(dir * 130.0, -90), Color(1.0, 0.94, 0.35), 0.22, 6.0, 2)
 		return
@@ -722,14 +739,13 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 
 		&"ragnar":
 			# VALHALLA'S CALL (Brutal 3-Hit Berserker Combo Ultimate -> SKY-LAUNCH COMBO EXTENDER!):
-			# Strike 1: Berserker Charge Cleave -> Strike 2: Mid-Leap Rising Axe Rip ->
-			# Strike 3: Valhalla Sky-Breaker Slam (HUGE impact box + B&W Impact Frame + SKY LAUNCHES into W air-juggle!)
+			# Balanced base damage (11 + 12 + 19 = 42) so the free W air-juggle combo follow-up is rewarding & fair!
 			attacker.hitbox.deactivate()
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 12)
 			# Strike 1: Charging battle-axe cleave
 			_spawn_travel(attacker, "res://assets/sprites/fx/hit_spark_heavy_frames.tres",
 				attacker.sim_pos + Vector2(dir * 34.0, -102.0),
-				Vector2(dir * 460.0, 0.0), Vector2(185, 160), 14.0, &"ultimate",
+				Vector2(dir * 460.0, 0.0), Vector2(185, 160), 11.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
 				 "follow_owner_on_delay": true, "spawn_offset": Vector2(36.0, -102.0),
 				 "scale": 1.85, "delay_frames": 2, "life_frames": 18,
@@ -738,7 +754,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			# Strike 2: Mid-leap rising axe rip
 			_spawn_travel(attacker, "res://assets/sprites/fx/hit_spark_heavy_frames.tres",
 				attacker.sim_pos + Vector2(dir * 42.0, -112.0),
-				Vector2(dir * 480.0, 0.0), Vector2(205, 175), 16.0, &"ultimate",
+				Vector2(dir * 480.0, 0.0), Vector2(205, 175), 12.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
 				 "follow_owner_on_delay": true, "spawn_offset": Vector2(44.0, -112.0),
 				 "scale": 2.05, "delay_frames": 9, "life_frames": 18,
@@ -747,7 +763,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			# Strike 3: Colossal Valhalla Sky-Breaker Slam -> floor-locked so it ALWAYS hits standing, air, OR lying-down foes & launches sky-high!
 			_spawn_travel(attacker, "res://assets/sprites/fx/thor_shockwave_frames.tres",
 				Vector2(attacker.sim_pos.x + dir * 36.0, Balance.FLOOR_Y - 90.0),
-				Vector2(dir * 340.0, 0.0), Vector2(300, 220), 26.0, &"ultimate",
+				Vector2(dir * 340.0, 0.0), Vector2(300, 220), 19.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
 				 "follow_owner_on_delay": true, "floor_locked": true, "spawn_offset": Vector2(36.0, -90.0),
 				 "scale": 2.45, "delay_frames": 16, "life_frames": 26,
@@ -853,17 +869,138 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					 "trail_type": &"dust", "trail_color": col,
 					 "launch_pillar": is_finisher, "impact_shatter": is_finisher})
 
+	# OVERDRIVE SHOWDOWN ENHANCEMENT! During an Ultimate Clash, BOTH fighters unleash
+	# an AWAKENED, massively stronger version of their Ultimate with bonus waves & anime Impact Frames!
+	if ultimate_showdown_frames > 0:
+		_spawn_overdrive_clash_bonus(attacker)
+
+
+func _spawn_overdrive_clash_bonus(attacker: Fighter) -> void:
+	var id := attacker.data.id
+	var dir := float(attacker.facing)
+	var col := attacker.data.accent_color
+	var origin := attacker.sim_pos + Vector2(dir * 40.0, -106.0)
+	camera_rig.add_shake(1.15)
+	camera_rig.punch_zoom(0.22)
+	CombatVfx.spawn_shockwave_ring(effects, origin, Color(1.0, 0.92, 0.44), 310.0, 0.44, 1.0, 14.0)
+	CombatVfx.spawn_lightning_arc(effects, origin + Vector2(-95, -80), origin + Vector2(95, 80), col, 0.40, 10.0, 4)
+	CombatVfx.spawn_radial_burst(effects, origin, Color(1.0, 0.94, 0.52), 28, 660.0, 0.42)
+	if _showdown_impact_cd <= 0:
+		CombatVfx.spawn_impact_frame(effects, origin, col, 0.085)
+		_showdown_impact_cd = 9
+
+	match id:
+		&"zeus":
+			var tx := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 260.0)
+			_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
+				"res://assets/sprites/fx/zeus_ground_electricity_frames.tres", clampf(tx + dir * 120.0, 95.0, stage.arena_width - 95.0), 16.0, 18, false)
+			_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
+				"res://assets/sprites/fx/zeus_ground_electricity_frames.tres", clampf(tx, 95.0, stage.arena_width - 95.0), 20.0, 26, true)
+		&"simo_hayha":
+			var muzzle := attacker.sim_pos + Vector2(dir * 32.0, -108.0)
+			var end_pt := Vector2(stage.arena_width if dir > 0.0 else 0.0, muzzle.y)
+			CombatVfx.spawn_sniper_beam(effects, muzzle, end_pt, Color(1.0, 0.94, 0.52), 0.62, 34.0)
+			_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
+				muzzle, Vector2(dir * 2100.0, 0.0), Vector2(300, 145), 18.0, &"ultimate",
+				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true, "scale": 2.9,
+				 "delay_frames": 9, "life_frames": 60, "knockdown": true, "hitstun": 32,
+				 "trail_type": &"frost", "trail_color": Color(1.0, 0.94, 0.56), "impact_shatter": true})
+		&"julius_caesar":
+			for k in 2:
+				_spawn_travel(attacker, "res://assets/sprites/fx/caesar_legionary_frames.tres",
+					Vector2(attacker.sim_pos.x - dir * (20.0 + float(k) * 40.0), Balance.FLOOR_Y - 82.0),
+					Vector2(dir * 780.0, 0.0), Vector2(138, 178), 11.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false, "scale": 2.05,
+					 "delay_frames": 22 + k * 5, "life_frames": 135, "knockdown": k == 1, "hitstun": 30,
+					 "trail_type": &"dust", "trail_color": Color(1.0, 0.88, 0.38), "impact_shatter": true})
+		&"musashi":
+			for k in 2:
+				_spawn_travel(attacker, "res://assets/sprites/fx/musashi_slash_frames.tres",
+					attacker.sim_pos + Vector2(dir * 42.0, -104.0), Vector2(dir * 380.0, 0.0), Vector2(245, 215), 14.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+					 "follow_owner_on_delay": true, "spawn_offset": Vector2(46.0, -104.0),
+					 "scale": 2.95, "rotation_deg": -24.0 if k == 0 else 24.0,
+					 "delay_frames": 18 + k * 5, "life_frames": 24, "knockdown": k == 1, "hitstun": 32,
+					 "tint": Color(1.0, 0.30, 0.32), "trail_color": Color(1.0, 0.32, 0.34), "launch_slash": true, "impact_shatter": true})
+		&"ragnar":
+			_spawn_travel(attacker, "res://assets/sprites/fx/thor_shockwave_frames.tres",
+				Vector2(attacker.sim_pos.x + dir * 48.0, Balance.FLOOR_Y - 96.0),
+				Vector2(dir * 520.0, 0.0), Vector2(340, 250), 16.0, &"ultimate",
+				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+				 "follow_owner_on_delay": true, "floor_locked": true, "spawn_offset": Vector2(48.0, -96.0),
+				 "scale": 3.0, "delay_frames": 22, "life_frames": 30,
+				 "knockdown": false, "launcher": true, "launch_vel": Vector2(145.0, -1240.0),
+				 "hitstun": 50, "hitstop": 12, "trail_type": &"fire", "trail_color": Color(1.0, 0.62, 0.20),
+				 "launch_slash": true, "impact_shatter": true})
+		&"leonidas":
+			for k in 2:
+				_spawn_travel(attacker, "res://assets/sprites/fx/hit_spark_heavy_frames.tres",
+					attacker.sim_pos + Vector2(dir * 42.0, -100.0), Vector2(dir * 820.0, 0.0), Vector2(220, 185), 14.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+					 "follow_owner_on_delay": true, "spawn_offset": Vector2(42.0, -100.0),
+					 "scale": 2.65, "delay_frames": 15 + k * 6, "life_frames": 32, "knockdown": k == 1, "hitstun": 30,
+					 "tint": Color(1.0, 0.80, 0.28), "trail_type": &"fire", "trail_color": Color(1.0, 0.76, 0.26),
+					 "launch_spear": true, "impact_shatter": true})
+		&"lapu_lapu":
+			for k in 2:
+				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_arc_frames.tres",
+					attacker.sim_pos + Vector2(dir * 38.0, -102.0), Vector2(dir * 940.0, 0.0), Vector2(210, 195), 13.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+					 "follow_owner_on_delay": true, "spawn_offset": Vector2(38.0, -102.0),
+					 "scale": 2.85, "delay_frames": 21 + k * 5, "life_frames": 84, "knockdown": k == 1, "hitstun": 30,
+					 "trail_type": &"slash", "trail_color": Color(0.32, 0.98, 0.92), "launch_slash": true, "impact_shatter": true})
+		&"thor":
+			var tx := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0)
+			_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
+				"res://assets/sprites/fx/zeus_ground_electricity_frames.tres", clampf(tx, 95.0, stage.arena_width - 95.0), 18.0, 22, true)
+		&"susanoo":
+			_spawn_travel(attacker, "res://assets/sprites/fx/susanoo_sword_wave_frames.tres",
+				attacker.sim_pos + Vector2(dir * 40.0, -106.0), Vector2(dir * 980.0, 0.0), Vector2(225, 210), 17.0, &"ultimate",
+				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+				 "follow_owner_on_delay": true, "spawn_offset": Vector2(40.0, -106.0),
+				 "scale": 3.0, "delay_frames": 27, "life_frames": 80, "knockdown": true, "hitstun": 32,
+				 "trail_type": &"slash", "trail_color": Color(0.45, 0.88, 1.0), "launch_slash": true, "impact_shatter": true})
+		&"anubis":
+			_spawn_travel(attacker, "res://assets/sprites/fx/anubis_spirit_hand_frames.tres",
+				attacker.sim_pos + Vector2(dir * 38.0, -100.0), Vector2(dir * 860.0, 0.0), Vector2(215, 200), 18.0, &"ultimate",
+				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+				 "follow_owner_on_delay": true, "spawn_offset": Vector2(38.0, -100.0),
+				 "scale": 2.9, "delay_frames": 22, "life_frames": 86, "knockdown": true, "hitstun": 32,
+				 "trail_type": &"fire", "trail_color": Color(0.84, 0.42, 1.0), "impact_shatter": true})
+		_:
+			for k in 2:
+				_spawn_travel(attacker, "res://assets/sprites/fx/hit_spark_heavy_frames.tres",
+					attacker.sim_pos + Vector2(dir * 42.0, -104.0), Vector2(dir * 540.0, 0.0), Vector2(215, 190), 12.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+					 "follow_owner_on_delay": true, "spawn_offset": Vector2(42.0, -104.0),
+					 "scale": 2.75, "delay_frames": 20 + k * 4, "life_frames": 24, "knockdown": k == 1, "hitstun": 30,
+					 "tint": Color(1.0, 0.56, 0.22), "trail_type": &"fire", "trail_color": Color(1.0, 0.62, 0.24),
+					 "impact_shatter": true})
+
 
 func _spawn_travel(attacker: Fighter, fx_path: String, pos: Vector2, vel: Vector2, size: Vector2, dmg: float, move_id: StringName, opts: Dictionary) -> void:
+	var final_size := size
+	var final_dmg := dmg
+	var final_opts := opts
+	if bool(opts.get("is_ultimate", false)) and ultimate_showdown_frames > 0:
+		# Overdrive Showdown amplifies EVERY Ultimate projectile's scale, reach & raw power!
+		final_size = size * 1.22
+		final_dmg = dmg * 1.24
+		final_opts = opts.duplicate()
+		final_opts["scale"] = float(opts.get("scale", 1.75)) * 1.24
+		final_opts["impact_shatter"] = true
 	var p := PROJECTILE_SCRIPT.new() as Projectile
-	p.setup_travel(attacker, fx_path, pos, vel, size, dmg, move_id, opts)
+	p.setup_travel(attacker, fx_path, pos, vel, final_size, final_dmg, move_id, final_opts)
 	effects.add_child(p)
 	projectiles.append(p)
 
 
 func _spawn_sky_strike(attacker: Fighter, bolt_path: String, tele_path: String, target_x: float, dmg: float, delay: int, does_knockdown: bool = true) -> void:
+	var final_dmg := dmg * (1.24 if ultimate_showdown_frames > 0 else 1.0)
 	var p := PROJECTILE_SCRIPT.new() as Projectile
-	p.setup_sky_strike(attacker, bolt_path, tele_path, target_x, dmg, delay, &"ultimate", does_knockdown)
+	p.setup_sky_strike(attacker, bolt_path, tele_path, target_x, final_dmg, delay, &"ultimate", does_knockdown)
+	if ultimate_showdown_frames > 0:
+		p.box_size *= 1.24
 	effects.add_child(p)
 	projectiles.append(p)
 
@@ -912,17 +1049,18 @@ func _resolve_projectile_clashes() -> void:
 				CombatVfx.spawn_lightning_arc(effects, mid + Vector2(-90, 70), mid + Vector2(90, -70), col_a.lerp(col_b, 0.5), 0.40, 9.0, 3)
 				CombatVfx.spawn_radial_burst(effects, mid, Color(1.0, 0.94, 0.48), 28 if both_ult else 20, 620.0 if both_ult else 500.0, 0.42 if both_ult else 0.32)
 				if both_ult:
-					# Ultimate Showdown! Both Ultimates clash in an anime impact explosion and SURGE STRAIGHT THROUGH!
-					CombatVfx.spawn_impact_frame(effects, mid, Color(1.0, 0.88, 0.36), 0.09)
-					CombatVfx.spawn_ground_shatter(effects, Vector2(mid.x, Balance.FLOOR_Y), Color(1.0, 0.92, 0.45), 1.25)
-					camera_rig.punch_zoom(0.24)
-					hud.flash_screen(Color(1.0, 0.97, 0.72), 0.42)
-					a.clash_fx_cooldown = 18
-					b.clash_fx_cooldown = 18
-					ultimate_showdown_frames = maxi(ultimate_showdown_frames, 60)
+					# Overdrive Ultimate Showdown! Both Ultimates collide in a B&W anime Impact Frame explosion and SURGE STRAIGHT THROUGH!
+					CombatVfx.spawn_impact_frame(effects, mid, Color(1.0, 0.90, 0.38), 0.095)
+					_showdown_impact_cd = 9
+					CombatVfx.spawn_ground_shatter(effects, Vector2(mid.x, Balance.FLOOR_Y), Color(1.0, 0.92, 0.45), 1.45)
+					camera_rig.punch_zoom(0.28)
+					hud.flash_screen(Color(1.0, 0.97, 0.72), 0.48)
+					a.clash_fx_cooldown = 14
+					b.clash_fx_cooldown = 14
+					ultimate_showdown_frames = maxi(ultimate_showdown_frames, 72)
 					fighter1.clash_super_armor = true
 					fighter2.clash_super_armor = true
-					hitstop_frames = maxi(hitstop_frames, 8)
+					hitstop_frames = maxi(hitstop_frames, 9)
 				else:
 					hud.flash_screen(Color(1.0, 0.96, 0.65), 0.24)
 				camera_rig.add_shake(1.05 if both_ult else 0.62)
@@ -952,10 +1090,17 @@ func _resolve_projectile_hits() -> void:
 		var hs := target.receive_projectile_hit(p.owner_fighter, p, blocked, sim_frame)
 		p.register_contact()
 		hitstop_frames = maxi(hitstop_frames, hs)
-		camera_rig.add_shake(0.72 if p.is_ultimate else 0.32)
+		camera_rig.add_shake((1.05 if ultimate_showdown_frames > 0 else 0.72) if p.is_ultimate else 0.32)
 		if p.is_ultimate and not blocked:
-			camera_rig.punch_zoom(0.12)
-			if p.knockdown or p.launcher:
+			camera_rig.punch_zoom(0.18 if ultimate_showdown_frames > 0 else 0.12)
+			if ultimate_showdown_frames > 0:
+				var hit_pt := target.sim_pos + Vector2(0, -104)
+				CombatVfx.spawn_shockwave_ring(effects, hit_pt, p.trail_color, 210.0, 0.32, 1.0, 12.0)
+				CombatVfx.spawn_radial_burst(effects, hit_pt, Color(1.0, 0.94, 0.50), 20, 560.0, 0.32)
+				if _showdown_impact_cd <= 0 or p.knockdown or p.launcher:
+					CombatVfx.spawn_impact_frame(effects, hit_pt, p.trail_color, 0.085)
+					_showdown_impact_cd = 9
+			elif p.knockdown or p.launcher:
 				CombatVfx.spawn_impact_frame(effects, target.sim_pos + Vector2(0, -104), p.trail_color, 0.085)
 
 
