@@ -188,6 +188,7 @@ var last_hit_frame := -1
 var _damage_multiplier := 1.0
 var _timing_scale := 1.0
 var _windup_scale := 1.0
+var home_turf_buff: Dictionary = {}
 var _sprite_mat: ShaderMaterial
 var _sprite_flash := 0.0
 var _aura: FighterAura
@@ -438,8 +439,13 @@ func trigger_counter_ultimate() -> void:
 	_start_attack(&"ultimate")
 
 
+func set_home_turf(stage_id: StringName) -> void:
+	home_turf_buff = Balance.home_turf_for(stage_id, data.id) if data != null else {}
+
+
 func is_in_rage() -> bool:
-	return health > 0.0 and health <= max_health * 0.25
+	var thresh := float(home_turf_buff.get("rage_threshold", 0.25))
+	return health > 0.0 and health <= max_health * thresh
 
 
 func is_counter_vulnerable() -> bool:
@@ -887,6 +893,7 @@ func _process_free(bits: int, pressed: int) -> void:
 	var speed := data.walk_speed()
 	if data.id == &"crazy_horse":
 		speed *= 1.10 # Unbroken Wind passive: +10% movement speed!
+	speed *= float(home_turf_buff.get("speed_mult", 1.0))
 	if move_dir != 0 and move_dir != facing:
 		speed *= Balance.BACKWALK_SCALE
 	sim_vel.x = float(move_dir) * speed
@@ -907,6 +914,7 @@ func _start_dash(dir: int, is_rush_cancel: bool = false) -> void:
 		speed *= 1.10 # Unbroken Wind passive
 	elif data.id == &"simo_hayha" and dir != facing:
 		speed *= 1.22 # Arctic Snow-Step backdash creates sniper space!
+	speed *= float(home_turf_buff.get("speed_mult", 1.0)) * float(home_turf_buff.get("dash_mult", 1.0))
 	sim_vel.x = float(dir) * speed
 	hurtbox.set_crouching(false)
 	state_machine.force(StateMachine.State.DASH)
@@ -980,6 +988,7 @@ func _process_dash(bits: int, pressed: int) -> void:
 		dash_mult *= 1.10
 	elif data.id == &"simo_hayha" and dash_dir != facing:
 		dash_mult *= 1.22
+	dash_mult *= float(home_turf_buff.get("speed_mult", 1.0)) * float(home_turf_buff.get("dash_mult", 1.0))
 	sim_vel.x = float(dash_dir) * base_speed * dash_mult
 	dash_frames -= 1
 	if dash_frames <= 0:
@@ -1433,7 +1442,8 @@ func _start_attack(attack: StringName) -> void:
 		_play(&"whoosh_special")
 		ultimate_triggered.emit(self)
 	elif Balance.SKILL_COOLDOWNS.has(attack):
-		skill_cooldowns[attack] = Balance.SKILL_COOLDOWNS[attack]
+		var cd_mult := float(home_turf_buff.get("cd_mult", 1.0))
+		skill_cooldowns[attack] = maxi(18, roundi(float(Balance.SKILL_COOLDOWNS[attack]) * cd_mult))
 		if data.id == &"simo_hayha":
 			# Shared 40f (0.67s) bolt-action cycle across Simo's other rifle skills so he can't chain 5 shots nonstop!
 			for sk in skill_cooldowns:
@@ -1819,6 +1829,17 @@ func _step_ultimate_choreography() -> void:
 				sim_vel.x = move_toward(sim_vel.x, 0.0, 1200.0 * Balance.DT)
 			elif f == 15:
 				sim_vel = Vector2(dir * 580.0, 480.0)
+		&"crazy_horse":
+			# Warrior's Charge: blazing low Plains sprint burst -> soaring war-club uppercut -> meteor slam!
+			if f <= 8:
+				sim_vel.x = dir * 740.0
+			elif f == 9:
+				sim_vel = Vector2(dir * 420.0, -540.0)
+				grounded = false
+			elif f == 17:
+				sim_vel = Vector2(dir * 260.0, 860.0)
+			elif grounded:
+				_apply_friction()
 		_:
 			# Nai Khanom Tom: relentless 3-beat advancing blitz -> soaring Flying Tiger-Knee!
 			if f == 1 or f == 7 or f == 13:
@@ -1978,11 +1999,14 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 		if data.id == &"leonidas":
 			chip_mult *= 0.65 # Spartan Phalanx passive: -35% chip damage taken!
 			_riposte_frames = 96
+		var guard_mult := float(home_turf_buff.get("guard_mult", 1.0))
+		if guard_mult > 1.0:
+			chip_mult /= guard_mult
 		damage = raw_damage * chip_mult
 		attacker.register_chip_dealt(damage, sim_frame)
 		attacker.on_hit_confirmed(true) # Enable genuine AAA blockstrings (Light -> Heavy -> Skill on block!)
 		attacker.add_meter(Balance.METER_GAIN_BLOCKED_ATTACKER)
-		add_meter(Balance.METER_GAIN_BLOCKED_DEFENDER * (1.40 if data.id == &"leonidas" else 1.0))
+		add_meter(Balance.METER_GAIN_BLOCKED_DEFENDER * (1.40 if data.id == &"leonidas" else 1.0) * guard_mult)
 		hitstop = maxi(3, hitstop - 1)
 	else:
 		combo_taken += 1
@@ -2253,6 +2277,8 @@ func register_chip_dealt(damage: float, sim_frame: int) -> void:
 
 func add_meter(amount: float) -> void:
 	var mult := 1.20 if (data != null and data.id == &"ragnar" and _berserker_active and amount > 0.0) else 1.0
+	if amount > 0.0:
+		mult *= float(home_turf_buff.get("meter_mult", 1.0))
 	meter = minf(meter + amount * mult, Balance.METER_MAX)
 	meter_changed.emit(self, meter)
 
@@ -2317,6 +2343,9 @@ func apply_offensive_passive_mult(move_name: StringName, is_precision: bool, com
 				_tempest_frames = 0
 				mult *= 1.12
 				_emit_passive("TEMPEST FLOW!", Color(0.38, 0.86, 1.0))
+	mult *= float(home_turf_buff.get("damage_mult", 1.0))
+	if is_ult or move_name in HEAVY_FAMILY or Balance.SKILL_COOLDOWNS.has(move_name):
+		mult *= float(home_turf_buff.get("heavy_damage_mult", 1.0))
 	return mult
 
 

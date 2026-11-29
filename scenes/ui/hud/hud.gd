@@ -6,6 +6,7 @@ extends CanvasLayer
 ## and the 0.90 s Ultimate side cut-in (Section 8).
 
 const GAUGE_SHADER := preload("res://scenes/ui/hud/hud_gauge.gdshader")
+const HOME_TURF_BADGE_TEX := preload("res://assets/sprites/ui/home_turf_badge.png")
 const BAR_WIDTH := 464.0
 const P1_COLOR := Color(0.96, 0.93, 0.86)
 const P2_COLOR := Color(0.96, 0.93, 0.86)
@@ -47,6 +48,8 @@ var _meter_mats: Array[ShaderMaterial] = []
 var _trail_tweens: Array = [null, null]
 var _flash_hp_tweens: Array = [null, null]
 var _rage_labels: Array[Label] = []
+var _home_turf_boxes: Array[HBoxContainer] = []
+var _home_turf_labels: Array[Label] = []
 var _portrait_textures: Array[TextureRect] = []
 var _hud_chrome: HudChrome
 var _screen_flash: ColorRect
@@ -125,12 +128,13 @@ func _exit_tree() -> void:
 		GameState.match_started.disconnect(_on_match_started)
 
 
-func _on_match_started(_stage: StringName, p1: WarriorData, opponent: WarriorData) -> void:
+func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorData) -> void:
 	_rounds_won = [0, 0]
 	_health_low = [false, false]
 	_meter_ready = [false, false]
 	_timer_low = false
 	_max_health = [float(p1.max_health), float(GameState.opponent_max_health())]
+	var fighters_data: Array[WarriorData] = [p1, opponent]
 	for i in 2:
 		var bar: TextureProgressBar = health_bars[i]
 		bar.max_value = _max_health[i]
@@ -147,6 +151,11 @@ func _on_match_started(_stage: StringName, p1: WarriorData, opponent: WarriorDat
 		_update_markers(i)
 		(_combo_plates[i] as Control).visible = false
 		_rage_labels[i].visible = false
+		var turf: Dictionary = Balance.home_turf_for(stage_id, fighters_data[i].id)
+		var has_turf := not turf.is_empty()
+		_home_turf_boxes[i].visible = has_turf
+		if has_turf:
+			_home_turf_labels[i].text = "HOME TURF  •  %s" % String(turf.get("desc", "")).to_upper()
 	_sync_chrome_state()
 	_set_portrait_medallion(0, p1)
 	_set_portrait_medallion(1, opponent)
@@ -810,6 +819,44 @@ func _build_shader_gauges(i: int) -> void:
 	rage.add_theme_constant_override("outline_size", 5)
 	root.add_child(rage)
 	_rage_labels.append(rage)
+
+	var turf_box := HBoxContainer.new()
+	turf_box.name = "HomeTurfBadge%d" % (i + 1)
+	turf_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	turf_box.visible = false
+	turf_box.add_theme_constant_override("separation", 5)
+	turf_box.offset_top = 80.0
+	turf_box.offset_bottom = 100.0
+	if i == 0:
+		turf_box.offset_left = 102.0
+		turf_box.offset_right = 468.0
+		turf_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	else:
+		turf_box.offset_left = 812.0
+		turf_box.offset_right = 1178.0
+		turf_box.alignment = BoxContainer.ALIGNMENT_END
+	var badge_icon := TextureRect.new()
+	badge_icon.texture = HOME_TURF_BADGE_TEX
+	badge_icon.custom_minimum_size = Vector2(20.0, 20.0)
+	badge_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	badge_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var turf_lbl := Label.new()
+	turf_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	turf_lbl.add_theme_font_size_override("font_size", 12)
+	turf_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.36))
+	turf_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.04, 1.0))
+	turf_lbl.add_theme_constant_override("outline_size", 5)
+	if i == 0:
+		turf_box.add_child(badge_icon)
+		turf_box.add_child(turf_lbl)
+	else:
+		turf_box.add_child(turf_lbl)
+		turf_box.add_child(badge_icon)
+	root.add_child(turf_box)
+	_home_turf_boxes.append(turf_box)
+	_home_turf_labels.append(turf_lbl)
 
 
 func _build_portrait_medallion(i: int) -> void:

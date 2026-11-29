@@ -1656,21 +1656,82 @@ func processFXSheets(entries: [ManifestEntry], rootDir: String) {
     print("OK FX: processed \(fxEntries.count) FX sheets -> assets/sprites/fx/")
 }
 
+func processUIIcons(entries: [ManifestEntry], rootDir: String) {
+    let uiEntries = entries.filter { $0.champion == "ui" }
+    let outDir = "\(rootDir)/assets/sprites/ui"
+    try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+
+    let sizes: [String: Int] = [
+        "lock_crest_pixel": 64,
+        "home_turf_badge": 48,
+    ]
+
+    for entry in uiEntries {
+        let srcPath = "\(rootDir)/art_source/sprites/\(entry.file)"
+        guard var img = loadRGBA(path: srcPath) else { continue }
+        removeBackground(&img)
+        var minX = img.width, minY = img.height, maxX = -1, maxY = -1
+        for y in 0..<img.height {
+            for x in 0..<img.width {
+                if img.pixels[(y * img.width + x) * 4 + 3] > 24 {
+                    if x < minX { minX = x }
+                    if x > maxX { maxX = x }
+                    if y < minY { minY = y }
+                    if y > maxY { maxY = y }
+                }
+            }
+        }
+        guard maxX >= minX, maxY >= minY else { continue }
+        let target = sizes[entry.animation] ?? 64
+        let cropW = maxX - minX + 1
+        let cropH = maxY - minY + 1
+        let inner = Double(target - 4)
+        let scale = min(inner / Double(cropW), inner / Double(cropH))
+        let outW = max(1, Int(round(Double(cropW) * scale)))
+        let outH = max(1, Int(round(Double(cropH) * scale)))
+        let offX = (target - outW) / 2
+        let offY = (target - outH) / 2
+        let inv = 1.0 / scale
+        var dst = RGBAImage(width: target, height: target, pixels: [UInt8](repeating: 0, count: target * target * 4))
+        for ty in 0..<outH {
+            let sy = min(maxY, minY + Int(Double(ty) * inv))
+            for tx in 0..<outW {
+                let sx = min(maxX, minX + Int(Double(tx) * inv))
+                let sp = (sy * img.width + sx) * 4
+                let a = img.pixels[sp + 3]
+                if a > 0 {
+                    let dp = ((offY + ty) * target + (offX + tx)) * 4
+                    dst.pixels[dp] = img.pixels[sp]
+                    dst.pixels[dp + 1] = img.pixels[sp + 1]
+                    dst.pixels[dp + 2] = img.pixels[sp + 2]
+                    dst.pixels[dp + 3] = a
+                }
+            }
+        }
+        let pngPath = "\(outDir)/\(entry.animation).png"
+        _ = savePNG(image: dst, path: pngPath)
+    }
+    print("OK UI: processed \(uiEntries.count) UI icons -> assets/sprites/ui/")
+}
+
 // --- Main ---
 let rootDir = FileManager.default.currentDirectoryPath
 let manifest = parseManifest(path: "\(rootDir)/art_source/sprites/manifest.csv")
 let args = Array(CommandLine.arguments.dropFirst())
-if args.contains("fx") {
+if args.contains("fx") || args.contains("all") {
     processFXSheets(entries: manifest, rootDir: rootDir)
 }
-let filtered = args.filter { $0 != "fx" }
+if args.contains("ui") || args.contains("all") {
+    processUIIcons(entries: manifest, rootDir: rootDir)
+}
+let filtered = args.filter { $0 != "fx" && $0 != "ui" }
 let targets: [String]
-if filtered.isEmpty && args.contains("fx") {
+if filtered.isEmpty && (args.contains("fx") || args.contains("ui")) {
     targets = []
 } else if filtered.isEmpty || filtered.contains("playable") {
-    targets = ["leonidas", "caesar", "ragnar", "musashi", "lapulapu", "simo", "naikhanomtom", "zeus"]
+    targets = ["leonidas", "caesar", "ragnar", "musashi", "lapulapu", "simo", "naikhanomtom", "crazyhorse", "zeus"]
 } else if filtered.contains("all") {
-    targets = ["leonidas", "caesar", "ragnar", "musashi", "lapulapu", "simo", "naikhanomtom", "zeus", "thor", "susanoo", "anubis"]
+    targets = ["leonidas", "caesar", "ragnar", "musashi", "lapulapu", "simo", "naikhanomtom", "crazyhorse", "zeus", "thor", "susanoo", "anubis"]
 } else {
     targets = filtered
 }

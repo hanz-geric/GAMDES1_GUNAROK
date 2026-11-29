@@ -419,6 +419,82 @@ const CHAMPION_PASSIVES := {
 	&"anubis": {"name": "SCALES OF MA'AT", "desc": "Siphons 14% of unblocked Skill & Ultimate damage as HP"},
 }
 
+# Home-Turf Map Advantage: every champion gains a signature battlefield buff on their homeland!
+const STAGE_HOME_TURF := {
+	&"ancient_arena": {
+		"champions": [&"leonidas", &"julius_caesar"],
+		"tag": "HOME TURF",
+		"desc": "+8% Damage & Guard Poise",
+		"damage_mult": 1.08,
+		"guard_mult": 1.15,
+	},
+	&"mythic_summit": {
+		"champions": [&"zeus"],
+		"tag": "HOME TURF",
+		"desc": "+12% Super Meter Gain",
+		"meter_mult": 1.12,
+	},
+	&"mactan_shore": {
+		"champions": [&"lapu_lapu"],
+		"tag": "HOME TURF",
+		"desc": "+8% Speed & +10% Meter",
+		"speed_mult": 1.08,
+		"meter_mult": 1.10,
+	},
+	&"winter_forest": {
+		"champions": [&"simo_hayha"],
+		"tag": "HOME TURF",
+		"desc": "+8% Damage & -10% Cooldowns",
+		"damage_mult": 1.08,
+		"cd_mult": 0.90,
+	},
+	&"viking_fjord": {
+		"champions": [&"ragnar", &"thor"],
+		"tag": "HOME TURF",
+		"desc": "+8% Heavy/Skill Damage",
+		"heavy_damage_mult": 1.08,
+		"rage_threshold": 0.30,
+	},
+	&"kyoto_shrine": {
+		"champions": [&"musashi", &"susanoo"],
+		"tag": "HOME TURF",
+		"desc": "-15% Cooldowns & +6% Speed",
+		"cd_mult": 0.85,
+		"speed_mult": 1.06,
+	},
+	&"great_plains": {
+		"champions": [&"crazy_horse"],
+		"tag": "HOME TURF",
+		"desc": "+10% Dash & +8% Damage",
+		"dash_mult": 1.10,
+		"damage_mult": 1.08,
+	},
+	&"ayutthaya_ring": {
+		"champions": [&"nai_khanom_tom"],
+		"tag": "HOME TURF",
+		"desc": "+12% Meter & +6% Speed",
+		"meter_mult": 1.12,
+		"speed_mult": 1.06,
+	},
+	&"duat_temple": {
+		"champions": [&"anubis"],
+		"tag": "HOME TURF",
+		"desc": "+12% Meter & +6% Skill Damage",
+		"meter_mult": 1.12,
+		"heavy_damage_mult": 1.06,
+	},
+}
+
+
+static func home_turf_for(stage_id: StringName, warrior_id: StringName) -> Dictionary:
+	if not STAGE_HOME_TURF.has(stage_id):
+		return {}
+	var info: Dictionary = STAGE_HOME_TURF[stage_id]
+	var champs: Array = info.get("champions", [])
+	if warrior_id in champs:
+		return info
+	return {}
+
 # Arcade (GDD Sections 6.1 and II Outcome)
 const ARCADE_CONTINUES := 3
 const SCORE_MATCH_WIN := 1000

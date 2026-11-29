@@ -50,8 +50,40 @@ const STAGES := {
 	&"ancient_arena": {"name": "Ancient Arena", "scene": "res://scenes/stages/stage_1_ancient_arena.tscn"},
 	&"battlefield": {"name": "Battlefield", "scene": "res://scenes/stages/stage_2_battlefield.tscn"},
 	&"mythic_summit": {"name": "Mythic Summit", "scene": "res://scenes/stages/stage_3_mythic_summit.tscn"},
+	&"mactan_shore": {"name": "Mactan Shoreline", "scene": "res://scenes/stages/stage_mactan_shore.tscn"},
+	&"winter_forest": {"name": "Karelian Snowfields", "scene": "res://scenes/stages/stage_winter_forest.tscn"},
+	&"viking_fjord": {"name": "Kattegat Fjord", "scene": "res://scenes/stages/stage_viking_fjord.tscn"},
+	&"kyoto_shrine": {"name": "Ganryujima Shrine", "scene": "res://scenes/stages/stage_kyoto_shrine.tscn"},
+	&"great_plains": {"name": "Black Hills Plains", "scene": "res://scenes/stages/stage_great_plains.tscn"},
+	&"ayutthaya_ring": {"name": "Ayutthaya Temple Ring", "scene": "res://scenes/stages/stage_ayutthaya_ring.tscn"},
+	&"duat_temple": {"name": "Halls of Duat", "scene": "res://scenes/stages/stage_duat_temple.tscn"},
 }
-const STAGE_ORDER := [&"ancient_arena", &"battlefield", &"mythic_summit"]
+const STAGE_ORDER := [
+	&"ancient_arena",
+	&"battlefield",
+	&"mythic_summit",
+	&"mactan_shore",
+	&"winter_forest",
+	&"viking_fjord",
+	&"kyoto_shrine",
+	&"great_plains",
+	&"ayutthaya_ring",
+	&"duat_temple",
+]
+const CHAMPION_HOME_STAGE := {
+	&"leonidas": &"ancient_arena",
+	&"julius_caesar": &"ancient_arena",
+	&"ragnar": &"viking_fjord",
+	&"musashi": &"kyoto_shrine",
+	&"lapu_lapu": &"mactan_shore",
+	&"crazy_horse": &"great_plains",
+	&"simo_hayha": &"winter_forest",
+	&"nai_khanom_tom": &"ayutthaya_ring",
+	&"zeus": &"mythic_summit",
+	&"thor": &"viking_fjord",
+	&"susanoo": &"kyoto_shrine",
+	&"anubis": &"duat_temple",
+}
 const PROGRESS_SAVE_PATH := "user://gunarok_progress.cfg"
 
 var mode := ARCADE
@@ -304,6 +336,9 @@ func current_cpu_tier() -> CpuTier:
 
 func current_stage() -> StringName:
 	if is_arcade():
+		var opp := current_opponent()
+		if opp != null and CHAMPION_HOME_STAGE.has(opp.id):
+			return CHAMPION_HOME_STAGE[opp.id]
 		return LADDER[ladder_step]["stage"]
 	return versus_stage
 
