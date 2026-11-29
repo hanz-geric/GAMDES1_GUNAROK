@@ -264,12 +264,18 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 	# Champion-specific pre-strike Ultimate ignition cinematics (grounded, crisp, zero neon clutter!)
 	match fighter.data.id:
 		&"simo_hayha":
+			# Calm, mechanical: bolt racked, scope locked.  He never raises his voice.
+			AudioManager.play_sfx(&"sfx_simo_aim", -3.0)
 			if fighter.opponent != null:
 				var muzzle := fighter.sim_pos + Vector2(float(fighter.facing) * 86.0, -108.0)
 				var target := fighter.opponent.sim_pos + Vector2(0, -108.0)
 				CombatVfx.spawn_sniper_beam(effects, muzzle, target, Color(1.0, 0.22, 0.22), 0.72, 3.0)
 				CombatVfx.spawn_sniper_reticle(effects, target, Color(1.0, 0.22, 0.22), 0.72)
+		&"julius_caesar":
+			# Royal brass call to arms as the Legion forms up.
+			AudioManager.play_sfx(&"sfx_caesar_royal", -5.0)
 		&"zeus":
+			AudioManager.play_sfx(&"sfx_zeus_charge", -4.0)
 			CombatVfx.spawn_lightning_arc(effects, fighter.sim_pos + Vector2(0, -145), fighter.sim_pos + Vector2(-40, -560), Color(1.0, 0.94, 0.42), 0.48, 7.0, 2)
 		&"leonidas":
 			# Subtle golden bronze aura pulse during ignition (individual spears launch AFTER cut-in!)
@@ -629,15 +635,35 @@ func _play_champion_power_sfx(id: StringName, is_ultimate: bool) -> void:
 	var vol := 1.0 if is_ultimate else -3.5
 	var pitch := 1.0
 	match id:
-		&"nai_khanom_tom": AudioManager.play_sfx(&"sfx_tiger_roar", vol, pitch)
+		# Tiger appears -> full tiger roar + blaze (Ultimate); skill keeps the lighter roar.
+		&"nai_khanom_tom":
+			if is_ultimate and AudioManager.get_sfx_stream(&"sfx_tiger_summon") != null:
+				AudioManager.play_sfx(&"sfx_tiger_summon", 2.0, pitch)
+			else:
+				AudioManager.play_sfx(&"sfx_tiger_roar", vol, pitch)
 		&"crazy_horse": AudioManager.play_sfx(&"sfx_horse_gallop", vol, pitch)
 		&"leonidas": AudioManager.play_sfx(&"sfx_phalanx_spears", vol, pitch)
-		&"julius_caesar": AudioManager.play_sfx(&"sfx_phalanx_spears", vol, pitch)
+		# Legion's March: hobnailed legion stomping in step (royal fanfare already sounded at ignition).
+		&"julius_caesar":
+			if AudioManager.get_sfx_stream(&"sfx_caesar_march") != null:
+				AudioManager.play_sfx(&"sfx_caesar_march", 1.5 if is_ultimate else -7.0, pitch)
+			else:
+				AudioManager.play_sfx(&"sfx_phalanx_spears", vol, pitch)
 		&"musashi": AudioManager.play_sfx(&"sfx_sword_storm", vol, pitch)
 		&"lapu_lapu": AudioManager.play_sfx(&"sfx_tidal_wave", vol, pitch)
 		&"ragnar": AudioManager.play_sfx(&"sfx_viking_warhorn", vol, pitch)
-		&"simo_hayha": AudioManager.play_sfx(&"sfx_sniper_deadeye", vol, pitch)
-		&"zeus": AudioManager.play_sfx(&"sfx_zeus_thunder", vol, pitch)
+		# White Death: cold bolt-action shot + long echo.  No shouting.
+		&"simo_hayha":
+			if is_ultimate and AudioManager.get_sfx_stream(&"sfx_simo_shot") != null:
+				AudioManager.play_sfx(&"sfx_simo_shot", 1.5, pitch)
+			else:
+				AudioManager.play_sfx(&"sfx_sniper_deadeye", vol, pitch)
+		# Thunderbolt of Olympus: three skybolt cracks + rolling thunder.
+		&"zeus":
+			if is_ultimate and AudioManager.get_sfx_stream(&"sfx_zeus_storm") != null:
+				AudioManager.play_sfx(&"sfx_zeus_storm", 2.0, pitch)
+			else:
+				AudioManager.play_sfx(&"sfx_zeus_thunder", vol, pitch)
 		&"thor": AudioManager.play_sfx(&"sfx_thor_mjolnir", vol, pitch)
 		&"susanoo": AudioManager.play_sfx(&"sfx_susanoo_tempest", vol, pitch)
 		&"anubis": AudioManager.play_sfx(&"sfx_anubis_curse", vol, pitch)

@@ -367,7 +367,8 @@ func play_victory() -> void:
 		_clear_chord()
 		_clear_parry_hold()
 		state_machine.force(StateMachine.State.VICTORY)
-		_play_voice(&"voice_victory", 0.0, -1.5)
+		if not _play_champion_voice(&"win", 0.0, -0.5):
+			_play_voice(&"voice_victory", 0.0, -1.5)
 
 
 func can_voluntary_tag() -> bool:
@@ -1526,7 +1527,8 @@ func _start_attack(attack: StringName) -> void:
 		meter = maxf(meter - Balance.ULTIMATE_COST, 0.0)
 		meter_changed.emit(self, meter)
 		_play(&"whoosh_special")
-		_play_voice(&"voice_ult_god" if data.is_boss else &"voice_ult_mortal", 0.0, 0.5)
+		if not _play_champion_voice(&"ult", 0.0, 2.0):
+			_play_voice(&"voice_ult_god" if data.is_boss else &"voice_ult_mortal", 0.0, 0.5)
 		ultimate_triggered.emit(self)
 	elif Balance.SKILL_COOLDOWNS.has(attack):
 		var cd_mult := float(home_turf_buff.get("cd_mult", 1.0))
@@ -3058,12 +3060,28 @@ func _play_voice(key: StringName, jitter: float = 0.0, vol_db: float = -2.0) -> 
 	var stream := _resolve_sound(key)
 	if stream == null:
 		return
-	var base_pitch := float(CHAMPION_VOICE_PITCH.get(data.id, 1.0)) if data != null else 1.0
+	# Per-champion clips ("v_<id>_<kind>") are already cast with their own voice actor,
+	# so they play at natural pitch; the old shared clips are still pitch-shifted per champion.
+	var is_champ_clip := String(key).begins_with("v_")
+	var base_pitch := 1.0
+	if not is_champ_clip and data != null:
+		base_pitch = float(CHAMPION_VOICE_PITCH.get(data.id, 1.0))
 	var target := _voice_audio if _voice_audio != null else audio
 	target.stream = stream
-	target.pitch_scale = clampf(base_pitch + jitter, 0.65, 1.32)
+	target.pitch_scale = clampf(base_pitch + (jitter * 0.5 if is_champ_clip else jitter), 0.65, 1.32)
 	target.volume_db = vol_db
 	target.play()
+
+
+## Plays this fighter's own voice clip of the given kind.  Returns true if the fighter has a
+## dedicated voice set (even when this particular kind is deliberately silent, e.g. Simo's light hits).
+func _play_champion_voice(kind: StringName, jitter: float = 0.0, vol_db: float = -2.0) -> bool:
+	if data == null or not AudioManager.has_champion_voice(data.id):
+		return false
+	var key := AudioManager.champion_voice_key(data.id, kind)
+	if AudioManager.get_sfx_stream(key) != null:
+		_play_voice(key, jitter, vol_db)
+	return true
 
 
 func _play_attack_voice(is_heavy: bool) -> void:
@@ -3074,6 +3092,9 @@ func _play_attack_voice(is_heavy: bool) -> void:
 	var alt := ((_voice_serial / 2) % 2 == 0) if not is_heavy else (_voice_serial % 2 == 0)
 	var jitter := 0.03 if (_voice_serial % 3 == 0) else (-0.02 if (_voice_serial % 3 == 1) else 0.0)
 	var vol := -6.5 if (data != null and data.id == &"simo_hayha" and not is_heavy) else (-2.5 if is_heavy else -5.5)
+	var kind := (&"heavy1" if alt else &"heavy2") if is_heavy else (&"light1" if alt else &"light2")
+	if _play_champion_voice(kind, jitter, vol + (1.5 if is_heavy else 1.0)):
+		return
 	if is_heavy:
 		_play_voice(&"voice_grunt_heavy_1" if alt else &"voice_grunt_heavy_2", jitter, vol)
 	else:
@@ -3083,9 +3104,12 @@ func _play_attack_voice(is_heavy: bool) -> void:
 func _play_hurt_voice(is_heavy: bool) -> void:
 	_voice_serial += 1
 	if health <= 0.0:
-		_play_voice(&"voice_ko", 0.0, 0.5)
+		if not _play_champion_voice(&"ko", 0.0, 0.5):
+			_play_voice(&"voice_ko", 0.0, 0.5)
 		return
 	var jitter := 0.04 if (_voice_serial % 2 == 0) else -0.04
+	if _play_champion_voice(&"hurt_heavy" if is_heavy else &"hurt_light", jitter, -1.0 if is_heavy else -2.5):
+		return
 	_play_voice(&"voice_hurt_heavy" if is_heavy else &"voice_hurt_light", jitter, -1.5 if is_heavy else -3.0)
 
 

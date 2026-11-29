@@ -73,7 +73,26 @@ const DYNAMIC_SFX_PATHS := {
 	&"sfx_ult_clash": "res://assets/audio/sfx/sfx_ult_clash.wav",
 	&"sfx_tag_switch": "res://assets/audio/sfx/sfx_tag_switch.wav",
 	&"sfx_tekken_slowmo": "res://assets/audio/sfx/sfx_tekken_slowmo.wav",
+	# Ultimate signature sounds that match each fighter's ultimate + personality
+	&"sfx_caesar_march": "res://assets/audio/sfx/sfx_caesar_march.wav",
+	&"sfx_caesar_royal": "res://assets/audio/sfx/sfx_caesar_royal.wav",
+	&"sfx_tiger_summon": "res://assets/audio/sfx/sfx_tiger_summon.wav",
+	&"sfx_zeus_charge": "res://assets/audio/sfx/sfx_zeus_charge.wav",
+	&"sfx_zeus_storm": "res://assets/audio/sfx/sfx_zeus_storm.wav",
+	&"sfx_simo_aim": "res://assets/audio/sfx/sfx_simo_aim.wav",
+	&"sfx_simo_shot": "res://assets/audio/sfx/sfx_simo_shot.wav",
 }
+
+## Every champion has their OWN voice actor + lines (assets/audio/voice/<id>_<kind>.wav).
+## Cached as "v_<id>_<kind>".  See tools/voice_spec.py for who says what.
+const CHAMPION_IDS := [
+	&"zeus", &"anubis", &"thor", &"ragnar", &"leonidas", &"susanoo", &"musashi",
+	&"simo_hayha", &"julius_caesar", &"crazy_horse", &"lapu_lapu", &"nai_khanom_tom",
+]
+const VOICE_KINDS := [
+	&"pick", &"ult", &"light1", &"light2", &"heavy1", &"heavy2",
+	&"hurt_light", &"hurt_heavy", &"win", &"ko",
+]
 
 const SFX_VOICES := 12
 
@@ -82,6 +101,8 @@ var _music_player: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _next_voice := 0
 var _music_key: StringName = &""
+var _voiced: Dictionary = {}
+var _pick_player: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -92,6 +113,13 @@ func _ready() -> void:
 		var stream := _load_wav_safe(String(DYNAMIC_SFX_PATHS[key]))
 		if stream != null:
 			_sfx_cache[key] = stream
+	for cid in CHAMPION_IDS:
+		for kind in VOICE_KINDS:
+			var vkey := StringName("v_%s_%s" % [cid, kind])
+			var vstream := _load_wav_safe("res://assets/audio/voice/%s_%s.wav" % [cid, kind])
+			if vstream != null:
+				_sfx_cache[vkey] = vstream
+				_voiced[cid] = true
 
 	_music_player = AudioStreamPlayer.new()
 	_music_player.name = "MusicPlayer"
@@ -146,6 +174,29 @@ func _load_wav_safe(res_path: String) -> AudioStream:
 
 func get_sfx_stream(key: StringName) -> AudioStream:
 	return _sfx_cache.get(key, null) as AudioStream
+
+
+## True when this champion has their own recorded voice set.
+func has_champion_voice(champion_id: StringName) -> bool:
+	return _voiced.has(champion_id)
+
+
+func champion_voice_key(champion_id: StringName, kind: StringName) -> StringName:
+	return StringName("v_%s_%s" % [champion_id, kind])
+
+
+## Character-select "picked!" line.  Cuts off the previous pick line so quick re-picks don't pile up.
+func play_pick_voice(champion_id: StringName) -> void:
+	var stream := get_sfx_stream(champion_voice_key(champion_id, &"pick"))
+	if stream == null:
+		return
+	if _pick_player == null:
+		_pick_player = AudioStreamPlayer.new()
+		_pick_player.name = "PickVoicePlayer"
+		add_child(_pick_player)
+	_pick_player.stream = stream
+	_pick_player.volume_db = 1.5
+	_pick_player.play()
 
 
 func play_music(key: StringName) -> void:
