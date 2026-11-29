@@ -100,6 +100,7 @@ var _stage_textures: Dictionary = {}
 
 func _ready() -> void:
 	warrior_selected.connect(GameState.on_warrior_selected)
+	GameState.dual_keyboard_changed.connect(_on_dual_keyboard_changed)
 	_stage_index = maxi(0, GameState.STAGE_ORDER.find(GameState.versus_stage))
 
 	_backdrop = SelectBackdrop.new()
@@ -112,6 +113,15 @@ func _ready() -> void:
 	_build_stage_overlay()
 	_build_footer()
 	_refresh(true)
+
+
+func _exit_tree() -> void:
+	if GameState.dual_keyboard_changed.is_connected(_on_dual_keyboard_changed):
+		GameState.dual_keyboard_changed.disconnect(_on_dual_keyboard_changed)
+
+
+func _on_dual_keyboard_changed(_active: bool) -> void:
+	_refresh(false)
 
 
 func _build_header_and_vs() -> void:
@@ -882,17 +892,27 @@ func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 					(lbls[s] as Label).visible = true
 
 	_stage_overlay.visible = _picking_stage
+	var dual_kb := GameState.is_dual_keyboard_active()
 	if _picking_stage:
 		_update_stage_preview()
-		_hint_label.text = "LEFT / RIGHT  STAGE     F / K / ENTER  FIGHT     J / ' / BACKSPACE  BACK"
+		if dual_kb:
+			_hint_label.text = "DUAL KEYBOARD  •  A / D STAGE     F / G FIGHT     J / BACKSPACE BACK"
+		else:
+			_hint_label.text = "LEFT / RIGHT  STAGE     F / K / ENTER  FIGHT     J / ' / BACKSPACE  BACK"
 	elif single_pick:
 		_hint_label.text = "WASD / ARROWS  SELECT     F / G / ENTER  FIGHT     BACKSPACE  MAIN MENU"
 	elif GameState.is_training():
 		_hint_label.text = "WASD / ARROWS  CHOOSE %s     F / ENTER  CONFIRM     J / BACKSPACE  BACK" % ("DUMMY" if _locked[0] else "YOUR FIGHTER")
 	elif GameState.is_tag_team():
-		_hint_label.text = "P1: WASD + F/G (J UNDO)   •   P2: ARROWS + K/L (' UNDO)   •   DRAFT 3 WARRIORS EACH!"
+		if dual_kb:
+			_hint_label.text = "DUAL KEYBOARD  •  BOTH P1 & P2: WASD + F/G (J UNDO)  •  DRAFT 3 WARRIORS EACH!"
+		else:
+			_hint_label.text = "P1: WASD + F/G (J UNDO)   •   P2: ARROWS + K/L (' UNDO)   •   DRAFT 3 WARRIORS EACH!"
 	else:
-		_hint_label.text = "P1: WASD + F/G (J BACK)        P2: ARROWS + K/L OR NUM1/2 (' / NUM0 BACK)"
+		if dual_kb:
+			_hint_label.text = "DUAL KEYBOARD ACTIVE  •  BOTH P1 & P2: WASD + F/G (J BACK)"
+		else:
+			_hint_label.text = "P1: WASD + F/G (J BACK)        P2: ARROWS + K/L OR NUM1/2 (' / NUM0 BACK)"
 
 
 func _update_hero_side(i: int, warrior: WarriorData, unlocked: bool, tag_text: String, slide_in: bool) -> void:

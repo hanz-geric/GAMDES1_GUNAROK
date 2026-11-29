@@ -64,6 +64,7 @@ var _desc_label: Label
 var _buttons: Array[Button] = []
 var _blades: Array[MenuBlade] = []
 var _focused_idx := 0
+var _default_footer := ""
 
 @onready var background_tex: TextureRect = $Background
 @onready var logo_tex: TextureRect = $"Gunarok Title"
@@ -80,13 +81,30 @@ var _focused_idx := 0
 
 
 func _ready() -> void:
+	_default_footer = footer_lbl.text
 	_load_stage_textures()
 	_setup_background_and_scrim()
 	_setup_editorial_typography()
 	_setup_tekken_menu_blades()
 	_play_intro_sweep()
+	GameState.dual_keyboard_changed.connect(_on_dual_keyboard_changed)
+	_on_dual_keyboard_changed(GameState.is_dual_keyboard_active())
 	arcade_button.grab_focus.call_deferred()
 	_enable_sounds.call_deferred()
+
+
+func _exit_tree() -> void:
+	if GameState.dual_keyboard_changed.is_connected(_on_dual_keyboard_changed):
+		GameState.dual_keyboard_changed.disconnect(_on_dual_keyboard_changed)
+
+
+func _on_dual_keyboard_changed(active: bool) -> void:
+	if active:
+		footer_lbl.text = "DUAL KEYBOARD ACTIVE   •   BOTH P1 & P2: WASD + F G H J T   •   Q/E TAG"
+		footer_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42, 0.96))
+	else:
+		footer_lbl.text = _default_footer
+		footer_lbl.add_theme_color_override("font_color", Color(0.76, 0.74, 0.70, 0.78))
 
 
 func _load_stage_textures() -> void:

@@ -425,7 +425,10 @@ func _show_intro(p1: WarriorData, opponent: WarriorData) -> void:
 	elif GameState.is_tag_team():
 		intro_title.text = "3V3 TAG BATTLE  •  %s" % GameState.stage_name(GameState.current_stage()).to_upper()
 		intro_name.text = "%s  VS  %s" % [p1.display_name.to_upper(), opponent.display_name.to_upper()]
-		intro_origin.text = "TAG SWITCH:  P1 [Q/E]   •   P2 [\\ / ] / NUM9]"
+		if GameState.is_dual_keyboard_active():
+			intro_origin.text = "DUAL KEYBOARD  •  TAG SWITCH: BOTH P1 & P2 [Q / E]"
+		else:
+			intro_origin.text = "TAG SWITCH:  P1 [Q/E]   •   P2 [\\ / ] / NUM9]"
 	else:
 		intro_title.text = GameState.stage_name(GameState.current_stage()).to_upper()
 		intro_name.text = "%s  VS  %s" % [p1.display_name.to_upper(), opponent.display_name.to_upper()]

@@ -7,6 +7,14 @@ signal screen_requested(screen: StringName)
 signal match_started(stage: StringName, p1: WarriorData, opponent: WarriorData)
 signal run_completed(score: int)
 signal game_over
+signal dual_keyboard_changed(active: bool)
+
+const DUAL_KB_PORT := 47291
+const DUAL_KB_TIMEOUT := 1.5
+const DUAL_KB_BITS := [
+	&"left", &"right", &"jump", &"crouch",
+	&"light", &"heavy", &"seize", &"block", &"ultimate", &"tag",
+]
 
 const ARCADE := 0
 const VERSUS := 1
@@ -114,9 +122,15 @@ var training_dummy_mode := 0 # 0=STAND, 1=BLOCK, 2=JUMP, 3=CPU FIGHT
 var last_result: Dictionary = {}
 var _tiers: Array[CpuTier] = []
 var _survival_rng := RandomNumberGenerator.new()
+var _dual_kb_udp: PacketPeerUDP
+var _dual_kb_active := false
+var _dual_kb_last_seen := -10.0
+var _dual_kb_masks: Array[int] = [0, 0]
+var _dual_kb_saved_keys: Dictionary = {} # StringName -> Array[InputEvent]
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	for path in ROSTER_PATHS:
 		var w := load(path) as WarriorData
 		roster.append(w)
@@ -128,6 +142,112 @@ func _ready() -> void:
 	for step in LADDER:
 		_tiers.append(load(step["tier"]) as CpuTier)
 	_load_progress()
+	_init_dual_keyboard_bridge()
+
+
+func _exit_tree() -> void:
+	if _dual_kb_active:
+		_set_dual_kb_active(false)
+	if _dual_kb_udp != null:
+		_dual_kb_udp.close()
+		_dual_kb_udp = null
+
+
+func _process(_delta: float) -> void:
+	if _dual_kb_udp == null:
+		return
+	var now := Time.get_ticks_msec() * 0.001
+	while _dual_kb_udp.get_available_packet_count() > 0:
+		var pkt: PackedByteArray = _dual_kb_udp.get_packet()
+		if pkt.size() < 10:
+			continue
+		# Magic header "GK2K"
+		if pkt[0] != 71 or pkt[1] != 75 or pkt[2] != 50 or pkt[3] != 75:
+			continue
+		var p1_m := int(pkt[4]) | (int(pkt[5]) << 8)
+		var p2_m := int(pkt[6]) | (int(pkt[7]) << 8)
+		var flags := int(pkt[8]) | (int(pkt[9]) << 8)
+		if (flags & 1) != 0:
+			_dual_kb_last_seen = now
+			if not _dual_kb_active:
+				_set_dual_kb_active(true)
+			_apply_dual_kb_mask(0, p1_m)
+			_apply_dual_kb_mask(1, p2_m)
+		else:
+			if _dual_kb_active:
+				_set_dual_kb_active(false)
+	if _dual_kb_active and (now - _dual_kb_last_seen) > DUAL_KB_TIMEOUT:
+		_set_dual_kb_active(false)
+
+
+func _init_dual_keyboard_bridge() -> void:
+	_dual_kb_udp = PacketPeerUDP.new()
+	var err := _dual_kb_udp.bind(DUAL_KB_PORT, "127.0.0.1")
+	if err != OK:
+		_dual_kb_udp.close()
+		_dual_kb_udp = null
+
+
+func _set_dual_kb_active(active: bool) -> void:
+	if active == _dual_kb_active:
+		return
+	if active:
+		_dual_kb_saved_keys.clear()
+		for side in 2:
+			var prefix := "p1_" if side == 0 else "p2_"
+			for suffix in DUAL_KB_BITS:
+				var act := StringName(prefix + String(suffix))
+				if not InputMap.has_action(act):
+					continue
+				var kept: Array[InputEvent] = []
+				for ev in InputMap.action_get_events(act):
+					if ev is InputEventKey:
+						kept.append(ev)
+				if not kept.is_empty():
+					_dual_kb_saved_keys[act] = kept
+					for kev in kept:
+						InputMap.action_erase_event(act, kev)
+		_dual_kb_masks = [0, 0]
+		_dual_kb_active = true
+		dual_keyboard_changed.emit(true)
+	else:
+		_apply_dual_kb_mask(0, 0)
+		_apply_dual_kb_mask(1, 0)
+		for act_key in _dual_kb_saved_keys.keys():
+			var act: StringName = act_key
+			if not InputMap.has_action(act):
+				continue
+			var saved: Array = _dual_kb_saved_keys[act]
+			for kev in saved:
+				var ev := kev as InputEvent
+				if ev != null and not InputMap.action_has_event(act, ev):
+					InputMap.action_add_event(act, ev)
+		_dual_kb_saved_keys.clear()
+		_dual_kb_active = false
+		dual_keyboard_changed.emit(false)
+
+
+func _apply_dual_kb_mask(side: int, new_mask: int) -> void:
+	var prev: int = _dual_kb_masks[side]
+	if new_mask == prev:
+		return
+	var changed := prev ^ new_mask
+	_dual_kb_masks[side] = new_mask
+	var prefix := "p1_" if side == 0 else "p2_"
+	for bit_i in DUAL_KB_BITS.size():
+		var bit := 1 << bit_i
+		if (changed & bit) == 0:
+			continue
+		var pressed := (new_mask & bit) != 0
+		var ev := InputEventAction.new()
+		ev.action = StringName(prefix + String(DUAL_KB_BITS[bit_i]))
+		ev.pressed = pressed
+		ev.strength = 1.0 if pressed else 0.0
+		Input.parse_input_event(ev)
+
+
+func is_dual_keyboard_active() -> bool:
+	return _dual_kb_active
 
 
 func _load_progress() -> void:
