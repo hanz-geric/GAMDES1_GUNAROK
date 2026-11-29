@@ -134,8 +134,8 @@ static func spawn_energy_pillar(
 	width: float = 95.0,
 	dur: float = 0.28
 ) -> CombatVfx:
-	# Crisp tapered ink-and-force shock-geyser (NO cheap neon laser rectangles!)
-	var fx := _make(parent, pos, Kind.ENERGY_PILLAR, col, dur, 7, false)
+	# Crisp tapered ink-and-force shock-geyser (behind Fighters & Hero Ult FX so sprites stay 100% visible!)
+	var fx := _make(parent, pos, Kind.ENERGY_PILLAR, col, dur, 0, false)
 	fx._radius = width
 	for i in 12:
 		fx._particles.append({
@@ -154,9 +154,10 @@ static func spawn_impact_frame(
 	accent_col: Color = Color(0.95, 0.22, 0.16),
 	dur: float = 0.075
 ) -> CombatVfx:
-	# Authentic 2-to-4-frame high-contrast B&W anime/manga IMPACT FRAME!
-	# Stark ink-black & crisp white radial manga speed needles converging on the exact hit point.
-	var fx := _make(parent, focus_pos, Kind.IMPACT_FRAME, accent_col, dur, 12, false)
+	# Authentic 2-stage B&W anime/manga IMPACT FRAME!
+	# Layered at z=0 inside Effects (global -1, right BEHIND Fighters & Hero Ult FX!) so the entire
+	# backdrop flashes stark black/white with manga speed needles while sprites & Tiger/Mustang stay 100% clear!
+	var fx := _make(parent, focus_pos, Kind.IMPACT_FRAME, accent_col, dur, 0, false)
 	fx._radius = 220.0
 	for i in 28:
 		var ang := (float(i) / 28.0) * TAU + fx._rng.randf_range(-0.04, 0.04)
@@ -178,8 +179,8 @@ static func spawn_shockwave_ring(
 	tilt_y: float = 1.0,
 	thickness: float = 7.0
 ) -> CombatVfx:
-	# Clean single high-contrast force ring (never blinding multi-ring neon!)
-	var fx := _make(parent, pos, Kind.SHOCKWAVE_RING, col, dur, 6, false)
+	# Clean single high-contrast force ring (behind Fighters & Hero Ult FX so explosions frame them cleanly!)
+	var fx := _make(parent, pos, Kind.SHOCKWAVE_RING, col, dur, 0, false)
 	fx._radius = max_radius
 	fx._tilt_y = tilt_y
 	fx._thickness = thickness
@@ -194,7 +195,7 @@ static func spawn_ground_shatter(
 	dur: float = 0.48
 ) -> CombatVfx:
 	# Sleek, perspective-grounded AAA impact crater + radial floor rays + crisp flying shard streaks!
-	var fx := _make(parent, pos, Kind.GROUND_SHATTER, col, dur, 4, true)
+	var fx := _make(parent, pos, Kind.GROUND_SHATTER, col, dur, 0, true)
 	fx._radius = 128.0 * scale_mult
 	# 10 clean, symmetrical perspective-flattened ground fracture rays (NO wanky spaghetti!)
 	for c in 10:
@@ -259,7 +260,7 @@ static func spawn_lightning_arc(
 	thickness: float = 7.0,
 	branches: int = 3
 ) -> CombatVfx:
-	var fx := _make(parent, Vector2.ZERO, Kind.LIGHTNING_ARC, col, dur, 7, true)
+	var fx := _make(parent, Vector2.ZERO, Kind.LIGHTNING_ARC, col, dur, 0, true)
 	fx._p_from = p_from
 	fx._p_to = p_to
 	fx._thickness = thickness
@@ -312,7 +313,7 @@ static func spawn_radial_burst(
 	speed: float = 460.0,
 	dur: float = 0.34
 ) -> CombatVfx:
-	var fx := _make(parent, pos, Kind.RADIAL_BURST, col, dur, 7, true)
+	var fx := _make(parent, pos, Kind.RADIAL_BURST, col, dur, 0, true)
 	for i in count:
 		var ang := (float(i) / float(maxi(1, count))) * TAU + fx._rng.randf_range(-0.18, 0.18)
 		var spd := speed * fx._rng.randf_range(0.45, 1.25)

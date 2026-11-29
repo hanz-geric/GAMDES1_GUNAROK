@@ -219,11 +219,12 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 		hud.play_dual_ultimate_cutin(fighter1, fighter2)
 		var mid := (fighter1.sim_pos + fighter2.sim_pos) * 0.5 + Vector2(0, -110)
 		CombatVfx.spawn_impact_frame(effects, mid, Color(1.0, 0.88, 0.34), 0.11)
+		_showdown_impact_cd = 10
 		CombatVfx.spawn_shockwave_ring(effects, mid, fighter1.data.accent_color, 340.0, 0.48, 1.0, 16.0)
 		CombatVfx.spawn_shockwave_ring(effects, mid, fighter2.data.accent_color, 260.0, 0.42, 1.0, 12.0)
 		CombatVfx.spawn_lightning_arc(effects, mid + Vector2(-130, -90), mid + Vector2(130, 90), Color(1.0, 0.96, 0.55), 0.48, 11.0, 4)
 		CombatVfx.spawn_lightning_arc(effects, mid + Vector2(-130, 90), mid + Vector2(130, -90), Color(1.0, 0.42, 0.24), 0.46, 10.0, 4)
-		CombatVfx.spawn_radial_burst(effects, mid, Color(1.0, 0.94, 0.46), 36, 720.0, 0.48)
+		CombatVfx.spawn_radial_burst(effects, mid, Color(1.0, 0.94, 0.46), 34, 700.0, 0.46)
 		CombatVfx.spawn_ground_shatter(effects, Vector2(mid.x, Balance.FLOOR_Y), Color(1.0, 0.88, 0.42), 1.45)
 		return
 
@@ -231,9 +232,9 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 	_dual_cutin_active = false
 	cutin_frames = Balance.CUTIN_FRAMES
 	# Cinematic camera zoom right onto the caster during the cut-in flash!
-	camera_rig.focus_on(fighter, 0.85, 1.38)
+	camera_rig.focus_on(fighter, 0.85, 1.46)
 	camera_rig.add_shake(0.68)
-	hud.flash_screen(fighter.data.accent_color, 0.36)
+	hud.flash_screen(fighter.data.accent_color, 0.24)
 	hud.play_ultimate_cutin(fighter)
 
 
@@ -746,22 +747,39 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					 "launch_slash": true, "launch_pillar": is_finisher, "impact_shatter": is_finisher})
 
 		&"leonidas":
-			# PHALANX CHARGE (Melee/Rush Type — blazing bronze Spartan phalanx spear volleys tracking Leonidas!):
+			# PHALANX CHARGE (2-Stage Spartan Charge + Diving Bronze Meteor Spear Impale!):
+			# Waves 1 & 2 surge straight ahead during Leonidas's grounded sprint;
+			# Wave 3 dives diagonally downward at 32 deg synced to his mid-air leap!
 			attacker.hitbox.deactivate()
 			attacker.sim_vel.x = dir * 610.0
-			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 14)
-			for i in 3:
-				var is_finisher := (i == 2)
-				_spawn_travel(attacker, "res://assets/sprites/fx/leonidas_phalanx_spears_frames.tres",
-					attacker.sim_pos + Vector2(dir * 34.0, -100.0),
-					Vector2(dir * 680.0, 0.0), Vector2(175, 160), 16.0 if not is_finisher else 24.0, &"ultimate",
-					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(36.0, -100.0),
-					 "scale": 2.25 if is_finisher else 1.85, "delay_frames": i * 6, "life_frames": 30,
-					 "knockdown": is_finisher, "hitstun": 28,
-					 "tint": Color(1.0, 0.78, 0.30) if is_finisher else Color(1.0, 0.90, 0.55),
-					 "trail_type": &"dust", "trail_color": Color(0.96, 0.76, 0.26),
-					 "launch_spear": true, "launch_pillar": is_finisher, "impact_shatter": is_finisher})
+			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 12)
+			# Wave 1: Grounded Spartan Phalanx spear thrust volley
+			_spawn_travel(attacker, "res://assets/sprites/fx/leonidas_phalanx_spears_frames.tres",
+				attacker.sim_pos + Vector2(dir * 72.0, -102.0),
+				Vector2(dir * 600.0, 0.0), Vector2(180, 150), 15.0, &"ultimate",
+				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": false,
+				 "follow_owner_on_delay": true, "spawn_offset": Vector2(72.0, -102.0),
+				 "scale": 2.15, "delay_frames": 0, "life_frames": 24,
+				 "knockdown": false, "hitstun": 28, "tint": Color.WHITE,
+				 "trail_type": &"dust", "trail_color": Color(0.96, 0.76, 0.26), "launch_spear": true})
+			# Wave 2: Surging high phalanx volley
+			_spawn_travel(attacker, "res://assets/sprites/fx/leonidas_phalanx_spears_frames.tres",
+				attacker.sim_pos + Vector2(dir * 76.0, -112.0),
+				Vector2(dir * 650.0, 0.0), Vector2(185, 155), 16.0, &"ultimate",
+				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": false,
+				 "follow_owner_on_delay": true, "spawn_offset": Vector2(76.0, -112.0),
+				 "scale": 2.28, "delay_frames": 7, "life_frames": 24,
+				 "knockdown": false, "hitstun": 28, "tint": Color.WHITE,
+				 "trail_type": &"dust", "trail_color": Color(0.96, 0.76, 0.26)})
+			# Wave 3: Leaping Spartan Meteor Spear Dive synced to his mid-air slam!
+			_spawn_travel(attacker, "res://assets/sprites/fx/leonidas_phalanx_spears_frames.tres",
+				attacker.sim_pos + Vector2(dir * 58.0, -78.0),
+				Vector2(dir * 520.0, 320.0), Vector2(205, 175), 25.0, &"ultimate",
+				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": false,
+				 "follow_owner_on_delay": true, "spawn_offset": Vector2(58.0, -78.0),
+				 "scale": 2.55, "rotation_deg": 30.0, "delay_frames": 15, "life_frames": 25,
+				 "knockdown": true, "hitstun": 30, "tint": Color.WHITE,
+				 "trail_type": &"dust", "trail_color": Color(1.0, 0.80, 0.28), "impact_shatter": true})
 
 		&"ragnar":
 			# VALHALLA'S CALL (Brutal 3-Hit Berserker Combo Ultimate -> SKY-LAUNCH COMBO EXTENDER!):
@@ -879,43 +897,47 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 
 		&"crazy_horse":
 			# WARRIOR'S CHARGE (Plains Spirit Mustang Sprint -> Soaring War-Club Uppercut -> Meteor Slam!):
+			# Crisp full-saturation pixel-art Mustang surging ahead of Crazy Horse's moving body!
 			attacker.hitbox.deactivate()
 			attacker.sim_vel.x = dir * 680.0
-			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 14)
+			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 12)
 			for i in 3:
 				var is_finisher := (i == 2)
-				var sy := -96.0 if i == 0 else (-114.0 if i == 1 else -88.0)
+				var sy := -98.0 if i == 0 else (-118.0 if i == 1 else -92.0)
 				_spawn_travel(attacker, "res://assets/sprites/fx/crazyhorse_spirit_charge_frames.tres",
-					attacker.sim_pos + Vector2(dir * 38.0, sy),
-					Vector2(dir * (620.0 if not is_finisher else 460.0), 0.0), Vector2(195, 175),
+					attacker.sim_pos + Vector2(dir * 72.0, sy),
+					Vector2(dir * (620.0 if not is_finisher else 480.0), 0.0), Vector2(195, 175),
 					14.0 if not is_finisher else 22.0, &"ultimate",
-					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
-					 "follow_owner_on_delay": true, "floor_locked": is_finisher, "spawn_offset": Vector2(40.0, sy),
-					 "scale": 2.45 if is_finisher else 1.95, "delay_frames": i * 6 + (2 if is_finisher else 0),
-					 "life_frames": 28, "knockdown": is_finisher, "hitstun": 30,
-					 "tint": Color(1.0, 0.92, 0.66) if is_finisher else Color(0.96, 0.96, 1.0),
+					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": false,
+					 "follow_owner_on_delay": true, "floor_locked": is_finisher, "spawn_offset": Vector2(74.0, sy),
+					 "scale": 2.65 if is_finisher else 2.20, "delay_frames": i * 6 + (2 if is_finisher else 0),
+					 "life_frames": 38, "knockdown": is_finisher, "hitstun": 30,
+					 "tint": Color.WHITE,
 					 "trail_type": &"dust", "trail_color": Color(0.96, 0.88, 0.62),
-					 "launch_slash": true, "launch_pillar": is_finisher, "impact_shatter": is_finisher})
+					 "impact_shatter": is_finisher})
 
 		_:
-			# NAI KHANOM TOM (Ten Champions Flurry — advancing Muay Boran blitz -> Blazing Tiger-Aura Finisher!):
+			# NAI KHANOM TOM (Ten Champions Flurry — advancing Muay Boran blitz -> Blazing Golden Tiger Roar!):
+			# Keeps Nai's sprite silhouette clean on quick flurry punches, then unleashes the roaring Tiger cleanly ahead!
 			attacker.hitbox.deactivate()
 			attacker.sim_vel.x = dir * 540.0
 			for i in 7:
 				var is_finisher := (i == 6)
-				var y_var := -118.0 + float(i % 3) * 24.0
-				var col := Color(1.0, 0.68, 0.24) if is_finisher else Color(0.98, 0.84, 0.30)
-				var fx_res := "res://assets/sprites/fx/naikhanomtom_tiger_aura_frames.tres" if is_finisher else "res://assets/sprites/fx/hit_spark_heavy_frames.tres"
+				var is_tiger := (i == 3 or is_finisher)
+				var y_var := -108.0 if is_tiger else (-116.0 + float(i % 3) * 20.0)
+				var col := Color.WHITE if is_tiger else Color(0.98, 0.84, 0.30)
+				var fx_res := "res://assets/sprites/fx/naikhanomtom_tiger_aura_frames.tres" if is_tiger else "res://assets/sprites/fx/hit_spark_light_frames.tres"
 				_spawn_travel(attacker, fx_res,
-					attacker.sim_pos + Vector2(dir * 36.0, y_var),
-					Vector2(dir * 420.0, 0.0), Vector2(175, 165) if is_finisher else Vector2(158, 152),
+					attacker.sim_pos + Vector2(dir * (70.0 if is_tiger else 52.0), y_var),
+					Vector2(dir * (480.0 if is_tiger else 390.0), 0.0), Vector2(175, 165) if is_finisher else Vector2(158, 152),
 					6.5 if not is_finisher else 16.0, &"ultimate",
-					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(38.0, y_var),
-					 "scale": 2.55 if is_finisher else 1.70, "delay_frames": i * 3, "life_frames": 26 if is_finisher else 20,
+					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": not is_tiger,
+					 "follow_owner_on_delay": true, "spawn_offset": Vector2(72.0 if is_tiger else 54.0, y_var),
+					 "scale": (2.65 if is_finisher else 2.15) if is_tiger else 1.18,
+					 "delay_frames": i * 3, "life_frames": 38 if is_tiger else 16,
 					 "knockdown": is_finisher, "hitstun": 26, "tint": col,
-					 "trail_type": &"dust", "trail_color": col,
-					 "launch_pillar": is_finisher, "impact_shatter": is_finisher})
+					 "trail_type": &"dust", "trail_color": Color(1.0, 0.68, 0.24),
+					 "impact_shatter": is_finisher})
 
 	# OVERDRIVE SHOWDOWN ENHANCEMENT! During an Ultimate Clash, BOTH fighters unleash
 	# an AWAKENED, massively stronger version of their Ultimate with bonus waves & anime Impact Frames!
@@ -927,15 +949,15 @@ func _spawn_overdrive_clash_bonus(attacker: Fighter) -> void:
 	var id := attacker.data.id
 	var dir := float(attacker.facing)
 	var col := attacker.data.accent_color
-	var origin := attacker.sim_pos + Vector2(dir * 40.0, -106.0)
+	var origin := attacker.sim_pos + Vector2(dir * 52.0, -106.0)
 	camera_rig.add_shake(1.15)
 	camera_rig.punch_zoom(0.22)
 	CombatVfx.spawn_shockwave_ring(effects, origin, Color(1.0, 0.92, 0.44), 310.0, 0.44, 1.0, 14.0)
 	CombatVfx.spawn_lightning_arc(effects, origin + Vector2(-95, -80), origin + Vector2(95, 80), col, 0.40, 10.0, 4)
 	CombatVfx.spawn_radial_burst(effects, origin, Color(1.0, 0.94, 0.52), 28, 660.0, 0.42)
 	if _showdown_impact_cd <= 0:
-		CombatVfx.spawn_impact_frame(effects, origin, col, 0.085)
-		_showdown_impact_cd = 9
+		CombatVfx.spawn_impact_frame(effects, origin, col, 0.09)
+		_showdown_impact_cd = 10
 
 	match id:
 		&"zeus":
@@ -983,12 +1005,12 @@ func _spawn_overdrive_clash_bonus(attacker: Fighter) -> void:
 		&"leonidas":
 			for k in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/leonidas_phalanx_spears_frames.tres",
-					attacker.sim_pos + Vector2(dir * 42.0, -100.0), Vector2(dir * 820.0, 0.0), Vector2(220, 185), 14.0, &"ultimate",
-					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(42.0, -100.0),
-					 "scale": 2.75, "delay_frames": 15 + k * 6, "life_frames": 32, "knockdown": k == 1, "hitstun": 30,
-					 "tint": Color(1.0, 0.80, 0.28), "trail_type": &"fire", "trail_color": Color(1.0, 0.76, 0.26),
-					 "launch_spear": true, "impact_shatter": true})
+					attacker.sim_pos + Vector2(dir * 72.0, -100.0), Vector2(dir * 740.0, 0.0), Vector2(215, 175), 14.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
+					 "follow_owner_on_delay": true, "spawn_offset": Vector2(72.0, -100.0),
+					 "scale": 2.55, "delay_frames": 15 + k * 6, "life_frames": 24, "knockdown": k == 1, "hitstun": 30,
+					 "tint": Color.WHITE, "trail_type": &"dust", "trail_color": Color(1.0, 0.76, 0.26),
+					 "impact_shatter": true})
 		&"lapu_lapu":
 			for k in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_arc_frames.tres",
@@ -1018,20 +1040,20 @@ func _spawn_overdrive_clash_bonus(attacker: Fighter) -> void:
 		&"crazy_horse":
 			for k in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/crazyhorse_spirit_charge_frames.tres",
-					attacker.sim_pos + Vector2(dir * 44.0, -102.0), Vector2(dir * 720.0, 0.0), Vector2(230, 200), 14.0, &"ultimate",
-					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(44.0, -102.0),
-					 "scale": 2.95, "delay_frames": 18 + k * 5, "life_frames": 28, "knockdown": k == 1, "hitstun": 32,
-					 "tint": Color(1.0, 0.92, 0.62), "trail_type": &"dust", "trail_color": Color(0.98, 0.88, 0.56),
-					 "launch_slash": true, "impact_shatter": true})
+					attacker.sim_pos + Vector2(dir * 72.0, -102.0), Vector2(dir * 720.0, 0.0), Vector2(230, 200), 14.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
+					 "follow_owner_on_delay": true, "spawn_offset": Vector2(72.0, -102.0),
+					 "scale": 2.85, "delay_frames": 18 + k * 5, "life_frames": 38, "knockdown": k == 1, "hitstun": 32,
+					 "tint": Color.WHITE, "trail_type": &"dust", "trail_color": Color(0.98, 0.88, 0.56),
+					 "impact_shatter": true})
 		_:
 			for k in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/naikhanomtom_tiger_aura_frames.tres",
-					attacker.sim_pos + Vector2(dir * 42.0, -104.0), Vector2(dir * 540.0, 0.0), Vector2(220, 195), 12.0, &"ultimate",
-					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-					 "follow_owner_on_delay": true, "spawn_offset": Vector2(42.0, -104.0),
-					 "scale": 2.85, "delay_frames": 20 + k * 4, "life_frames": 26, "knockdown": k == 1, "hitstun": 30,
-					 "tint": Color(1.0, 0.68, 0.24), "trail_type": &"fire", "trail_color": Color(1.0, 0.62, 0.24),
+					attacker.sim_pos + Vector2(dir * 70.0, -104.0), Vector2(dir * 540.0, 0.0), Vector2(220, 195), 12.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
+					 "follow_owner_on_delay": true, "spawn_offset": Vector2(70.0, -104.0),
+					 "scale": 2.75, "delay_frames": 20 + k * 4, "life_frames": 36, "knockdown": k == 1, "hitstun": 30,
+					 "tint": Color.WHITE, "trail_type": &"dust", "trail_color": Color(1.0, 0.62, 0.24),
 					 "impact_shatter": true})
 
 
@@ -1102,16 +1124,16 @@ func _resolve_projectile_clashes() -> void:
 				var col_b := b.owner_fighter.data.accent_color if b.owner_fighter != null else Color(1.0, 0.6, 0.2)
 				CombatVfx.spawn_shockwave_ring(effects, mid, col_a, 290.0 if both_ult else 205.0, 0.46 if both_ult else 0.36, 1.0, 16.0 if both_ult else 12.0)
 				CombatVfx.spawn_shockwave_ring(effects, mid, col_b, 220.0 if both_ult else 155.0, 0.40 if both_ult else 0.30, 1.0, 12.0 if both_ult else 9.0)
-				CombatVfx.spawn_lightning_arc(effects, mid + Vector2(-90, -70), mid + Vector2(90, 70), Color(1.0, 0.96, 0.55), 0.42, 10.0 if both_ult else 8.0, 4)
-				CombatVfx.spawn_lightning_arc(effects, mid + Vector2(-90, 70), mid + Vector2(90, -70), col_a.lerp(col_b, 0.5), 0.40, 9.0, 3)
+				CombatVfx.spawn_lightning_arc(effects, mid + Vector2(-95, -72), mid + Vector2(95, 72), Color(1.0, 0.96, 0.55), 0.42, 10.0 if both_ult else 8.0, 4)
+				CombatVfx.spawn_lightning_arc(effects, mid + Vector2(-95, 72), mid + Vector2(95, -72), col_a.lerp(col_b, 0.5), 0.40, 9.0, 3)
 				CombatVfx.spawn_radial_burst(effects, mid, Color(1.0, 0.94, 0.48), 28 if both_ult else 20, 620.0 if both_ult else 500.0, 0.42 if both_ult else 0.32)
 				if both_ult:
-					# Overdrive Ultimate Showdown! Both Ultimates collide in a B&W anime Impact Frame explosion and SURGE STRAIGHT THROUGH!
+					# Overdrive Ultimate Showdown! Full B&W anime Impact Frame behind fighters & pixel-art FX!
 					CombatVfx.spawn_impact_frame(effects, mid, Color(1.0, 0.90, 0.38), 0.095)
-					_showdown_impact_cd = 9
+					_showdown_impact_cd = 10
 					CombatVfx.spawn_ground_shatter(effects, Vector2(mid.x, Balance.FLOOR_Y), Color(1.0, 0.92, 0.45), 1.45)
 					camera_rig.punch_zoom(0.28)
-					hud.flash_screen(Color(1.0, 0.97, 0.72), 0.48)
+					hud.flash_screen(Color(1.0, 0.97, 0.72), 0.22)
 					a.clash_fx_cooldown = 14
 					b.clash_fx_cooldown = 14
 					ultimate_showdown_frames = maxi(ultimate_showdown_frames, 72)
@@ -1119,7 +1141,7 @@ func _resolve_projectile_clashes() -> void:
 					fighter2.clash_super_armor = true
 					hitstop_frames = maxi(hitstop_frames, 9)
 				else:
-					hud.flash_screen(Color(1.0, 0.96, 0.65), 0.24)
+					hud.flash_screen(Color(1.0, 0.96, 0.65), 0.16)
 				camera_rig.add_shake(1.05 if both_ult else 0.62)
 				AudioManager.play_sfx(&"hit_special", 1.0)
 				if both_ult:
@@ -1149,16 +1171,18 @@ func _resolve_projectile_hits() -> void:
 		hitstop_frames = maxi(hitstop_frames, hs)
 		camera_rig.add_shake((1.05 if ultimate_showdown_frames > 0 else 0.72) if p.is_ultimate else 0.32)
 		if p.is_ultimate and not blocked:
-			camera_rig.punch_zoom(0.18 if ultimate_showdown_frames > 0 else 0.12)
+			camera_rig.punch_zoom(0.18 if ultimate_showdown_frames > 0 else 0.14)
+			var hit_pt := target.sim_pos + Vector2(0, -104)
 			if ultimate_showdown_frames > 0:
-				var hit_pt := target.sim_pos + Vector2(0, -104)
 				CombatVfx.spawn_shockwave_ring(effects, hit_pt, p.trail_color, 210.0, 0.32, 1.0, 12.0)
 				CombatVfx.spawn_radial_burst(effects, hit_pt, Color(1.0, 0.94, 0.50), 20, 560.0, 0.32)
 				if _showdown_impact_cd <= 0 or p.knockdown or p.launcher:
 					CombatVfx.spawn_impact_frame(effects, hit_pt, p.trail_color, 0.085)
-					_showdown_impact_cd = 9
+					_showdown_impact_cd = 10
 			elif p.knockdown or p.launcher:
-				CombatVfx.spawn_impact_frame(effects, target.sim_pos + Vector2(0, -104), p.trail_color, 0.085)
+				CombatVfx.spawn_shockwave_ring(effects, hit_pt, p.trail_color, 195.0, 0.30, 1.0, 11.0)
+				CombatVfx.spawn_radial_burst(effects, hit_pt, p.trail_color, 18, 520.0, 0.30)
+				CombatVfx.spawn_impact_frame(effects, hit_pt, p.trail_color, 0.085)
 
 
 func _clear_projectiles() -> void:

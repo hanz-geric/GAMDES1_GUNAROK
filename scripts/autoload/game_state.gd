@@ -357,5 +357,5 @@ func opponent_max_health() -> int:
 func match_label() -> String:
 	var name_text := stage_name(current_stage()).to_upper()
 	if is_arcade():
-		return "M%d OF %d  |  %s" % [ladder_step + 1, LADDER.size(), name_text]
-	return "VERSUS  |  %s" % name_text
+		return "MATCH %d/%d   %s" % [ladder_step + 1, LADDER.size(), name_text]
+	return "VERSUS   %s" % name_text

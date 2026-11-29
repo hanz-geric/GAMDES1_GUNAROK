@@ -106,7 +106,7 @@ func setup_travel(
 	if delay_frames > 0:
 		visible = false
 	global_position = sim_pos
-	z_index = 5
+	z_index = 8 if is_ultimate else 5
 
 
 func setup_sky_strike(
@@ -173,6 +173,7 @@ func _build_sprite(frames_path: String, scale_val: float, additive: bool, tint: 
 	_sprite = AnimatedSprite2D.new()
 	if ResourceLoader.exists(frames_path):
 		_sprite.sprite_frames = load(frames_path)
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_sprite.scale = Vector2(scale_val, scale_val)
 	_sprite.flip_h = facing < 0
 	_sprite.rotation_degrees = rot_deg * float(facing)
@@ -232,13 +233,12 @@ func step_tick(arena_width: float) -> void:
 						_sprite.play(&"default")
 				if fx_parent != null:
 					if launch_slash:
-						CombatVfx.spawn_slash_arc(fx_parent, sim_pos, facing, trail_color, 130.0, -1.45, 1.35, 18.0, 0.22)
-						CombatVfx.spawn_slash_arc(fx_parent, sim_pos, -facing, Color(1.0, 1.0, 1.0), 112.0, -1.35, 1.35, 11.0, 0.20)
+						CombatVfx.spawn_slash_arc(fx_parent, sim_pos, facing, trail_color, 118.0, -1.45, 1.30, 15.0, 0.20)
 					if launch_spear:
-						CombatVfx.spawn_spear_thrust(fx_parent, sim_pos, facing, trail_color, 210.0, 0.24)
+						CombatVfx.spawn_spear_thrust(fx_parent, sim_pos, facing, trail_color, 185.0, 0.22)
 					if launch_pillar:
-						CombatVfx.spawn_energy_pillar(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 105.0, 0.28)
-						CombatVfx.spawn_ground_shatter(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 1.25)
+						CombatVfx.spawn_energy_pillar(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 72.0, 0.24)
+						CombatVfx.spawn_ground_shatter(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 0.95)
 		return
 
 	_active_started = true

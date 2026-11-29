@@ -6,9 +6,9 @@ extends Camera2D
 ## - Supports dramatic Ultimate focus lock-on zoom (zooms right onto the caster!).
 ## - Punches zoom & adds trauma-based screen shake on Parries, Counters, Ultimates & K.O.s.
 
-const VIEW_CENTRE_Y := 360.0
-const MIN_ZOOM := 1.0
-const CLOSE_ZOOM := 1.09
+const VIEW_CENTRE_Y := 436.0
+const MIN_ZOOM := 1.14
+const CLOSE_ZOOM := 1.28
 
 var _a: Node2D
 var _b: Node2D
@@ -16,7 +16,7 @@ var _shake_trauma := 0.0
 var _zoom_punch := 0.0
 var _focus_node: Node2D
 var _focus_timer := 0.0
-var _focus_zoom := 1.38
+var _focus_zoom := 1.46
 var _shake_rng := RandomNumberGenerator.new()
 
 
@@ -34,7 +34,7 @@ func follow(a: Node2D, b: Node2D, arena_width: float) -> void:
 	limit_top = 0
 	limit_bottom = 720
 	global_position = _target()
-	zoom = Vector2.ONE
+	zoom = Vector2(CLOSE_ZOOM, CLOSE_ZOOM)
 	offset = Vector2.ZERO
 	_shake_trauma = 0.0
 	_zoom_punch = 0.0
@@ -51,7 +51,7 @@ func punch_zoom(amount: float) -> void:
 
 
 ## Dramatically locks onto a fighter during Ultimate ignition for Tekken/SF cutscene punch!
-func focus_on(target: Node2D, dur: float = 0.85, zoom_val: float = 1.36) -> void:
+func focus_on(target: Node2D, dur: float = 0.85, zoom_val: float = 1.46) -> void:
 	_focus_node = target
 	_focus_timer = dur
 	_focus_zoom = zoom_val
@@ -72,15 +72,15 @@ func _process(delta: float) -> void:
 		var target_pos: Vector2
 		var desired_zoom: float
 		if _focus_node != null and is_instance_valid(_focus_node):
-			target_pos = Vector2(_focus_node.global_position.x, clampf(_focus_node.global_position.y - 110.0, 290.0, 410.0))
+			target_pos = Vector2(_focus_node.global_position.x, clampf(_focus_node.global_position.y - 105.0, 320.0, 445.0))
 			desired_zoom = _focus_zoom
 		else:
 			target_pos = _target()
 			var dist := absf(_a.global_position.x - _b.global_position.x)
-			var close_t := clampf(1.0 - (dist - 180.0) / 520.0, 0.0, 1.0)
+			var close_t := clampf(1.0 - (dist - 190.0) / 560.0, 0.0, 1.0)
 			var base_z := lerpf(MIN_ZOOM, CLOSE_ZOOM, close_t)
-			_zoom_punch = maxf(_zoom_punch - delta * 0.42, 0.0)
-			desired_zoom = clampf(base_z + _zoom_punch, MIN_ZOOM, 1.28)
+			_zoom_punch = maxf(_zoom_punch - delta * 0.44, 0.0)
+			desired_zoom = clampf(base_z + _zoom_punch, MIN_ZOOM, 1.42)
 
 		global_position = global_position.lerp(target_pos, clampf(delta * 10.5, 0.0, 1.0))
 		var cur := lerpf(zoom.x, desired_zoom, clampf(delta * 10.0, 0.0, 1.0))
@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 
 	if _shake_trauma > 0.0:
 		_shake_trauma = maxf(_shake_trauma - delta * 3.4, 0.0)
-		var mag := _shake_trauma * _shake_trauma * 20.0
+		var mag := _shake_trauma * _shake_trauma * 18.0
 		offset = Vector2(
 			_shake_rng.randf_range(-mag, mag),
 			_shake_rng.randf_range(-mag * 0.7, mag * 0.7)
@@ -98,4 +98,9 @@ func _process(delta: float) -> void:
 
 
 func _target() -> Vector2:
-	return Vector2((_a.global_position.x + _b.global_position.x) * 0.5, VIEW_CENTRE_Y)
+	var mid_x := (_a.global_position.x + _b.global_position.x) * 0.5
+	var high_y := minf(_a.global_position.y, _b.global_position.y)
+	# Keep fighters closely grounded in frame; smoothly pan upward only on high air juggles!
+	var air_lift := maxf(0.0, (Balance.FLOOR_Y - high_y) - 90.0) * 0.42
+	var mid_y := clampf(VIEW_CENTRE_Y - air_lift, 345.0, VIEW_CENTRE_Y)
+	return Vector2(mid_x, mid_y)

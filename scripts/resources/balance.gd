@@ -12,8 +12,8 @@ const ARENA_WIDTH := 1600.0
 const WALL_THICKNESS := 40.0
 const FLOOR_Y := 620.0
 const SCREEN_WIDTH := 1280.0
-const MAX_SEPARATION := 1120.0 # screen width minus a 160 px margin
-const SPAWN_OFFSET := 240.0 # fighters spawn at mid-distance
+const MAX_SEPARATION := 960.0 # keeps both fighters comfortably framed at closer 1.14x-1.28x camera zoom
+const SPAWN_OFFSET := 190.0 # fighters start at tight arcade mid-distance
 const BODY_HALF_WIDTH := 42.0 # minimum grounded centre-to-centre gap = 84 px (matches torso width!)
 const HURTBOX_STAND_SIZE := Vector2(86.0, 166.0)
 const HURTBOX_CROUCH_SIZE := Vector2(88.0, 112.0)

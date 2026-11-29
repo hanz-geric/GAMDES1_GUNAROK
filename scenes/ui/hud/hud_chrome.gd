@@ -178,13 +178,6 @@ func _draw() -> void:
 	var t_rim_hi := CRIMSON_HI.lerp(GOLD_HI, 0.25 * (1.0 - pulse)) if timer_low else GOLD_HI
 	var t_rim_lo := CRIMSON.darkened(0.30) if timer_low else GOLD_LO
 
-	# Lower Match Info Ribbon (beveled obsidian & bronze)
-	var ribbon := PackedVector2Array([
-		Vector2(512, 84), Vector2(768, 84), Vector2(754, 106), Vector2(526, 106),
-	])
-	_draw_bevel_poly(ribbon, Color(0.10, 0.11, 0.15, 0.92), Color(0.04, 0.045, 0.06, 0.94), GOLD_LO, 1.4)
-	draw_line(Vector2(528, 106), Vector2(752, 106), Color(0.84, 0.64, 0.24, 0.55), 1.0)
-
 	# Outer Obsidian Shield Keyline
 	var shield_o := PackedVector2Array([
 		Vector2(576, 6), Vector2(704, 6),

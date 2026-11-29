@@ -440,7 +440,14 @@ func trigger_counter_ultimate() -> void:
 
 
 func set_home_turf(stage_id: StringName) -> void:
-	home_turf_buff = Balance.home_turf_for(stage_id, data.id) if data != null else {}
+	if data == null:
+		home_turf_buff = {}
+		return
+	# CPU Bosses in Arcade Mode never receive Home-Turf buffs (only player-controlled bosses get them!).
+	if data.is_boss and (input_source is CpuBrain or (GameState.is_arcade() and player_index == 2)):
+		home_turf_buff = {}
+		return
+	home_turf_buff = Balance.home_turf_for(stage_id, data.id)
 
 
 func is_in_rage() -> bool:
@@ -1919,8 +1926,10 @@ func receive_parry_success(attacker: Fighter) -> void:
 	_flash_visual(Color(1.0, 0.9, 0.3))
 	_spawn_spark(attacker, attacker.hitbox.attack_name, false, true)
 	if effects_layer != null:
-		CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(float(facing) * 42.0, -105.0), Color(1.0, 0.92, 0.3), 135.0, 0.28, 1.0, 9.0)
-		CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(float(facing) * 42.0, -105.0), Color(1.0, 0.92, 0.35), 14, 380.0, 0.30)
+		var parry_pt := sim_pos + Vector2(float(facing) * 42.0, -105.0)
+		CombatVfx.spawn_impact_frame(effects_layer, parry_pt, Color(1.0, 0.88, 0.30), 0.065)
+		CombatVfx.spawn_shockwave_ring(effects_layer, parry_pt, Color(1.0, 0.92, 0.3), 135.0, 0.28, 1.0, 9.0)
+		CombatVfx.spawn_radial_burst(effects_layer, parry_pt, Color(1.0, 0.92, 0.35), 14, 380.0, 0.30)
 	_play(&"parry_success")
 	parry_landed.emit(self, attacker)
 
@@ -2088,6 +2097,25 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 		if is_counter and effects_layer != null:
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -105), Color(1.0, 0.45, 0.15), 130.0, 0.26, 1.0, 9.0)
 			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -105), Color(1.0, 0.55, 0.2), 14, 420.0, 0.30)
+			if move_name in HEAVY_FAMILY or Balance.SKILL_COOLDOWNS.has(move_name) or move_name == &"power_launcher":
+				CombatVfx.spawn_impact_frame(effects_layer, sim_pos + Vector2(0, -105), Color(1.0, 0.45, 0.18), 0.065)
+				hitstop = maxi(hitstop, 8)
+		# Hype Combo & K.O. Anime Impact Frames!
+		# Fires on long combos (hits 5, 8, 11, 14+), big 4+ hit combo enders/spikes, and K.O. finishing blows!
+		if effects_layer != null:
+			var impact_pt := sim_pos + Vector2(0, -104)
+			var is_combo_milestone := (combo_num >= 5 and (combo_num == 5 or combo_num == 8 or combo_num == 11 or combo_num >= 14))
+			var is_combo_ender := (combo_num >= 4 and (attacker.hitbox.knockdown or attacker.hitbox.launcher or move_name in HEAVY_FAMILY or Balance.SKILL_COOLDOWNS.has(move_name)))
+			if health <= 0.0:
+				CombatVfx.spawn_impact_frame(effects_layer, impact_pt, attacker.data.accent_color, 0.095)
+				hitstop = maxi(hitstop, 12)
+			elif is_combo_milestone:
+				CombatVfx.spawn_impact_frame(effects_layer, impact_pt, attacker.data.accent_color, 0.070)
+				CombatVfx.spawn_shockwave_ring(effects_layer, impact_pt, attacker.data.accent_color, 170.0, 0.26, 1.0, 10.0)
+				hitstop = maxi(hitstop, 9)
+			elif is_combo_ender and (attacker.hitbox.knockdown or attacker.hitbox.launcher):
+				CombatVfx.spawn_impact_frame(effects_layer, impact_pt, attacker.data.accent_color, 0.075)
+				hitstop = maxi(hitstop, 9)
 		var near_wall := sim_pos.x <= _min_x() + 95.0 or sim_pos.x >= _max_x() - 95.0
 		var do_wall_bounce := health > 0.0 and near_wall and not wall_bounce_used \
 			and bool(atk_info.get("wall_bounce", false)) and combo_num < 6
@@ -2122,6 +2150,8 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 			grounded = false
 			state_machine.force(StateMachine.State.HITSTUN)
 			if effects_layer != null:
+				if is_super_launch:
+					CombatVfx.spawn_impact_frame(effects_layer, sim_pos + Vector2(0, -96), attacker.data.accent_color, 0.065)
 				CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -80), attacker.data.accent_color, 150.0 if is_super_launch else 120.0, 0.26, 0.30, 8.0)
 				CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -100), attacker.data.accent_color, 14, 420.0, 0.26)
 			_play(&"hit_heavy", 1.12 if is_super_launch else 1.0)
@@ -2239,6 +2269,21 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 		if was_ult and effects_layer != null:
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -105), Color(1.0, 0.32, 0.25), 140.0, 0.26, 1.0, 9.0)
 		var is_last_hit := proj.hits_left <= 1
+		if effects_layer != null:
+			var p_impact_pt := sim_pos + Vector2(0, -104)
+			var p_col := attacker.data.accent_color if attacker != null else proj.trail_color
+			var is_proj_milestone := (combo_num >= 5 and (combo_num == 5 or combo_num == 8 or combo_num == 11 or combo_num >= 14))
+			var is_proj_ender := (combo_num >= 4 and ((proj.knockdown and is_last_hit) or proj.launcher))
+			if health <= 0.0:
+				CombatVfx.spawn_impact_frame(effects_layer, p_impact_pt, p_col, 0.095)
+				hitstop = maxi(hitstop, 12)
+			elif sniper_label.begins_with("DEADEYE"):
+				CombatVfx.spawn_impact_frame(effects_layer, p_impact_pt, Color(0.75, 0.96, 1.0), 0.070)
+				hitstop = maxi(hitstop, 9)
+			elif is_proj_milestone or is_proj_ender:
+				CombatVfx.spawn_impact_frame(effects_layer, p_impact_pt, p_col, 0.072)
+				CombatVfx.spawn_shockwave_ring(effects_layer, p_impact_pt, p_col, 175.0, 0.26, 1.0, 10.0)
+				hitstop = maxi(hitstop, 9)
 		if health <= 0.0 or (proj.knockdown and is_last_hit):
 			_knock_down(away)
 			_play(&"hit_special" if proj.is_ultimate else &"hit_heavy")

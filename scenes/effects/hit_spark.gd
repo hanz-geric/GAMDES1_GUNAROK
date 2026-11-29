@@ -23,7 +23,7 @@ func setup(is_blocked: bool, is_big: bool, accent: Color, is_parry: bool = false
 	big = is_big
 	parried = is_parry
 	color = accent
-	z_index = 7
+	z_index = 4
 
 	var add_mat := CanvasItemMaterial.new()
 	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -36,16 +36,16 @@ func setup(is_blocked: bool, is_big: bool, accent: Color, is_parry: bool = false
 		var ang := (float(i) / float(count)) * TAU + rng.randf_range(-0.22, 0.22)
 		_streaks.append({
 			"dir": Vector2(cos(ang), sin(ang)),
-			"dist": rng.randf_range(52.0, 138.0) * (1.28 if (big or parried) else 0.78),
-			"len": rng.randf_range(16.0, 44.0) * (1.25 if (big or parried) else 0.82),
-			"w": rng.randf_range(2.2, 4.8),
+			"dist": rng.randf_range(50.0, 132.0) * (1.24 if (big or parried) else 0.80),
+			"len": rng.randf_range(16.0, 42.0) * (1.22 if (big or parried) else 0.82),
+			"w": rng.randf_range(2.2, 4.5),
 		})
 
 	var path := SPARK_BLOCK_PATH if blocked else (SPARK_HEAVY_PATH if (big or parried) else SPARK_LIGHT_PATH)
 	if ResourceLoader.exists(path):
 		_sprite = AnimatedSprite2D.new()
 		_sprite.sprite_frames = load(path)
-		var s := 1.75 if (big or parried) else 1.22
+		var s := 1.62 if (big or parried) else 1.20
 		_sprite.scale = Vector2(s, s)
 		if parried:
 			_sprite.modulate = Color(1.0, 0.94, 0.35)
@@ -90,14 +90,14 @@ func _draw() -> void:
 		return
 
 	# Unblocked Hit Impact: crisp anime 4-point cross-flare + contact ring + flying sparks!
-	var max_r := 112.0 if big else 64.0
+	var max_r := 104.0 if big else 62.0
 	var r := lerpf(16.0, max_r, ease_out)
-	draw_arc(Vector2.ZERO, r, 0.0, TAU, 32, Color(color.r, color.g, color.b, alpha * 0.72), (7.5 if big else 4.5) * (1.0 - t * 0.65), true)
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 32, Color(color.r, color.g, color.b, alpha * 0.72), (7.2 if big else 4.5) * (1.0 - t * 0.65), true)
 	draw_arc(Vector2.ZERO, r * 0.92, 0.0, TAU, 28, Color(1.0, 0.98, 0.92, alpha * 0.85), 2.2, true)
 	if t < 0.55:
 		var ft := 1.0 - t / 0.55
-		draw_circle(Vector2.ZERO, (36.0 if big else 22.0) * ft, Color(1.0, 0.98, 0.92, ft * 0.65))
-		_draw_star_flare((88.0 if big else 46.0) * (0.65 + 0.5 * (1.0 - ft)), Color(color.r, color.g, color.b, ft * 0.95))
+		draw_circle(Vector2.ZERO, (32.0 if big else 20.0) * ft, Color(1.0, 0.98, 0.92, ft * 0.62))
+		_draw_star_flare((82.0 if big else 44.0) * (0.65 + 0.5 * (1.0 - ft)), Color(color.r, color.g, color.b, ft * 0.92))
 	_draw_streaks(ease_out, alpha, color)
 
 

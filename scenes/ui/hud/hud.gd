@@ -52,6 +52,7 @@ var _home_turf_boxes: Array[HBoxContainer] = []
 var _home_turf_labels: Array[Label] = []
 var _portrait_textures: Array[TextureRect] = []
 var _hud_chrome: HudChrome
+var _callout_label: Label
 var _screen_flash: ColorRect
 var _flash_tween: Tween
 
@@ -105,7 +106,8 @@ func _ready() -> void:
 	_hud_chrome.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(_hud_chrome)
 	root.move_child(_hud_chrome, 0)
-	intro_card.add_theme_stylebox_override("panel", UiStyle.make_plate_stylebox(Color(0.90, 0.68, 0.24), 0.96, 26.0, 16.0))
+	intro_card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_build_callout_label()
 	for i in 2:
 		var bar: TextureProgressBar = health_bars[i]
 		bar.visible = false
@@ -151,11 +153,12 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 		_update_markers(i)
 		(_combo_plates[i] as Control).visible = false
 		_rage_labels[i].visible = false
-		var turf: Dictionary = Balance.home_turf_for(stage_id, fighters_data[i].id)
+		var blocked_boss_turf := (i == 1 and GameState.is_arcade() and fighters_data[i].is_boss)
+		var turf: Dictionary = {} if blocked_boss_turf else Balance.home_turf_for(stage_id, fighters_data[i].id)
 		var has_turf := not turf.is_empty()
 		_home_turf_boxes[i].visible = has_turf
 		if has_turf:
-			_home_turf_labels[i].text = "HOME TURF  •  %s" % String(turf.get("desc", "")).to_upper()
+			_home_turf_labels[i].text = "HOME TURF  %s" % String(turf.get("desc", "")).to_upper()
 	_sync_chrome_state()
 	_set_portrait_medallion(0, p1)
 	_set_portrait_medallion(1, opponent)
@@ -170,23 +173,26 @@ func _show_intro(p1: WarriorData, opponent: WarriorData) -> void:
 		var step := GameState.ladder_step
 		var total := GameState.LADDER.size()
 		if step >= total - 1:
-			intro_title.text = "FINAL BOSS  •  MATCH %d OF %d" % [step + 1, total]
+			intro_title.text = "FINAL BOSS"
 		elif opponent.is_boss:
-			intro_title.text = "GOD BOSS  •  MATCH %d OF %d" % [step + 1, total]
+			intro_title.text = "GOD BOSS   MATCH %d OF %d" % [step + 1, total]
 		else:
-			intro_title.text = "MATCH %d OF %d   VS" % [step + 1, total]
+			intro_title.text = "MATCH %d OF %d" % [step + 1, total]
 		intro_name.text = opponent.display_name.to_upper()
-		intro_origin.text = "%s  |  %s" % [opponent.homeland, opponent.era]
+		intro_origin.text = "%s, %s" % [opponent.homeland.to_upper(), opponent.era.to_upper()]
 	else:
-		intro_title.text = "VERSUS"
-		intro_name.text = "%s  vs  %s" % [p1.display_name.to_upper(), opponent.display_name.to_upper()]
-		intro_origin.text = GameState.stage_name(GameState.current_stage())
+		intro_title.text = GameState.stage_name(GameState.current_stage()).to_upper()
+		intro_name.text = "%s  VS  %s" % [p1.display_name.to_upper(), opponent.display_name.to_upper()]
+		intro_origin.text = ""
 	intro_card.visible = true
 	intro_card.modulate.a = 0.0
+	intro_card.scale = Vector2(1.06, 1.06)
+	intro_card.pivot_offset = Vector2(640.0, 72.0)
 	var tween := create_tween()
-	tween.tween_property(intro_card, "modulate:a", 1.0, 0.2)
-	tween.tween_interval(Balance.INTRO_CARD_TIME - 0.45)
-	tween.tween_property(intro_card, "modulate:a", 0.0, 0.2)
+	tween.tween_property(intro_card, "modulate:a", 1.0, 0.16)
+	tween.parallel().tween_property(intro_card, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(Balance.INTRO_CARD_TIME - 0.42)
+	tween.tween_property(intro_card, "modulate:a", 0.0, 0.20)
 	tween.tween_callback(intro_card.hide)
 	AudioManager.play_sfx(&"intro")
 
@@ -353,7 +359,6 @@ func show_passive_callout(fighter: Fighter, label_text: String, color: Color) ->
 				lbl.visible = false
 				lbl.add_theme_color_override("font_color", Color(0.95, 0.90, 0.78))
 		)
-	_show_callout(label_text, 0.58, color)
 
 
 func show_guard_crush_callout() -> void:
@@ -408,18 +413,22 @@ func _show_combo(attacker_idx: int, count: int) -> void:
 
 
 func _show_callout(text: String, duration: float, color: Color = Color.WHITE) -> void:
-	if announcer.visible:
+	if announcer.visible or _callout_label == null:
 		return
 	_callout_serial += 1
 	var serial := _callout_serial
-	sub_announcer.text = text
-	sub_announcer.add_theme_color_override("font_color", color)
-	sub_announcer.visible = true
+	_callout_label.text = text
+	_callout_label.add_theme_color_override("font_color", color)
+	_callout_label.visible = true
+	_callout_label.modulate.a = 1.0
+	_callout_label.scale = Vector2(1.22, 1.22)
 	var callout := create_tween()
-	callout.tween_interval(duration)
+	callout.tween_property(_callout_label, "scale", Vector2.ONE, 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	callout.tween_interval(maxf(0.18, duration - 0.22))
+	callout.tween_property(_callout_label, "modulate:a", 0.0, 0.16)
 	callout.tween_callback(func() -> void:
-		if serial == _callout_serial and not announcer.visible:
-			sub_announcer.visible = false
+		if serial == _callout_serial:
+			_callout_label.visible = false
 	)
 
 
@@ -720,19 +729,52 @@ func _on_round_ended(winner: int, reason: StringName) -> void:
 func _announce(text: String, sub_text: String, duration: float, sound: StringName) -> void:
 	_announce_serial += 1
 	var serial := _announce_serial
+	if _callout_label != null:
+		_callout_label.visible = false
+	var is_accent_crimson := (text == "FIGHT!" or text == "K.O." or text == "DOUBLE K.O.")
 	announcer.text = text
+	announcer.add_theme_color_override("font_color", Color(1.0, 0.94, 0.62) if not is_accent_crimson else Color(1.0, 0.84, 0.30))
 	announcer.visible = true
-	announcer.scale = Vector2(1.4, 1.4)
+	announcer.modulate.a = 1.0
+	announcer.scale = Vector2(1.26, 1.26)
 	var tween := create_tween()
-	tween.tween_property(announcer, "scale", Vector2.ONE, 0.18)
+	tween.tween_property(announcer, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	sub_announcer.text = sub_text
-	sub_announcer.add_theme_color_override("font_color", Color.WHITE)
+	sub_announcer.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
 	sub_announcer.visible = sub_text != ""
+	sub_announcer.modulate.a = 1.0
 	AudioManager.play_sfx(sound)
-	await _wait(duration)
+	await _wait(maxf(0.15, duration - 0.16))
+	if serial == _announce_serial:
+		var out_tw := create_tween()
+		out_tw.tween_property(announcer, "modulate:a", 0.0, 0.14)
+		if sub_announcer.visible:
+			out_tw.parallel().tween_property(sub_announcer, "modulate:a", 0.0, 0.14)
+		await _wait(0.16)
 	if serial == _announce_serial:
 		announcer.visible = false
+		announcer.modulate.a = 1.0
 		sub_announcer.visible = false
+		sub_announcer.modulate.a = 1.0
+
+
+func _build_callout_label() -> void:
+	# Pure text-only top-center combat callout (COUNTER!, PARRY!, GUARD CRUSH!) — zero box/pill clutter!
+	_callout_label = Label.new()
+	_callout_label.name = "CalloutLabel"
+	_callout_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_callout_label.visible = false
+	_callout_label.offset_left = 420.0
+	_callout_label.offset_right = 860.0
+	_callout_label.offset_top = 114.0
+	_callout_label.offset_bottom = 144.0
+	_callout_label.pivot_offset = Vector2(220.0, 15.0)
+	_callout_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_callout_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_callout_label.add_theme_font_size_override("font_size", 22)
+	_callout_label.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.04, 1.0))
+	_callout_label.add_theme_constant_override("outline_size", 7)
+	root.add_child(_callout_label)
 
 
 func _reset_timer_label() -> void:
