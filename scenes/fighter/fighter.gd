@@ -329,7 +329,7 @@ func play_victory() -> void:
 
 # --- Queries ---------------------------------------------------------------
 
-func can_be_hit() -> bool:
+func can_be_hit(allow_otg: bool = false) -> bool:
 	if wakeup_invuln_frames > 0 or evade_invuln_frames > 0:
 		return false
 	var s := state_machine.state
@@ -341,8 +341,9 @@ func can_be_hit() -> bool:
 	if s == StateMachine.State.DASH and dash_dir == -facing \
 			and dash_frames > Balance.DASH_FRAMES - Balance.BACKDASH_INVULN_FRAMES:
 		return false
-	return s != StateMachine.State.KNOCKDOWN \
-		and s != StateMachine.State.GETUP \
+	if s == StateMachine.State.KNOCKDOWN:
+		return allow_otg and health > 0.0
+	return s != StateMachine.State.GETUP \
 		and s != StateMachine.State.KO \
 		and s != StateMachine.State.GRABBED \
 		and s != StateMachine.State.SEIZE_THROW
@@ -1290,14 +1291,24 @@ func _start_attack(attack: StringName) -> void:
 		var scaled_cd := roundi(float(base_cd) * spam_cd_mult)
 		move_cooldowns[attack] = maxi(int(move_cooldowns.get(attack, 0)), scaled_cd)
 
-	# Simo Häyhä Bolt-Action Rifle Nerf: real bolt-cycle cooldown shared across G & Fwd+G
-	# + honest aim/cycle frames so he can NEVER spam infinite full-screen rifle shots!
-	if data.id == &"simo_hayha" and (attack == &"heavy" or attack == &"forward_heavy"):
-		var bolt_cd := 60 if attack == &"forward_heavy" else 48
-		move_cooldowns[&"heavy"] = maxi(int(move_cooldowns.get(&"heavy", 0)), bolt_cd)
-		move_cooldowns[&"forward_heavy"] = maxi(int(move_cooldowns.get(&"forward_heavy", 0)), bolt_cd)
-		_startup_frames += 4
-		_recovery_frames += 8
+	# Simo Häyhä Bolt-Action Rifle Balance: real shared bolt-cycle cooldown across G, Fwd+G & Back+H
+	# + honest aim/recovery frames so he feels like an authentic bolt-action sniper, not a machine-gunner!
+	if data.id == &"simo_hayha":
+		if attack == &"heavy" or attack == &"forward_heavy" or attack == &"back_seize":
+			var bolt_cd := 78 if attack == &"forward_heavy" else 66
+			move_cooldowns[&"heavy"] = maxi(int(move_cooldowns.get(&"heavy", 0)), bolt_cd)
+			move_cooldowns[&"forward_heavy"] = maxi(int(move_cooldowns.get(&"forward_heavy", 0)), bolt_cd)
+			move_cooldowns[&"back_seize"] = maxi(int(move_cooldowns.get(&"back_seize", 0)), bolt_cd)
+			if attack == &"back_seize":
+				_recovery_frames += 4
+			else:
+				_startup_frames += 5
+				_recovery_frames += 10
+		elif Balance.SKILL_COOLDOWNS.has(attack):
+			# Cycling the bolt after ANY rifle skill also imposes a crisp 48f bolt beat on basic shots!
+			move_cooldowns[&"heavy"] = maxi(int(move_cooldowns.get(&"heavy", 0)), 48)
+			move_cooldowns[&"forward_heavy"] = maxi(int(move_cooldowns.get(&"forward_heavy", 0)), 48)
+			move_cooldowns[&"back_seize"] = maxi(int(move_cooldowns.get(&"back_seize", 0)), 48)
 
 	# Always face opponent cleanly when initiating an attack (fixes mid-air cross-ups & turnaround combos!)
 	_face_opponent()
@@ -1368,6 +1379,11 @@ func _start_attack(attack: StringName) -> void:
 		ultimate_triggered.emit(self)
 	elif Balance.SKILL_COOLDOWNS.has(attack):
 		skill_cooldowns[attack] = Balance.SKILL_COOLDOWNS[attack]
+		if data.id == &"simo_hayha":
+			# Shared 40f (0.67s) bolt-action cycle across Simo's other rifle skills so he can't chain 5 shots nonstop!
+			for sk in skill_cooldowns:
+				if sk != attack:
+					skill_cooldowns[sk] = maxi(int(skill_cooldowns[sk]), 40)
 		cooldowns_changed.emit(self, skill_cooldowns.duplicate())
 		_play(&"whoosh_special")
 	elif attack in LIGHT_FAMILY:
@@ -1778,7 +1794,7 @@ func _cancel_attack() -> void:
 func evaluate_hitbox_against(defender: Fighter) -> StringName:
 	if not hitbox.active or hitbox.has_hit:
 		return &""
-	if defender == null or not defender.can_be_hit():
+	if defender == null or not defender.can_be_hit(hitbox.attack_name == &"ultimate"):
 		return &""
 	if (hitbox.height == &"high" or hitbox.height == &"anti_air") and defender.is_crouching():
 		return &""
@@ -2061,12 +2077,12 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 		base_dmg *= dist_mult
 		if not blocked:
 			if shot_dist >= 640.0:
-				sniper_label = "DEADEYE! +45%"
+				sniper_label = "DEADEYE! +28%"
 			elif shot_dist >= 420.0:
-				sniper_label = "LONG SHOT! +25%"
+				sniper_label = "LONG SHOT! +15%"
 	var damage := base_dmg
 	var hitstop := proj.hitstop_frames
-	var is_simo_basic := attacker != null and attacker.data.id == &"simo_hayha" and (proj.move_name == &"heavy" or proj.move_name == &"forward_heavy")
+	var is_simo_basic := attacker != null and attacker.data.id == &"simo_hayha" and (proj.move_name == &"heavy" or proj.move_name == &"forward_heavy" or proj.move_name == &"back_seize")
 
 	if blocked:
 		damage = base_dmg * proj.chip_ratio

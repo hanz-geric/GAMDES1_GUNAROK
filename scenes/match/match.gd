@@ -51,7 +51,7 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	fighter1.setup(1, p1, PlayerInput.new(1), null, false)
 	if GameState.is_arcade():
 		var match_seed := hash("%s_%s_%d" % [p1.id, opponent.id, GameState.ladder_step])
-		fighter2.setup(2, opponent, CpuBrain.new(tier, match_seed), tier, false)
+		fighter2.setup(2, opponent, CpuBrain.new(tier, match_seed), tier, p1 == opponent)
 	else:
 		fighter2.setup(2, opponent, PlayerInput.new(2), null, p1 == opponent)
 	fighter1.opponent = fighter2
@@ -148,9 +148,18 @@ func _on_ultimate_interrupted(fighter: Fighter) -> void:
 		camera_rig.clear_focus()
 
 
-func _has_active_ultimate_projectile(owner_f: Fighter) -> bool:
+func _has_threatening_ultimate_projectile(owner_f: Fighter, target_f: Fighter) -> bool:
 	for p: Projectile in projectiles:
-		if not p.finished and p.is_ultimate and p.owner_fighter == owner_f:
+		if p.finished or not p.is_ultimate or p.owner_fighter != owner_f:
+			continue
+		if p.kind == Projectile.Kind.VISUAL_ONLY or p.hits_left <= 0:
+			continue
+		if p.delay_frames > 0 or p.kind == Projectile.Kind.SKY_STRIKE:
+			return true
+		var to_target_x := target_f.sim_pos.x - p.sim_pos.x
+		if absf(to_target_x) <= p.box_size.x * 0.5 + 80.0:
+			return true
+		if signf(p.sim_vel.x) != 0.0 and signf(to_target_x) == signf(p.sim_vel.x):
 			return true
 	return false
 
@@ -184,11 +193,14 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 				_spawn_visual("res://assets/sprites/fx/anubis_scale_glyph_frames.tres", fighter.opponent.sim_pos + Vector2(0, -210), fighter.facing, 1.75, 34, true)
 
 	# Simultaneous or Mid-Ultimate Clashing Showdown! Neither Ultimate cancels — BOTH unleash full power!
+	# Only triggers when the opponent is actively clashing (in cut-in, STARTUP/ACTIVE of Ultimate,
+	# or has an unspent Ultimate projectile still threatening this fighter — NEVER after their Ult finished!).
 	var other_f := fighter2 if fighter == fighter1 else fighter1
-	var other_in_ult := other_f != null and (
-		(other_f.state_machine.state == StateMachine.State.ATTACK and other_f.attack_name == &"ultimate")
-		or _has_active_ultimate_projectile(other_f)
-	)
+	var other_active_ult := other_f != null \
+		and other_f.state_machine.state == StateMachine.State.ATTACK \
+		and other_f.attack_name == &"ultimate" \
+		and (other_f.attack_phase == Fighter.Phase.STARTUP or other_f.attack_phase == Fighter.Phase.ACTIVE)
+	var other_in_ult := other_active_ult or (other_f != null and _has_threatening_ultimate_projectile(other_f, fighter))
 	if (cutin_frames > 0 and _cutin_owner != null and _cutin_owner != fighter) or other_in_ult:
 		_dual_cutin_active = true
 		cutin_frames = Balance.CUTIN_FRAMES + 8
@@ -222,8 +234,16 @@ func _on_round_ended(_winner: int, reason: StringName) -> void:
 	_dual_cutin_active = false
 	ultimate_showdown_frames = 0
 	camera_rig.clear_focus()
+	# Instant post-K.O. immunity: disarm all lingering Ultimate hitboxes/projectiles so a dying fighter's
+	# remaining waves cannot damage or kill the round winner during K.O. slow-mo / Victory!
+	for p: Projectile in projectiles:
+		if not p.finished:
+			p.hits_left = 0
+			if p.delay_frames > 0:
+				p.finished = true
 	for fighter: Fighter in [fighter1, fighter2]:
 		fighter.clash_super_armor = false
+		fighter.hitbox.deactivate()
 		fighter.sprite.offset = Vector2.ZERO
 		fighter.set_input_enabled(false)
 	if reason == &"KO" or reason == &"DOUBLE KO":
@@ -318,10 +338,11 @@ func step_simulation(bits1: int, bits2: int) -> void:
 	_step_projectiles()
 	_resolve_push_box()
 	_limit_separation()
-	_resolve_combat()
-	_resolve_projectile_clashes()
-	_resolve_projectile_hits()
-	round_manager.check_ko()
+	if round_manager.phase == RoundManager.Phase.LIVE:
+		_resolve_combat()
+		_resolve_projectile_clashes()
+		_resolve_projectile_hits()
+		round_manager.check_ko()
 	_update_z_order()
 	fighter1.sync_visuals()
 	fighter2.sync_visuals()
@@ -340,11 +361,11 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		var muzzle := attacker.sim_pos + Vector2(dir * 90.0, -106.0)
 		_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.35, 10)
 		_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-			muzzle, Vector2(dir * 1100.0, 0.0), Vector2(114, 32), 8.0, move_name,
-			{"scale": 1.32, "additive": true, "knockdown": move_name == &"forward_heavy",
-			 "hitstun": 14, "life_frames": 58, "meter_gain": Balance.METER_GAIN_LIGHT,
+			muzzle, Vector2(dir * 960.0, 0.0), Vector2(108, 30), 6.5, move_name,
+			{"scale": 1.28, "additive": true, "knockdown": move_name == &"forward_heavy",
+			 "hitstun": 13, "life_frames": 52, "meter_gain": 4.0,
 			 "trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
-		attacker.sim_vel.x = -dir * 135.0
+		attacker.sim_vel.x = -dir * 110.0
 		AudioManager.play_sfx(&"rifle")
 		return
 
@@ -352,12 +373,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	if move_name == &"back_seize":
 		CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, -attacker.facing, 12)
 		if id == &"simo_hayha":
-			# Simo Arctic Backflip Snipe: fires a parting sniper round while leaping far away!
+			# Simo Arctic Backflip: short-to-mid parting hip-fire shot (shares bolt-action cycle!)
 			var muzzle := attacker.sim_pos + Vector2(dir * 82.0, -96.0)
-			_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.4, 11)
+			_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.25, 10)
 			_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-				muzzle, Vector2(dir * 1450.0, 140.0), Vector2(118, 46), 9.5, &"back_seize",
-				{"scale": 1.35, "additive": true, "life_frames": 56, "meter_gain": Balance.METER_GAIN_LIGHT + 4.0,
+				muzzle, Vector2(dir * 1050.0, 140.0), Vector2(104, 38), 6.5, &"back_seize",
+				{"scale": 1.25, "additive": true, "hitstun": 13, "life_frames": 26, "meter_gain": 4.0,
 				 "trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
 			AudioManager.play_sfx(&"rifle")
 		elif id == &"zeus":
@@ -381,12 +402,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_visual("res://assets/sprites/fx/zeus_lightning_burst_frames.tres", hand_pos, attacker.facing, 1.85, 20)
 				AudioManager.play_sfx(&"thunder", -2.0)
 			&"simo_hayha":
-				# Snow-Step Vault-Over: vaults high over corner pressurers with snow cloud + downward shot!
+				# Snow-Step Vault-Over: vaults over corner pressurers with snow cloud + downward shot!
 				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 14, Color(0.88, 0.96, 1.0, 0.9))
 				var muzzle := attacker.sim_pos + Vector2(dir * 60.0, -76.0)
 				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-					muzzle, Vector2(dir * 860.0, 660.0), Vector2(96, 56), 12.0, &"skill_forward",
-					{"scale": 1.35, "additive": true, "rotation_deg": 36.0, "life_frames": 48, "trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
+					muzzle, Vector2(dir * 820.0, 620.0), Vector2(92, 50), 9.5, &"skill_forward",
+					{"scale": 1.30, "additive": true, "rotation_deg": 36.0, "life_frames": 44, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"leonidas":
 				CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(1.0, 0.72, 0.2), 215.0, 0.28)
@@ -422,13 +443,13 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, -attacker.facing, 12)
 		match id:
 			&"simo_hayha":
-				# White Death Disengage: frost smoke cloud + massive slide back + suppressing knockback shot!
+				# White Death Disengage: frost smoke cloud + tactical step-back + suppressing shot (no free full-screen knockdown!)
 				var muzzle := attacker.sim_pos + Vector2(dir * 86.0, -104.0)
-				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -90), Color(0.84, 0.96, 1.0), 150.0, 0.28, 1.0, 8.0)
-				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.65, 13)
+				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -90), Color(0.84, 0.96, 1.0), 140.0, 0.26, 1.0, 7.0)
+				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.50, 12)
 				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-					muzzle, Vector2(dir * 1560.0, 0.0), Vector2(138, 48), 13.5, &"skill_back",
-					{"scale": 1.55, "additive": true, "knockdown": true, "life_frames": 66, "trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
+					muzzle, Vector2(dir * 1200.0, 0.0), Vector2(124, 42), 10.5, &"skill_back",
+					{"scale": 1.45, "additive": true, "knockdown": false, "hitstun": 18, "life_frames": 52, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"zeus":
 				# Storm-Blink Retreat + Ground Lightning Bolt!
@@ -483,11 +504,11 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					{"gravity": 310.0, "scale": 1.08, "spin_dps": 1180.0, "additive": false, "life_frames": 76, "trail_type": &"steel", "impact_shatter": true})
 			&"simo_hayha":
 				var muzzle := attacker.sim_pos + Vector2(dir * 96.0, -108.0)
-				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.65, 13)
-				CombatVfx.spawn_sniper_beam(effects, muzzle, muzzle + Vector2(dir * 620.0, 0), Color(0.84, 0.96, 1.0), 0.22, 8.0)
+				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.55, 12)
+				CombatVfx.spawn_sniper_beam(effects, muzzle, muzzle + Vector2(dir * 540.0, 0), Color(0.84, 0.96, 1.0), 0.20, 7.0)
 				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-					muzzle, Vector2(dir * 1520.0, 0.0), Vector2(134, 44), 14.5, &"skill_ground",
-					{"scale": 1.55, "additive": true, "life_frames": 64, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
+					muzzle, Vector2(dir * 1220.0, 0.0), Vector2(124, 40), 11.5, &"skill_ground",
+					{"scale": 1.48, "additive": true, "life_frames": 54, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"musashi":
 				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.7, 0.92, 1.0), 104.0, -1.4, 1.2, 18.0, 0.22)
@@ -536,10 +557,10 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				AudioManager.play_sfx(&"thunder", -2.0)
 			&"simo_hayha":
 				var muzzle := attacker.sim_pos + Vector2(dir * 75.0, -90.0)
-				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.5, 12)
+				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.4, 11)
 				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-					muzzle, Vector2(dir * 1040.0, 620.0), Vector2(102, 58), 14.0, &"skill_air",
-					{"scale": 1.45, "additive": true, "rotation_deg": 30.0, "life_frames": 52, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
+					muzzle, Vector2(dir * 940.0, 580.0), Vector2(96, 52), 10.5, &"skill_air",
+					{"scale": 1.40, "additive": true, "rotation_deg": 30.0, "life_frames": 46, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"ragnar":
 				_spawn_visual("res://assets/sprites/fx/thor_shockwave_frames.tres", Vector2(attacker.sim_pos.x + dir * 24, Balance.FLOOR_Y - 28), attacker.facing, 1.8, 22, true)
@@ -572,10 +593,10 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -920.0), "scale": 1.85, "additive": true, "life_frames": 28, "trail_type": &"dust", "trail_color": Color(1.0, 0.6, 0.2)})
 			&"simo_hayha":
 				var muzzle := Vector2(attacker.sim_pos.x + dir * 72.0, Balance.FLOOR_Y - 36.0)
-				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.45, 12)
+				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.38, 11)
 				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-					muzzle, Vector2(dir * 1440.0, 0.0), Vector2(138, 48), 14.0, &"skill_low",
-					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(145.0, -820.0), "scale": 1.45, "additive": true, "life_frames": 60, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
+					muzzle, Vector2(dir * 1120.0, 0.0), Vector2(124, 42), 10.5, &"skill_low",
+					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(135.0, -800.0), "scale": 1.40, "additive": true, "life_frames": 48, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"musashi":
 				CombatVfx.spawn_slash_arc(effects, Vector2(attacker.sim_pos.x + dir * 58.0, Balance.FLOOR_Y - 36.0), attacker.facing, Color(0.72, 0.92, 1.0), 112.0, -0.45, 0.9, 18.0, 0.22)
@@ -723,13 +744,13 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				 "scale": 2.05, "delay_frames": 9, "life_frames": 18,
 				 "knockdown": false, "hitstun": 36, "tint": Color(1.0, 0.56, 0.22),
 				 "trail_type": &"dust", "trail_color": Color(0.98, 0.56, 0.22), "launch_slash": true})
-			# Strike 3: Colossal Valhalla Sky-Breaker Slam -> SKY LAUNCHES for immediate W air-juggle combo extension!
+			# Strike 3: Colossal Valhalla Sky-Breaker Slam -> floor-locked so it ALWAYS hits standing, air, OR lying-down foes & launches sky-high!
 			_spawn_travel(attacker, "res://assets/sprites/fx/thor_shockwave_frames.tres",
-				Vector2(attacker.sim_pos.x + dir * 56.0, Balance.FLOOR_Y - 62.0),
-				Vector2(dir * 340.0, 0.0), Vector2(270, 200), 26.0, &"ultimate",
+				Vector2(attacker.sim_pos.x + dir * 36.0, Balance.FLOOR_Y - 90.0),
+				Vector2(dir * 340.0, 0.0), Vector2(300, 220), 26.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
-				 "follow_owner_on_delay": true, "spawn_offset": Vector2(56.0, -62.0),
-				 "scale": 2.35, "delay_frames": 16, "life_frames": 26,
+				 "follow_owner_on_delay": true, "floor_locked": true, "spawn_offset": Vector2(36.0, -90.0),
+				 "scale": 2.45, "delay_frames": 16, "life_frames": 26,
 				 "knockdown": false, "launcher": true, "launch_vel": Vector2(130.0, -1180.0),
 				 "hitstun": 48, "hitstop": 12,
 				 "trail_type": &"dust", "trail_color": Color(0.96, 0.64, 0.24), "launch_slash": true, "impact_shatter": true})
@@ -766,10 +787,10 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
 				"res://assets/sprites/fx/zeus_ground_electricity_frames.tres", clampf(tx, 95.0, stage.arena_width - 95.0), 13.0, 12, false)
 			_spawn_travel(attacker, "res://assets/sprites/fx/thor_shockwave_frames.tres",
-				Vector2(attacker.sim_pos.x + dir * 60.0, Balance.FLOOR_Y - 46.0),
-				Vector2(dir * 340.0, 0.0), Vector2(220, 152), 18.0, &"ultimate",
+				Vector2(attacker.sim_pos.x + dir * 56.0, Balance.FLOOR_Y - 68.0),
+				Vector2(dir * 340.0, 0.0), Vector2(240, 172), 18.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-				 "follow_owner_on_delay": true, "spawn_offset": Vector2(60.0, -46.0),
+				 "follow_owner_on_delay": true, "floor_locked": true, "spawn_offset": Vector2(56.0, -68.0),
 				 "scale": 2.4, "delay_frames": 18, "life_frames": 38, "knockdown": true,
 				 "trail_type": &"lightning", "trail_color": Color(0.42, 0.88, 1.0), "launch_pillar": true, "impact_shatter": true})
 

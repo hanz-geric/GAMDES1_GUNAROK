@@ -33,13 +33,16 @@ const BOSS_PATHS := [
 ]
 const ZEUS_PATH := "res://data/warriors/zeus.tres"
 
-## The six-match Arcade ladder (GDD Section 5.1, Figure 2, Table B).
+## The eight-match Arcade gauntlet:
+## 5 random mortal champions -> 2 random God Sub-Bosses (weaker than Zeus) -> Zeus (Final Big Boss)!
 const LADDER := [
 	{"tier": "res://data/cpu_tiers/tier_1.tres", "stage": &"ancient_arena"},
 	{"tier": "res://data/cpu_tiers/tier_2.tres", "stage": &"ancient_arena"},
-	{"tier": "res://data/cpu_tiers/tier_3.tres", "stage": &"battlefield"},
 	{"tier": "res://data/cpu_tiers/tier_3_soft.tres", "stage": &"battlefield"},
+	{"tier": "res://data/cpu_tiers/tier_3.tres", "stage": &"battlefield"},
 	{"tier": "res://data/cpu_tiers/tier_4.tres", "stage": &"battlefield"},
+	{"tier": "res://data/cpu_tiers/sub_boss_1.tres", "stage": &"mythic_summit"},
+	{"tier": "res://data/cpu_tiers/sub_boss_2.tres", "stage": &"mythic_summit"},
 	{"tier": "res://data/cpu_tiers/boss.tres", "stage": &"mythic_summit"},
 ]
 
@@ -128,13 +131,13 @@ func unlocked_god_count() -> int:
 func god_unlock_hint(god_id: StringName) -> String:
 	match god_id:
 		&"zeus":
-			return "Defeat Zeus in Arcade\n(Clear with Leonidas)"
+			return "Defeat Zeus in Arcade\n(Match 8 Final Boss)"
 		&"thor":
-			return "Defeat Thor in Arcade\n(Clear with Ragnar or Simo)"
+			return "Defeat Thor in Arcade\n(God Sub-Boss Gauntlet)"
 		&"susanoo":
-			return "Defeat Susanoo in Arcade\n(Clear with Musashi, Lapu-Lapu\nor Nai Khanom Tom)"
+			return "Defeat Susanoo in Arcade\n(God Sub-Boss Gauntlet)"
 		&"anubis":
-			return "Defeat Anubis in Arcade\n(Clear with Caesar or\nCrazy Horse)"
+			return "Defeat Anubis in Arcade\n(God Sub-Boss Gauntlet)"
 		_:
 			return "Defeat this God in Arcade"
 
@@ -177,31 +180,41 @@ func restart_match() -> void:
 
 
 func _start_run(warrior: WarriorData) -> void:
-	# Five mortal rivals in fixed order, then a Mythic God Boss (Zeus, Thor, Susanoo, or Anubis)!
+	# 5 RANDOM mortal champions -> 2 RANDOM God Sub-Bosses (weaker than Zeus) -> ZEUS (Final Big Boss)!
 	ladder_opponents.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+
 	var mortals: Array[WarriorData] = []
 	for w in roster:
 		if not w.is_boss and w != warrior:
 			mortals.append(w)
-	var start_idx := maxi(0, roster.find(warrior)) % maxi(1, mortals.size())
-	for i in range(5):
-		ladder_opponents.append(mortals[(start_idx + i) % mortals.size()])
-	# Pick pantheon god boss matching the warrior (never mirroring yourself if playing a god!).
-	var boss_id := &"zeus"
-	match warrior.id:
-		&"ragnar", &"simo_hayha": boss_id = &"thor"
-		&"musashi", &"lapu_lapu", &"nai_khanom_tom": boss_id = &"susanoo"
-		&"julius_caesar", &"crazy_horse": boss_id = &"anubis"
-		&"zeus": boss_id = &"thor"
-		&"thor": boss_id = &"susanoo"
-		&"susanoo": boss_id = &"anubis"
-		&"anubis": boss_id = &"zeus"
-	var final_boss := zeus
+	# Fisher-Yates shuffle for true run-to-run variety
+	for i in range(mortals.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp: WarriorData = mortals[i]
+		mortals[i] = mortals[j]
+		mortals[j] = tmp
+	var mortal_count := mini(5, mortals.size())
+	for i in range(mortal_count):
+		ladder_opponents.append(mortals[i])
+
+	# 2 random God Sub-Bosses (from Thor, Susanoo, Anubis — excluding player if playing a God)
+	var sub_gods: Array[WarriorData] = []
 	for b in bosses:
-		if b.id == boss_id:
-			final_boss = b
-			break
-	ladder_opponents.append(final_boss)
+		if b.id != &"zeus" and b != warrior:
+			sub_gods.append(b)
+	for i in range(sub_gods.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp_b: WarriorData = sub_gods[i]
+		sub_gods[i] = sub_gods[j]
+		sub_gods[j] = tmp_b
+	var sub_count := mini(2, sub_gods.size())
+	for i in range(sub_count):
+		ladder_opponents.append(sub_gods[i])
+
+	# Match 8: Zeus is ALWAYS the Final Big Boss!
+	ladder_opponents.append(zeus)
 	ladder_step = 0
 	continues = Balance.ARCADE_CONTINUES
 	score = 0
@@ -223,7 +236,7 @@ func _emit_match_started() -> void:
 
 ## Connected to RoundManager.round_ended.
 func on_round_ended(winner: int, _reason: StringName) -> void:
-	if is_arcade() and winner == 1:
+	if is_arcade() and (winner == 1 or winner == 3):
 		rounds_won_in_run += 1
 
 

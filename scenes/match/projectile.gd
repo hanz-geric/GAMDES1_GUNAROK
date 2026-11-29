@@ -39,6 +39,7 @@ var launch_pillar := false
 var launch_slash := false
 var launch_spear := false
 var follow_owner_on_delay := false
+var floor_locked := false
 var spawn_offset := Vector2.ZERO
 var track_target_x := false
 var target_x_offset := 0.0
@@ -90,6 +91,7 @@ func setup_travel(
 	launch_slash = bool(opts.get("launch_slash", false))
 	launch_spear = bool(opts.get("launch_spear", false))
 	follow_owner_on_delay = bool(opts.get("follow_owner_on_delay", false))
+	floor_locked = bool(opts.get("floor_locked", false))
 	spawn_offset = opts.get("spawn_offset", Vector2.ZERO)
 	spin_dps = float(opts.get("spin_dps", 0.0))
 
@@ -193,9 +195,10 @@ func step_tick(arena_width: float) -> void:
 		# Track moving fighter or sky-strike target while waiting to fire so moving Ultimates ALWAYS connect!
 		if follow_owner_on_delay and owner_fighter != null:
 			facing = owner_fighter.facing
+			var anchor_y := Balance.FLOOR_Y if floor_locked else owner_fighter.sim_pos.y
 			sim_pos = Vector2(
 				clampf(owner_fighter.sim_pos.x + float(facing) * spawn_offset.x, 48.0, arena_width - 48.0),
-				owner_fighter.sim_pos.y + spawn_offset.y
+				anchor_y + spawn_offset.y
 			)
 			sim_vel.x = absf(sim_vel.x) * float(facing)
 			if _sprite != null:
@@ -293,7 +296,7 @@ func is_active_combat() -> bool:
 func check_hit(defender: Fighter) -> StringName:
 	if not is_active_combat() or hit_cooldown > 0:
 		return &""
-	if defender == null or defender == owner_fighter or not defender.can_be_hit():
+	if defender == null or defender == owner_fighter or not defender.can_be_hit(is_ultimate):
 		return &""
 	if height == &"high" and defender.is_crouching():
 		return &""

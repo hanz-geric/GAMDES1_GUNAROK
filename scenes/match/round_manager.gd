@@ -101,16 +101,23 @@ func _end_round(winner: int, reason: StringName) -> void:
 
 	var no_contest := false
 	if winner == 0:
-		if draw_replays >= Balance.MAX_DRAW_REPLAYS:
-			winner = _tiebreak_winner()
-			if winner == 0:
-				no_contest = true
-				reason = &"NO CONTEST"
+		var both_match_point: bool = rounds_won[0] >= Balance.ROUNDS_TO_WIN - 1 and rounds_won[1] >= Balance.ROUNDS_TO_WIN - 1
+		if both_match_point:
+			if draw_replays >= Balance.MAX_DRAW_REPLAYS:
+				winner = _tiebreak_winner()
+				if winner == 0:
+					no_contest = true
+					reason = &"NO CONTEST"
+				else:
+					reason = &"DECISION"
 			else:
-				reason = &"DECISION"
+				draw_replays += 1
 		else:
-			draw_replays += 1
-	if winner > 0:
+			# Tie / Double K.O.: BOTH fighters score a round point!
+			rounds_won[0] += 1
+			rounds_won[1] += 1
+			winner = 3
+	if winner == 1 or winner == 2:
 		rounds_won[winner - 1] += 1
 		fighters[winner - 1].play_victory()
 
@@ -123,11 +130,14 @@ func _finish_round_end() -> void:
 	if _pending_no_contest:
 		phase = Phase.MATCH_OVER
 		match_ended.emit(0, false, 0)
-	elif _pending_winner > 0 and rounds_won[_pending_winner - 1] >= Balance.ROUNDS_TO_WIN:
+	elif rounds_won[0] >= Balance.ROUNDS_TO_WIN and rounds_won[0] > rounds_won[1]:
 		phase = Phase.MATCH_OVER
-		var loser_rounds: int = rounds_won[2 - _pending_winner]
-		var health_left := ceili(fighters[_pending_winner - 1].health)
-		match_ended.emit(_pending_winner, loser_rounds == 0, health_left)
+		var health_left := ceili(fighters[0].health)
+		match_ended.emit(1, rounds_won[1] == 0, health_left)
+	elif rounds_won[1] >= Balance.ROUNDS_TO_WIN and rounds_won[1] > rounds_won[0]:
+		phase = Phase.MATCH_OVER
+		var health_left := ceili(fighters[1].health)
+		match_ended.emit(2, rounds_won[0] == 0, health_left)
 	else:
 		_start_round()
 

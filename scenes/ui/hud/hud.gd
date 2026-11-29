@@ -145,7 +145,14 @@ func _on_match_started(_stage: StringName, p1: WarriorData, opponent: WarriorDat
 
 func _show_intro(p1: WarriorData, opponent: WarriorData) -> void:
 	if GameState.is_arcade():
-		intro_title.text = "MATCH %d   VS" % (GameState.ladder_step + 1)
+		var step := GameState.ladder_step
+		var total := GameState.LADDER.size()
+		if step >= total - 1:
+			intro_title.text = "FINAL BOSS  •  MATCH %d OF %d" % [step + 1, total]
+		elif opponent.is_boss:
+			intro_title.text = "GOD BOSS  •  MATCH %d OF %d" % [step + 1, total]
+		else:
+			intro_title.text = "MATCH %d OF %d   VS" % [step + 1, total]
 		intro_name.text = opponent.display_name.to_upper()
 		intro_origin.text = "%s  |  %s" % [opponent.homeland, opponent.era]
 	else:
@@ -640,8 +647,14 @@ func _on_round_ended(winner: int, reason: StringName) -> void:
 		&"NO CONTEST":
 			title = "NO CONTEST"
 			sound = &"time_up"
-	var sub := "DRAW  -  ROUND REPLAYS"
-	if winner > 0:
+	var sub := "FINAL ROUND TIE  -  REPLAY!"
+	if winner == 3:
+		_rounds_won[0] = mini(_rounds_won[0] + 1, Balance.ROUNDS_TO_WIN)
+		_rounds_won[1] = mini(_rounds_won[1] + 1, Balance.ROUNDS_TO_WIN)
+		_update_markers(0)
+		_update_markers(1)
+		sub = "TIE  -  BOTH SCORE!"
+	elif winner == 1 or winner == 2:
 		_rounds_won[winner - 1] += 1
 		_update_markers(winner - 1)
 		sub = "%s WINS THE ROUND" % (name_labels[winner - 1] as Label).text

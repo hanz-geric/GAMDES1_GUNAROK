@@ -371,10 +371,10 @@ const CHAMPION_KITS := {
 		"forward_heavy_armor": true, "timing_bonus": 0.95,
 	},
 	&"simo_hayha": {
-		"skill_ground_lunge": -180.0, "skill_forward_lunge": 560.0, "skill_forward_hop": -520.0,
-		"skill_back_lunge": -700.0, "skill_back_hop": -320.0,
-		"skill_air_dive": -150.0, "skill_low_lunge": -160.0,
-		"reach_bonus": 10.0,
+		"skill_ground_lunge": -110.0, "skill_forward_lunge": 480.0, "skill_forward_hop": -470.0,
+		"skill_back_lunge": -520.0, "skill_back_hop": -240.0,
+		"skill_air_dive": -130.0, "skill_low_lunge": -100.0,
+		"reach_bonus": 4.0,
 	},
 	&"nai_khanom_tom": {
 		"skill_ground_lunge": 490.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -480.0,
@@ -415,12 +415,12 @@ static func combo_scale(combo_hit_index: int) -> float:
 
 
 ## Simo Häyhä ("The White Death") distance sniper multiplier:
-## Balanced: modest at point-blank CQC, rewarding (not oppressive) at long range!
+## Balanced: CQC penalty up close, crisp bonus at true sniper range without melting health bars.
 static func simo_distance_multiplier(dist: float) -> float:
 	if dist >= 640.0:
-		return 1.45
+		return 1.28
 	if dist >= 420.0:
-		return 1.25
+		return 1.15
 	if dist >= 220.0:
-		return 1.05
-	return 0.85
+		return 1.00
+	return 0.80
