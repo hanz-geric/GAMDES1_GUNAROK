@@ -29,6 +29,7 @@ var _thickness := 12.0
 var _angle_a := -1.1
 var _angle_b := 1.1
 var _tilt_y := 1.0
+var _rot_rad := 0.0
 var _facing := 1
 var _p_from := Vector2.ZERO
 var _p_to := Vector2.ZERO
@@ -63,23 +64,35 @@ static func spawn_slash_arc(
 	angle_start: float = -1.25,
 	angle_end: float = 1.05,
 	thickness: float = 16.0,
-	dur: float = 0.22
+	dur: float = 0.20,
+	tilt_y: float = 0.78,
+	rot_deg: float = 0.0
 ) -> CombatVfx:
-	var fx := _make(parent, pos, Kind.SLASH_ARC, col, dur, 6, true)
+	# Animated progressive head-to-tail steel sword/axe whip-slice (alpha-blended ink+steel+accent,
+	# NOT a static floating neon banana!).
+	var fx := _make(parent, pos, Kind.SLASH_ARC, col, dur, 6, false)
 	fx._facing = facing
 	fx._radius = radius
 	fx._angle_a = angle_start
 	fx._angle_b = angle_end
 	fx._thickness = thickness
+	fx._tilt_y = tilt_y
+	fx._rot_rad = deg_to_rad(rot_deg)
 	for i in 10:
 		var t := float(i) / 9.0
 		var ang := lerpf(angle_start, angle_end, t)
-		var dir := Vector2(cos(ang) * float(facing), sin(ang))
+		var local_p := Vector2(cos(ang), sin(ang) * tilt_y).rotated(fx._rot_rad)
+		local_p.x *= float(facing)
+		var tan_v := Vector2(-sin(ang), cos(ang) * tilt_y).rotated(fx._rot_rad)
+		tan_v.x *= float(facing)
+		if angle_end < angle_start:
+			tan_v = -tan_v
 		fx._particles.append({
-			"pos": dir * (radius * fx._rng.randf_range(0.84, 1.08)),
-			"vel": dir * fx._rng.randf_range(120.0, 290.0),
-			"len": fx._rng.randf_range(10.0, 26.0),
-			"size": fx._rng.randf_range(2.5, 5.0),
+			"pos": local_p * (radius * fx._rng.randf_range(0.88, 1.08)),
+			"vel": (tan_v.normalized() * 0.65 + local_p.normalized() * 0.35) * fx._rng.randf_range(160.0, 340.0),
+			"len": fx._rng.randf_range(12.0, 28.0),
+			"size": fx._rng.randf_range(1.8, 3.6),
+			"spawn_t": t * 0.34,
 		})
 	return fx
 
@@ -90,17 +103,26 @@ static func spawn_spear_thrust(
 	facing: int,
 	col: Color,
 	length: float = 175.0,
-	dur: float = 0.26
+	dur: float = 0.22,
+	angle_deg: float = 0.0,
+	width_scale: float = 1.0
 ) -> CombatVfx:
-	var fx := _make(parent, pos, Kind.SPEAR_THRUST, col, dur, 6, true)
+	# Razor-sharp piercing spear/bayonet/sword thrust lance with supersonic Mach shock-collar!
+	var fx := _make(parent, pos, Kind.SPEAR_THRUST, col, dur, 6, false)
 	fx._facing = facing
 	fx._radius = length
-	for i in 14:
+	fx._rot_rad = deg_to_rad(angle_deg)
+	fx._thickness = width_scale
+	for i in 12:
+		var fwd := Vector2(cos(fx._rot_rad) * float(facing), sin(fx._rot_rad))
+		var perp := Vector2(-fwd.y, fwd.x)
+		var along := fx._rng.randf_range(18.0, length * 0.92)
+		var off := fx._rng.randf_range(-18.0, 18.0) * width_scale
 		fx._particles.append({
-			"pos": Vector2(float(facing) * fx._rng.randf_range(14.0, length * 0.9), fx._rng.randf_range(-28.0, 28.0)),
-			"vel": Vector2(float(facing) * fx._rng.randf_range(220.0, 480.0), fx._rng.randf_range(-65.0, 65.0)),
-			"len": fx._rng.randf_range(14.0, 32.0),
-			"size": fx._rng.randf_range(2.5, 5.0),
+			"pos": fwd * along + perp * off,
+			"vel": fwd * fx._rng.randf_range(280.0, 560.0) + perp * fx._rng.randf_range(-55.0, 55.0),
+			"len": fx._rng.randf_range(16.0, 36.0),
+			"size": fx._rng.randf_range(1.8, 3.6),
 		})
 	return fx
 
@@ -376,68 +398,120 @@ func _draw() -> void:
 
 	match kind:
 		Kind.SLASH_ARC:
-			# Tapered luminous anime sword-crescent (thick in middle, razor sharp tips!)
-			var r := _radius * (0.86 + 0.24 * ease_out)
-			var segs := 20
-			var outer_pts := PackedVector2Array()
-			var inner_pts := PackedVector2Array()
-			var core_outer := PackedVector2Array()
-			var core_inner := PackedVector2Array()
-			var w_max := _thickness * (1.2 - 0.8 * t)
-			for i in range(segs + 1):
-				var f := float(i) / float(segs)
-				var taper := pow(sin(f * PI), 0.8)
-				var ang := lerpf(_angle_a, _angle_b, f)
-				var n := Vector2(cos(ang) * float(_facing), sin(ang))
-				outer_pts.append(n * (r + w_max * taper))
-				inner_pts.append(n * (r - w_max * 0.85 * taper))
-				core_outer.append(n * (r + w_max * 0.42 * taper))
-				core_inner.append(n * (r - w_max * 0.35 * taper))
-			inner_pts.reverse()
-			core_inner.reverse()
-			outer_pts.append_array(inner_pts)
-			core_outer.append_array(core_inner)
-			draw_colored_polygon(outer_pts, Color(color.r, color.g, color.b, alpha * 0.72))
-			draw_colored_polygon(core_outer, Color(1.0, 0.99, 0.94, alpha * 0.96))
+			# True progressive animated sword/axe whip-slice:
+			# Leading blade tip whips rapidly from _angle_a -> _angle_b while the trailing wake chases behind!
+			var head_p := clampf(0.14 + 0.86 * (1.0 - pow(1.0 - clampf(t * 2.85, 0.0, 1.0), 2.4)), 0.0, 1.0)
+			var tail_p := clampf(pow(clampf((t - 0.14) / 0.86, 0.0, 1.0), 1.35), 0.0, 0.98)
+			if head_p - tail_p > 0.03:
+				var r := _radius * (0.90 + 0.16 * ease_out)
+				var segs := 18
+				var ink_outer := PackedVector2Array()
+				var ink_inner := PackedVector2Array()
+				var wake_outer := PackedVector2Array()
+				var wake_inner := PackedVector2Array()
+				var steel_outer := PackedVector2Array()
+				var steel_inner := PackedVector2Array()
+				var edge_pts := PackedVector2Array()
+				var w_max := _thickness * (1.18 - 0.62 * t)
+				for i in range(segs + 1):
+					var f := float(i) / float(segs)
+					var prog := lerpf(tail_p, head_p, f)
+					var ang := lerpf(_angle_a, _angle_b, prog)
+					# Asymmetric blade profile: razor point at leading tip (f=1), widest near f=0.76, crisp whisper tail at f=0!
+					var taper := pow(sin(f * PI), 0.65) * (0.38 + 0.62 * pow(f, 0.55))
+					var base_n := Vector2(cos(ang), sin(ang) * _tilt_y).rotated(_rot_rad)
+					var radial := Vector2(base_n.x * float(_facing), base_n.y)
+					var out_n := Vector2(cos(ang), sin(ang) / maxf(_tilt_y, 0.25)).rotated(_rot_rad).normalized()
+					out_n.x *= float(_facing)
+					var p_center := radial * r
+					var half_w := w_max * taper
+					ink_outer.append(p_center + out_n * (half_w * 0.72 + 2.5))
+					ink_inner.append(p_center - out_n * (half_w * 1.12 + 2.0))
+					wake_outer.append(p_center + out_n * (half_w * 0.65))
+					wake_inner.append(p_center - out_n * (half_w * 1.05))
+					steel_outer.append(p_center + out_n * (half_w * 0.56))
+					steel_inner.append(p_center - out_n * (half_w * 0.22))
+					edge_pts.append(p_center + out_n * (half_w * 0.52))
+				ink_inner.reverse()
+				wake_inner.reverse()
+				steel_inner.reverse()
+				ink_outer.append_array(ink_inner)
+				wake_outer.append_array(wake_inner)
+				steel_outer.append_array(steel_inner)
+				# 1. Stark dark-ink contour (pops like Guilty Gear / Samurai Shodown over any stage!)
+				draw_colored_polygon(ink_outer, Color(0.03, 0.03, 0.05, alpha * 0.62))
+				# 2. Champion accent blade wake
+				draw_colored_polygon(wake_outer, Color(color.r, color.g, color.b, alpha * 0.84))
+				# 3. Gleaming forged-steel cutting body
+				draw_colored_polygon(steel_outer, Color(0.88, 0.94, 1.0, alpha * 0.92))
+				# 4. Razor-sharp white-hot leading cutting edge
+				draw_polyline(edge_pts, Color(1.0, 1.0, 0.96, alpha), clampf(w_max * 0.18, 1.8, 4.0), true)
+
 			for p in _particles:
+				if t < float(p.get("spawn_t", 0.0)):
+					continue
 				var pos: Vector2 = p["pos"]
 				var v: Vector2 = p["vel"]
-				var tail := pos - v.normalized() * float(p["len"]) * (1.0 - t * 0.65)
-				draw_line(tail, pos, Color(color.r, color.g, color.b, alpha * 0.85), float(p["size"]))
-				draw_line(tail.lerp(pos, 0.5), pos, Color(1.0, 1.0, 0.95, alpha), float(p["size"]) * 0.5)
+				var tail := pos - v.normalized() * float(p["len"]) * (1.0 - t * 0.60)
+				draw_line(tail, pos, Color(0.04, 0.04, 0.06, alpha * 0.55), float(p["size"]) + 1.8)
+				draw_line(tail, pos, Color(color.r, color.g, color.b, alpha * 0.90), float(p["size"]))
+				draw_line(tail.lerp(pos, 0.55), pos, Color(1.0, 1.0, 0.96, alpha), float(p["size"]) * 0.55)
 
 		Kind.SPEAR_THRUST:
-			# Blazing multi-layer spear shock-cone (Leonidas Phalanx Charge!)
-			var len_now := _radius * (0.45 + 0.75 * ease_out)
-			var dir := float(_facing)
-			var spread := 46.0 * (1.0 - t * 0.55)
+			# Razor-sharp piercing spear/bayonet/sword thrust lance with supersonic Mach shock-collar!
+			var shoot := clampf(1.0 - pow(1.0 - clampf(t * 2.9, 0.0, 1.0), 3.0), 0.0, 1.0)
+			var len_now := _radius * (0.18 + 0.92 * shoot)
+			var tail_x := _radius * clampf((t - 0.30) * 1.15, 0.0, 0.72)
+			var fwd := Vector2(cos(_rot_rad) * float(_facing), sin(_rot_rad))
+			var perp := Vector2(-fwd.y, fwd.x)
+			var w_sc := _thickness
+			var spread := 24.0 * w_sc * (1.0 - t * 0.62)
+			var tip_pt := fwd * len_now
+			var mid_pt := fwd * lerpf(tail_x, len_now, 0.42)
+			var back_pt := fwd * tail_x
+
+			# 1. Stark dark-ink contour + metallic accent thrust lance
+			var ink_cone := PackedVector2Array([
+				tip_pt + fwd * 4.0,
+				mid_pt - perp * (spread + 2.5),
+				back_pt,
+				mid_pt + perp * (spread + 2.5),
+			])
 			var outer_cone := PackedVector2Array([
-				Vector2(dir * len_now, 0.0),
-				Vector2(0.0, -spread),
-				Vector2(dir * len_now * 0.28, 0.0),
-				Vector2(0.0, spread),
+				tip_pt,
+				mid_pt - perp * spread,
+				back_pt + fwd * 8.0,
+				mid_pt + perp * spread,
 			])
 			var core_cone := PackedVector2Array([
-				Vector2(dir * len_now * 0.96, 0.0),
-				Vector2(dir * len_now * 0.14, -spread * 0.48),
-				Vector2(dir * len_now * 0.38, 0.0),
-				Vector2(dir * len_now * 0.14, spread * 0.48),
+				tip_pt - fwd * 2.0,
+				mid_pt - perp * (spread * 0.42),
+				back_pt + fwd * 18.0,
+				mid_pt + perp * (spread * 0.42),
 			])
-			draw_colored_polygon(outer_cone, Color(color.r, color.g, color.b, alpha * 0.75))
-			draw_colored_polygon(core_cone, Color(1.0, 0.98, 0.88, alpha * 0.95))
-			# Twin shock rings ripping along the spear shaft
-			for r_idx in 2:
-				var rx := dir * len_now * (0.35 + float(r_idx) * 0.35)
-				var rr := (32.0 + float(r_idx) * 14.0) * (0.7 + 0.55 * ease_out)
-				draw_set_transform(Vector2(rx, 0.0), 0.0, Vector2(0.32, 1.0))
-				draw_arc(Vector2.ZERO, rr, 0.0, TAU, 24, Color(color.r, color.g, color.b, alpha * 0.85), 5.0)
-				draw_arc(Vector2.ZERO, rr * 0.88, 0.0, TAU, 20, Color(1.0, 1.0, 0.9, alpha), 2.5)
-				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			draw_colored_polygon(ink_cone, Color(0.03, 0.03, 0.05, alpha * 0.62))
+			draw_colored_polygon(outer_cone, Color(color.r, color.g, color.b, alpha * 0.85))
+			draw_colored_polygon(core_cone, Color(0.96, 0.98, 1.0, alpha * 0.96))
+			# Bright central piercing needle line
+			draw_line(back_pt + fwd * 10.0, tip_pt, Color(1.0, 1.0, 0.98, alpha), 3.0 * w_sc)
+
+			# 2. Foreshortened supersonic Mach shock-collar ring around the spear shaft!
+			var collar_c := fwd * (len_now * 0.46)
+			var cr_y := (18.0 + 30.0 * ease_out) * w_sc
+			var cr_x := cr_y * 0.30
+			var collar_pts := PackedVector2Array()
+			for c_i in range(21):
+				var ca := float(c_i) / 20.0 * TAU
+				collar_pts.append(collar_c + fwd * (cos(ca) * cr_x) + perp * (sin(ca) * cr_y))
+			draw_polyline(collar_pts, Color(0.03, 0.03, 0.05, alpha * 0.55), 4.2, true)
+			draw_polyline(collar_pts, Color(1.0, 0.98, 0.92, alpha * 0.90), 2.2, true)
+
 			for p in _particles:
 				var pos: Vector2 = p["pos"]
 				var v: Vector2 = p["vel"]
-				var tail := pos - v.normalized() * float(p["len"]) * (1.0 - t * 0.5)
-				draw_line(tail, pos, Color(1.0, 0.92, 0.55, alpha * 0.9), float(p["size"]))
+				var p_tail := pos - v.normalized() * float(p["len"]) * (1.0 - t * 0.55)
+				draw_line(p_tail, pos, Color(color.r, color.g, color.b, alpha * 0.85), float(p["size"]))
+				draw_line(p_tail.lerp(pos, 0.5), pos, Color(1.0, 1.0, 0.96, alpha), float(p["size"]) * 0.5)
 
 		Kind.ENERGY_PILLAR:
 			# Handcrafted tapered ink-and-force eruption spire (replaces cheap neon rectangles!)

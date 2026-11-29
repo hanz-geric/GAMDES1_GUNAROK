@@ -581,9 +581,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				AudioManager.play_sfx(&"rifle")
 			&"ragnar":
 				_spawn_visual("res://assets/sprites/fx/thor_shockwave_frames.tres", Vector2(attacker.sim_pos.x + dir * 24, Balance.FLOOR_Y - 28), attacker.facing, 1.8, 22, true)
-				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 25, -80), attacker.facing, Color(1.0, 0.62, 0.22), 112.0, -1.5, 1.5, 18.0, 0.24)
+				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 25, -88), attacker.facing, Color(1.0, 0.62, 0.22), 124.0, -1.88, 1.12, 22.0, 0.24, 0.90, 8.0)
+			&"leonidas":
+				CombatVfx.spawn_spear_thrust(effects, attacker.sim_pos + Vector2(dir * 24, -84), attacker.facing, Color(1.0, 0.78, 0.22), 205.0, 0.24, 32.0, 1.25)
+				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 28, -76), Color(1.0, 0.78, 0.22), 118.0, 0.22, 0.85, 8.0)
 			_:
-				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 28, -82), attacker.facing, attacker.data.accent_color, 108.0, -1.4, 1.4, 16.0, 0.22)
+				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 28, -82), attacker.facing, attacker.data.accent_color, 114.0, -1.65, 1.25, 18.0, 0.22, 0.82, 10.0)
 				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 20, -80), attacker.data.accent_color, 130.0, 0.25, 1.0, 8.0)
 		return
 
@@ -616,7 +619,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(135.0, -800.0), "scale": 1.40, "additive": true, "life_frames": 48, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"musashi":
-				CombatVfx.spawn_slash_arc(effects, Vector2(attacker.sim_pos.x + dir * 58.0, Balance.FLOOR_Y - 36.0), attacker.facing, Color(0.72, 0.92, 1.0), 112.0, -0.45, 0.9, 18.0, 0.22)
+				CombatVfx.spawn_slash_arc(effects, Vector2(attacker.sim_pos.x + dir * 44.0, Balance.FLOOR_Y - 34.0), attacker.facing, Color(0.72, 0.92, 1.0), 124.0, -1.35, 1.38, 19.0, 0.22, 0.28, 2.0)
 				CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 9)
 			&"lapu_lapu":
 				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_arc_frames.tres",
@@ -642,8 +645,11 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					Vector2(attacker.sim_pos.x + dir * 60.0, Balance.FLOOR_Y - 44.0),
 					Vector2(dir * 580.0, 0.0), Vector2(120, 82), 14.0, &"skill_low",
 					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(95.0, -940.0), "scale": 1.65, "additive": true, "life_frames": 62, "trail_type": &"fire", "trail_color": Color(0.78, 0.36, 1.0)})
+			&"leonidas":
+				CombatVfx.spawn_spear_thrust(effects, Vector2(attacker.sim_pos.x + dir * 24.0, Balance.FLOOR_Y - 40.0), attacker.facing, Color(1.0, 0.78, 0.22), 205.0, 0.22, 8.0, 1.15)
+				CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 10)
 			_:
-				CombatVfx.spawn_slash_arc(effects, Vector2(attacker.sim_pos.x + dir * 48.0, Balance.FLOOR_Y - 36.0), attacker.facing, attacker.data.accent_color, 102.0, -0.5, 0.95, 16.0, 0.22)
+				CombatVfx.spawn_slash_arc(effects, Vector2(attacker.sim_pos.x + dir * 42.0, Balance.FLOOR_Y - 34.0), attacker.facing, attacker.data.accent_color, 114.0, -1.32, 1.32, 17.0, 0.22, 0.28, 2.0)
 				CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 10)
 		return
 

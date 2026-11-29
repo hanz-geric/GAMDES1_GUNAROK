@@ -2536,72 +2536,249 @@ func _spawn_attack_vfx() -> void:
 		return
 	var dir := float(facing)
 	var accent := data.accent_color
-	var center := sim_pos + Vector2(dir * 54.0, -104.0)
+	var weapon := data.weapon
+	var center := sim_pos + Vector2(dir * 52.0, -104.0)
 	var is_heavy := attack_name in HEAVY_FAMILY
 	var is_low := attack_name == &"crouch_light" or attack_name == &"crouch_heavy" or attack_name == &"crouch_seize" or attack_name == &"skill_low"
 	if is_low:
-		center = sim_pos + Vector2(dir * 56.0, -38.0)
+		center = sim_pos + Vector2(dir * 54.0, -36.0)
+	var floor_front := Vector2(sim_pos.x + dir * 78.0, Balance.FLOOR_Y)
 
-	# Directional kinetic VFX geometry so EVERY WASD + F/G/H move looks & feels distinct across all 11 champions!
-	match attack_name:
-		&"forward_light":
-			# Crisp piercing forward thrust/jab streak!
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 20.0, 0.0), facing, accent, 76.0, -0.52, 0.52, 13.0, 0.16)
-			CombatVfx.spawn_radial_burst(effects_layer, center + Vector2(dir * 66.0, 0.0), accent.lightened(0.25), 6, 240.0, 0.16)
-		&"back_light":
-			# Defensive check / Shield-Check Wave (Kalasag for Lapu-Lapu, Bronze Lambda for Leonidas!)
-			if data.id == &"lapu_lapu" or data.id == &"leonidas":
-				var shield_col := Color(0.32, 0.96, 0.92) if data.id == &"lapu_lapu" else Color(1.0, 0.80, 0.25)
-				CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 18.0, 0.0), shield_col, 92.0, 0.20, 0.65, 9.0)
-				CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 10.0, 0.0), facing, shield_col.lightened(0.2), 68.0, -0.95, 0.95, 12.0, 0.16)
-			else:
-				CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 12.0, -4.0), facing, accent, 64.0, 0.95, -0.95, 11.0, 0.15)
-		&"jump_light":
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 12.0, 14.0), facing, accent, 68.0, -0.45, 1.05, 11.0, 0.16)
-		&"crouch_light":
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 14.0, 4.0), facing, accent, 68.0, 0.45, 1.35, 10.0, 0.15)
-		&"forward_heavy":
-			# Heavy charging signature cleave + double crescent + dust kick!
-			CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 7)
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 16.0, 0.0), facing, accent, 104.0, -1.35, 1.25, 18.0, 0.22)
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 22.0, 6.0), facing, accent.lightened(0.45), 86.0, -1.15, 1.05, 9.0, 0.18)
-			if data.id == &"lapu_lapu" or data.id == &"leonidas":
-				CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 26.0, 0.0), accent, 112.0, 0.22, 0.75, 9.0)
-		&"back_heavy":
-			# Steep rising anti-air uppercut crescent reaching into the sky!
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 12.0, -34.0), facing, accent, 98.0, 0.85, -1.55, 17.0, 0.22)
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 16.0, -42.0), facing, Color(1.0, 0.98, 0.9), 82.0, 0.55, -1.45, 8.0, 0.18)
-		&"jump_heavy":
-			# Crashing diagonal meteor slash!
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 18.0, 18.0), facing, accent, 96.0, -1.45, 1.15, 17.0, 0.22)
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 22.0, 22.0), facing, Color(1.0, 0.98, 0.92), 78.0, -1.25, 0.95, 8.0, 0.18)
-		&"crouch_heavy", &"crouch_seize":
-			# Wide ground-skimming sweep crescent + floor sparks!
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 18.0, 8.0), facing, accent, 92.0, 0.25, 1.45, 15.0, 0.20)
-			CombatVfx.spawn_dust_puff(effects_layer, Vector2(sim_pos.x + dir * 64.0, Balance.FLOOR_Y), facing, 8)
-		&"forward_seize":
-			# Blazing Guard-Crush Breaker Wave!
-			var crush_col := Color(1.0, 0.56, 0.18)
-			CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 24.0, 0.0), crush_col, 128.0, 0.24, 0.80, 12.0)
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 18.0, 0.0), facing, accent, 90.0, -1.1, 1.1, 15.0, 0.20)
-		&"power_launcher":
-			# Sky-piercing rising juggle uppercut!
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 14.0, -42.0), facing, accent, 108.0, 1.05, -1.65, 19.0, 0.24)
-			CombatVfx.spawn_energy_pillar(effects_layer, sim_pos + Vector2(dir * 52.0, 0.0), accent, 58.0, 0.26)
-		&"back_seize", &"skill_back":
-			# Sleek upright Shadow-Vault Evade: forward blast ring + wind sweep (no goofy spinning!)
-			CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 10)
-			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(dir * 20.0, -90.0), accent, 105.0, 0.22, 0.55, 8.0)
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 16.0, 0.0), facing, accent, 74.0, -0.95, 0.95, 12.0, 0.16)
-		&"feint_step":
-			CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 10)
-			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -90), accent, 88.0, 0.20, 0.55, 7.0)
-		&"light":
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 8.0, -6.0), facing, accent, 62.0, -0.85, 0.85, 10.0, 0.14)
-		&"heavy":
-			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 14.0, 0.0), facing, accent, 92.0, -1.30, 1.15, 16.0, 0.20)
+	# Shared movement/evade VFX (same across weapons)
+	if attack_name == &"feint_step":
+		CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 10)
+		CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0.0, -90.0), accent, 88.0, 0.20, 0.55, 7.0)
+		return
+	if attack_name == &"back_seize" or attack_name == &"skill_back":
+		CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 10)
+		CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(dir * 20.0, -90.0), accent, 102.0, 0.22, 0.55, 8.0)
+		if weapon == &"spear":
+			CombatVfx.spawn_spear_thrust(effects_layer, center + Vector2(-dir * 12.0, -4.0), facing, accent, 132.0, 0.17, 0.0, 0.85)
+		elif weapon != &"rifle":
+			CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 12.0, 0.0), facing, accent, 78.0, -1.05, 1.05, 13.0, 0.16, 0.42)
+		return
 
-	# Champion-specific signature elemental accents layered on top of normals!
+	# ==================== WEAPON-ACCURATE SWING & THRUST VFX ====================
+	match weapon:
+		&"spear":
+			# Leonidas Spartan Dory: razor-sharp linear piercing thrusts & angled Mach-collar lances!
+			var spear_origin := sim_pos + Vector2(dir * 28.0, -106.0)
+			if is_low:
+				spear_origin = sim_pos + Vector2(dir * 26.0, -42.0)
+			match attack_name:
+				&"light":
+					CombatVfx.spawn_spear_thrust(effects_layer, spear_origin, facing, accent, 148.0, 0.15, 0.0, 0.82)
+				&"forward_light":
+					CombatVfx.spawn_spear_thrust(effects_layer, spear_origin + Vector2(dir * 8.0, 0.0), facing, accent.lightened(0.15), 178.0, 0.17, 0.0, 0.96)
+					CombatVfx.spawn_radial_burst(effects_layer, spear_origin + Vector2(dir * 155.0, 0.0), accent.lightened(0.3), 6, 260.0, 0.15)
+				&"back_light":
+					var shield_col := Color(1.0, 0.80, 0.25)
+					CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 18.0, 0.0), shield_col, 92.0, 0.20, 0.52, 9.0)
+					CombatVfx.spawn_spear_thrust(effects_layer, spear_origin + Vector2(0.0, -6.0), facing, shield_col.lightened(0.2), 125.0, 0.15, -14.0, 0.78)
+				&"jump_light":
+					CombatVfx.spawn_spear_thrust(effects_layer, spear_origin + Vector2(0.0, 8.0), facing, accent, 152.0, 0.16, 26.0, 0.86)
+				&"crouch_light":
+					CombatVfx.spawn_spear_thrust(effects_layer, spear_origin, facing, accent, 146.0, 0.15, 6.0, 0.80)
+				&"heavy":
+					CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 6)
+					CombatVfx.spawn_spear_thrust(effects_layer, spear_origin, facing, accent, 198.0, 0.20, 0.0, 1.18)
+				&"forward_heavy":
+					CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 9)
+					CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 22.0, 0.0), Color(1.0, 0.80, 0.25), 108.0, 0.22, 0.62, 9.0)
+					CombatVfx.spawn_spear_thrust(effects_layer, spear_origin + Vector2(dir * 10.0, 0.0), facing, accent, 222.0, 0.22, 0.0, 1.32)
+				&"back_heavy":
+					# Rising Spartan anti-air spear skewer!
+					CombatVfx.spawn_spear_thrust(effects_layer, spear_origin + Vector2(0.0, -10.0), facing, accent, 196.0, 0.21, -42.0, 1.18)
+					CombatVfx.spawn_radial_burst(effects_layer, spear_origin + Vector2(dir * 126.0, -118.0), Color(1.0, 0.94, 0.55), 7, 250.0, 0.18)
+				&"jump_heavy":
+					# Diving meteor spear impale!
+					CombatVfx.spawn_spear_thrust(effects_layer, spear_origin + Vector2(0.0, 6.0), facing, accent, 194.0, 0.21, 34.0, 1.22)
+				&"crouch_heavy", &"crouch_seize":
+					# Sweeping low bronze-butt spear trip + floor dust!
+					CombatVfx.spawn_spear_thrust(effects_layer, spear_origin, facing, accent, 186.0, 0.19, 8.0, 1.08)
+					CombatVfx.spawn_dust_puff(effects_layer, floor_front, facing, 8)
+				&"forward_seize":
+					var crush_col := Color(1.0, 0.56, 0.18)
+					CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 26.0, 0.0), crush_col, 124.0, 0.24, 0.72, 11.0)
+					CombatVfx.spawn_spear_thrust(effects_layer, spear_origin, facing, crush_col, 192.0, 0.20, 0.0, 1.22)
+				&"power_launcher":
+					CombatVfx.spawn_spear_thrust(effects_layer, spear_origin + Vector2(0.0, -8.0), facing, accent, 210.0, 0.23, -52.0, 1.28)
+					CombatVfx.spawn_energy_pillar(effects_layer, sim_pos + Vector2(dir * 56.0, 0.0), accent, 56.0, 0.25)
+
+		&"axe", &"hammer", &"war_club":
+			# Heavy Cleavers (Ragnar Axe, Thor Mjolnir, Crazy Horse War Club):
+			# Wide overhead-to-floor weight-driven arcs with grounded dust & shatter impact!
+			var swing_pivot := sim_pos + Vector2(dir * 26.0, -108.0)
+			if is_low:
+				swing_pivot = sim_pos + Vector2(dir * 30.0, -34.0)
+			match attack_name:
+				&"light":
+					# Short, snappy horizontal forehand chop
+					CombatVfx.spawn_slash_arc(effects_layer, swing_pivot + Vector2(dir * 16.0, -4.0), facing, accent, 86.0, -1.25, 1.05, 14.0, 0.14, 0.42, 6.0)
+				&"forward_light":
+					# Aggressive lunging diagonal cross-chop
+					CombatVfx.spawn_slash_arc(effects_layer, swing_pivot + Vector2(dir * 22.0, -6.0), facing, accent, 98.0, -1.42, 1.05, 16.0, 0.16, 0.58, 12.0)
+					CombatVfx.spawn_radial_burst(effects_layer, center + Vector2(dir * 68.0, 0.0), accent.lightened(0.25), 6, 240.0, 0.15)
+				&"back_light":
+					# Tight reverse backhand check
+					CombatVfx.spawn_slash_arc(effects_layer, swing_pivot + Vector2(dir * 14.0, -4.0), facing, accent, 82.0, 1.10, -1.15, 14.0, 0.15, 0.46, -8.0)
+				&"jump_light":
+					CombatVfx.spawn_slash_arc(effects_layer, swing_pivot + Vector2(dir * 14.0, 14.0), facing, accent, 88.0, -1.10, 1.25, 14.0, 0.16, 0.72, 10.0)
+				&"crouch_light":
+					CombatVfx.spawn_slash_arc(effects_layer, swing_pivot + Vector2(dir * 18.0, 4.0), facing, accent, 86.0, -1.25, 1.25, 13.0, 0.15, 0.28, 4.0)
+				&"heavy":
+					# Full high-arc overhead axe/hammer cleave!
+					CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 6)
+					CombatVfx.spawn_slash_arc(effects_layer, swing_pivot + Vector2(dir * 14.0, -10.0), facing, accent, 118.0, -1.92, 0.95, 22.0, 0.21, 0.88, 6.0)
+				&"forward_heavy":
+					# Brutal charging overhead ground-splitting cleave!
+					CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 9)
+					CombatVfx.spawn_slash_arc(effects_layer, swing_pivot + Vector2(dir * 20.0, -14.0), facing, accent, 130.0, -2.02, 1.02, 25.0, 0.23, 0.92, 8.0)
+					CombatVfx.spawn_ground_shatter(effects_layer, floor_front, accent, 0.62, 0.30)
+				&"back_heavy":
+					# Crushing rising anti-air upward heave!
+					CombatVfx.spawn_slash_arc(effects_layer, swing_pivot + Vector2(dir * 16.0, -24.0), facing, accent, 116.0, 1.22, -1.68, 22.0, 0.21, 0.88, -6.0)
+				&"jump_heavy":
+					# Two-handed meteor overhead crash!
+					CombatVfx.spawn_slash_arc(effects_layer, swing_pivot + Vector2(dir * 16.0, 12.0), facing, accent, 118.0, -1.95, 1.15, 23.0, 0.22, 0.92, 10.0)
+				&"crouch_heavy", &"crouch_seize":
+					# Heavy low earth-scraping sweep!
+					CombatVfx.spawn_slash_arc(effects_layer, swing_pivot + Vector2(dir * 20.0, 4.0), facing, accent, 114.0, -1.38, 1.38, 20.0, 0.20, 0.28, 3.0)
+					CombatVfx.spawn_dust_puff(effects_layer, floor_front, facing, 9)
+					CombatVfx.spawn_ground_shatter(effects_layer, floor_front, accent, 0.50, 0.26)
+				&"forward_seize":
+					var crush_col := Color(1.0, 0.56, 0.18)
+					CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 24.0, 0.0), crush_col, 128.0, 0.24, 0.78, 12.0)
+					CombatVfx.spawn_slash_arc(effects_layer, swing_pivot + Vector2(dir * 18.0, -8.0), facing, accent, 118.0, -1.85, 1.05, 22.0, 0.21, 0.86, 6.0)
+				&"power_launcher":
+					CombatVfx.spawn_slash_arc(effects_layer, swing_pivot + Vector2(dir * 14.0, -30.0), facing, accent, 126.0, 1.28, -1.78, 24.0, 0.24, 0.90, -6.0)
+					CombatVfx.spawn_energy_pillar(effects_layer, sim_pos + Vector2(dir * 56.0, 0.0), accent, 62.0, 0.26)
+
+		&"rifle":
+			# Simo Hayha Mosin-Nagant: crisp frost-steel bayonet thrusts on CQC (heavy/forward_heavy fire real bullets in match.gd!)
+			var rifle_origin := sim_pos + Vector2(dir * 34.0, -104.0)
+			if is_low:
+				rifle_origin = sim_pos + Vector2(dir * 34.0, -40.0)
+			match attack_name:
+				&"light":
+					CombatVfx.spawn_spear_thrust(effects_layer, rifle_origin, facing, accent, 118.0, 0.14, 0.0, 0.65)
+				&"forward_light":
+					CombatVfx.spawn_spear_thrust(effects_layer, rifle_origin + Vector2(dir * 6.0, 0.0), facing, accent, 144.0, 0.16, 0.0, 0.78)
+				&"back_light":
+					# Rifle-butt / bayonet shove wave!
+					CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 18.0, 0.0), accent, 86.0, 0.18, 0.62, 8.0)
+					CombatVfx.spawn_spear_thrust(effects_layer, rifle_origin, facing, accent, 112.0, 0.14, -8.0, 0.72)
+				&"jump_light":
+					CombatVfx.spawn_spear_thrust(effects_layer, rifle_origin + Vector2(0.0, 8.0), facing, accent, 126.0, 0.15, 24.0, 0.70)
+				&"crouch_light", &"crouch_heavy", &"crouch_seize":
+					CombatVfx.spawn_spear_thrust(effects_layer, rifle_origin, facing, accent, 134.0, 0.16, 6.0, 0.74)
+					if is_heavy or attack_name == &"crouch_seize":
+						CombatVfx.spawn_dust_puff(effects_layer, floor_front, facing, 7)
+				&"back_heavy":
+					CombatVfx.spawn_spear_thrust(effects_layer, rifle_origin + Vector2(0.0, -8.0), facing, accent, 148.0, 0.18, -38.0, 0.85)
+				&"jump_heavy":
+					CombatVfx.spawn_spear_thrust(effects_layer, rifle_origin + Vector2(0.0, 8.0), facing, accent, 148.0, 0.18, 32.0, 0.88)
+				&"forward_seize":
+					var crush_col := Color(1.0, 0.56, 0.18)
+					CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 22.0, 0.0), crush_col, 114.0, 0.22, 0.72, 10.0)
+					CombatVfx.spawn_spear_thrust(effects_layer, rifle_origin, facing, crush_col, 146.0, 0.18, 0.0, 0.90)
+				&"power_launcher":
+					CombatVfx.spawn_spear_thrust(effects_layer, rifle_origin + Vector2(0.0, -8.0), facing, accent, 162.0, 0.20, -48.0, 0.92)
+					CombatVfx.spawn_energy_pillar(effects_layer, sim_pos + Vector2(dir * 52.0, 0.0), accent, 52.0, 0.24)
+
+		&"fists":
+			# Nai Khanom Tom Muay Thai: tight kinetic punches, knee/elbow arcs & shockwave impact!
+			match attack_name:
+				&"light":
+					CombatVfx.spawn_spear_thrust(effects_layer, center + Vector2(-dir * 12.0, -6.0), facing, accent, 102.0, 0.13, 0.0, 0.72)
+				&"forward_light":
+					CombatVfx.spawn_spear_thrust(effects_layer, center + Vector2(-dir * 8.0, -4.0), facing, accent.lightened(0.2), 124.0, 0.15, 0.0, 0.88)
+					CombatVfx.spawn_radial_burst(effects_layer, center + Vector2(dir * 62.0, 0.0), accent.lightened(0.25), 6, 240.0, 0.15)
+				&"back_light":
+					CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 8.0, -4.0), facing, accent, 68.0, 1.05, -1.05, 12.0, 0.14, 0.55)
+				&"jump_light":
+					CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 10.0, 12.0), facing, accent, 74.0, -0.75, 1.15, 12.0, 0.15, 0.65)
+				&"crouch_light":
+					CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 12.0, 4.0), facing, accent, 74.0, -1.15, 1.20, 11.0, 0.14, 0.28)
+				&"heavy":
+					CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 10.0, -2.0), facing, accent, 94.0, -1.40, 1.15, 16.0, 0.18, 0.45, 6.0)
+				&"forward_heavy":
+					CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 8)
+					CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 16.0, -4.0), facing, accent, 106.0, -1.50, 1.20, 18.0, 0.20, 0.55, 8.0)
+				&"back_heavy":
+					CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 10.0, -28.0), facing, accent, 96.0, 1.10, -1.60, 17.0, 0.20, 0.82)
+				&"jump_heavy":
+					CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 14.0, 14.0), facing, accent, 98.0, -1.55, 1.18, 17.0, 0.20, 0.82)
+				&"crouch_heavy", &"crouch_seize":
+					CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 14.0, 4.0), facing, accent, 96.0, -1.35, 1.35, 15.0, 0.19, 0.26)
+					CombatVfx.spawn_dust_puff(effects_layer, floor_front, facing, 8)
+				&"forward_seize":
+					var crush_col := Color(1.0, 0.56, 0.18)
+					CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 24.0, 0.0), crush_col, 124.0, 0.24, 0.80, 12.0)
+					CombatVfx.spawn_spear_thrust(effects_layer, center + Vector2(-dir * 8.0, 0.0), facing, crush_col, 134.0, 0.18, 0.0, 1.10)
+				&"power_launcher":
+					CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 12.0, -34.0), facing, accent, 106.0, 1.18, -1.68, 19.0, 0.23, 0.86)
+					CombatVfx.spawn_energy_pillar(effects_layer, sim_pos + Vector2(dir * 52.0, 0.0), accent, 58.0, 0.25)
+
+		_:
+			# Swords & Bladed Weapons (Caesar Gladius, Lapu-Lapu Kampilan, Musashi Dual Katana,
+			# Susanoo Kusanagi, Anubis Staff-Blade, Zeus Thunderbolt):
+			# True elliptical horizontal chest slices, piercing blade lunges, diagonal overhead cleaves,
+			# flat floor-skimming sweeps, and rising anti-air sky-slices!
+			var blade_pivot := sim_pos + Vector2(dir * 26.0, -104.0)
+			if is_low:
+				blade_pivot = sim_pos + Vector2(dir * 28.0, -34.0)
+			match attack_name:
+				&"light":
+					# Razor-fast horizontal chest slice across the 3D swing plane!
+					CombatVfx.spawn_slash_arc(effects_layer, blade_pivot + Vector2(dir * 18.0, -4.0), facing, accent, 92.0, -1.32, 1.24, 13.0, 0.14, 0.36, 4.0)
+				&"forward_light":
+					# Crisp piercing sword lunge / gladius stab!
+					CombatVfx.spawn_spear_thrust(effects_layer, blade_pivot + Vector2(dir * 6.0, -2.0), facing, accent, 152.0, 0.16, 0.0, 0.86)
+					CombatVfx.spawn_radial_burst(effects_layer, blade_pivot + Vector2(dir * 136.0, -2.0), accent.lightened(0.25), 6, 240.0, 0.15)
+				&"back_light":
+					if data.id == &"lapu_lapu":
+						var shield_col := Color(0.32, 0.96, 0.92)
+						CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 18.0, 0.0), shield_col, 92.0, 0.20, 0.58, 9.0)
+						CombatVfx.spawn_slash_arc(effects_layer, blade_pivot + Vector2(dir * 14.0, -4.0), facing, shield_col.lightened(0.2), 86.0, 1.20, -1.20, 13.0, 0.15, 0.42, -6.0)
+					else:
+						# Fast reverse backhand draw-cut!
+						CombatVfx.spawn_slash_arc(effects_layer, blade_pivot + Vector2(dir * 14.0, -4.0), facing, accent, 86.0, 1.25, -1.25, 13.0, 0.15, 0.38, -8.0)
+				&"jump_light":
+					CombatVfx.spawn_slash_arc(effects_layer, blade_pivot + Vector2(dir * 16.0, 14.0), facing, accent, 90.0, -1.15, 1.22, 13.0, 0.15, 0.62, 12.0)
+				&"crouch_light":
+					# Flat ankle-height horizontal blade cut!
+					CombatVfx.spawn_slash_arc(effects_layer, blade_pivot + Vector2(dir * 18.0, 4.0), facing, accent, 90.0, -1.30, 1.28, 12.0, 0.14, 0.26, 3.0)
+				&"heavy":
+					# Wide diagonal overhead-to-hip sword cleave!
+					CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 5)
+					CombatVfx.spawn_slash_arc(effects_layer, blade_pivot + Vector2(dir * 16.0, -8.0), facing, accent, 114.0, -1.78, 1.05, 19.0, 0.20, 0.78, 8.0)
+				&"forward_heavy":
+					# Charging full-extension signature sword cleave + trailing steel wake!
+					CombatVfx.spawn_dust_puff(effects_layer, sim_pos, -facing, 8)
+					CombatVfx.spawn_slash_arc(effects_layer, blade_pivot + Vector2(dir * 20.0, -10.0), facing, accent, 126.0, -1.88, 1.10, 21.0, 0.22, 0.80, 10.0)
+					if data.id == &"lapu_lapu":
+						CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 26.0, 0.0), accent, 110.0, 0.22, 0.68, 9.0)
+				&"back_heavy":
+					# Steep rising anti-air upward draw-slice reaching into the sky!
+					CombatVfx.spawn_slash_arc(effects_layer, blade_pivot + Vector2(dir * 16.0, -28.0), facing, accent, 114.0, 1.20, -1.68, 19.0, 0.21, 0.86, -8.0)
+				&"jump_heavy":
+					# Crashing aerial diagonal sword slash!
+					CombatVfx.spawn_slash_arc(effects_layer, blade_pivot + Vector2(dir * 18.0, 14.0), facing, accent, 114.0, -1.75, 1.18, 19.0, 0.21, 0.84, 12.0)
+				&"crouch_heavy", &"crouch_seize":
+					# Wide razor-flat floor-skimming blade sweep + sparks!
+					CombatVfx.spawn_slash_arc(effects_layer, blade_pivot + Vector2(dir * 20.0, 4.0), facing, accent, 112.0, -1.42, 1.42, 17.0, 0.20, 0.26, 2.0)
+					CombatVfx.spawn_dust_puff(effects_layer, floor_front, facing, 8)
+				&"forward_seize":
+					var crush_col := Color(1.0, 0.56, 0.18)
+					CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 24.0, 0.0), crush_col, 126.0, 0.24, 0.74, 11.0)
+					CombatVfx.spawn_slash_arc(effects_layer, blade_pivot + Vector2(dir * 18.0, -6.0), facing, accent, 112.0, -1.65, 1.15, 19.0, 0.20, 0.72, 8.0)
+				&"power_launcher":
+					# Sky-piercing rising juggle uppercut blade!
+					CombatVfx.spawn_slash_arc(effects_layer, blade_pivot + Vector2(dir * 14.0, -34.0), facing, accent, 122.0, 1.26, -1.75, 21.0, 0.23, 0.88, -8.0)
+					CombatVfx.spawn_energy_pillar(effects_layer, sim_pos + Vector2(dir * 54.0, 0.0), accent, 58.0, 0.25)
+
+	# Champion-specific signature elemental accents layered cleanly on top!
 	match data.id:
 		&"zeus":
 			if is_heavy or attack_name == &"forward_light":
@@ -2610,13 +2787,14 @@ func _spawn_attack_vfx() -> void:
 				CombatVfx.spawn_radial_burst(effects_layer, tip, Color(1.0, 0.95, 0.55), 8, 260.0, 0.22)
 		&"musashi":
 			if is_heavy:
-				CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 10.0, 8.0), facing, Color(0.95, 0.98, 1.0), 78.0, 1.15, -1.15, 8.0, 0.16)
+				# Twin Niten Ichi-ryu crossed X-slice (second katana sweeps counter-diagonal)!
+				CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 6.0, 4.0), facing, Color(0.92, 0.97, 1.0), 104.0, 1.38, -1.42, 13.0, 0.18, 0.58, -14.0)
 		&"lapu_lapu":
 			if is_heavy or attack_name in [&"forward_light", &"back_light", &"forward_seize"]:
 				CombatVfx.spawn_radial_burst(effects_layer, center + Vector2(dir * 42.0, 0.0), Color(0.35, 0.98, 0.94), 8, 290.0, 0.18)
 		&"nai_khanom_tom":
 			if is_heavy:
-				CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 28.0, 0), Color(1.0, 0.82, 0.28), 78.0, 0.18, 1.0, 6.0)
+				CombatVfx.spawn_shockwave_ring(effects_layer, center + Vector2(dir * 28.0, 0.0), Color(1.0, 0.82, 0.28), 78.0, 0.18, 1.0, 6.0)
 		&"thor":
 			if is_heavy or attack_name == &"forward_light":
 				var tip := center + Vector2(dir * 94.0, -30.0 if attack_name == &"back_heavy" else 12.0)
@@ -2625,10 +2803,10 @@ func _spawn_attack_vfx() -> void:
 					CombatVfx.spawn_shockwave_ring(effects_layer, tip, Color(0.35, 0.88, 1.0), 92.0, 0.22, 1.0, 7.0)
 		&"susanoo":
 			if is_heavy:
-				CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(0, 8), facing, Color(0.68, 0.42, 1.0), 94.0, 1.2, -1.2, 10.0, 0.18)
+				CombatVfx.spawn_slash_arc(effects_layer, center + Vector2(dir * 4.0, 6.0), facing, Color(0.68, 0.42, 1.0), 112.0, 1.35, -1.35, 14.0, 0.19, 0.62, -10.0)
 		&"anubis":
 			if is_heavy:
-				CombatVfx.spawn_radial_burst(effects_layer, center + Vector2(dir * 45.0, 0), Color(0.96, 0.78, 0.28), 10, 320.0, 0.22)
+				CombatVfx.spawn_radial_burst(effects_layer, center + Vector2(dir * 45.0, 0.0), Color(0.96, 0.78, 0.28), 10, 320.0, 0.22)
 
 
 func _spawn_spark(attacker: Fighter, move_name: StringName, blocked: bool, is_parry: bool, big_override: bool = false) -> void:
@@ -2735,7 +2913,8 @@ func _select_attack_frame(fc: int) -> int:
 	elif fc == 5:
 		peak_start = 2; peak_end = 3
 	elif fc == 6:
-		peak_start = 2; peak_end = 3
+		# 6-frame Heavy/Skill swings: frames 0-1 windup, frames 2-4 full cleave & follow-through impact, frame 5 return!
+		peak_start = 2; peak_end = 4
 	else:
 		# 8–10 frame Ultimates: 0..2 ignition, 3..fc-3 blazing flurry, last 2 heroic finish!
 		peak_start = maxi(2, int(floor(float(fc) * 0.28)))
@@ -2845,26 +3024,34 @@ func sync_visuals() -> void:
 	else:
 		sprite.modulate = Color.WHITE
 
-	# Crisp AAA kinetic anticipation/lunge offset — ZERO goofy pinwheel 360° spinning!
-	# Evasive vaults (back_seize / skill_back) stay razor-sharp upright with rapid shadow-vault afterimages!
+	# Crisp AAA kinetic anticipation/lunge & grounded weapon-swing torque (ZERO goofy spinning!)
 	var lunge_x := 0.0
+	var swing_rot := 0.0
 	if state_machine.state == StateMachine.State.ATTACK:
 		var is_back_move := attack_name in [&"back_light", &"back_heavy", &"back_seize", &"skill_back"]
+		var is_uppercut := attack_name in [&"back_heavy", &"power_launcher"]
 		var is_big_move := attack_name in HEAVY_FAMILY or Balance.SKILL_COOLDOWNS.has(attack_name) or attack_name == &"forward_seize" or attack_name == &"power_launcher" or attack_name == &"ultimate"
 		match attack_phase:
 			Phase.STARTUP:
 				var st := clampf(float(_phase_frames) / float(maxi(1, _startup_frames)), 0.0, 1.0)
-				lunge_x = -float(facing) * (7.0 if is_big_move else 4.0) * st
+				lunge_x = -float(facing) * (8.0 if is_big_move else 4.5) * st
+				swing_rot = -float(facing) * (4.5 if is_big_move else 2.2) * st
 			Phase.ACTIVE:
-				if is_back_move:
+				if is_uppercut:
+					lunge_x = float(facing) * 10.0
+					swing_rot = -float(facing) * 5.5
+				elif is_back_move:
 					lunge_x = -float(facing) * 8.0
+					swing_rot = -float(facing) * 2.5
 				else:
-					lunge_x = float(facing) * (16.0 if is_big_move else 9.0)
+					lunge_x = float(facing) * (18.0 if is_big_move else 10.0)
+					swing_rot = float(facing) * (5.2 if is_big_move else 2.6)
 			Phase.RECOVERY:
 				var rt := 1.0 - clampf(float(_phase_frames) / float(maxi(1, _recovery_frames)), 0.0, 1.0)
-				lunge_x = float(facing) * (10.0 if is_big_move else 5.0) * rt
+				lunge_x = float(facing) * (11.0 if is_big_move else 5.0) * rt
+				swing_rot = float(facing) * (3.0 if is_big_move else 1.4) * rt
 	sprite.position.x = lunge_x
-	sprite.rotation_degrees = 0.0
+	sprite.rotation_degrees = swing_rot
 
 	# Ghost afterimage trails on Dash, Evasive Shadow-Vaults, Heavy Lunges, Combo Arts, Skills & Ultimates!
 	var is_evade_vault := state_machine.state == StateMachine.State.ATTACK and (

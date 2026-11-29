@@ -171,7 +171,7 @@ const ATTACKS := {
 		"knockdown": false, "launcher": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_HEAVY, "category": &"normal",
 		"cancel_tier": 3, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": -75.0, "anim": &"victory", "move_cooldown": 0,
+		"lunge_speed": -75.0, "anim": &"heavy", "move_cooldown": 0,
 	},
 	&"crouch_heavy": {
 		"base_damage": 13.0, "startup": 9, "active": 6, "recovery": 16,
