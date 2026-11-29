@@ -10,6 +10,12 @@ signal game_over
 
 const ARCADE := 0
 const VERSUS := 1
+const GOD_RUSH := 2
+const SURVIVAL := 3
+const TRAINING := 4
+const TAG_TEAM := 5
+
+const GOD_RUSH_ORDER := [&"anubis", &"susanoo", &"thor", &"zeus"]
 
 const ROSTER_PATHS := [
 	"res://data/warriors/leonidas.tres",
@@ -93,14 +99,21 @@ var bosses: Array[WarriorData] = []
 var unlocked_gods: Dictionary = {} # StringName -> true (persisted when defeated in Arcade)
 var zeus: WarriorData
 var picks: Array = [null, null]
+var team_picks: Array = [[], []] # 3 WarriorData per side in 3v3 Tag Team mode
 var versus_stage: StringName = &"ancient_arena"
 var ladder_step := 0
 var ladder_opponents: Array[WarriorData] = []
 var continues := Balance.ARCADE_CONTINUES
 var score := 0
 var rounds_won_in_run := 0
+var survival_streak := 0
+var survival_best_streak := 0
+var survival_carry_hp := -1.0
+var god_rush_clears := 0
+var training_dummy_mode := 0 # 0=STAND, 1=BLOCK, 2=JUMP, 3=CPU FIGHT
 var last_result: Dictionary = {}
 var _tiers: Array[CpuTier] = []
+var _survival_rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -125,12 +138,16 @@ func _load_progress() -> void:
 	for b in bosses:
 		if bool(cfg.get_value("unlocked_gods", String(b.id), false)):
 			unlocked_gods[b.id] = true
+	survival_best_streak = int(cfg.get_value("records", "survival_best_streak", 0))
+	god_rush_clears = int(cfg.get_value("records", "god_rush_clears", 0))
 
 
 func _save_progress() -> void:
 	var cfg := ConfigFile.new()
 	for b in bosses:
 		cfg.set_value("unlocked_gods", String(b.id), unlocked_gods.has(b.id))
+	cfg.set_value("records", "survival_best_streak", survival_best_streak)
+	cfg.set_value("records", "god_rush_clears", god_rush_clears)
 	cfg.save(PROGRESS_SAVE_PATH)
 
 
@@ -178,6 +195,38 @@ func is_arcade() -> bool:
 	return mode == ARCADE
 
 
+func is_god_rush() -> bool:
+	return mode == GOD_RUSH
+
+
+func is_survival() -> bool:
+	return mode == SURVIVAL
+
+
+func is_training() -> bool:
+	return mode == TRAINING
+
+
+func is_tag_team() -> bool:
+	return mode == TAG_TEAM
+
+
+func is_single_pick_mode() -> bool:
+	return mode == ARCADE or mode == GOD_RUSH or mode == SURVIVAL
+
+
+func is_cpu_opponent() -> bool:
+	return mode == ARCADE or mode == GOD_RUSH or mode == SURVIVAL
+
+
+func rounds_to_win_current() -> int:
+	if mode == SURVIVAL:
+		return 1
+	if mode == TRAINING:
+		return 999
+	return Balance.ROUNDS_TO_WIN
+
+
 # --- Scene flow -------------------------------------------------------------
 
 func start_mode(new_mode: int) -> void:
@@ -187,6 +236,7 @@ func start_mode(new_mode: int) -> void:
 
 func open_character_select() -> void:
 	picks = [null, null]
+	team_picks = [[], []]
 	screen_requested.emit(&"character_select")
 
 
@@ -201,14 +251,69 @@ func set_versus_stage(stage: StringName) -> void:
 ## Connected to CharacterSelect.warrior_selected.
 func on_warrior_selected(player: int, warrior: WarriorData) -> void:
 	picks[player - 1] = warrior
-	if is_arcade():
+	if mode == ARCADE:
 		_start_run(warrior)
+	elif mode == GOD_RUSH:
+		_start_god_rush(warrior)
+	elif mode == SURVIVAL:
+		_start_survival(warrior)
 	elif picks[0] != null and picks[1] != null:
 		_load_match()
 
 
-func restart_match() -> void:
+func on_tag_teams_selected(team1: Array[WarriorData], team2: Array[WarriorData]) -> void:
+	team_picks = [team1.duplicate(), team2.duplicate()]
+	picks = [team1[0], team2[0]]
 	_load_match()
+
+
+func restart_match() -> void:
+	if mode == SURVIVAL:
+		survival_carry_hp = -1.0
+	_load_match()
+
+
+func _start_god_rush(warrior: WarriorData) -> void:
+	ladder_opponents.clear()
+	for gid: StringName in GOD_RUSH_ORDER:
+		for b in bosses:
+			if b.id == gid:
+				ladder_opponents.append(b)
+				break
+	ladder_step = 0
+	continues = 2
+	score = 0
+	rounds_won_in_run = 0
+	survival_carry_hp = -1.0
+	_load_match()
+
+
+func _start_survival(warrior: WarriorData) -> void:
+	_survival_rng.randomize()
+	ladder_opponents.clear()
+	survival_streak = 0
+	survival_carry_hp = -1.0
+	ladder_step = 0
+	continues = 0
+	score = 0
+	rounds_won_in_run = 0
+	ladder_opponents.append(_pick_next_survival_opponent(warrior, 0))
+	_load_match()
+
+
+func _pick_next_survival_opponent(player_w: WarriorData, streak_idx: int) -> WarriorData:
+	# Every 4th bout brings a Mythic God boss challenger!
+	var pool: Array[WarriorData] = []
+	if streak_idx > 0 and (streak_idx + 1) % 4 == 0:
+		for b in bosses:
+			pool.append(b)
+	else:
+		for m in mortal_roster:
+			if m != player_w:
+				pool.append(m)
+	if pool.is_empty():
+		return roster[0]
+	return pool[_survival_rng.randi_range(0, pool.size() - 1)]
 
 
 func _start_run(warrior: WarriorData) -> void:
@@ -273,7 +378,7 @@ func on_round_ended(winner: int, _reason: StringName) -> void:
 ## Connected to RoundManager.match_ended.
 func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
 	last_result = {"winner": winner, "perfect": perfect, "outcome": &"", "gained": 0}
-	if is_arcade():
+	if mode == ARCADE or mode == GOD_RUSH:
 		if winner == 1:
 			var gained := Balance.SCORE_MATCH_WIN + Balance.SCORE_PER_HEALTH * winner_health
 			if perfect:
@@ -286,26 +391,56 @@ func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
 				var newly := unlock_god(defeated_opp.id)
 				last_result["defeated_god"] = defeated_opp
 				last_result["newly_unlocked_god"] = newly
-			if ladder_step >= LADDER.size() - 1:
+			if ladder_step >= ladder_opponents.size() - 1:
+				if mode == GOD_RUSH:
+					god_rush_clears += 1
+					_save_progress()
 				run_completed.emit(score)
 				return
 			last_result["next"] = ladder_opponents[ladder_step + 1]
 		else:
 			last_result["outcome"] = &"lose"
+	elif mode == SURVIVAL:
+		if winner == 1:
+			survival_streak += 1
+			if survival_streak > survival_best_streak:
+				survival_best_streak = survival_streak
+				_save_progress()
+			var p1_w: WarriorData = picks[0]
+			var max_hp := float(p1_w.max_health) if p1_w != null else 220.0
+			var heal_pct := 0.45 if perfect else 0.30
+			survival_carry_hp = minf(max_hp, float(winner_health) + max_hp * heal_pct)
+			var gained := 800 + winner_health * 10 + (400 if perfect else 0)
+			score += gained
+			var next_opp := _pick_next_survival_opponent(p1_w, survival_streak)
+			ladder_opponents.append(next_opp)
+			last_result["gained"] = gained
+			last_result["outcome"] = &"win"
+			last_result["next"] = next_opp
+			last_result["streak"] = survival_streak
+		else:
+			if survival_streak > survival_best_streak:
+				survival_best_streak = survival_streak
+				_save_progress()
+			last_result["outcome"] = &"lose"
+			last_result["streak"] = survival_streak
 	else:
 		last_result["outcome"] = &"versus" if winner > 0 else &"no_contest"
 	screen_requested.emit(&"result")
 
 
-## Connected to ResultScreen.next_chosen. Arcade: next rival. Versus: rematch.
+## Connected to ResultScreen.next_chosen.
 func on_next_chosen() -> void:
-	if is_arcade():
+	if mode == ARCADE or mode == GOD_RUSH or mode == SURVIVAL:
 		ladder_step += 1
 	_load_match()
 
 
 ## Connected to ResultScreen.retry_chosen.
 func on_retry_chosen() -> void:
+	if mode == SURVIVAL:
+		_start_survival(picks[0])
+		return
 	if continues <= 0:
 		game_over.emit()
 		return
@@ -321,23 +456,32 @@ func on_quit_chosen() -> void:
 # --- Queries ----------------------------------------------------------------
 
 func current_opponent() -> WarriorData:
-	if is_arcade():
-		return ladder_opponents[ladder_step]
+	if is_cpu_opponent():
+		return ladder_opponents[clampi(ladder_step, 0, ladder_opponents.size() - 1)]
 	return picks[1]
 
 
 func current_cpu_tier() -> CpuTier:
-	if is_arcade():
-		return _tiers[ladder_step]
+	if mode == ARCADE:
+		return _tiers[clampi(ladder_step, 0, _tiers.size() - 1)]
+	if mode == GOD_RUSH:
+		# Escalating God Rush tiers: Sub-Boss -> Sub-Boss+ -> Boss Zeus!
+		var gr_indices := [5, 6, 6, 7]
+		return _tiers[gr_indices[clampi(ladder_step, 0, gr_indices.size() - 1)]]
+	if mode == SURVIVAL:
+		var idx := clampi(mini(survival_streak / 2, 6), 0, _tiers.size() - 1)
+		return _tiers[idx]
+	if mode == TRAINING:
+		return _tiers[2] # Medium reactive dummy when CPU FIGHT is enabled
 	return null
 
 
 func current_stage() -> StringName:
-	if is_arcade():
+	if is_cpu_opponent():
 		var opp := current_opponent()
 		if opp != null and CHAMPION_HOME_STAGE.has(opp.id):
 			return CHAMPION_HOME_STAGE[opp.id]
-		return LADDER[ladder_step]["stage"]
+		return STAGE_ORDER[ladder_step % STAGE_ORDER.size()]
 	return versus_stage
 
 
@@ -346,14 +490,26 @@ func stage_name(stage: StringName) -> String:
 
 
 func opponent_max_health() -> int:
+	if mode == TAG_TEAM:
+		return 155
 	var tier := current_cpu_tier()
-	if tier != null:
+	if tier != null and mode != TRAINING:
 		return tier.health
 	return current_opponent().max_health
 
 
 func match_label() -> String:
 	var name_text := stage_name(current_stage()).to_upper()
-	if is_arcade():
-		return "MATCH %d/%d   %s" % [ladder_step + 1, LADDER.size(), name_text]
-	return "VERSUS   %s" % name_text
+	match mode:
+		ARCADE:
+			return "ARCADE %d/%d   •   %s" % [ladder_step + 1, LADDER.size(), name_text]
+		GOD_RUSH:
+			return "GOD RUSH %d/4   •   %s" % [ladder_step + 1, name_text]
+		SURVIVAL:
+			return "SURVIVAL #%d (BEST %d)   •   %s" % [survival_streak + 1, survival_best_streak, name_text]
+		TRAINING:
+			return "TRAINING LAB   •   %s" % name_text
+		TAG_TEAM:
+			return "3V3 TAG BATTLE   •   %s" % name_text
+		_:
+			return "VERSUS   •   %s" % name_text

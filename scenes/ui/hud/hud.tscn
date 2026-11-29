@@ -79,7 +79,7 @@ vertical_alignment = 1
 
 [node name="RoundMarkers1" type="HBoxContainer" parent="Root" unique_id=1611808725]
 layout_mode = 1
-offset_left = 468.0
+offset_left = 446.0
 offset_top = 57.0
 offset_right = 552.0
 offset_bottom = 79.0
@@ -91,7 +91,7 @@ alignment = 2
 layout_mode = 1
 offset_left = 728.0
 offset_top = 57.0
-offset_right = 812.0
+offset_right = 834.0
 offset_bottom = 79.0
 mouse_filter = 2
 theme_override_constants/separation = 6

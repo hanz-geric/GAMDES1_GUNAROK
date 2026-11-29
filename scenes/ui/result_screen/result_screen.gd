@@ -157,7 +157,13 @@ func _show(result: Dictionary) -> void:
 		&"win":
 			featured = p1
 			accent = p1.accent_color
-			mode_tag.text = "ARCADE LADDER   /   MATCH %d OF %d CLEARED" % [GameState.ladder_step + 1, GameState.LADDER.size()]
+			var total_steps := maxi(GameState.ladder_opponents.size(), 1)
+			if GameState.is_god_rush():
+				mode_tag.text = "GOD RUSH   /   GOD %d OF %d DEFEATED" % [GameState.ladder_step + 1, total_steps]
+			elif GameState.is_survival():
+				mode_tag.text = "ENDLESS SURVIVAL   /   STREAK %d  (BEST %d)" % [GameState.survival_streak, GameState.survival_best_streak]
+			else:
+				mode_tag.text = "ARCADE LADDER   /   MATCH %d OF %d CLEARED" % [GameState.ladder_step + 1, total_steps]
 			title_label.text = "VICTORY"
 			title_label.add_theme_color_override("font_color", Color(0.96, 0.90, 0.76))
 			var perfect: bool = bool(result.get("perfect", false))
@@ -166,27 +172,40 @@ func _show(result: Dictionary) -> void:
 			_grade_crest.is_perfect = perfect
 			_grade_crest.queue_redraw()
 			rank_panel.visible = true
-			subtitle_label.text = "+%d PTS   /   TOTAL SCORE  %d" % [gained, GameState.score]
-			detail_label.text = "%s defeated %s." % [p1.display_name, opp.display_name]
+			if GameState.is_survival():
+				subtitle_label.text = "STREAK %d   /   HP CARRIED: %d%%" % [GameState.survival_streak, int(roundf(GameState.survival_carry_hp))]
+				detail_label.text = "%s defeated %s (+%d%% heal)." % [p1.display_name, opp.display_name, 45 if perfect else 30]
+			else:
+				subtitle_label.text = "+%d PTS   /   TOTAL SCORE  %d" % [gained, GameState.score]
+				detail_label.text = "%s defeated %s." % [p1.display_name, opp.display_name]
 			var next_rival: WarriorData = result.get("next")
 			if next_rival != null:
 				next_rival_panel.visible = true
 				_set_portrait(next_portrait, next_rival)
-				var is_final := GameState.ladder_step + 1 >= GameState.LADDER.size() - 1
-				var boss_tag := "FINAL BOSS\n" if is_final else ("GOD BOSS\n" if next_rival.is_boss else "NEXT CHALLENGER\n")
+				var is_final := (not GameState.is_survival()) and (GameState.ladder_step + 1 >= total_steps - 1)
+				var boss_tag := "FINAL GOD\n" if is_final else ("GOD BOSS\n" if next_rival.is_boss else "NEXT CHALLENGER\n")
 				next_info.text = "%s%s  —  %s" % [boss_tag, next_rival.display_name.to_upper(), next_rival.homeland]
-			primary_button.text = "NEXT MATCH"
+			primary_button.text = "NEXT CHALLENGER" if GameState.is_survival() else "NEXT MATCH"
 			secondary_button.text = "QUIT RUN"
 			AudioManager.play_sfx(&"win")
 		&"lose":
 			featured = opp
 			accent = Color(0.82, 0.24, 0.20)
 			is_defeat = true
-			mode_tag.text = "ARCADE LADDER   /   MATCH %d OF %d" % [GameState.ladder_step + 1, GameState.LADDER.size()]
+			var total_steps_l := maxi(GameState.ladder_opponents.size(), 1)
+			if GameState.is_survival():
+				mode_tag.text = "ENDLESS SURVIVAL   /   STREAK %d  (BEST %d)" % [GameState.survival_streak, GameState.survival_best_streak]
+			elif GameState.is_god_rush():
+				mode_tag.text = "GOD RUSH   /   GOD %d OF %d" % [GameState.ladder_step + 1, total_steps_l]
+			else:
+				mode_tag.text = "ARCADE LADDER   /   MATCH %d OF %d" % [GameState.ladder_step + 1, total_steps_l]
 			title_label.text = "DEFEAT"
 			title_label.add_theme_color_override("font_color", Color(0.88, 0.26, 0.22))
 			subtitle_label.text = "%s falls to %s" % [p1.display_name, opp.display_name]
-			if GameState.continues > 0:
+			if GameState.is_survival():
+				detail_label.text = "Final Streak: %d   •   All-Time Best: %d." % [GameState.survival_streak, GameState.survival_best_streak]
+				primary_button.text = "NEW SURVIVAL RUN"
+			elif GameState.continues > 0:
 				detail_label.text = "Continues remaining: %d. Step back into the arena." % GameState.continues
 				primary_button.text = "RETRY (%d LEFT)" % GameState.continues
 			else:
@@ -199,8 +218,12 @@ func _show(result: Dictionary) -> void:
 			var champion: WarriorData = GameState.picks[winner - 1]
 			featured = champion
 			accent = champion.accent_color
-			mode_tag.text = "VERSUS   /   %s" % GameState.stage_name(GameState.current_stage()).to_upper()
-			title_label.text = "PLAYER %d WINS" % winner
+			if GameState.is_tag_team():
+				mode_tag.text = "3V3 TAG BATTLE   /   %s" % GameState.stage_name(GameState.current_stage()).to_upper()
+				title_label.text = "TEAM %d WINS" % winner
+			else:
+				mode_tag.text = "VERSUS   /   %s" % GameState.stage_name(GameState.current_stage()).to_upper()
+				title_label.text = "PLAYER %d WINS" % winner
 			title_label.add_theme_color_override("font_color", Color(0.96, 0.90, 0.76))
 			var perfect: bool = bool(result.get("perfect", false))
 			rank_badge.text = "S+" if perfect else "WIN"
@@ -208,7 +231,7 @@ func _show(result: Dictionary) -> void:
 			_grade_crest.is_perfect = perfect
 			_grade_crest.queue_redraw()
 			rank_panel.visible = true
-			subtitle_label.text = "PERFECT VICTORY" if perfect else "CHAMPION OF THE ARENA"
+			subtitle_label.text = "PERFECT VICTORY" if perfect else ("TAG TEAM CHAMPIONS" if GameState.is_tag_team() else "CHAMPION OF THE ARENA")
 			detail_label.text = "Signature Ultimate: %s" % champion.special_name
 			primary_button.text = "REMATCH"
 			secondary_button.text = "CHARACTER SELECT"

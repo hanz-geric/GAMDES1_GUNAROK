@@ -62,6 +62,24 @@ const HIT_SPARK_SCENE := preload("res://scenes/effects/hit_spark.tscn")
 const SPRITE_SHADER := preload("res://scenes/fighter/fighter_sprite.gdshader")
 const LIGHT_FAMILY := [&"light", &"forward_light", &"back_light", &"crouch_light", &"jump_light"]
 const HEAVY_FAMILY := [&"heavy", &"forward_heavy", &"back_heavy", &"crouch_heavy", &"jump_heavy"]
+const CHAMPION_VOICE_PITCH := {
+	&"zeus": 0.74,
+	&"anubis": 0.72,
+	&"thor": 0.78,
+	&"ragnar": 0.82,
+	&"leonidas": 0.86,
+	&"susanoo": 0.88,
+	&"simo_hayha": 0.92,
+	&"julius_caesar": 0.94,
+	&"musashi": 0.98,
+	&"crazy_horse": 1.02,
+	&"lapu_lapu": 1.04,
+	&"nai_khanom_tom": 1.10,
+}
+const BLADE_CHAMPIONS := [&"musashi", &"julius_caesar", &"lapu_lapu", &"susanoo"]
+const HEAVY_WEAPON_CHAMPIONS := [&"leonidas", &"ragnar", &"thor", &"anubis", &"crazy_horse"]
+const SHIELD_CHAMPIONS := [&"leonidas", &"lapu_lapu", &"ragnar", &"julius_caesar"]
+
 const SOUNDS := {
 	&"whoosh_punch": preload("res://assets/audio/sfx/whoosh_punch.wav"),
 	&"whoosh_kick": preload("res://assets/audio/sfx/whoosh_kick.wav"),
@@ -193,6 +211,9 @@ var _sprite_mat: ShaderMaterial
 var _sprite_flash := 0.0
 var _aura: FighterAura
 var _trail_tick := 0
+var _voice_serial := 0
+var _hit_audio: AudioStreamPlayer2D
+var _voice_audio: AudioStreamPlayer2D
 
 var hitbox := Hitbox.new()
 var hurtbox := Hurtbox.new()
@@ -208,6 +229,14 @@ func setup(index: int, warrior: WarriorData, source: InputSource, tier: CpuTier,
 	player_index = index
 	data = warrior
 	cpu_tier = tier
+	if _hit_audio == null:
+		_hit_audio = AudioStreamPlayer2D.new()
+		_hit_audio.name = "HitAudio"
+		add_child(_hit_audio)
+	if _voice_audio == null:
+		_voice_audio = AudioStreamPlayer2D.new()
+		_voice_audio.name = "VoiceAudio"
+		add_child(_voice_audio)
 	if input_source != null:
 		input_source.queue_free()
 	input_source = source
@@ -338,6 +367,57 @@ func play_victory() -> void:
 		_clear_chord()
 		_clear_parry_hold()
 		state_machine.force(StateMachine.State.VICTORY)
+		_play_voice(&"voice_victory", 0.0, -1.5)
+
+
+func can_voluntary_tag() -> bool:
+	if not input_enabled or health <= 0.0 or not grounded:
+		return false
+	var s := state_machine.state
+	return s == StateMachine.State.IDLE or s == StateMachine.State.WALK or s == StateMachine.State.CROUCH
+
+
+func swap_warrior_mid_match(new_warrior: WarriorData, carry_hp: float, new_max_hp: float, stage_id: StringName, alt_palette: bool) -> void:
+	data = new_warrior
+	max_health = new_max_hp
+	health = clampf(carry_hp, 1.0, new_max_hp)
+	var kit: Dictionary = Balance.CHAMPION_KITS.get(new_warrior.id, {})
+	_damage_multiplier = new_warrior.damage_multiplier() * float(kit.get("damage_bonus", 1.0))
+	_timing_scale = new_warrior.timing_scale() * float(kit.get("timing_bonus", 1.0))
+	if cpu_tier != null:
+		_damage_multiplier *= cpu_tier.damage_multiplier
+	var color := P1_COLOR if player_index == 1 else P2_COLOR
+	rig.setup(new_warrior, alt_palette, color.darkened(0.55))
+	if new_warrior.sprite_frames != null:
+		sprite.sprite_frames = new_warrior.sprite_frames
+		sprite.visible = true
+		rig.visible = false
+		_configure_sprite_shader(new_warrior, alt_palette)
+		if sprite.sprite_frames.has_animation(&"idle"):
+			sprite.play(&"idle")
+	else:
+		sprite.visible = false
+		rig.visible = true
+	_cancel_attack()
+	_clear_chord()
+	_clear_parry_hold()
+	_stun_frames = 0
+	_blockstun_frames = 0
+	combo_count = 0
+	guard_meter = GUARD_METER_MAX
+	wakeup_invuln_frames = 22
+	sim_vel = Vector2(float(facing) * 240.0, 0.0)
+	grounded = true
+	sim_pos.y = Balance.FLOOR_Y
+	hurtbox.set_crouching(false)
+	state_machine.force(StateMachine.State.IDLE)
+	for sk in skill_cooldowns:
+		skill_cooldowns[sk] = 0
+	set_home_turf(stage_id)
+	health_changed.emit(self, health)
+	cooldowns_changed.emit(self, skill_cooldowns.duplicate())
+	sync_visuals()
+	_play_attack_voice(true)
 
 
 # --- Queries ---------------------------------------------------------------
@@ -415,7 +495,8 @@ func _trigger_burst_escape() -> void:
 		CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -96), Color(1.0, 0.92, 0.35), 200.0, 0.32, 1.0, 12.0)
 		CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -96), Color(1.0, 0.94, 0.45), 16, 480.0, 0.30)
 	_flash_visual(Color(1.0, 0.94, 0.45))
-	_play(&"parry_success")
+	_play_hit(&"parry_clang", 1.0, 0.5)
+	_play_attack_voice(false)
 	burst_triggered.emit(self, opponent)
 
 
@@ -934,7 +1015,7 @@ func _start_dash(dir: int, is_rush_cancel: bool = false) -> void:
 			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -92), rush_col, 14, 420.0, 0.24)
 		elif data.id == &"zeus":
 			CombatVfx.spawn_lightning_arc(effects_layer, sim_pos + Vector2(0, -85), sim_pos + Vector2(-float(dir) * 90.0, -70), Color(1.0, 0.94, 0.4), 0.18, 4.5, 1)
-	_play(&"parry_success" if is_rush_cancel else &"whoosh_punch", 1.15 if is_rush_cancel else 1.0)
+	_play(&"parry_clang" if is_rush_cancel else &"dash_whoosh", 1.12 if is_rush_cancel else 1.0)
 
 
 func _process_dash(bits: int, pressed: int) -> void:
@@ -1447,6 +1528,7 @@ func _start_attack(attack: StringName) -> void:
 		meter = maxf(meter - Balance.ULTIMATE_COST, 0.0)
 		meter_changed.emit(self, meter)
 		_play(&"whoosh_special")
+		_play_voice(&"voice_ult_god" if data.is_boss else &"voice_ult_mortal", 0.0, 0.5)
 		ultimate_triggered.emit(self)
 	elif Balance.SKILL_COOLDOWNS.has(attack):
 		var cd_mult := float(home_turf_buff.get("cd_mult", 1.0))
@@ -1458,10 +1540,16 @@ func _start_attack(attack: StringName) -> void:
 					skill_cooldowns[sk] = maxi(int(skill_cooldowns[sk]), 40)
 		cooldowns_changed.emit(self, skill_cooldowns.duplicate())
 		_play(&"whoosh_special")
+		_play_attack_voice(true)
 	elif attack in LIGHT_FAMILY:
-		_play(&"whoosh_punch")
+		_play(_swing_sound_for(false))
+		if _voice_serial % 2 == 0:
+			_play_attack_voice(false)
+		else:
+			_voice_serial += 1
 	else:
-		_play(&"whoosh_kick")
+		_play(_swing_sound_for(true))
+		_play_attack_voice(true)
 	var label := _move_display_name(attack)
 	if label != "":
 		move_executed.emit(self, label)
@@ -1930,7 +2018,8 @@ func receive_parry_success(attacker: Fighter) -> void:
 		CombatVfx.spawn_impact_frame(effects_layer, parry_pt, Color(1.0, 0.88, 0.30), 0.065)
 		CombatVfx.spawn_shockwave_ring(effects_layer, parry_pt, Color(1.0, 0.92, 0.3), 135.0, 0.28, 1.0, 9.0)
 		CombatVfx.spawn_radial_burst(effects_layer, parry_pt, Color(1.0, 0.92, 0.35), 14, 380.0, 0.30)
-	_play(&"parry_success")
+	_play_hit(&"parry_clang", 1.0, 0.5)
+	_play_attack_voice(false)
 	parry_landed.emit(self, attacker)
 
 
@@ -1942,7 +2031,8 @@ func start_seize_lock(defender: Fighter) -> void:
 	sim_vel = Vector2.ZERO
 	state_machine.force(StateMachine.State.SEIZE_THROW)
 	defender.enter_grabbed(self)
-	_play(&"hit_light")
+	_play_hit(&"seize_grab")
+	_play_attack_voice(true)
 	seize_started.emit(self, defender)
 
 
@@ -1986,7 +2076,8 @@ func receive_seize_throw_damage(attacker: Fighter, damage: float, meter_gain: fl
 	_spawn_spark(attacker, &"seize", false, false)
 	_flash_visual()
 	_knock_down(away)
-	_play(&"hit_heavy")
+	_play_hit(&"hit_blunt_heavy", 0.94, 0.5)
+	_play_hurt_voice(true)
 	health_changed.emit(self, health)
 	hit_landed.emit(attacker, self, damage, false, &"seize", false, 1)
 
@@ -2054,12 +2145,13 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 				CombatVfx.spawn_impact_frame(effects_layer, sim_pos + Vector2(0, -104), Color(0.95, 0.32, 0.16), 0.065)
 				CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -104), Color(1.0, 0.55, 0.22), 165.0, 0.26, 1.0, 9.0)
 				CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -104), Color(1.0, 0.65, 0.28), 16, 460.0, 0.26)
-			_play(&"hit_heavy", 0.82)
+			_play_hit(&"hit_guard_crush", 0.96, 1.0)
+			_play_hurt_voice(true)
 			if attacker.data.id == &"thor":
 				attacker.heal_hp(4.0, "STORMFORGED!")
 			guard_crushed.emit()
 		else:
-			_play(&"block")
+			_play_hit(&"shield_block" if data.id in SHIELD_CHAMPIONS else &"block", 1.0, -1.0)
 			sim_vel.x = away * Balance.BLOCK_PUSHBACK
 			var bstun: int = BLOCKSTUN_LIGHT
 			if move_name == &"ultimate":
@@ -2133,14 +2225,16 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 				CombatVfx.spawn_impact_frame(effects_layer, wall_pt, Color(0.98, 0.68, 0.22), 0.065)
 				CombatVfx.spawn_shockwave_ring(effects_layer, wall_pt, Color(1.0, 0.72, 0.25), 160.0, 0.24, 0.45, 9.0)
 				CombatVfx.spawn_radial_burst(effects_layer, wall_pt, Color(1.0, 0.85, 0.35), 16, 440.0, 0.26)
-			_play(&"hit_heavy", 0.88)
+			_play_hit(&"wall_bounce", 0.96, 0.8)
+			_play_hurt_voice(true)
 			if attacker.data.id == &"thor":
 				attacker.heal_hp(4.0, "STORMFORGED!")
 			wall_bounced.emit(self, attacker)
 		elif health <= 0.0 or attacker.hitbox.knockdown:
 			var is_air_spike := (not grounded) and health > 0.0 and (move_name == &"jump_seize" or move_name == &"skill_air")
 			_knock_down(away, is_air_spike)
-			_play(&"hit_special" if move_name == &"ultimate" else &"hit_heavy")
+			_play_hit(&"hit_special" if move_name == &"ultimate" else _hit_sound_for(attacker, true, is_counter), 1.0, 0.8)
+			_play_hurt_voice(true)
 		elif attacker.hitbox.launcher:
 			# Anti-air / G+H Sky Launcher sends the opponent SOARING high into the air for true anime air-juggles!
 			var is_super_launch := bool(atk_info.get("super_launch", false))
@@ -2154,7 +2248,8 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 					CombatVfx.spawn_impact_frame(effects_layer, sim_pos + Vector2(0, -96), attacker.data.accent_color, 0.065)
 				CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -80), attacker.data.accent_color, 150.0 if is_super_launch else 120.0, 0.26, 0.30, 8.0)
 				CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -100), attacker.data.accent_color, 14, 420.0, 0.26)
-			_play(&"hit_heavy", 1.12 if is_super_launch else 1.0)
+			_play_hit(_hit_sound_for(attacker, true, is_counter), 1.12 if is_super_launch else 1.0, 0.4)
+			_play_hurt_voice(true)
 		elif not grounded and health > 0.0:
 			# Synchronized DBFZ / Tekken Air-Juggle Physics:
 			# Defender pops cleanly in front AND an airborne attacker gets matching air-lift so
@@ -2166,7 +2261,9 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 			if not attacker.grounded:
 				attacker.sim_vel = Vector2(float(attacker.facing) * AIR_ATTACKER_LIFT.x, AIR_ATTACKER_LIFT.y * decay)
 			var pitch := clampf(1.0 + float(maxi(combo_num - 1, 0)) * 0.08, 1.0, 1.45)
-			_play(&"hit_light" if move_name in LIGHT_FAMILY else &"hit_heavy", pitch)
+			var is_h := not (move_name in LIGHT_FAMILY)
+			_play_hit(_hit_sound_for(attacker, is_h, is_counter), pitch)
+			_play_hurt_voice(is_h or is_counter)
 		else:
 			var musashi_extra := 4 if (attacker.data.id == &"musashi" and is_counter) else 0
 			_stun_frames = maxi(1, attacker.hitbox.hitstun_frames + (Balance.COUNTER_EXTRA_HITSTUN if is_counter else 0) + musashi_extra)
@@ -2175,7 +2272,9 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 			var push_mult := 2.15 if (attacker.data.id == &"simo_hayha" and move_name == &"back_light") else (0.62 if combo_num <= 2 else 0.92)
 			sim_vel.x = away * Balance.HIT_PUSHBACK * push_mult
 			var pitch := clampf(1.0 + float(maxi(combo_num - 1, 0)) * 0.07, 1.0, 1.4)
-			_play(&"hit_light" if move_name in LIGHT_FAMILY else &"hit_heavy", pitch)
+			var is_h := not (move_name in LIGHT_FAMILY)
+			_play_hit(_hit_sound_for(attacker, is_h, is_counter), pitch)
+			_play_hurt_voice(is_h or is_counter)
 
 	if is_cornered():
 		# Keep corner block pushback honest while letting grounded corner combos connect cleanly!
@@ -2247,7 +2346,7 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 	_flash_visual(Color(0.78, 0.96, 1.0) if sniper_label != "" else (Color(1.0, 0.9, 0.35) if proj.is_ultimate else Color.WHITE))
 
 	if blocked and health > 0.0:
-		_play(&"block")
+		_play_hit(&"shield_block" if data.id in SHIELD_CHAMPIONS else &"block", 1.0, -1.0)
 		sim_vel.x = away * Balance.BLOCK_PUSHBACK * 0.85
 		var p_bstun := BLOCKSTUN_ULTIMATE if proj.is_ultimate else (BLOCKSTUN_LIGHT if is_simo_basic else BLOCKSTUN_SKILL)
 		_blockstun_frames = maxi(_blockstun_frames, p_bstun)
@@ -2258,7 +2357,7 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 		_flash_visual(Color(1.0, 0.90, 0.42))
 		if effects_layer != null:
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -104), Color(1.0, 0.88, 0.36), 145.0, 0.24, 1.0, 9.0)
-		_play(&"hit_special", 1.08)
+		_play_hit(&"hit_special", 1.08)
 	else:
 		var was_ult := (state_machine.state == StateMachine.State.ATTACK and attack_name == &"ultimate")
 		_cancel_attack()
@@ -2286,7 +2385,8 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 				hitstop = maxi(hitstop, 9)
 		if health <= 0.0 or (proj.knockdown and is_last_hit):
 			_knock_down(away)
-			_play(&"hit_special" if proj.is_ultimate else &"hit_heavy")
+			_play_hit(&"hit_special" if proj.is_ultimate else _hit_sound_for(attacker, true, false), 1.0, 0.6)
+			_play_hurt_voice(true)
 		elif proj.launcher and health > 0.0:
 			# Combo-Extender Sky-Launch Skill / Ultimate! Pops enemy cleanly into mid-air juggle tumble!
 			_stun_frames = maxi(42 if proj.is_ultimate else 36, proj.hitstun_frames)
@@ -2295,13 +2395,15 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 			state_machine.force(StateMachine.State.HITSTUN)
 			if effects_layer != null:
 				CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -84), proj.trail_color, 140.0, 0.24, 0.30, 8.0)
-			_play(&"hit_special" if proj.is_ultimate else &"hit_heavy", 1.12)
+			_play_hit(&"hit_special" if proj.is_ultimate else _hit_sound_for(attacker, true, false), 1.12, 0.4)
+			_play_hurt_voice(true)
 		else:
 			_stun_frames = maxi(14, proj.hitstun_frames)
 			state_machine.force(StateMachine.State.HITSTUN)
 			sim_vel.x = away * Balance.HIT_PUSHBACK * 0.55
 			var pitch := clampf(1.0 + float(maxi(combo_num - 1, 0)) * 0.08, 1.0, 1.45)
-			_play(&"hit_special" if proj.is_ultimate else &"hit_heavy", pitch)
+			_play_hit(&"hit_special" if proj.is_ultimate else _hit_sound_for(attacker, not is_simo_basic, false), pitch)
+			_play_hurt_voice(proj.is_ultimate or not is_simo_basic)
 
 	health_changed.emit(self, health)
 	hit_landed.emit(attacker, self, damage, blocked, proj.move_name, false, combo_num)
@@ -2904,12 +3006,80 @@ func _spawn_spark(attacker: Fighter, move_name: StringName, blocked: bool, is_pa
 	spark.global_position = Vector2(contact_x, sim_pos.y - height)
 
 
+func _swing_sound_for(is_heavy: bool) -> StringName:
+	if data != null:
+		if data.id in BLADE_CHAMPIONS:
+			return &"whoosh_blade"
+		if is_heavy and data.id in HEAVY_WEAPON_CHAMPIONS:
+			return &"whoosh_heavy_weapon"
+	return &"whoosh_kick" if is_heavy else &"whoosh_punch"
+
+
+func _hit_sound_for(attacker: Fighter, is_heavy: bool, is_counter: bool) -> StringName:
+	if is_counter:
+		return &"hit_counter"
+	if attacker != null and attacker.data != null and attacker.data.id in BLADE_CHAMPIONS:
+		return &"hit_slash_heavy" if is_heavy else &"hit_slash_light"
+	return &"hit_blunt_heavy" if is_heavy else &"hit_light"
+
+
+func _resolve_sound(key: StringName) -> AudioStream:
+	var dyn := AudioManager.get_sfx_stream(key)
+	if dyn != null:
+		return dyn
+	return SOUNDS.get(key, null) as AudioStream
+
+
 func _play(key: StringName, pitch: float = 1.0) -> void:
-	if not SOUNDS.has(key):
+	var stream := _resolve_sound(key)
+	if stream == null:
 		return
-	audio.stream = SOUNDS[key]
+	audio.stream = stream
 	audio.pitch_scale = pitch
 	audio.play()
+
+
+func _play_hit(key: StringName, pitch: float = 1.0, vol_db: float = 0.0) -> void:
+	var stream := _resolve_sound(key)
+	if stream == null:
+		return
+	var target := _hit_audio if _hit_audio != null else audio
+	target.stream = stream
+	target.pitch_scale = pitch
+	target.volume_db = vol_db
+	target.play()
+
+
+func _play_voice(key: StringName, jitter: float = 0.0, vol_db: float = -2.0) -> void:
+	var stream := _resolve_sound(key)
+	if stream == null:
+		return
+	var base_pitch := float(CHAMPION_VOICE_PITCH.get(data.id, 1.0)) if data != null else 1.0
+	var target := _voice_audio if _voice_audio != null else audio
+	target.stream = stream
+	target.pitch_scale = clampf(base_pitch + jitter, 0.65, 1.32)
+	target.volume_db = vol_db
+	target.play()
+
+
+func _play_attack_voice(is_heavy: bool) -> void:
+	_voice_serial += 1
+	var alt := (_voice_serial % 2 == 0)
+	var jitter := 0.04 if (_voice_serial % 3 == 0) else (-0.03 if (_voice_serial % 3 == 1) else 0.0)
+	var vol := -5.0 if (data != null and data.id == &"simo_hayha" and not is_heavy) else (-1.5 if is_heavy else -3.5)
+	if is_heavy:
+		_play_voice(&"voice_grunt_heavy_1" if alt else &"voice_grunt_heavy_2", jitter, vol)
+	else:
+		_play_voice(&"voice_grunt_light_1" if alt else &"voice_grunt_light_2", jitter, vol)
+
+
+func _play_hurt_voice(is_heavy: bool) -> void:
+	_voice_serial += 1
+	if health <= 0.0:
+		_play_voice(&"voice_ko", 0.0, 0.5)
+		return
+	var jitter := 0.04 if (_voice_serial % 2 == 0) else -0.04
+	_play_voice(&"voice_hurt_heavy" if is_heavy else &"voice_hurt_light", jitter, -1.5 if is_heavy else -3.0)
 
 
 func _setup_aura(_warrior: WarriorData) -> void:

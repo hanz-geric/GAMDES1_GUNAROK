@@ -14,6 +14,8 @@ var fighters: Array[Fighter] = []
 var rounds_won := [0, 0]
 var round_no := 0
 var draw_replays := 0
+var target_rounds_to_win := Balance.ROUNDS_TO_WIN
+var training_mode := false
 var phase: Phase = Phase.IDLE
 var phase_frames := 0
 var _pending_winner := 0
@@ -32,13 +34,24 @@ func start_match(first: Fighter, second: Fighter) -> void:
 	rounds_won = [0, 0]
 	round_no = 0
 	draw_replays = 0
+	target_rounds_to_win = GameState.rounds_to_win_current()
+	training_mode = GameState.is_training()
 	_pending_winner = 0
 	_pending_no_contest = false
+	if training_mode:
+		round_no = 1
+		phase = Phase.LIVE
+		phase_frames = 0
+		for fighter in fighters:
+			fighter.set_input_enabled(true)
+		return
 	phase = Phase.INTRO
 	phase_frames = Balance.INTRO_CARD_FRAMES
 
 
 func step_tick() -> void:
+	if training_mode:
+		return
 	match phase:
 		Phase.INTRO:
 			phase_frames -= 1
@@ -62,7 +75,7 @@ func step_tick() -> void:
 ## Called synchronously at the end of each 60 Hz simulation tick in Match
 ## so trades and double KOs resolve deterministically on the exact same frame.
 func check_ko() -> void:
-	if phase != Phase.LIVE or fighters.size() < 2:
+	if training_mode or phase != Phase.LIVE or fighters.size() < 2:
 		return
 	var first_down := fighters[0].health <= 0.0
 	var second_down := fighters[1].health <= 0.0
@@ -101,7 +114,7 @@ func _end_round(winner: int, reason: StringName) -> void:
 
 	var no_contest := false
 	if winner == 0:
-		var both_match_point: bool = rounds_won[0] >= Balance.ROUNDS_TO_WIN - 1 and rounds_won[1] >= Balance.ROUNDS_TO_WIN - 1
+		var both_match_point: bool = rounds_won[0] >= target_rounds_to_win - 1 and rounds_won[1] >= target_rounds_to_win - 1
 		if both_match_point:
 			if draw_replays >= Balance.MAX_DRAW_REPLAYS:
 				winner = _tiebreak_winner()
@@ -130,11 +143,11 @@ func _finish_round_end() -> void:
 	if _pending_no_contest:
 		phase = Phase.MATCH_OVER
 		match_ended.emit(0, false, 0)
-	elif rounds_won[0] >= Balance.ROUNDS_TO_WIN and rounds_won[0] > rounds_won[1]:
+	elif rounds_won[0] >= target_rounds_to_win and rounds_won[0] > rounds_won[1]:
 		phase = Phase.MATCH_OVER
 		var health_left := ceili(fighters[0].health)
 		match_ended.emit(1, rounds_won[1] == 0, health_left)
-	elif rounds_won[1] >= Balance.ROUNDS_TO_WIN and rounds_won[1] > rounds_won[0]:
+	elif rounds_won[1] >= target_rounds_to_win and rounds_won[1] > rounds_won[0]:
 		phase = Phase.MATCH_OVER
 		var health_left := ceili(fighters[1].health)
 		match_ended.emit(2, rounds_won[0] == 0, health_left)

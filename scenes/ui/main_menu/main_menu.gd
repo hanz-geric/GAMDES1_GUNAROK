@@ -21,7 +21,11 @@ const STAGE_CYCLE := [
 
 const MODE_DESCS := [
 	"8-STAGE GAUNTLET  •  DEFEAT & UNLOCK THE MYTHIC GODS",
-	"LOCAL 2-PLAYER DUEL  •  CUSTOM FIGHTER & STAGE SELECT",
+	"LOCAL 1V1 DUEL  •  CUSTOM FIGHTER & STAGE SELECT",
+	"TEKKEN 3V3 TAG  •  SWITCH FIGHTERS MID-MATCH (Q / \\)",
+	"4 MYTHIC GODS BACK-TO-BACK  •  ANUBIS, SUSANOO, THOR, ZEUS",
+	"ONE CONTINUOUS LIFE  •  DEFEAT AS MANY CHALLENGERS AS YOU CAN",
+	"INFINITE HP & METER  •  CUSTOM DUMMY & COMBO LAB",
 	"RETURN TO DESKTOP",
 ]
 
@@ -67,6 +71,10 @@ var _focused_idx := 0
 @onready var buttons_box: VBoxContainer = $Buttons
 @onready var arcade_button: Button = $Buttons/ArcadeButton
 @onready var versus_button: Button = $Buttons/VersusButton
+@onready var tag_button: Button = $Buttons/TagButton
+@onready var god_rush_button: Button = $Buttons/GodRushButton
+@onready var survival_button: Button = $Buttons/SurvivalButton
+@onready var training_button: Button = $Buttons/TrainingButton
 @onready var quit_button: Button = $Buttons/QuitButton
 @onready var footer_lbl: Label = $Footer
 
@@ -128,14 +136,15 @@ func _setup_editorial_typography() -> void:
 	HudElements.apply_aaa_style(footer_lbl, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
 	footer_lbl.add_theme_color_override("font_color", Color(0.76, 0.74, 0.70, 0.78))
 
-	# Clean 1-line mode descriptor directly beneath the 3 menu blades
+	# Clean 1-line mode descriptor directly beneath the menu blades
 	_desc_label = Label.new()
 	_desc_label.offset_left = 72.0
-	_desc_label.offset_top = 562.0
-	_desc_label.offset_right = 820.0
-	_desc_label.offset_bottom = 588.0
+	_desc_label.offset_top = 636.0
+	_desc_label.offset_right = 860.0
+	_desc_label.offset_bottom = 660.0
+	_desc_label.clip_text = true
 	_desc_label.text = MODE_DESCS[0]
-	HudElements.apply_aaa_style(_desc_label, HudElements.studio_caps(), 12, 4, Vector2(1, 1))
+	HudElements.apply_aaa_style(_desc_label, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
 	_desc_label.add_theme_color_override("font_color", Color(0.95, 0.84, 0.52, 0.90))
 	add_child(_desc_label)
 
@@ -154,15 +163,18 @@ func _setup_editorial_typography() -> void:
 
 
 func _setup_tekken_menu_blades() -> void:
-	_buttons = [arcade_button, versus_button, quit_button]
-	var titles: Array[String] = ["ARCADE", "2-PLAYER VERSUS", "QUIT"]
+	_buttons = [arcade_button, versus_button, tag_button, god_rush_button, survival_button, training_button, quit_button]
+	var titles: Array[String] = [
+		"ARCADE", "2-PLAYER VERSUS", "3V3 TAG BATTLE",
+		"GOD RUSH", "ENDLESS SURVIVAL", "TRAINING LAB", "QUIT",
+	]
 	var empty_sb := StyleBoxEmpty.new()
 
 	for i in _buttons.size():
 		var btn: Button = _buttons[i]
 		btn.text = ""
 		btn.flat = true
-		btn.custom_minimum_size = Vector2(430.0, 58.0)
+		btn.custom_minimum_size = Vector2(430.0, 44.0)
 		btn.clip_contents = false
 		btn.add_theme_stylebox_override("normal", empty_sb)
 		btn.add_theme_stylebox_override("hover", empty_sb)
@@ -170,7 +182,7 @@ func _setup_tekken_menu_blades() -> void:
 		btn.add_theme_stylebox_override("focus", empty_sb)
 		btn.add_theme_stylebox_override("disabled", empty_sb)
 
-		var blade := MenuBlade.new(titles[i], i == 2)
+		var blade := MenuBlade.new(titles[i], i == _buttons.size() - 1)
 		blade.set_anchors_preset(Control.PRESET_FULL_RECT)
 		btn.add_child(blade)
 		_blades.append(blade)
@@ -178,8 +190,12 @@ func _setup_tekken_menu_blades() -> void:
 		btn.focus_entered.connect(_on_button_focused.bind(i))
 		btn.mouse_entered.connect(btn.grab_focus)
 
-	arcade_button.pressed.connect(_on_arcade_pressed)
-	versus_button.pressed.connect(_on_versus_pressed)
+	arcade_button.pressed.connect(_confirm_mode.bind(GameState.ARCADE))
+	versus_button.pressed.connect(_confirm_mode.bind(GameState.VERSUS))
+	tag_button.pressed.connect(_confirm_mode.bind(GameState.TAG_TEAM))
+	god_rush_button.pressed.connect(_confirm_mode.bind(GameState.GOD_RUSH))
+	survival_button.pressed.connect(_confirm_mode.bind(GameState.SURVIVAL))
+	training_button.pressed.connect(_confirm_mode.bind(GameState.TRAINING))
 	quit_button.pressed.connect(_on_quit_pressed)
 
 
@@ -322,15 +338,15 @@ class MenuBlade extends Control:
 
 	func _ready() -> void:
 		_lbl = Label.new()
-		_lbl.offset_left = 24.0
-		_lbl.offset_right = 402.0
+		_lbl.offset_left = 22.0
+		_lbl.offset_right = 404.0
 		_lbl.offset_top = 0.0
-		_lbl.offset_bottom = 58.0
+		_lbl.offset_bottom = 44.0
 		_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_lbl.clip_text = true
 		_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_lbl.text = title_text
-		HudElements.apply_aaa_style(_lbl, HudElements.kinetic_display(), 24, 6, Vector2(2, 3))
+		HudElements.apply_aaa_style(_lbl, HudElements.kinetic_display(), 21, 5, Vector2(2, 2))
 		_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.80))
 		add_child(_lbl)
 

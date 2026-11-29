@@ -46,6 +46,9 @@ const STAGE_COLS := 5
 var _cards: Array[WarriorCard] = []
 var _cursor := [0, 3]
 var _locked := [false, false]
+var _tag_draft: Array = [[], []] # Array of WarriorData (up to 3 per side in TAG_TEAM)
+var _tag_slot_thumbs: Array = [[], []]
+var _tag_slot_labels: Array = [[], []]
 var _picking_stage := false
 var _starting := false
 var _stage_index := 0
@@ -127,7 +130,19 @@ func _build_header_and_vs() -> void:
 	_mode_label.offset_top = 50.0
 	_mode_label.offset_bottom = 70.0
 	_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mode_label.text = "ARCADE GAUNTLET" if GameState.is_arcade() else "2P VERSUS"
+	match GameState.mode:
+		GameState.ARCADE:
+			_mode_label.text = "ARCADE GAUNTLET  •  FIRST TO 3 ROUNDS"
+		GameState.GOD_RUSH:
+			_mode_label.text = "GOD RUSH  •  4 MYTHIC GODS BACK-TO-BACK"
+		GameState.SURVIVAL:
+			_mode_label.text = "ENDLESS SURVIVAL  •  BEST STREAK: %d" % GameState.survival_best_streak
+		GameState.TRAINING:
+			_mode_label.text = "TRAINING LAB  •  PICK YOUR FIGHTER & DUMMY"
+		GameState.TAG_TEAM:
+			_mode_label.text = "3V3 TAG BATTLE  •  DRAFT 3 WARRIORS EACH  (SWITCH MID-MATCH WITH Q / \\)"
+		_:
+			_mode_label.text = "2-PLAYER VERSUS  •  FIRST TO 3 ROUNDS"
 	HudElements.apply_aaa_style(_mode_label, HudElements.studio_caps(), 13, 4, Vector2(1, 2))
 	_mode_label.add_theme_color_override("font_color", Color(0.88, 0.82, 0.68))
 	add_child(_mode_label)
@@ -270,6 +285,53 @@ func _build_hero_showcases() -> void:
 			add_child(fill)
 			fills.append(fill)
 		_stat_fills[i] = fills
+
+		# 3-Slot Squad Draft Tray (only shown in 3V3 TAG BATTLE!)
+		if GameState.is_tag_team():
+			var squad_row := HBoxContainer.new()
+			squad_row.offset_left = left_x
+			squad_row.offset_right = right_x
+			squad_row.offset_top = 620.0
+			squad_row.offset_bottom = 674.0
+			squad_row.alignment = BoxContainer.ALIGNMENT_END if is_p2 else BoxContainer.ALIGNMENT_BEGIN
+			squad_row.add_theme_constant_override("separation", 8)
+			add_child(squad_row)
+			var thumbs: Array = []
+			var lbls: Array = []
+			for s in 3:
+				var slot_p := Panel.new()
+				slot_p.custom_minimum_size = Vector2(96.0, 52.0)
+				var ssb := StyleBoxFlat.new()
+				ssb.bg_color = Color(0.04, 0.045, 0.07, 0.92)
+				ssb.set_border_width_all(2)
+				ssb.border_color = (P2_COLOR if is_p2 else P1_COLOR).darkened(0.35)
+				slot_p.add_theme_stylebox_override("panel", ssb)
+				var clip := Control.new()
+				clip.set_anchors_preset(Control.PRESET_FULL_RECT)
+				clip.offset_left = 2.0; clip.offset_top = 2.0; clip.offset_right = -2.0; clip.offset_bottom = -2.0
+				clip.clip_contents = true
+				slot_p.add_child(clip)
+				var tr := TextureRect.new()
+				tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+				tr.offset_bottom = 8.0
+				tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+				tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				tr.flip_h = is_p2
+				clip.add_child(tr)
+				var sl := Label.new()
+				sl.set_anchors_preset(Control.PRESET_FULL_RECT)
+				sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				sl.text = "SLOT %d" % (s + 1)
+				HudElements.apply_aaa_style(sl, HudElements.studio_caps(), 10, 3, Vector2(1, 1))
+				sl.add_theme_color_override("font_color", Color(0.68, 0.66, 0.62))
+				slot_p.add_child(sl)
+				squad_row.add_child(slot_p)
+				thumbs.append(tr)
+				lbls.append(sl)
+			_tag_slot_thumbs[i] = thumbs
+			_tag_slot_labels[i] = lbls
 
 		# 6. Animated READY stamp on lock-in
 		var rdy := Label.new()
@@ -593,19 +655,21 @@ func _process(delta: float) -> void:
 		if _stage_bg_next.modulate.a > 0.001:
 			_stage_bg_next.scale = Vector2(s, s)
 			_stage_bg_next.position = _stage_bg_cur.position
-	elif GameState.is_arcade():
-		# Smoothly cycle shadowy Arcade Gauntlet rivals on the right side!
+	elif GameState.is_single_pick_mode():
+		# Smoothly cycle shadowy gauntlet rivals on the right side!
 		_arcade_cycle_timer += delta
 		if _arcade_cycle_timer >= 2.2:
 			_arcade_cycle_timer = 0.0
-			_arcade_preview_idx = (_arcade_preview_idx + 1) % GameState.roster.size()
+			var pool := GameState.bosses if GameState.is_god_rush() else GameState.roster
+			_arcade_preview_idx = (_arcade_preview_idx + 1) % maxi(pool.size(), 1)
 			_update_arcade_preview()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _starting or not (event.is_pressed() and not event.is_echo()):
 		return
-	if event.is_action_pressed(&"menu_back") and not _locked[0] and not _locked[1] and not _picking_stage:
+	var no_picks := not _locked[0] and not _locked[1] and (_tag_draft[0] as Array).is_empty() and (_tag_draft[1] as Array).is_empty()
+	if event.is_action_pressed(&"menu_back") and no_picks and not _picking_stage:
 		get_viewport().set_input_as_handled()
 		AudioManager.play_sfx(&"ui_back")
 		GameState.go_to_main_menu()
@@ -613,31 +677,48 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _picking_stage:
 		_handle_stage_input(event)
 		return
-	_handle_player_input(0, event)
-	if not GameState.is_arcade():
-		_handle_player_input(1, event)
+	if GameState.is_training():
+		# 1-Player Training convenience: P1 picks fighter 1, then immediately picks the Dummy!
+		var active_slot := 1 if _locked[0] else 0
+		_handle_player_input(active_slot, event, true)
+		return
+	_handle_player_input(0, event, GameState.is_single_pick_mode())
+	if not GameState.is_single_pick_mode():
+		_handle_player_input(1, event, false)
 
 
-func _handle_player_input(i: int, event: InputEvent) -> void:
-	var prefix := "p%d_" % (i + 1)
-	var arcade := GameState.is_arcade()
+func _handle_player_input(i: int, event: InputEvent, allow_ui_keys: bool) -> void:
+	var prefix := "p1_" if (GameState.is_training() and i == 1) else ("p%d_" % (i + 1))
 	if _locked[i]:
-		if event.is_action_pressed(prefix + "block"):
+		if event.is_action_pressed(prefix + "block") or (allow_ui_keys and event.is_action_pressed(&"menu_back")):
 			_locked[i] = false
+			if GameState.is_tag_team() and not (_tag_draft[i] as Array).is_empty():
+				(_tag_draft[i] as Array).pop_back()
 			AudioManager.play_sfx(&"ui_back")
 			_refresh(false)
 		return
+	if GameState.is_tag_team() and not (_tag_draft[i] as Array).is_empty():
+		if event.is_action_pressed(prefix + "block"):
+			(_tag_draft[i] as Array).pop_back()
+			AudioManager.play_sfx(&"ui_back")
+			_refresh(false)
+			return
+	if GameState.is_training() and i == 1 and (event.is_action_pressed(&"p1_block") or event.is_action_pressed(&"menu_back")):
+		_locked[0] = false
+		AudioManager.play_sfx(&"ui_back")
+		_refresh(false)
+		return
 	var count := _cards.size()
-	if _pressed(event, prefix + "left", arcade, &"ui_left"):
+	if _pressed(event, prefix + "left", allow_ui_keys, &"ui_left"):
 		_move(i, (_cursor[i] - 1 + count) % count)
-	elif _pressed(event, prefix + "right", arcade, &"ui_right"):
+	elif _pressed(event, prefix + "right", allow_ui_keys, &"ui_right"):
 		_move(i, (_cursor[i] + 1) % count)
-	elif _pressed(event, prefix + "jump", arcade, &"ui_up"):
+	elif _pressed(event, prefix + "jump", allow_ui_keys, &"ui_up"):
 		_move(i, (_cursor[i] - COLUMNS + count) % count)
-	elif _pressed(event, prefix + "crouch", arcade, &"ui_down"):
+	elif _pressed(event, prefix + "crouch", allow_ui_keys, &"ui_down"):
 		_move(i, (_cursor[i] + COLUMNS) % count)
 	elif event.is_action_pressed(prefix + "light") or event.is_action_pressed(prefix + "heavy") \
-			or (arcade and event.is_action_pressed(&"ui_accept")):
+			or (allow_ui_keys and event.is_action_pressed(&"ui_accept")):
 		_lock(i)
 
 
@@ -659,12 +740,32 @@ func _lock(i: int) -> void:
 		card.trigger_deny_shake()
 		return
 	get_viewport().set_input_as_handled()
+	if GameState.is_tag_team():
+		var draft: Array = _tag_draft[i]
+		if card.warrior in draft:
+			AudioManager.play_sfx(&"ui_back")
+			card.trigger_deny_shake()
+			return
+		draft.append(card.warrior)
+		AudioManager.play_sfx(&"ui_confirm")
+		_backdrop.trigger_lock_flash(i)
+		if draft.size() >= 3:
+			_locked[i] = true
+			_play_hero_lock_flex(i)
+		_refresh(false)
+		if _locked[0] and _locked[1]:
+			_starting = true
+			await get_tree().create_timer(0.32).timeout
+			_starting = false
+			_open_stage_select()
+		return
+
 	_locked[i] = true
 	AudioManager.play_sfx(&"ui_confirm")
 	_backdrop.trigger_lock_flash(i)
 	_play_hero_lock_flex(i)
 	_refresh(false)
-	if GameState.is_arcade():
+	if GameState.is_single_pick_mode():
 		_starting = true
 		await get_tree().create_timer(0.32).timeout
 		warrior_selected.emit(1, _cards[_cursor[0]].warrior)
@@ -716,6 +817,10 @@ func _handle_stage_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"p1_block") or event.is_action_pressed(&"p2_block") or event.is_action_pressed(&"menu_back"):
 		_picking_stage = false
 		_locked = [false, false]
+		if GameState.is_tag_team():
+			for side in 2:
+				if not (_tag_draft[side] as Array).is_empty():
+					(_tag_draft[side] as Array).pop_back()
 		AudioManager.play_sfx(&"ui_back")
 		_refresh(false)
 		return
@@ -726,8 +831,15 @@ func _handle_stage_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		AudioManager.play_sfx(&"ui_confirm")
 		GameState.set_versus_stage(GameState.STAGE_ORDER[_stage_index])
-		warrior_selected.emit(1, _cards[_cursor[0]].warrior)
-		warrior_selected.emit(2, _cards[_cursor[1]].warrior)
+		if GameState.is_tag_team():
+			var t1: Array[WarriorData] = []
+			var t2: Array[WarriorData] = []
+			for w in (_tag_draft[0] as Array): t1.append(w as WarriorData)
+			for w in (_tag_draft[1] as Array): t2.append(w as WarriorData)
+			GameState.on_tag_teams_selected(t1, t2)
+		else:
+			warrior_selected.emit(1, _cards[_cursor[0]].warrior)
+			warrior_selected.emit(2, _cards[_cursor[1]].warrior)
 		return
 	if moved:
 		AudioManager.play_sfx(&"ui_move")
@@ -735,30 +847,50 @@ func _handle_stage_input(event: InputEvent) -> void:
 
 
 func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
-	var arcade := GameState.is_arcade()
+	var single_pick := GameState.is_single_pick_mode()
 	for index in _cards.size():
 		var p1 := 0
 		var p2 := 0
 		if _cursor[0] == index:
 			p1 = 2 if _locked[0] else 1
-		if not arcade and _cursor[1] == index:
+		if not single_pick and _cursor[1] == index:
 			p2 = 2 if _locked[1] else 1
 		_cards[index].set_cursor(p1, p2)
 
 	var c1 := _cards[_cursor[0]]
-	_update_hero_side(0, c1.warrior, c1.is_unlocked, "PLAYER 1", animate_slide and (moved_player == -1 or moved_player == 0))
-	if arcade:
+	var p1_tag := "TEAM 1 (%d/3)" % (_tag_draft[0] as Array).size() if GameState.is_tag_team() else "PLAYER 1"
+	_update_hero_side(0, c1.warrior, c1.is_unlocked, p1_tag, animate_slide and (moved_player == -1 or moved_player == 0))
+	if single_pick:
 		_update_arcade_preview()
 	else:
 		var c2 := _cards[_cursor[1]]
-		_update_hero_side(1, c2.warrior, c2.is_unlocked, "PLAYER 2", animate_slide and (moved_player == -1 or moved_player == 1))
+		var p2_tag := "TRAINING DUMMY" if GameState.is_training() else ("TEAM 2 (%d/3)" % (_tag_draft[1] as Array).size() if GameState.is_tag_team() else "PLAYER 2")
+		_update_hero_side(1, c2.warrior, c2.is_unlocked, p2_tag, animate_slide and (moved_player == -1 or moved_player == 1))
+
+	if GameState.is_tag_team():
+		for side in 2:
+			var draft: Array = _tag_draft[side]
+			var thumbs: Array = _tag_slot_thumbs[side]
+			var lbls: Array = _tag_slot_labels[side]
+			for s in 3:
+				if s < draft.size():
+					var w: WarriorData = draft[s]
+					(thumbs[s] as TextureRect).texture = w.cutin_texture
+					(lbls[s] as Label).visible = false
+				else:
+					(thumbs[s] as TextureRect).texture = null
+					(lbls[s] as Label).visible = true
 
 	_stage_overlay.visible = _picking_stage
 	if _picking_stage:
 		_update_stage_preview()
 		_hint_label.text = "LEFT / RIGHT  STAGE     F / K / ENTER  FIGHT     J / ' / BACKSPACE  BACK"
-	elif arcade:
+	elif single_pick:
 		_hint_label.text = "WASD / ARROWS  SELECT     F / G / ENTER  FIGHT     BACKSPACE  MAIN MENU"
+	elif GameState.is_training():
+		_hint_label.text = "WASD / ARROWS  CHOOSE %s     F / ENTER  CONFIRM     J / BACKSPACE  BACK" % ("DUMMY" if _locked[0] else "YOUR FIGHTER")
+	elif GameState.is_tag_team():
+		_hint_label.text = "P1: WASD + F/G (J UNDO)   •   P2: ARROWS + K/L (' UNDO)   •   DRAFT 3 WARRIORS EACH!"
 	else:
 		_hint_label.text = "P1: WASD + F/G (J BACK)        P2: ARROWS + K/L OR NUM1/2 (' / NUM0 BACK)"
 
@@ -819,11 +951,21 @@ func _update_hero_side(i: int, warrior: WarriorData, unlocked: bool, tag_text: S
 
 
 func _update_arcade_preview() -> void:
-	var rival: WarriorData = GameState.roster[_arcade_preview_idx % GameState.roster.size()]
-	_backdrop.p2_accent = Color(0.88, 0.26, 0.22)
-	_hero_tags[1].text = "ARCADE GAUNTLET"
-	_hero_names[1].text = "8 CHALLENGERS"
-	_hero_subs[1].text = "5 MORTALS   2 GODS   FINAL BOSS ZEUS"
+	var pool := GameState.bosses if GameState.is_god_rush() else GameState.roster
+	var rival: WarriorData = pool[_arcade_preview_idx % maxi(pool.size(), 1)]
+	_backdrop.p2_accent = Color(0.95, 0.72, 0.22) if GameState.is_god_rush() else Color(0.88, 0.26, 0.22)
+	if GameState.is_god_rush():
+		_hero_tags[1].text = "GOD RUSH GAUNTLET"
+		_hero_names[1].text = "4 MYTHIC GODS"
+		_hero_subs[1].text = "ANUBIS  •  SUSANOO  •  THOR  •  ZEUS"
+	elif GameState.is_survival():
+		_hero_tags[1].text = "ENDLESS SURVIVAL"
+		_hero_names[1].text = "ONE LIFE"
+		_hero_subs[1].text = "BEST STREAK: %d   •   +30%% HP HEAL PER WIN" % GameState.survival_best_streak
+	else:
+		_hero_tags[1].text = "ARCADE GAUNTLET"
+		_hero_names[1].text = "8 CHALLENGERS"
+		_hero_subs[1].text = "5 MORTALS   2 GODS   FINAL BOSS ZEUS"
 	_hero_locks[1].visible = false
 	_hero_ready[1].visible = false
 	_hero_busts[1].texture = rival.cutin_texture
@@ -858,12 +1000,22 @@ func _tween_stat_bars(i: int, ratings: Array, col: Color) -> void:
 func _update_stage_preview(immediate: bool = false) -> void:
 	var total: int = GameState.STAGE_ORDER.size()
 	var stage_id: StringName = GameState.STAGE_ORDER[_stage_index]
-	var w1 := _cards[_cursor[0]].warrior
-	var w2 := _cards[_cursor[1]].warrior
+	var w1: WarriorData = _cards[_cursor[0]].warrior
+	var w2: WarriorData = _cards[_cursor[1]].warrior
+	if GameState.is_tag_team():
+		var d0: Array = _tag_draft[0]
+		var d1: Array = _tag_draft[1]
+		if not d0.is_empty():
+			w1 = d0[0] as WarriorData
+		if not d1.is_empty():
+			w2 = d1[0] as WarriorData
 
 	_stage_p1_thumb.texture = w1.cutin_texture
 	_stage_p2_thumb.texture = w2.cutin_texture
-	_stage_matchup_lbl.text = "%s   VS   %s" % [w1.display_name.to_upper(), w2.display_name.to_upper()]
+	if GameState.is_tag_team():
+		_stage_matchup_lbl.text = "TEAM %s   VS   TEAM %s" % [w1.display_name.to_upper(), w2.display_name.to_upper()]
+	else:
+		_stage_matchup_lbl.text = "%s   VS   %s" % [w1.display_name.to_upper(), w2.display_name.to_upper()]
 
 	_stage_counter_lbl.text = "STAGE   %02d / %02d" % [_stage_index + 1, total]
 	_stage_name_lbl.text = GameState.stage_name(stage_id).to_upper()

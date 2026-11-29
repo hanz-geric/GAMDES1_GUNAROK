@@ -50,6 +50,10 @@ var _flash_hp_tweens: Array = [null, null]
 var _rage_labels: Array[Label] = []
 var _home_turf_boxes: Array[HBoxContainer] = []
 var _home_turf_labels: Array[Label] = []
+var _tag_bench_boxes: Array[HBoxContainer] = []
+var _tag_bench_slots: Array = [[], []] # 2 bench slot dicts {panel, tex, hp_fill, ko_lbl} per side
+var _training_lbl: Label
+var _stage_id_cached: StringName = &"ancient_arena"
 var _portrait_textures: Array[TextureRect] = []
 var _portrait_holders: Array[Control] = []
 var _portrait_shake: Array[float] = [0.0, 0.0]
@@ -184,13 +188,17 @@ func _exit_tree() -> void:
 
 
 func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorData) -> void:
+	_stage_id_cached = stage_id
 	_rounds_won = [0, 0]
 	_health_low = [false, false]
 	_meter_ready = [false, false]
 	_timer_low = false
-	_max_health = [float(p1.max_health), float(GameState.opponent_max_health())]
+	var p1_max := 155.0 if GameState.is_tag_team() else float(p1.max_health)
+	var p2_max := 155.0 if GameState.is_tag_team() else float(GameState.opponent_max_health())
+	_max_health = [p1_max, p2_max]
 	var fighters_data: Array[WarriorData] = [p1, opponent]
 	for i in 2:
+		_build_markers(i)
 		var bar: TextureProgressBar = health_bars[i]
 		bar.max_value = _max_health[i]
 		bar.value = _max_health[i]
@@ -206,23 +214,204 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 		_update_markers(i)
 		(_combo_plates[i] as Control).visible = false
 		_rage_labels[i].visible = false
-		var blocked_boss_turf := (i == 1 and GameState.is_arcade() and fighters_data[i].is_boss)
-		var turf: Dictionary = {} if blocked_boss_turf else Balance.home_turf_for(stage_id, fighters_data[i].id)
-		var has_turf := not turf.is_empty()
-		_home_turf_boxes[i].visible = has_turf
-		if has_turf:
-			_home_turf_labels[i].text = "HOME TURF  %s" % String(turf.get("desc", "")).to_upper()
+		_refresh_home_turf(i, stage_id, fighters_data[i])
 	_sync_chrome_state()
 	_set_portrait_medallion(0, p1)
 	_set_portrait_medallion(1, opponent)
 	(name_labels[0] as Label).text = p1.display_name.to_upper()
 	(name_labels[1] as Label).text = opponent.display_name.to_upper()
 	info_label.text = GameState.match_label()
-	_show_intro(p1, opponent)
+	_ensure_training_and_tag_hud()
+	if GameState.is_training():
+		intro_card.visible = false
+		timer_label.text = "INF"
+		_update_training_banner()
+	else:
+		if _training_lbl != null:
+			_training_lbl.visible = false
+		_show_intro(p1, opponent)
+
+
+func _refresh_home_turf(i: int, stage_id: StringName, warrior: WarriorData) -> void:
+	var blocked_boss_turf := (i == 1 and GameState.is_cpu_opponent() and warrior.is_boss)
+	var turf: Dictionary = {} if blocked_boss_turf else Balance.home_turf_for(stage_id, warrior.id)
+	var has_turf := not turf.is_empty()
+	_home_turf_boxes[i].visible = has_turf
+	if has_turf:
+		_home_turf_labels[i].text = "HOME TURF  %s" % String(turf.get("desc", "")).to_upper()
+
+
+func _ensure_training_and_tag_hud() -> void:
+	if _training_lbl == null:
+		_training_lbl = Label.new()
+		_training_lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		_training_lbl.offset_top = 112.0
+		_training_lbl.offset_bottom = 134.0
+		_training_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		HudElements.apply_aaa_style(_training_lbl, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
+		_training_lbl.add_theme_color_override("font_color", Color(0.84, 0.94, 1.0, 0.90))
+		_training_lbl.visible = false
+		root.add_child(_training_lbl)
+	if _tag_bench_boxes.is_empty():
+		for side in 2:
+			var box := HBoxContainer.new()
+			box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			box.add_theme_constant_override("separation", 8)
+			box.offset_top = 86.0
+			box.offset_bottom = 122.0
+			if side == 0:
+				box.offset_left = 102.0
+				box.offset_right = 420.0
+				box.alignment = BoxContainer.ALIGNMENT_BEGIN
+			else:
+				box.offset_left = 860.0
+				box.offset_right = 1178.0
+				box.alignment = BoxContainer.ALIGNMENT_END
+			box.visible = false
+			root.add_child(box)
+			_tag_bench_boxes.append(box)
+
+			var tag_hint := Label.new()
+			tag_hint.text = "[Q] TAG" if side == 0 else "[\\] TAG"
+			HudElements.apply_aaa_style(tag_hint, HudElements.studio_caps(), 10, 3, Vector2(1, 1))
+			tag_hint.add_theme_color_override("font_color", Color(1.0, 0.86, 0.36))
+			if side == 0:
+				box.add_child(tag_hint)
+			var slots: Array = []
+			for s in 2:
+				var holder := VBoxContainer.new()
+				holder.custom_minimum_size = Vector2(44.0, 36.0)
+				holder.add_theme_constant_override("separation", 2)
+				var p_bg := Panel.new()
+				p_bg.custom_minimum_size = Vector2(44.0, 26.0)
+				var psb := StyleBoxFlat.new()
+				psb.bg_color = Color(0.05, 0.06, 0.09, 0.95)
+				psb.set_border_width_all(1)
+				psb.border_color = Color(0.86, 0.68, 0.28, 0.9)
+				p_bg.add_theme_stylebox_override("panel", psb)
+				var clip := Control.new()
+				clip.set_anchors_preset(Control.PRESET_FULL_RECT)
+				clip.offset_left = 1.0; clip.offset_top = 1.0; clip.offset_right = -1.0; clip.offset_bottom = -1.0
+				clip.clip_contents = true
+				p_bg.add_child(clip)
+				var tr := TextureRect.new()
+				tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+				tr.offset_bottom = 6.0
+				tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+				tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				tr.flip_h = (side == 1)
+				clip.add_child(tr)
+				var ko_l := Label.new()
+				ko_l.set_anchors_preset(Control.PRESET_FULL_RECT)
+				ko_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				ko_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				ko_l.text = "K.O."
+				ko_l.visible = false
+				HudElements.apply_aaa_style(ko_l, HudElements.studio_caps(), 9, 3, Vector2(1, 1))
+				ko_l.add_theme_color_override("font_color", Color(1.0, 0.30, 0.24))
+				p_bg.add_child(ko_l)
+				holder.add_child(p_bg)
+
+				var hp_bg := ColorRect.new()
+				hp_bg.custom_minimum_size = Vector2(44.0, 5.0)
+				hp_bg.color = Color(0.10, 0.10, 0.14, 0.95)
+				var hp_fill := ColorRect.new()
+				hp_fill.offset_left = 0.0; hp_fill.offset_top = 0.0; hp_fill.offset_right = 44.0; hp_fill.offset_bottom = 5.0
+				hp_fill.color = Color(0.95, 0.78, 0.26, 1.0)
+				hp_bg.add_child(hp_fill)
+				holder.add_child(hp_bg)
+
+				box.add_child(holder)
+				slots.append({"holder": holder, "tex": tr, "hp_fill": hp_fill, "ko": ko_l})
+			if side == 1:
+				box.add_child(tag_hint)
+			_tag_bench_slots[side] = slots
+	for side in 2:
+		_tag_bench_boxes[side].visible = GameState.is_tag_team()
+
+
+func _update_training_banner() -> void:
+	if _training_lbl == null:
+		return
+	var dummy_names := ["STAND", "BLOCK ALL", "AUTO JUMP", "CPU FIGHT"]
+	var d_name: String = dummy_names[clampi(GameState.training_dummy_mode, 0, dummy_names.size() - 1)]
+	_training_lbl.text = "TRAINING LAB   •   DUMMY: %s   •   INFINITE HP & METER   •   [ESC] CHANGE DUMMY" % d_name
+	_training_lbl.visible = GameState.is_training()
+
+
+func refresh_training_banner() -> void:
+	_update_training_banner()
+
+
+func sync_tag_team(side: int, team: Array, team_hp: Array, active_idx: int, max_hp: float) -> void:
+	_ensure_training_and_tag_hud()
+	_tag_bench_boxes[side].visible = true
+	var slots: Array = _tag_bench_slots[side]
+	var bench_pos := 0
+	for k in team.size():
+		if k == active_idx or bench_pos >= slots.size():
+			continue
+		var slot: Dictionary = slots[bench_pos]
+		var w: WarriorData = team[k]
+		(slot["tex"] as TextureRect).texture = w.cutin_texture
+		var hp_val := clampf(float(team_hp[k]), 0.0, max_hp)
+		var ratio := clampf(hp_val / maxf(max_hp, 1.0), 0.0, 1.0)
+		var dead := hp_val <= 0.0
+		(slot["hp_fill"] as ColorRect).offset_right = 44.0 * ratio
+		(slot["hp_fill"] as ColorRect).color = Color(0.95, 0.26, 0.20) if ratio <= 0.28 else Color(0.95, 0.78, 0.26)
+		(slot["tex"] as TextureRect).modulate = Color(0.28, 0.26, 0.30, 0.85) if dead else Color.WHITE
+		(slot["ko"] as Label).visible = dead
+		bench_pos += 1
+
+
+func update_tag_bench_hp(side: int, team_hp: Array, active_idx: int, max_hp: float) -> void:
+	if _tag_bench_boxes.is_empty() or not _tag_bench_boxes[side].visible:
+		return
+	var slots: Array = _tag_bench_slots[side]
+	var bench_pos := 0
+	for k in team_hp.size():
+		if k == active_idx or bench_pos >= slots.size():
+			continue
+		var slot: Dictionary = slots[bench_pos]
+		var hp_val := clampf(float(team_hp[k]), 0.0, max_hp)
+		var ratio := clampf(hp_val / maxf(max_hp, 1.0), 0.0, 1.0)
+		var dead := hp_val <= 0.0
+		(slot["hp_fill"] as ColorRect).offset_right = 44.0 * ratio
+		(slot["tex"] as TextureRect).modulate = Color(0.28, 0.26, 0.30, 0.85) if dead else Color.WHITE
+		(slot["ko"] as Label).visible = dead
+		bench_pos += 1
+
+
+func on_tag_switched(side: int, incoming: WarriorData, team: Array, team_hp: Array, active_idx: int, max_hp: float, show_callout: bool) -> void:
+	_max_health[side] = max_hp
+	var cur_hp := clampf(float(team_hp[active_idx]), 0.0, max_hp)
+	var bar: TextureProgressBar = health_bars[side]
+	bar.max_value = max_hp
+	bar.value = cur_hp
+	var ratio := clampf(cur_hp / maxf(max_hp, 1.0), 0.0, 1.0)
+	_hp_mats[side].set_shader_parameter(&"fill_ratio", ratio)
+	_sync_health_trail_immediate(side, cur_hp)
+	_set_portrait_medallion(side, incoming)
+	(name_labels[side] as Label).text = incoming.display_name.to_upper()
+	_refresh_home_turf(side, _stage_id_cached, incoming)
+	sync_tag_team(side, team, team_hp, active_idx, max_hp)
+	if show_callout:
+		_show_callout("TAG IN!  %s" % incoming.display_name.to_upper(), 0.65, incoming.accent_color.lerp(Color.WHITE, 0.25))
 
 
 func _show_intro(p1: WarriorData, opponent: WarriorData) -> void:
-	if GameState.is_arcade():
+	if GameState.is_god_rush():
+		var step := GameState.ladder_step
+		var total := maxi(GameState.ladder_opponents.size(), 1)
+		intro_title.text = "FINAL GOD  •  GOD RUSH" if step >= total - 1 else "GOD RUSH  •  GOD %d OF %d" % [step + 1, total]
+		intro_name.text = opponent.display_name.to_upper()
+		intro_origin.text = "%s, %s" % [opponent.homeland.to_upper(), opponent.era.to_upper()]
+	elif GameState.is_survival():
+		intro_title.text = "ENDLESS SURVIVAL  •  BOUT #%d" % (GameState.survival_streak + 1)
+		intro_name.text = opponent.display_name.to_upper()
+		intro_origin.text = "STREAK %d  •  BEST %d" % [GameState.survival_streak, GameState.survival_best_streak]
+	elif GameState.is_arcade():
 		var step := GameState.ladder_step
 		var total := GameState.LADDER.size()
 		if step >= total - 1:
@@ -233,6 +422,10 @@ func _show_intro(p1: WarriorData, opponent: WarriorData) -> void:
 			intro_title.text = "MATCH %d OF %d" % [step + 1, total]
 		intro_name.text = opponent.display_name.to_upper()
 		intro_origin.text = "%s, %s" % [opponent.homeland.to_upper(), opponent.era.to_upper()]
+	elif GameState.is_tag_team():
+		intro_title.text = "3V3 TAG BATTLE  •  %s" % GameState.stage_name(GameState.current_stage()).to_upper()
+		intro_name.text = "%s  VS  %s" % [p1.display_name.to_upper(), opponent.display_name.to_upper()]
+		intro_origin.text = "TAG SWITCH:  P1 [Q/E]   •   P2 [\\ / ] / NUM9]"
 	else:
 		intro_title.text = GameState.stage_name(GameState.current_stage()).to_upper()
 		intro_name.text = "%s  VS  %s" % [p1.display_name.to_upper(), opponent.display_name.to_upper()]
@@ -1034,7 +1227,8 @@ func _build_markers(i: int) -> void:
 	var box: HBoxContainer = round_markers[i]
 	for child in box.get_children():
 		child.queue_free()
-	for k in Balance.ROUNDS_TO_WIN:
+	var count := 0 if GameState.is_training() else mini(GameState.rounds_to_win_current(), 5)
+	for k in count:
 		var gem := HudElements.RoundGem.new()
 		box.add_child(gem)
 

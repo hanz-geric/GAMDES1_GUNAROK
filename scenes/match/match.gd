@@ -7,6 +7,7 @@ extends Node2D
 ## multi-phase champion spectacles, beam clashes, and slow-motion K.O. finish.
 
 const PROJECTILE_SCRIPT := preload("res://scenes/match/projectile.gd")
+const TAG_WARRIOR_HP := 155.0
 
 var stage: Stage
 var sim_frame := 0
@@ -21,6 +22,13 @@ var _slowmo_tick := 0
 var final_slowmo_frames := 0
 var _final_slowmo_tick := 0
 var final_slowmo_cooldown := 0
+var _tag_teams: Array = [[], []]
+var _tag_hp: Array = [[], []]
+var _tag_active := [0, 0]
+var _tag_cd := [0, 0]
+var _stage_id: StringName = &"ancient_arena"
+var _training_regen_timer := [0, 0]
+var _training_cpu_brain: CpuBrain
 var projectiles: Array[Projectile] = []
 
 @onready var fighter1: Fighter = $Fighter1
@@ -41,6 +49,7 @@ func _exit_tree() -> void:
 
 
 func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorData) -> void:
+	_stage_id = stage_id
 	sim_frame = 0
 	hitstop_frames = 0
 	cutin_frames = 0
@@ -53,13 +62,25 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	final_slowmo_frames = 0
 	_final_slowmo_tick = 0
 	final_slowmo_cooldown = 0
+	_tag_teams = [[], []]
+	_tag_hp = [[], []]
+	_tag_active = [0, 0]
+	_tag_cd = [0, 0]
+	_training_regen_timer = [0, 0]
+	_training_cpu_brain = null
 	_clear_projectiles()
 	_build_stage(stage_id)
 	var tier: CpuTier = GameState.current_cpu_tier()
 	fighter1.setup(1, p1, PlayerInput.new(1), null, false)
-	if GameState.is_arcade():
+	if GameState.is_cpu_opponent():
 		var match_seed := hash("%s_%s_%d" % [p1.id, opponent.id, GameState.ladder_step])
 		fighter2.setup(2, opponent, CpuBrain.new(tier, match_seed), tier, p1 == opponent)
+	elif GameState.is_training():
+		var dummy_src := TrainingDummyInput.new()
+		_training_cpu_brain = CpuBrain.new(tier, 2026)
+		dummy_src.cpu_brain = _training_cpu_brain
+		fighter2.setup(2, opponent, dummy_src, null, p1 == opponent)
+		_training_cpu_brain.fighter = fighter2
 	else:
 		fighter2.setup(2, opponent, PlayerInput.new(2), null, p1 == opponent)
 	fighter1.opponent = fighter2
@@ -73,10 +94,44 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 		fighter.global_position = fighter.spawn_position
 		fighter.effects_layer = effects
 		fighter.set_home_turf(stage_id)
+
+	if GameState.is_tag_team():
+		_init_tag_teams()
+	elif GameState.is_survival() and GameState.survival_carry_hp > 0.0:
+		fighter1.health = clampf(GameState.survival_carry_hp, 20.0, fighter1.max_health)
+	elif GameState.is_training():
+		fighter1.meter = Balance.METER_MAX
+		fighter2.meter = Balance.METER_MAX
+
 	_wire_signals()
+	if GameState.is_tag_team():
+		hud.sync_tag_team(0, _tag_teams[0], _tag_hp[0], 0, TAG_WARRIOR_HP)
+		hud.sync_tag_team(1, _tag_teams[1], _tag_hp[1], 0, TAG_WARRIOR_HP)
+	elif GameState.is_survival() and GameState.survival_carry_hp > 0.0:
+		fighter1.health_changed.emit(fighter1, fighter1.health)
+	elif GameState.is_training():
+		fighter1.meter_changed.emit(fighter1, fighter1.meter)
+		fighter2.meter_changed.emit(fighter2, fighter2.meter)
 	camera_rig.follow(fighter1, fighter2, stage.arena_width)
 	AudioManager.play_music(stage.music)
 	round_manager.start_match(fighter1, fighter2)
+
+
+func _init_tag_teams() -> void:
+	for side in 2:
+		var src_team: Array = GameState.team_picks[side]
+		var team_copy: Array = []
+		var hp_list: Array = []
+		for k in src_team.size():
+			team_copy.append(src_team[k])
+			hp_list.append(TAG_WARRIOR_HP)
+		_tag_teams[side] = team_copy
+		_tag_hp[side] = hp_list
+		_tag_active[side] = 0
+		_tag_cd[side] = 0
+		var f: Fighter = fighter1 if side == 0 else fighter2
+		f.max_health = TAG_WARRIOR_HP
+		f.health = TAG_WARRIOR_HP
 
 
 func _build_stage(stage_id: StringName) -> void:
@@ -133,6 +188,24 @@ func _on_round_started(_round_no: int) -> void:
 	fighter2.sprite.speed_scale = 1.0
 	camera_rig.clear_focus()
 	_clear_projectiles()
+	if GameState.is_tag_team():
+		for side in 2:
+			_tag_cd[side] = 0
+			for k in (_tag_hp[side] as Array).size():
+				_tag_hp[side][k] = TAG_WARRIOR_HP
+			_tag_active[side] = 0
+			var f: Fighter = fighter1 if side == 0 else fighter2
+			var lead: WarriorData = _tag_teams[side][0]
+			if f.data != lead:
+				f.swap_warrior_mid_match(lead, TAG_WARRIOR_HP, TAG_WARRIOR_HP, _stage_id, side == 1 and lead == fighter1.data)
+			else:
+				f.max_health = TAG_WARRIOR_HP
+				f.health = TAG_WARRIOR_HP
+				f.health_changed.emit(f, f.health)
+			hud.on_tag_switched(side, lead, _tag_teams[side], _tag_hp[side], 0, TAG_WARRIOR_HP, false)
+	elif GameState.is_survival() and GameState.survival_carry_hp > 0.0:
+		fighter1.health = clampf(GameState.survival_carry_hp, 20.0, fighter1.max_health)
+		fighter1.health_changed.emit(fighter1, fighter1.health)
 
 
 func _on_wall_bounced(_defender: Fighter, _attacker: Fighter) -> void:
@@ -231,6 +304,7 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 		camera_rig.add_shake(1.35)
 		camera_rig.punch_zoom(0.32)
 		hud.play_dual_ultimate_cutin(fighter1, fighter2)
+		AudioManager.play_sfx(&"sfx_ult_clash", 1.0)
 		var mid := (fighter1.sim_pos + fighter2.sim_pos) * 0.5 + Vector2(0, -110)
 		CombatVfx.spawn_impact_frame(effects, mid, Color(1.0, 0.88, 0.34), 0.11)
 		_showdown_impact_cd = 10
@@ -382,14 +456,103 @@ func step_simulation(bits1: int, bits2: int) -> void:
 	_resolve_push_box()
 	_limit_separation()
 	if round_manager.phase == RoundManager.Phase.LIVE:
+		if GameState.is_tag_team():
+			_process_voluntary_tags()
 		_check_final_hit_slowmo()
 		_resolve_combat()
 		_resolve_projectile_clashes()
 		_resolve_projectile_hits()
+		if GameState.is_tag_team():
+			_sync_tag_hp_and_forced_switches()
+		elif GameState.is_training():
+			_step_training_regen()
 		round_manager.check_ko()
 	_update_z_order()
 	fighter1.sync_visuals()
 	fighter2.sync_visuals()
+
+
+func _process_voluntary_tags() -> void:
+	var actions := [&"p1_tag", &"p2_tag"]
+	var fighters_arr: Array[Fighter] = [fighter1, fighter2]
+	for side in 2:
+		if _tag_cd[side] > 0:
+			_tag_cd[side] -= 1
+			continue
+		var f: Fighter = fighters_arr[side]
+		if f.can_voluntary_tag() and Input.is_action_just_pressed(actions[side]):
+			var next_idx := _find_next_alive_teammate(side)
+			if next_idx >= 0:
+				_perform_tag_switch(side, next_idx, false)
+
+
+func _find_next_alive_teammate(side: int) -> int:
+	var hp_list: Array = _tag_hp[side]
+	var cur: int = _tag_active[side]
+	for step in range(1, hp_list.size()):
+		var idx := (cur + step) % hp_list.size()
+		if float(hp_list[idx]) > 0.0:
+			return idx
+	return -1
+
+
+func _sync_tag_hp_and_forced_switches() -> void:
+	var fighters_arr: Array[Fighter] = [fighter1, fighter2]
+	for side in 2:
+		var f: Fighter = fighters_arr[side]
+		var cur: int = _tag_active[side]
+		_tag_hp[side][cur] = maxf(f.health, 0.0)
+		hud.update_tag_bench_hp(side, _tag_hp[side], cur, TAG_WARRIOR_HP)
+		if f.health <= 0.0:
+			var next_idx := _find_next_alive_teammate(side)
+			if next_idx >= 0:
+				_perform_tag_switch(side, next_idx, true)
+
+
+func _perform_tag_switch(side: int, next_idx: int, forced_ko: bool) -> void:
+	var f: Fighter = fighter1 if side == 0 else fighter2
+	var other: Fighter = fighter2 if side == 0 else fighter1
+	var old_idx: int = _tag_active[side]
+	_tag_hp[side][old_idx] = 0.0 if forced_ko else maxf(f.health, 1.0)
+	_tag_active[side] = next_idx
+	_tag_cd[side] = 90 # 1.5s tag cooldown
+
+	var incoming: WarriorData = _tag_teams[side][next_idx]
+	var carry_hp: float = float(_tag_hp[side][next_idx])
+	var alt_pal := (side == 1 and incoming == other.data)
+
+	# Tekken Tag Tournament switch VFX & chime!
+	var fx_pt := f.sim_pos + Vector2(0.0, -96.0)
+	CombatVfx.spawn_shockwave_ring(effects, fx_pt, incoming.accent_color, 175.0, 0.30, 0.85, 10.0)
+	CombatVfx.spawn_radial_burst(effects, fx_pt, incoming.accent_color, 16, 460.0, 0.28)
+	CombatVfx.spawn_dust_puff(effects, f.sim_pos, f.facing, 14)
+	AudioManager.play_sfx(&"sfx_tag_switch", 0.5)
+	hud.flash_screen(incoming.accent_color, 0.16)
+	camera_rig.punch_zoom(0.08)
+
+	f.swap_warrior_mid_match(incoming, carry_hp, TAG_WARRIOR_HP, _stage_id, alt_pal)
+	hud.on_tag_switched(side, incoming, _tag_teams[side], _tag_hp[side], next_idx, TAG_WARRIOR_HP, true)
+
+
+func _step_training_regen() -> void:
+	var fighters_arr: Array[Fighter] = [fighter1, fighter2]
+	for i in 2:
+		var f: Fighter = fighters_arr[i]
+		# Keep Super Meter topped up for effortless Ultimate practice!
+		if f.meter < Balance.METER_MAX and f.state_machine.state != StateMachine.State.ATTACK:
+			f.meter = minf(Balance.METER_MAX, f.meter + 2.5)
+			f.meter_changed.emit(f, f.meter)
+		# Auto-regenerate HP smoothly 1.4s after combo ends (never let either fighter die!)
+		if f.health <= 1.0:
+			f.health = 1.0
+		var in_hurt := f.state_machine.state == StateMachine.State.HITSTUN or f.state_machine.state == StateMachine.State.KNOCKDOWN
+		if in_hurt:
+			_training_regen_timer[i] = 85
+		elif _training_regen_timer[i] > 0:
+			_training_regen_timer[i] -= 1
+		elif f.health < f.max_health:
+			f.health = minf(f.max_health, f.health + 12.0)
+			f.health_changed.emit(f, f.health)
 
 
 func _is_attack_committed(f: Fighter) -> bool:
@@ -449,7 +612,7 @@ func _check_final_hit_slowmo() -> void:
 	CombatVfx.spawn_super_backdrop(effects, mid, Color(0.95, 0.24, 0.16), 0.72)
 	CombatVfx.spawn_shockwave_ring(effects, mid, Color(1.0, 0.86, 0.36), 210.0, 0.42, 1.0, 7.0)
 	hud.flash_screen(Color(1.0, 0.90, 0.52), 0.15)
-	AudioManager.play_sfx(&"special_ready", -3.0)
+	AudioManager.play_sfx(&"sfx_tekken_slowmo", 0.5)
 
 
 func _end_final_slowmo() -> void:
@@ -462,11 +625,30 @@ func _end_final_slowmo() -> void:
 
 # --- AAA Champion Signature Skills & Multi-Phase Ultimate Spectacles -------
 
+func _play_champion_power_sfx(id: StringName, is_ultimate: bool) -> void:
+	var vol := 0.5 if is_ultimate else -4.5
+	var pitch := 1.0 if is_ultimate else 1.12
+	match id:
+		&"nai_khanom_tom": AudioManager.play_sfx(&"sfx_tiger_roar", vol, pitch)
+		&"crazy_horse": AudioManager.play_sfx(&"sfx_horse_gallop", vol, pitch)
+		&"leonidas": AudioManager.play_sfx(&"sfx_phalanx_spears", vol, pitch)
+		&"musashi", &"julius_caesar": AudioManager.play_sfx(&"sfx_sword_storm", vol, pitch)
+		&"lapu_lapu": AudioManager.play_sfx(&"sfx_tidal_wave", vol, pitch)
+		&"ragnar": AudioManager.play_sfx(&"sfx_viking_warhorn", vol, pitch)
+		&"simo_hayha": AudioManager.play_sfx(&"sfx_sniper_deadeye", vol, pitch)
+		&"zeus": AudioManager.play_sfx(&"sfx_zeus_thunder", vol, pitch)
+		&"thor": AudioManager.play_sfx(&"sfx_thor_mjolnir", vol, pitch)
+		&"susanoo": AudioManager.play_sfx(&"sfx_susanoo_tempest", vol, pitch)
+		&"anubis": AudioManager.play_sfx(&"sfx_anubis_curse", vol, pitch)
+
+
 func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void:
 	var id := attacker.data.id
 	var dir := float(attacker.facing)
 	var hand_pos := attacker.sim_pos + Vector2(dir * 58.0, -104.0)
 	var floor_front := Vector2(attacker.sim_pos.x + dir * 74.0, Balance.FLOOR_Y)
+	if Balance.SKILL_COOLDOWNS.has(move_name):
+		_play_champion_power_sfx(id, false)
 
 	# ==================== SIMO BOLT-ACTION RIFLE HEAVY & EVASIVE SNIPE ====================
 	if id == &"simo_hayha" and (move_name == &"heavy" or move_name == &"forward_heavy"):
@@ -778,6 +960,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	# ==================== MULTI-PHASE AAA CHAMPION ULTIMATES (T) ====================
 	camera_rig.add_shake(0.82)
 	camera_rig.punch_zoom(0.16)
+	_play_champion_power_sfx(id, true)
 	match id:
 		&"zeus":
 			# THUNDERBOLT OF OLYMPUS (Projectile/Sky Type):
@@ -1461,3 +1644,18 @@ func import_state(data: Dictionary) -> void:
 	round_manager.import_state(data["round_manager"])
 	fighter1.import_state(data["fighter1"])
 	fighter2.import_state(data["fighter2"])
+
+
+class TrainingDummyInput extends InputSource:
+	var cpu_brain: CpuBrain
+
+	func sample_bits() -> int:
+		match GameState.training_dummy_mode:
+			1: # BLOCK ALL
+				return InputSource.BLOCK
+			2: # AUTO JUMP
+				return InputSource.JUMP if fighter != null and fighter.grounded else 0
+			3: # CPU FIGHT
+				return cpu_brain.sample_bits() if cpu_brain != null else 0
+			_: # STAND
+				return 0

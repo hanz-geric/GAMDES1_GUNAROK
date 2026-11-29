@@ -292,7 +292,7 @@ func _build_main_pause_view() -> void:
 	mu_row.add_child(mid_meta)
 	mu_row.add_child(_p2_face.get_parent())
 
-	# 4 clean Tekken slanted command blades
+	# 4 clean Tekken slanted command blades (+ Training Dummy toggle in Training Lab!)
 	var items := [
 		["RESUME FIGHT", "RETURN TO THE BATTLEFIELD", false],
 		["COMMAND LIST", "MOVE LIST FOR BOTH FIGHTERS", false],
@@ -605,6 +605,7 @@ func open() -> void:
 	_active_tab = 0
 	_main_view.visible = true
 	_movelist_view.visible = false
+	_refresh_training_blade()
 	_set_main_cursor(0, false)
 
 	visible = true
@@ -724,6 +725,9 @@ func _populate_command_list() -> void:
 	_move_entries.append({"name": "GUARD / PERFECT PARRY", "keys": [k_b], "badge": "DEF", "desc": "Hold to block. Tap right before impact for a Perfect Parry that staggers the attacker + grants meter!"})
 	_move_entries.append({"name": "BURST ESCAPE", "keys": [k_b, k_s], "badge": "DEF", "desc": "25% Meter (FREE after 2 corner hits!). Blasts the opponent away to escape relentless pressure."})
 	_move_entries.append({"name": "RUSH CANCEL / DASH", "keys": ["→", "→"], "badge": "EVADE", "desc": "Double-tap to Dash. Double-tap Forward on hit (25% Meter) for a Drive-Rush combo extension!"})
+	if GameState.is_tag_team():
+		var k_tag := "\\" if use_p2_keys else "Q"
+		_move_entries.append({"name": "TAG TEAM SWITCH", "keys": [k_tag], "badge": "EVADE", "desc": "Tekken Tag switch! Calls in your next alive teammate mid-match while preserving each warrior's exact HP!"})
 
 	# Rebuild UI rows cleanly
 	for child in _cl_rows_box.get_children():
@@ -776,6 +780,18 @@ func _set_main_cursor(idx: int, play_sfx: bool = true) -> void:
 		AudioManager.play_sfx(&"ui_move")
 
 
+func _refresh_training_blade() -> void:
+	if _main_blades.size() < 3:
+		return
+	var b := _main_blades[2]
+	if GameState.is_training():
+		var names := ["STAND", "BLOCK ALL", "AUTO JUMP", "CPU FIGHT"]
+		var d_name: String = names[clampi(GameState.training_dummy_mode, 0, names.size() - 1)]
+		b.set_labels("DUMMY: %s" % d_name, "PRESS ENTER TO CYCLE DUMMY BEHAVIOR")
+	else:
+		b.set_labels("RESTART MATCH", "RESET ROUNDS & METER")
+
+
 func _activate_main_item(idx: int) -> void:
 	match idx:
 		0:
@@ -783,7 +799,15 @@ func _activate_main_item(idx: int) -> void:
 		1:
 			_open_command_list()
 		2:
-			_on_restart_pressed()
+			if GameState.is_training():
+				GameState.training_dummy_mode = (GameState.training_dummy_mode + 1) % 4
+				AudioManager.play_sfx(&"ui_confirm")
+				_refresh_training_blade()
+				var hud_node := get_tree().root.find_child("HUD", true, false)
+				if hud_node != null and hud_node.has_method(&"refresh_training_banner"):
+					hud_node.call(&"refresh_training_banner")
+			else:
+				_on_restart_pressed()
 		3:
 			_on_menu_pressed()
 
@@ -927,6 +951,14 @@ class PauseBlade extends Control:
 		_sub_lbl.add_theme_color_override("font_color", Color(0.68, 0.66, 0.64))
 		_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_sub_lbl)
+
+	func set_labels(new_title: String, new_sub: String) -> void:
+		title_text = new_title
+		sub_text = new_sub
+		if _title_lbl != null:
+			_title_lbl.text = new_title
+		if _sub_lbl != null:
+			_sub_lbl.text = new_sub
 
 	func set_focused(is_on: bool) -> void:
 		focused = is_on
