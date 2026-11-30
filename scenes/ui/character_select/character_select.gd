@@ -721,7 +721,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _starting or not (event.is_pressed() and not event.is_echo()):
 		return
 	_feed_god_code(event)
-	_feed_dev_code(event)
+	if _feed_dev_code(event):
+		get_viewport().set_input_as_handled()
+		return
 	var no_picks: bool = (not bool(_locked[0])) and (not bool(_locked[1])) and (_tag_draft[0] as Array).is_empty() and (_tag_draft[1] as Array).is_empty()
 	if event.is_action_pressed(&"menu_back") and no_picks and not _picking_stage:
 		get_viewport().set_input_as_handled()
@@ -783,14 +785,21 @@ func _nav_count() -> int:
 
 
 ## Secret code: type "Husshusshuss" in 2P Versus or 3v3 Tag Team to reveal the 5 Secret Dev Character boxes!
-func _feed_dev_code(event: InputEvent) -> void:
+func _feed_dev_code(event: InputEvent) -> bool:
 	if not (event is InputEventKey) or not GameState.dev_selectable() or GameState.cheat_dev_active:
-		return
+		return false
 	var kc := (event as InputEventKey).keycode
 	if kc < KEY_A or kc > KEY_Z:
-		return
+		return false
 	var ch := char(kc - KEY_A + ord("a"))
-	_dev_code_buffer = (_dev_code_buffer + ch).right(DEV_CODE.length())
+	var candidate := _dev_code_buffer + ch
+	if DEV_CODE.begins_with(candidate):
+		_dev_code_buffer = candidate
+	elif DEV_CODE.begins_with(ch):
+		_dev_code_buffer = ch
+	else:
+		_dev_code_buffer = ""
+		return false
 	if _dev_code_buffer == DEV_CODE:
 		GameState.cheat_dev_active = true
 		# Clear any accidental lock-in from typing 'U' while entering the code
@@ -816,6 +825,9 @@ func _feed_dev_code(event: InputEvent) -> void:
 		_backdrop.trigger_lock_flash(0)
 		_backdrop.trigger_lock_flash(1)
 		_refresh(true)
+		return true
+	# Swallow U/S/H while mid-code so typing Husshusshuss never selects a fighter or moves cursor!
+	return _dev_code_buffer.length() >= 1
 
 
 ## Secret code: type 0926 on character select to play every god for this one game.
