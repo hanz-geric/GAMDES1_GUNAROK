@@ -76,6 +76,8 @@ const CHAMPION_VOICE_PITCH := {
 	&"lapu_lapu": 1.03,
 	&"nai_khanom_tom": 1.05,
 }
+const SILENT_CHAMPIONS := [&"anubis"]  # no ultimate / clash voice line (his grunts, hurt and KO are his own V7 clips)
+const OWN_GRUNT_CHAMPIONS := [&"anubis"]  # grunts / hurt / KO come from the champion's own V7 clips, not the shared ones
 const BLADE_CHAMPIONS := [&"musashi", &"julius_caesar", &"lapu_lapu", &"susanoo"]
 const HEAVY_WEAPON_CHAMPIONS := [&"leonidas", &"ragnar", &"thor", &"anubis", &"crazy_horse"]
 const SHIELD_CHAMPIONS := [&"leonidas", &"lapu_lapu", &"ragnar", &"julius_caesar"]
@@ -212,8 +214,13 @@ var _sprite_flash := 0.0
 var _aura: FighterAura
 var _trail_tick := 0
 var _voice_serial := 0
+var _light_voice_count := 0
+var _heavy_voice_count := 0
+var _last_attack_voice_ms := -100000
+var _last_hurt_voice_ms := -100000
 var _hit_audio: AudioStreamPlayer2D
 var _voice_audio: AudioStreamPlayer2D
+var _voice_fade_tween: Tween
 
 var hitbox := Hitbox.new()
 var hurtbox := Hurtbox.new()
@@ -367,8 +374,8 @@ func play_victory() -> void:
 		_clear_chord()
 		_clear_parry_hold()
 		state_machine.force(StateMachine.State.VICTORY)
-		if not _play_champion_voice(&"win", 0.0, -0.5):
-			_play_voice(&"voice_victory", 0.0, -1.5)
+		# No voice here: the round-win pose is silent. The champion's victory line plays
+		# on the Victory screen (match won) and on the Defeat screen (the champ who beat you).
 
 
 func can_voluntary_tag() -> bool:
@@ -1527,8 +1534,9 @@ func _start_attack(attack: StringName) -> void:
 		meter = maxf(meter - Balance.ULTIMATE_COST, 0.0)
 		meter_changed.emit(self, meter)
 		_play(&"whoosh_special")
-		if not _play_champion_voice(&"ult", 0.0, 2.0):
-			_play_voice(&"voice_ult_god" if data.is_boss else &"voice_ult_mortal", 0.0, 0.5)
+		if not _play_champion_voice(&"ult", 0.0, -3.0) and not (data != null and data.id in SILENT_CHAMPIONS):
+			if not _play_standin_voice(&"ult", -2.0):
+				_play_voice(&"voice_ult_god" if data.is_boss else &"voice_ult_mortal", 0.0, -2.0)
 		ultimate_triggered.emit(self)
 	elif Balance.SKILL_COOLDOWNS.has(attack):
 		var cd_mult := float(home_turf_buff.get("cd_mult", 1.0))
@@ -3069,6 +3077,8 @@ func _play_voice(key: StringName, jitter: float = 0.0, vol_db: float = -2.0) -> 
 	if not is_champ_clip and data != null:
 		base_pitch = float(CHAMPION_VOICE_PITCH.get(data.id, 1.0))
 	var target := _voice_audio if _voice_audio != null else audio
+	if _voice_fade_tween != null and _voice_fade_tween.is_valid():
+		_voice_fade_tween.kill()  # a pending fade-out must never stop the NEW line
 	target.stream = stream
 	target.pitch_scale = clampf(base_pitch + (jitter * 0.5 if is_champ_clip else jitter), 0.65, 1.32)
 	target.volume_db = vol_db
@@ -3086,42 +3096,117 @@ func _play_champion_voice(kind: StringName, jitter: float = 0.0, vol_db: float =
 	return true
 
 
-## Plays this champion's dedicated Ultimate Clash Overdrive voice line (interrupting any normal ult line).
-func play_clash_voice(vol_db: float = 3.2) -> void:
+## Plays this fighter's own old-scream clip (Leonidas) for the given kind at natural pitch, trimmed to the shared
+## scream's level.  Returns false when the fighter has none, so the caller falls back to the shared scream.
+func _play_standin_voice(kind: StringName, vol_db: float) -> bool:
 	if data == null:
+		return false
+	var key := AudioManager.standin_own_clip_key(data.id, kind)
+	if key == &"":
+		return false
+	_play_voice(key, 0.0, vol_db + AudioManager.standin_gain_db(data.id, kind))
+	return true
+
+
+## Plays this champion's dedicated Ultimate Clash Overdrive voice line (replacing any normal ult line) and returns
+## how long it lasts in seconds, 0.0 when this champion is silent.  match.gd uses the length to let the two fighters'
+## clash lines play ONE AFTER THE OTHER instead of on top of each other.
+func play_clash_voice(vol_db: float = -2.0) -> float:
+	if data == null or data.id in SILENT_CHAMPIONS:
+		return 0.0
+	var key: StringName = &""
+	if AudioManager.has_champion_voice(data.id):
+		# Champions with their own voice set speak their clash line; one without a clash line (Simo) stays silent.
+		var clash_key := AudioManager.champion_voice_key(data.id, &"clash")
+		if AudioManager.get_sfx_stream(clash_key) == null:
+			return 0.0
+		key = clash_key
+	else:
+		# Leonidas: his own old scream.  Crazy Horse: the shared scream, pitched per champion in _play_voice.
+		if _play_standin_voice(&"clash", vol_db - 1.0):
+			return voice_line_seconds()
+		key = &"voice_ult_god" if data.is_boss else &"voice_ult_mortal"
+		vol_db -= 1.0
+	_play_voice(key, 0.0, vol_db)
+	return voice_line_seconds()
+
+
+## Seconds the voice line that is playing right now lasts (0.0 when nothing is playing).
+func voice_line_seconds() -> float:
+	if _voice_audio == null or _voice_audio.stream == null or not _voice_audio.playing:
+		return 0.0
+	return _voice_audio.stream.get_length() / maxf(_voice_audio.pitch_scale, 0.1)
+
+
+## Fades this fighter's current voice line out (fade_s = 0 stops it at once).  Used when a clash starts, so the
+## shout the fighter was already making fades away instead of being chopped or sounding under the new one.
+func stop_voice(fade_s: float = 0.0) -> void:
+	if _voice_audio == null or not _voice_audio.playing:
 		return
-	if not _play_champion_voice(&"clash", 0.0, vol_db):
-		if not _play_champion_voice(&"ult", 0.0, vol_db):
-			_play_voice(&"voice_ult_god" if data.is_boss else &"voice_ult_mortal", 0.0, vol_db - 1.0)
+	if _voice_fade_tween != null and _voice_fade_tween.is_valid():
+		_voice_fade_tween.kill()
+	if fade_s <= 0.0:
+		_voice_audio.stop()
+		return
+	_voice_fade_tween = create_tween()
+	_voice_fade_tween.tween_property(_voice_audio, "volume_db", -40.0, fade_s)
+	_voice_fade_tween.tween_callback(_voice_audio.stop)
 
 
 func _play_attack_voice(is_heavy: bool) -> void:
-	_voice_serial += 1
-	# Keep light jabs clean: grunt every 2nd light strike so crisp fist/sword foley shines!
-	if not is_heavy and (_voice_serial % 2 != 0):
+	# Basic attacks never speak: only non-verbal grunts, and only now and then.
+	# (Spoken lines live on character select, ultimate, ultimate clash, and the Victory / Defeat screens.)
+	if data != null and data.id == &"simo_hayha":
+		return  # deadpan sniper stays silent
+	var own_grunts := data != null and data.id in OWN_GRUNT_CHAMPIONS
+	# The shared heavy-attack grunt (the one that sounded like "ow") is removed: heavy swings are silent,
+	# except for champions that use their own V7 grunt clips (Anubis).
+	if is_heavy and not own_grunts:
 		return
-	var alt := ((_voice_serial / 2) % 2 == 0) if not is_heavy else (_voice_serial % 2 == 0)
-	var jitter := 0.03 if (_voice_serial % 3 == 0) else (-0.02 if (_voice_serial % 3 == 1) else 0.0)
-	var vol := -6.5 if (data != null and data.id == &"simo_hayha" and not is_heavy) else (-2.5 if is_heavy else -5.5)
-	var kind := (&"heavy1" if alt else &"heavy2") if is_heavy else (&"light1" if alt else &"light2")
-	if _play_champion_voice(kind, jitter, vol + (1.5 if is_heavy else 1.0)):
-		return
+	var now := Time.get_ticks_msec()
 	if is_heavy:
-		_play_voice(&"voice_grunt_heavy_1" if alt else &"voice_grunt_heavy_2", jitter, vol)
+		_heavy_voice_count += 1
+		if _heavy_voice_count % 2 == 0 or now - _last_attack_voice_ms < 1200:
+			return
 	else:
-		_play_voice(&"voice_grunt_light_1" if alt else &"voice_grunt_light_2", jitter, vol)
+		_light_voice_count += 1
+		if _light_voice_count % 4 != 0 or now - _last_attack_voice_ms < 1800:
+			return
+	_last_attack_voice_ms = now
+	_voice_serial += 1
+	var alt := (_voice_serial % 2 == 0)
+	var jitter := 0.03 if (_voice_serial % 3 == 0) else (-0.02 if (_voice_serial % 3 == 1) else 0.0)
+	var vol := -2.5 if is_heavy else -5.5
+	if own_grunts:
+		var kind := (&"heavy1" if alt else &"heavy2") if is_heavy else (&"light1" if alt else &"light2")
+		_play_champion_voice(kind, jitter, vol + (1.5 if is_heavy else 1.0))
+		return
+	_play_voice(&"voice_grunt_light_1" if alt else &"voice_grunt_light_2", jitter, vol)
 
 
 func _play_hurt_voice(is_heavy: bool) -> void:
 	_voice_serial += 1
+	var own_grunts := data != null and data.id in OWN_GRUNT_CHAMPIONS
 	if health <= 0.0:
-		if not _play_champion_voice(&"ko", 0.0, 0.5):
+		# KO = non-verbal scream only (spoken lines live on select / ultimate / result screens).
+		if not (own_grunts and _play_champion_voice(&"ko", 0.0, 0.5)):
 			_play_voice(&"voice_ko", 0.0, 0.5)
 		return
-	var jitter := 0.04 if (_voice_serial % 2 == 0) else -0.04
-	if _play_champion_voice(&"hurt_heavy" if is_heavy else &"hurt_light", jitter, -1.0 if is_heavy else -2.5):
+	# Light hits are silent: the light "ow" played on every hit and got annoying.  Only heavy hits make a pain sound.
+	if not is_heavy and not own_grunts:
 		return
-	_play_voice(&"voice_hurt_heavy" if is_heavy else &"voice_hurt_light", jitter, -1.5 if is_heavy else -3.0)
+	# Pain = non-verbal hurt sounds, one per window so combos do not spam.
+	var now := Time.get_ticks_msec()
+	if now - _last_hurt_voice_ms < (900 if is_heavy else 1800):
+		return
+	_last_hurt_voice_ms = now
+	var jitter := 0.04 if (_voice_serial % 2 == 0) else -0.04
+	if own_grunts or (data != null and data.id == &"simo_hayha"):
+		if _play_champion_voice(&"hurt_heavy" if is_heavy else &"hurt_light", jitter, -2.0 if is_heavy else -3.5):
+			return
+	if not is_heavy:
+		return
+	_play_voice(&"voice_hurt_heavy", jitter, -1.5)
 
 
 func _setup_aura(_warrior: WarriorData) -> void:

@@ -261,48 +261,6 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 	CombatVfx.spawn_super_backdrop(effects, fighter.sim_pos + Vector2(0, -100), fighter.data.accent_color, 1.25)
 	CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -100), fighter.data.accent_color, 180.0, 0.30, 1.0, 8.0)
 
-	# Champion-specific pre-strike Ultimate ignition cinematics (grounded, crisp, zero neon clutter!)
-	match fighter.data.id:
-		&"simo_hayha":
-			# Calm, mechanical: bolt racked, scope locked. He never raises his voice.
-			AudioManager.play_sfx(&"sfx_simo_aim", -2.5)
-			if fighter.opponent != null:
-				var muzzle := fighter.sim_pos + Vector2(float(fighter.facing) * 86.0, -108.0)
-				var target := fighter.opponent.sim_pos + Vector2(0, -108.0)
-				CombatVfx.spawn_sniper_beam(effects, muzzle, target, Color(1.0, 0.22, 0.22), 0.72, 3.0)
-				CombatVfx.spawn_sniper_reticle(effects, target, Color(1.0, 0.22, 0.22), 0.72)
-		&"julius_caesar":
-			# Royal brass call to arms as the Legion forms up.
-			AudioManager.play_sfx(&"sfx_caesar_royal", -3.5)
-		&"zeus":
-			AudioManager.play_sfx(&"sfx_zeus_charge", -3.0)
-			CombatVfx.spawn_lightning_arc(effects, fighter.sim_pos + Vector2(0, -145), fighter.sim_pos + Vector2(-40, -560), Color(1.0, 0.94, 0.42), 0.48, 7.0, 2)
-		&"leonidas":
-			AudioManager.play_sfx(&"sfx_ignite_leonidas", -3.0)
-			# Subtle golden bronze aura pulse during ignition (individual spears launch AFTER cut-in!)
-			CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -102), Color(1.0, 0.80, 0.28), 165.0, 0.36, 0.35, 8.0)
-		&"ragnar":
-			AudioManager.play_sfx(&"sfx_ignite_ragnar", -3.0)
-			CombatVfx.spawn_dust_puff(effects, fighter.sim_pos, fighter.facing, 12)
-		&"musashi":
-			AudioManager.play_sfx(&"sfx_ignite_musashi", -3.0)
-		&"lapu_lapu":
-			AudioManager.play_sfx(&"sfx_ignite_lapu_lapu", -3.0)
-		&"crazy_horse":
-			AudioManager.play_sfx(&"sfx_ignite_crazy_horse", -3.0)
-		&"nai_khanom_tom":
-			AudioManager.play_sfx(&"sfx_ignite_nai", -2.5)
-		&"thor":
-			AudioManager.play_sfx(&"sfx_ignite_thor", -2.5)
-			CombatVfx.spawn_lightning_arc(effects, fighter.sim_pos + Vector2(0, -140), fighter.sim_pos + Vector2(-35, -560), Color(0.52, 0.88, 1.0), 0.46, 7.0, 2)
-		&"susanoo":
-			AudioManager.play_sfx(&"sfx_ignite_susanoo", -2.5)
-			CombatVfx.spawn_slash_arc(effects, fighter.sim_pos + Vector2(0, -100), fighter.facing, Color(0.45, 0.84, 1.0), 135.0, -1.4, 1.4, 14.0, 0.28)
-		&"anubis":
-			AudioManager.play_sfx(&"sfx_ignite_anubis", -2.5)
-			if fighter.opponent != null:
-				_spawn_visual("res://assets/sprites/fx/anubis_scale_glyph_frames.tres", fighter.opponent.sim_pos + Vector2(0, -210), fighter.facing, 1.75, 34, true)
-
 	# Simultaneous or Mid-Ultimate Clashing Showdown! Neither Ultimate cancels — BOTH unleash full power!
 	# Only triggers when the opponent is actively clashing (in cut-in, STARTUP/ACTIVE of Ultimate,
 	# or has an unspent Ultimate projectile still threatening this fighter — NEVER after their Ult finished!).
@@ -312,7 +270,53 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 		and other_f.attack_name == &"ultimate" \
 		and (other_f.attack_phase == Fighter.Phase.STARTUP or other_f.attack_phase == Fighter.Phase.ACTIVE)
 	var other_in_ult := other_active_ult or (other_f != null and _has_threatening_ultimate_projectile(other_f, fighter))
-	if (cutin_frames > 0 and _cutin_owner != null and _cutin_owner != fighter) or other_in_ult:
+	var is_clash := (cutin_frames > 0 and _cutin_owner != null and _cutin_owner != fighter) or other_in_ult
+
+	# V15: when this ultimate becomes a CLASH, its ignition sound is skipped: the clash sound and the two
+	# clash voice lines already cover that moment, and stacking them is what made the clash a wall of overlapping noise.
+	# Champion-specific pre-strike Ultimate ignition cinematics (grounded, crisp, zero neon clutter!)
+	match fighter.data.id:
+		&"simo_hayha":
+			# Calm, mechanical: bolt racked, scope locked. He never raises his voice.
+			_ignite_sfx(is_clash, &"sfx_simo_aim", -2.5)
+			if fighter.opponent != null:
+				var muzzle := fighter.sim_pos + Vector2(float(fighter.facing) * 86.0, -108.0)
+				var target := fighter.opponent.sim_pos + Vector2(0, -108.0)
+				CombatVfx.spawn_sniper_beam(effects, muzzle, target, Color(1.0, 0.22, 0.22), 0.72, 3.0)
+				CombatVfx.spawn_sniper_reticle(effects, target, Color(1.0, 0.22, 0.22), 0.72)
+		&"julius_caesar":
+			# Royal brass call to arms as the Legion forms up.
+			_ignite_sfx(is_clash, &"sfx_caesar_royal", -3.5)
+		&"zeus":
+			_ignite_sfx(is_clash, &"sfx_zeus_charge", -3.0)
+			CombatVfx.spawn_lightning_arc(effects, fighter.sim_pos + Vector2(0, -145), fighter.sim_pos + Vector2(-40, -560), Color(1.0, 0.94, 0.42), 0.48, 7.0, 2)
+		&"leonidas":
+			_ignite_sfx(is_clash, &"sfx_ignite_leonidas", -3.0)
+			# Subtle golden bronze aura pulse during ignition (individual spears launch AFTER cut-in!)
+			CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -102), Color(1.0, 0.80, 0.28), 165.0, 0.36, 0.35, 8.0)
+		&"ragnar":
+			_ignite_sfx(is_clash, &"sfx_ignite_ragnar", -3.0)
+			CombatVfx.spawn_dust_puff(effects, fighter.sim_pos, fighter.facing, 12)
+		&"musashi":
+			_ignite_sfx(is_clash, &"sfx_ignite_musashi", -3.0)
+		&"lapu_lapu":
+			_ignite_sfx(is_clash, &"sfx_ignite_lapu_lapu", -3.0)
+		&"crazy_horse":
+			_ignite_sfx(is_clash, &"sfx_ignite_crazy_horse", -3.0)
+		&"nai_khanom_tom":
+			_ignite_sfx(is_clash, &"sfx_ignite_nai", -2.5)
+		&"thor":
+			_ignite_sfx(is_clash, &"sfx_ignite_thor", -2.5)
+			CombatVfx.spawn_lightning_arc(effects, fighter.sim_pos + Vector2(0, -140), fighter.sim_pos + Vector2(-35, -560), Color(0.52, 0.88, 1.0), 0.46, 7.0, 2)
+		&"susanoo":
+			_ignite_sfx(is_clash, &"sfx_ignite_susanoo", -2.5)
+			CombatVfx.spawn_slash_arc(effects, fighter.sim_pos + Vector2(0, -100), fighter.facing, Color(0.45, 0.84, 1.0), 135.0, -1.4, 1.4, 14.0, 0.28)
+		&"anubis":
+			_ignite_sfx(is_clash, &"sfx_ignite_anubis", -2.5)
+			if fighter.opponent != null:
+				_spawn_visual("res://assets/sprites/fx/anubis_scale_glyph_frames.tres", fighter.opponent.sim_pos + Vector2(0, -210), fighter.facing, 1.75, 34, true)
+
+	if is_clash:
 		_dual_cutin_active = true
 		cutin_frames = Balance.CUTIN_FRAMES + 10
 		ultimate_showdown_frames = 128
@@ -323,10 +327,8 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 		camera_rig.add_shake(1.35)
 		camera_rig.punch_zoom(0.32)
 		hud.play_dual_ultimate_cutin(fighter1, fighter2)
-		AudioManager.play_sfx(&"sfx_ult_clash", 1.0)
-		fighter.play_clash_voice(3.2)
-		if other_f != null:
-			_trigger_delayed_clash_voice(other_f, 0.72)
+		AudioManager.play_sfx(&"sfx_ult_clash", -1.0)
+		_start_clash_voice_relay(fighter, other_f)
 		var mid := (fighter1.sim_pos + fighter2.sim_pos) * 0.5 + Vector2(0, -110)
 		CombatVfx.spawn_impact_frame(effects, mid, Color(1.0, 0.88, 0.34), 0.11)
 		_showdown_impact_cd = 10
@@ -348,13 +350,43 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 	hud.play_ultimate_cutin(fighter)
 
 
-func _trigger_delayed_clash_voice(f: Fighter, delay_s: float) -> void:
-	await get_tree().create_timer(delay_s).timeout
-	if is_instance_valid(f) and round_manager.phase == RoundManager.Phase.LIVE:
-		f.play_clash_voice(3.0)
+## Longest the first clash shout may run before the second fighter answers (a longer one is faded out, not chopped).
+const CLASH_VOICE_FIRST_MAX_S := 2.2
+var _clash_voice_serial := 0
+
+
+## Ultimate clash: BOTH fighters shout their clash line, but ONE AT A TIME.  The old code started the second
+## fighter's line 0.72 s after the first one, which landed on top of it (and chopped the first fighter's ultimate
+## shout mid-word).  Now: the shouts each fighter was already making fade out, the fighter whose ultimate triggered
+## the clash shouts first, and the other fighter answers when that line is over (or after CLASH_VOICE_FIRST_MAX_S).
+func _start_clash_voice_relay(first: Fighter, second: Fighter) -> void:
+	_clash_voice_serial += 1
+	var serial := _clash_voice_serial
+	if second != null:
+		second.stop_voice(0.10)
+	var first_len := first.play_clash_voice(-2.0)
+	if second == null:
+		return
+	var wait_s := minf(first_len, CLASH_VOICE_FIRST_MAX_S)
+	if wait_s > 0.0:
+		wait_s += 0.06
+	if wait_s > 0.0:
+		await get_tree().create_timer(wait_s).timeout
+	if serial != _clash_voice_serial or not is_instance_valid(second) \
+			or round_manager.phase != RoundManager.Phase.LIVE:
+		return
+	if first_len > CLASH_VOICE_FIRST_MAX_S and is_instance_valid(first):
+		first.stop_voice(0.25)
+	second.play_clash_voice(-2.5)
+
+
+func _ignite_sfx(skip: bool, key: StringName, volume_db: float) -> void:
+	if not skip:
+		AudioManager.play_sfx(key, volume_db)
 
 
 func _on_round_ended(_winner: int, reason: StringName) -> void:
+	_clash_voice_serial += 1  # a pending clash answer must not start after the round is over
 	hitstop_frames = 0
 	cutin_frames = 0
 	_cutin_owner = null
@@ -640,6 +672,7 @@ func _check_final_hit_slowmo() -> void:
 	CombatVfx.spawn_super_backdrop(effects, mid, Color(0.95, 0.24, 0.16), 0.72)
 	CombatVfx.spawn_shockwave_ring(effects, mid, Color(1.0, 0.86, 0.36), 210.0, 0.42, 1.0, 7.0)
 	hud.flash_screen(Color(1.0, 0.90, 0.52), 0.15)
+	# runs while the round is still LIVE (before check_ko), so there is no round-end `reason` here
 	AudioManager.play_sfx(&"sfx_tekken_slowmo", 0.5)
 
 

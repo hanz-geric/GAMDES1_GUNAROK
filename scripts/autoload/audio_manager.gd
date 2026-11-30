@@ -75,6 +75,8 @@ const DYNAMIC_SFX_PATHS := {
 	&"sfx_ult_clash": "res://assets/audio/sfx/sfx_ult_clash.wav",
 	&"sfx_tag_switch": "res://assets/audio/sfx/sfx_tag_switch.wav",
 	&"sfx_tekken_slowmo": "res://assets/audio/sfx/sfx_tekken_slowmo.wav",
+	# K.O. impact (Street Fighter whack + Tekken sub boom), made by tools/generate_ko_sfx.py
+	&"sfx_ko_hit": "res://assets/audio/sfx/sfx_ko_hit.wav",
 	# Tekken-style character select lock-in sting
 	&"sfx_select_sting": "res://assets/audio/sfx/sfx_select_sting.wav",
 	# Ultimate signature sounds that match each fighter's ultimate + personality
@@ -110,6 +112,38 @@ const VOICE_KINDS := [
 
 const SFX_VOICES := 14
 
+## No generated voice for these champions: character select / victory / ultimate / clash use their old scream instead.
+## Crazy Horse and Leonidas have no dedicated scream set, so they use the old shared scream (their generated clips are
+## ignored, which also makes their ultimate / clash fall back to that same scream, pitched per champion in fighter.gd).
+## Tom keeps his own kiai clips.
+const NO_SPOKEN_VOICE := [&"crazy_horse", &"leonidas"]
+## Anubis uses his V7 voice set (pick, grunts, hurt, KO) but has NO ultimate / clash / victory line.
+const SKIP_KINDS := {&"anubis": [&"ult", &"win", &"clash"]}
+const SCREAM_STANDINS := {
+	&"crazy_horse": {&"pick": &"voice_ult_mortal", &"win": &"voice_ult_mortal"},
+	# Leonidas uses his V7 character-select scream (assets/audio/voice/leonidas_scream.wav == V7's leonidas_pick.wav) on
+	# select / ultimate / victory, and V7's own clash roar (leonidas_clash.wav) for the Ultimate Clash.
+	&"leonidas": {&"pick": &"v_leonidas_scream", &"ult": &"v_leonidas_scream",
+		&"win": &"v_leonidas_scream", &"clash": &"v_leonidas_clash"},
+	&"nai_khanom_tom": {&"pick": &"v_nai_khanom_tom_heavy1", &"win": &"v_nai_khanom_tom_ult"},
+}
+## Pitch of the shared scream on select / victory (same value fighter.gd uses in the fight), so Leonidas keeps his deeper scream.
+const SCREAM_PITCH := {&"leonidas": 0.93}
+## Own-clip stand-ins that are not in the normal voice set (Leonidas is in NO_SPOKEN_VOICE, so his generated lines stay ignored).
+const EXTRA_CLIPS := {
+	&"v_leonidas_scream": "res://assets/audio/voice/leonidas_scream.wav",
+	&"v_leonidas_clash": "res://assets/audio/voice/leonidas_clash.wav",
+}
+## Optional per-champion level trim (dB) for own-clip stand-ins: keeps the V7 select scream at the -5 dB it had in V7 select
+## (PICK_SCREAM_DB -3 + this), and puts the ultimate close to its old -3 dB.
+const SCREAM_GAIN_DB := {&"leonidas": -2.0}
+
+## Character select levels.  The announcer's name call and the champion's spoken line are mastered to the SAME loudness
+## (tools/elevenlabs_voice_director.py), so they are played at the same volume.  The old-scream stand-ins keep their own level.
+const PICK_VOICE_DB := -5.0
+const PICK_SCREAM_DB := -3.0
+const PICK_QUEUE_MAX := 3
+
 var _sfx_cache: Dictionary = {}
 var _music_player: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
@@ -118,7 +152,11 @@ var _music_key: StringName = &""
 var _voiced: Dictionary = {}
 var _announcer_player: AudioStreamPlayer
 var _pick_player: AudioStreamPlayer
-var _pick_serial := 0
+var _pick_queue: Array = []   # champion ids waiting for their name call + select line (they never cut each other)
+var _pick_running := false
+var _pick_serial := 0   # bumped by stop_pick_voice(): a sequence that wakes up with an old serial ends silently
+var _line_player: AudioStreamPlayer
+var _line_serial := 0
 
 
 func _ready() -> void:
@@ -131,6 +169,10 @@ func _ready() -> void:
 			_sfx_cache[key] = stream
 	for cid in CHAMPION_IDS:
 		for kind in VOICE_KINDS:
+			if NO_SPOKEN_VOICE.has(cid):
+				break
+			if (SKIP_KINDS.get(cid, []) as Array).has(kind):
+				continue
 			var vkey := StringName("v_%s_%s" % [cid, kind])
 			var vstream := _load_wav_safe("res://assets/audio/voice/%s_%s.wav" % [cid, kind])
 			if vstream != null:
@@ -140,6 +182,16 @@ func _ready() -> void:
 		var ann_stream := _load_wav_safe("res://assets/audio/announcer/announcer_%s.wav" % cid)
 		if ann_stream != null:
 			_sfx_cache[ann_key] = ann_stream
+
+	for ekey in EXTRA_CLIPS:
+		var extra := _load_wav_safe(String(EXTRA_CLIPS[ekey]))
+		if extra != null:
+			_sfx_cache[ekey] = extra
+
+	# The announcer's "K.O.!" shout (optional: tools/elevenlabs_voice_director.py --only ko --kinds ko_call)
+	var ko_call := _load_wav_safe("res://assets/audio/announcer/announcer_ko.wav")
+	if ko_call != null:
+		_sfx_cache[&"ann_ko"] = ko_call
 
 	_music_player = AudioStreamPlayer.new()
 	_music_player.name = "MusicPlayer"
@@ -205,18 +257,63 @@ func champion_voice_key(champion_id: StringName, kind: StringName) -> StringName
 	return StringName("v_%s_%s" % [champion_id, kind])
 
 
+## Stream for this champion's select / victory line (their scream stand-in if they have no spoken line).
+func line_stream(champion_id: StringName, kind: StringName) -> AudioStream:
+	if SCREAM_STANDINS.has(champion_id) and (SCREAM_STANDINS[champion_id] as Dictionary).has(kind):
+		return get_sfx_stream((SCREAM_STANDINS[champion_id] as Dictionary)[kind])
+	return get_sfx_stream(champion_voice_key(champion_id, kind))
+
+
+## Pitch for a champion's select / victory stand-in.  The shared scream is pitched per champion (Leonidas 0.93);
+## a champion's own clip ("v_..." key) already has his voice, so it plays at 1.0 like Tom's.
+func _scream_pitch(champion_id: StringName, kind: StringName) -> float:
+	if not SCREAM_STANDINS.has(champion_id):
+		return 1.0
+	var key := String((SCREAM_STANDINS[champion_id] as Dictionary).get(kind, ""))
+	if key.begins_with("v_"):
+		return 1.0
+	return float(SCREAM_PITCH.get(champion_id, 1.0))
+
+
+## Key of a champion's OWN old-scream clip for this kind (e.g. Leonidas "ult" -> v_leonidas_scream), or &"" when the
+## champion uses the shared scream / his normal voice set.  fighter.gd uses it for the ultimate and the ultimate clash.
+func standin_own_clip_key(champion_id: StringName, kind: StringName) -> StringName:
+	if not SCREAM_STANDINS.has(champion_id):
+		return &""
+	var key := StringName((SCREAM_STANDINS[champion_id] as Dictionary).get(kind, &""))
+	if String(key).begins_with("v_") and get_sfx_stream(key) != null:
+		return key
+	return &""
+
+
+## Level trim (dB) for that own-clip stand-in; 0.0 for the shared scream and for normal voice sets.
+func standin_gain_db(champion_id: StringName, kind: StringName) -> float:
+	if standin_own_clip_key(champion_id, kind) == &"":
+		return 0.0
+	return float(SCREAM_GAIN_DB.get(champion_id, 0.0))
+
+
 func announcer_voice_key(champion_id: StringName) -> StringName:
 	return StringName("ann_%s" % champion_id)
 
 
 ## Tekken-style Character Select sequence:
-## 1) Plays dramatic lock-in sting + Tekken-style announcer calling out the warrior's name
-##    (assets/audio/announcer/announcer_<id>.wav if generated).
-## 2) Immediately chains into the warrior's own select battle-cry / pick line (v_<id>_pick).
-## Cuts off any previous pick sequence cleanly on rapid re-picks.
+## 1) Dramatic lock-in sting, then the announcer calls the warrior's name (assets/audio/announcer/announcer_<id>.wav).
+## 2) Then the warrior's own select line (v_<id>_pick, or their old scream for Crazy Horse / Tom / Leonidas).
+## V15: lock-ins are QUEUED.  Before, the second player's lock-in stopped the first player's name call and replaced the
+## first player's select line half-way (that was the "voice line gets cut" bug in 2-player select).  Now every
+## sequence plays to the end, one after the other; if more than PICK_QUEUE_MAX are waiting the oldest waiting one is dropped.
 func play_pick_voice(champion_id: StringName) -> void:
-	_pick_serial += 1
-	var my_serial := _pick_serial
+	_ensure_pick_players()
+	play_sfx(&"sfx_select_sting", -2.5, 1.0)  # lock-in hit (separate player: it never cuts a voice)
+	_pick_queue.append(champion_id)
+	while _pick_queue.size() > PICK_QUEUE_MAX:
+		_pick_queue.pop_front()
+	if not _pick_running:
+		_run_pick_queue()
+
+
+func _ensure_pick_players() -> void:
 	if _announcer_player == null:
 		_announcer_player = AudioStreamPlayer.new()
 		_announcer_player.name = "AnnouncerPlayer"
@@ -226,43 +323,122 @@ func play_pick_voice(champion_id: StringName) -> void:
 		_pick_player.name = "PickVoicePlayer"
 		add_child(_pick_player)
 
-	_announcer_player.stop()
 
-	# Dramatic Tekken-style lock-in hit sting
-	play_sfx(&"sfx_select_sting", -2.5, 1.0)
+func _run_pick_queue() -> void:
+	_pick_running = true
+	var my_serial := _pick_serial
+	while not _pick_queue.is_empty():
+		var cid: StringName = _pick_queue.pop_front()
+		await _play_pick_sequence(cid, my_serial)
+		if my_serial != _pick_serial:
+			return  # stop_pick_voice() was called: it already reset the queue / running flag
+	_pick_running = false
 
+
+## Timer based (not the players' "finished" signal) so a sequence can never hang.
+func _stream_seconds(stream: AudioStream, pitch: float = 1.0) -> float:
+	return (stream.get_length() / maxf(pitch, 0.1)) + 0.03
+
+
+func _play_pick_sequence(champion_id: StringName, serial: int = -1) -> void:
 	var ann_stream := get_sfx_stream(announcer_voice_key(champion_id))
-	var pick_stream := get_sfx_stream(champion_voice_key(champion_id, &"pick"))
-
+	var pick_stream := line_stream(champion_id, &"pick")
 	if ann_stream != null:
 		_announcer_player.stream = ann_stream
-		_announcer_player.volume_db = 2.5
+		_announcer_player.volume_db = PICK_VOICE_DB
+		_announcer_player.pitch_scale = 1.0
 		_announcer_player.play()
+		await get_tree().create_timer(_stream_seconds(ann_stream)).timeout
+		if serial != -1 and serial != _pick_serial:
+			return
 		if pick_stream != null:
-			_play_pick_after_announcer(my_serial, pick_stream)
+			await get_tree().create_timer(0.04).timeout
 	elif pick_stream != null:
-		_play_pick_after_delay(my_serial, pick_stream, 0.18)
-
-
-func _play_pick_after_announcer(serial: int, stream: AudioStream) -> void:
-	await _announcer_player.finished
-	if serial != _pick_serial or _pick_player == null:
+		await get_tree().create_timer(0.18).timeout
+	if pick_stream == null or (serial != -1 and serial != _pick_serial):
 		return
-	await get_tree().create_timer(0.06).timeout
-	if serial != _pick_serial or _pick_player == null:
-		return
-	_pick_player.stream = stream
-	_pick_player.volume_db = 2.0
+	var is_scream := SCREAM_STANDINS.has(champion_id)
+	var pitch := _scream_pitch(champion_id, &"pick") if is_scream else 1.0
+	_pick_player.stream = pick_stream
+	_pick_player.volume_db = (PICK_SCREAM_DB + standin_gain_db(champion_id, &"pick")) if is_scream else PICK_VOICE_DB
+	_pick_player.pitch_scale = pitch
 	_pick_player.play()
+	await get_tree().create_timer(_stream_seconds(pick_stream, pitch)).timeout
 
 
-func _play_pick_after_delay(serial: int, stream: AudioStream, delay_s: float) -> void:
-	await get_tree().create_timer(delay_s).timeout
-	if serial != _pick_serial or _pick_player == null:
+## Victory / Defeat screens: plays a champion's spoken line (kind = &"win") once, after a short delay
+## so the win / lose sting lands first.  Safe to call from a screen; stop_champion_line() cancels it.
+func play_champion_line(champion_id: StringName, kind: StringName = &"win", delay_s: float = 0.5, volume_db: float = -3.0) -> void:
+	_line_serial += 1
+	var my_serial := _line_serial
+	if _line_player == null:
+		_line_player = AudioStreamPlayer.new()
+		_line_player.name = "ChampionLinePlayer"
+		add_child(_line_player)
+	_line_player.stop()
+	var stream := line_stream(champion_id, kind)
+	if stream == null:
 		return
-	_pick_player.stream = stream
-	_pick_player.volume_db = 1.5
-	_pick_player.play()
+	if delay_s > 0.0:
+		await get_tree().create_timer(delay_s).timeout
+	if my_serial != _line_serial or _line_player == null:
+		return
+	_line_player.stream = stream
+	_line_player.volume_db = volume_db + standin_gain_db(champion_id, kind)
+	_line_player.pitch_scale = _scream_pitch(champion_id, kind)
+	_line_player.play()
+
+
+## Leaving character select: silences the name call and the select line that are playing and drops anything still
+## queued, so a voice never carries over onto the main menu / loading / match.
+func stop_pick_voice() -> void:
+	_pick_serial += 1
+	_pick_queue.clear()
+	_pick_running = false
+	if _announcer_player != null:
+		_announcer_player.stop()
+	if _pick_player != null:
+		_pick_player.stop()
+
+
+## Character select: true while a name call / select line is playing or still waiting in the queue.
+func pick_voice_busy() -> bool:
+	return _pick_running or not _pick_queue.is_empty() \
+		or (_announcer_player != null and _announcer_player.playing) \
+		or (_pick_player != null and _pick_player.playing)
+
+
+## Await this before leaving character select so the champion's voice finishes first.
+func wait_pick_voice_done(max_wait_s: float = 16.0) -> void:
+	var waited := 0.0
+	while pick_voice_busy() and waited < max_wait_s:
+		await get_tree().create_timer(0.05).timeout
+		waited += 0.05
+
+
+func stop_champion_line() -> void:
+	_line_serial += 1
+	if _line_player != null:
+		_line_player.stop()
+
+
+## K.O.: Street Fighter style whack + clang and Tekken style sub boom (sfx_ko_hit), with the announcer's shout of
+## "K.O.!" on top when assets/audio/announcer/announcer_ko.wav exists.
+func play_ko() -> void:
+	if get_sfx_stream(&"sfx_ko_hit") == null:
+		play_sfx(&"ko")  # old synth sweep if the new file is missing
+	else:
+		play_sfx(&"sfx_ko_hit", -1.5)
+	if get_sfx_stream(&"ann_ko") != null:
+		play_sfx(&"ann_ko", -1.0)
+
+
+## Round-end stinger: K.O. gets the full K.O. treatment, TIME / DECISION keep their single sfx.
+func play_round_end_sound(key: StringName) -> void:
+	if key == &"ko":
+		play_ko()
+	else:
+		play_sfx(key)
 
 
 func play_music(key: StringName) -> void:

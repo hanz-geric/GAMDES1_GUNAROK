@@ -23,6 +23,10 @@ const SURVIVAL := 3
 const TRAINING := 4
 const TAG_TEAM := 5
 
+## Modes where the MYTHIC GODS row exists on character select (and where gods can be played).
+## Arcade / God Rush / Survival are CPU ladders: no gods row there.
+const GOD_SELECT_MODES := [VERSUS, TAG_TEAM, TRAINING]
+
 const GOD_RUSH_ORDER := [&"anubis", &"susanoo", &"thor", &"zeus"]
 
 const ROSTER_PATHS := [
@@ -104,6 +108,8 @@ var mode := ARCADE
 var roster: Array[WarriorData] = []
 var mortal_roster: Array[WarriorData] = []
 var bosses: Array[WarriorData] = []
+## Secret code (0926 on character select): every god is playable for ONE game only. Never saved.
+var cheat_gods_active := false
 var unlocked_gods: Dictionary = {} # StringName -> true (persisted when defeated in Arcade)
 var zeus: WarriorData
 var picks: Array = [null, null]
@@ -276,7 +282,25 @@ func is_warrior_unlocked(warrior: WarriorData) -> bool:
 		return false
 	if not warrior.is_boss:
 		return true
+	if cheat_gods_active and gods_selectable():
+		return true
 	return unlocked_gods.has(warrior.id)
+
+
+func gods_selectable() -> bool:
+	return mode in GOD_SELECT_MODES
+
+
+## True when every picked warrior is allowed right now (used to stop a rematch with cheat-unlocked gods).
+func picks_still_allowed() -> bool:
+	var all_picks: Array = []
+	all_picks.append_array(picks)
+	for side in team_picks:
+		all_picks.append_array(side as Array)
+	for w in all_picks:
+		if w != null and not is_warrior_unlocked(w as WarriorData):
+			return false
+	return true
 
 
 func unlock_god(god_id: StringName) -> bool:
@@ -355,12 +379,14 @@ func start_mode(new_mode: int) -> void:
 
 
 func open_character_select() -> void:
+	cheat_gods_active = false
 	picks = [null, null]
 	team_picks = [[], []]
 	screen_requested.emit(&"character_select")
 
 
 func go_to_main_menu() -> void:
+	cheat_gods_active = false
 	screen_requested.emit(&"main_menu")
 
 
@@ -497,6 +523,7 @@ func on_round_ended(winner: int, _reason: StringName) -> void:
 
 ## Connected to RoundManager.match_ended.
 func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
+	cheat_gods_active = false  # the secret god unlock only lasts for the one match
 	last_result = {"winner": winner, "perfect": perfect, "outcome": &"", "gained": 0}
 	if mode == ARCADE or mode == GOD_RUSH:
 		if winner == 1:
@@ -553,6 +580,9 @@ func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
 func on_next_chosen() -> void:
 	if mode == ARCADE or mode == GOD_RUSH or mode == SURVIVAL:
 		ladder_step += 1
+	elif not picks_still_allowed():
+		open_character_select()  # rematch with a cheat-unlocked god: back to select, gods are locked again
+		return
 	_load_match()
 
 

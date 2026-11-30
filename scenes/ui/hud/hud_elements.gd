@@ -104,6 +104,19 @@ static func apply_aaa_style(
 	label.add_theme_constant_override("shadow_outline_size", maxi(2, outline_px / 2))
 
 
+## Shrinks a label's font (from base_size down to min_size) until `text` fits max_width, so long names such as
+## "MIYAMOTO MUSASHI" are never trimmed with "..." or run into the next element.  Call it AFTER apply_aaa_style and
+## every time the text changes (it always starts again from base_size, so a short name gets its full size back).
+static func fit_label_text(label: Label, text: String, max_width: float, base_size: int, min_size: int) -> void:
+	label.text = text
+	var font: Font = label.get_theme_font("font")
+	var size := base_size
+	if font != null:
+		while size > min_size and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > max_width:
+			size -= 1
+	label.add_theme_font_size_override("font_size", size)
+
+
 static func apply_metallic_sheen(
 	label: Label,
 	top_col: Color = Color(1.0, 0.97, 0.80),

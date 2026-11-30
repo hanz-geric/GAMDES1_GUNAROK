@@ -126,7 +126,7 @@ CAST = {
     "lapu_lapu": {
         "voice": "fil-PH-AngeloNeural", "pitch": -4, "rate": 0,
         "lines": {
-            "pick": "Ako si Lapulapu, hari ng Mactan!",
+            "pick": "Ako si Lapulapu, datu ng Mactan!",
             "ult": "Walang aatras! Para sa Mactan!",
             "light1": "Hah!", "light2": "Hiya!",
             "heavy1": "Haaay!", "heavy2": "Sige!",

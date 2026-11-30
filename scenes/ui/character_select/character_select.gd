@@ -51,6 +51,9 @@ var _tag_slot_thumbs: Array = [[], []]
 var _tag_slot_labels: Array = [[], []]
 var _picking_stage := false
 var _starting := false
+var _mortal_count := 0
+var _cheat_buffer := ""
+const GOD_CODE := "0926"
 var _stage_index := 0
 var _time := 0.0
 var _arcade_cycle_timer := 0.0
@@ -116,8 +119,16 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	# however the screen is left (back to menu, scene change), no name call / select scream may keep playing
+	AudioManager.stop_pick_voice()
 	if GameState.dual_keyboard_changed.is_connected(_on_dual_keyboard_changed):
 		GameState.dual_keyboard_changed.disconnect(_on_dual_keyboard_changed)
+
+
+## Nameplate is 340 px wide (36 px font).  Long names ("MIYAMOTO MUSASHI") shrink to fit instead of spilling
+## into the middle of the screen; short names always get the full 36 px back.
+func _set_hero_name(i: int, text: String) -> void:
+	HudElements.fit_label_text(_hero_names[i], text, 326.0, 36, 22)
 
 
 func _on_dual_keyboard_changed(_active: bool) -> void:
@@ -375,6 +386,7 @@ func _build_roster_dock() -> void:
 		_mortal_grid.add_child(card)
 		card.setup(warrior, true)
 		_cards.append(card)
+	_mortal_count = _cards.size()
 
 	_gods_header = Label.new()
 	_gods_header.offset_left = 392.0
@@ -401,6 +413,9 @@ func _build_roster_dock() -> void:
 		_gods_grid.add_child(card)
 		card.setup(god, GameState.is_warrior_unlocked(god))
 		_cards.append(card)
+	# No gods row in Arcade / God Rush / Survival (only Versus, Tag Team and Training use gods).
+	_gods_header.visible = GameState.gods_selectable()
+	_gods_grid.visible = GameState.gods_selectable()
 
 
 func _build_stage_overlay() -> void:
@@ -678,9 +693,11 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _starting or not (event.is_pressed() and not event.is_echo()):
 		return
+	_feed_god_code(event)
 	var no_picks: bool = (not bool(_locked[0])) and (not bool(_locked[1])) and (_tag_draft[0] as Array).is_empty() and (_tag_draft[1] as Array).is_empty()
 	if event.is_action_pressed(&"menu_back") and no_picks and not _picking_stage:
 		get_viewport().set_input_as_handled()
+		AudioManager.stop_pick_voice()
 		AudioManager.play_sfx(&"ui_back")
 		GameState.go_to_main_menu()
 		return
@@ -718,7 +735,7 @@ func _handle_player_input(i: int, event: InputEvent, allow_ui_keys: bool) -> voi
 		AudioManager.play_sfx(&"ui_back")
 		_refresh(false)
 		return
-	var count := _cards.size()
+	var count := _nav_count()
 	if _pressed(event, prefix + "left", allow_ui_keys, &"ui_left"):
 		_move(i, (_cursor[i] - 1 + count) % count)
 	elif _pressed(event, prefix + "right", allow_ui_keys, &"ui_right"):
@@ -730,6 +747,35 @@ func _handle_player_input(i: int, event: InputEvent, allow_ui_keys: bool) -> voi
 	elif event.is_action_pressed(prefix + "light") or event.is_action_pressed(prefix + "heavy") \
 			or (allow_ui_keys and event.is_action_pressed(&"ui_accept")):
 		_lock(i)
+
+
+## Cards the cursor can reach: the gods row is skipped entirely when it is hidden.
+func _nav_count() -> int:
+	return _cards.size() if GameState.gods_selectable() else _mortal_count
+
+
+## Secret code: type 0926 on character select to play every god for this one game.
+func _feed_god_code(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not GameState.gods_selectable():
+		return
+	var key := (event as InputEventKey).keycode
+	var digit := -1
+	if key >= KEY_0 and key <= KEY_9:
+		digit = key - KEY_0
+	elif key >= KEY_KP_0 and key <= KEY_KP_9:
+		digit = key - KEY_KP_0
+	else:
+		return
+	_cheat_buffer = (_cheat_buffer + str(digit)).right(GOD_CODE.length())
+	if _cheat_buffer == GOD_CODE and not GameState.cheat_gods_active:
+		GameState.cheat_gods_active = true
+		for node in _gods_grid.get_children():
+			var card := node as WarriorCard
+			if card != null:
+				card.setup(card.warrior, GameState.is_warrior_unlocked(card.warrior))
+		_gods_header.text = "MYTHIC GODS   ALL UNLOCKED  (THIS MATCH ONLY)"
+		AudioManager.play_sfx(&"special_ready")
+		_refresh(false)
 
 
 func _pressed(event: InputEvent, action: String, arcade: bool, ui_action: StringName) -> bool:
@@ -767,6 +813,7 @@ func _lock(i: int) -> void:
 		if _locked[0] and _locked[1]:
 			_starting = true
 			await get_tree().create_timer(0.32).timeout
+			await AudioManager.wait_pick_voice_done()
 			_starting = false
 			_open_stage_select()
 		return
@@ -779,11 +826,13 @@ func _lock(i: int) -> void:
 	_refresh(false)
 	if GameState.is_single_pick_mode():
 		_starting = true
-		await get_tree().create_timer(2.20).timeout
+		await get_tree().create_timer(0.60).timeout
+		await AudioManager.wait_pick_voice_done()  # let the champion's voice finish before the loading / map screen
 		warrior_selected.emit(1, _cards[_cursor[0]].warrior)
 	elif _locked[0] and _locked[1]:
 		_starting = true
 		await get_tree().create_timer(0.32).timeout
+		await AudioManager.wait_pick_voice_done()
 		_starting = false
 		_open_stage_select()
 
@@ -842,6 +891,7 @@ func _handle_stage_input(event: InputEvent) -> void:
 		_starting = true
 		get_viewport().set_input_as_handled()
 		AudioManager.play_sfx(&"ui_confirm")
+		await AudioManager.wait_pick_voice_done()
 		GameState.set_versus_stage(GameState.STAGE_ORDER[_stage_index])
 		if GameState.is_tag_team():
 			var t1: Array[WarriorData] = []
@@ -962,12 +1012,12 @@ func _update_hero_side(i: int, warrior: WarriorData, unlocked: bool, tag_text: S
 		spr.visible = false
 
 	if not unlocked:
-		_hero_names[i].text = "LOCKED GOD"
+		_set_hero_name(i, "LOCKED GOD")
 		_hero_subs[i].text = GameState.god_unlock_hint(warrior.id).replace("\n", "  ").to_upper()
 		_tween_stat_bars(i, [0, 0, 0], Color(0.55, 0.28, 0.24))
 		return
 
-	_hero_names[i].text = warrior.display_name.to_upper()
+	_set_hero_name(i, warrior.display_name.to_upper())
 	_hero_subs[i].text = "%s   %s" % [warrior.homeland.to_upper(), warrior.special_name.to_upper()]
 	_tween_stat_bars(i, [warrior.damage_rating, warrior.reach_rating, warrior.speed_rating], warrior.accent_color.lerp(Color(1.0, 0.84, 0.30), 0.55))
 
@@ -978,15 +1028,15 @@ func _update_arcade_preview() -> void:
 	_backdrop.p2_accent = Color(0.95, 0.72, 0.22) if GameState.is_god_rush() else Color(0.88, 0.26, 0.22)
 	if GameState.is_god_rush():
 		_hero_tags[1].text = "GOD RUSH GAUNTLET"
-		_hero_names[1].text = "4 MYTHIC GODS"
+		_set_hero_name(1, "4 MYTHIC GODS")
 		_hero_subs[1].text = "ANUBIS  •  SUSANOO  •  THOR  •  ZEUS"
 	elif GameState.is_survival():
 		_hero_tags[1].text = "ENDLESS SURVIVAL"
-		_hero_names[1].text = "ONE LIFE"
+		_set_hero_name(1, "ONE LIFE")
 		_hero_subs[1].text = "BEST STREAK: %d   •   +30%% HP HEAL PER WIN" % GameState.survival_best_streak
 	else:
 		_hero_tags[1].text = "ARCADE GAUNTLET"
-		_hero_names[1].text = "8 CHALLENGERS"
+		_set_hero_name(1, "8 CHALLENGERS")
 		_hero_subs[1].text = "5 MORTALS   2 GODS   FINAL BOSS ZEUS"
 	_hero_locks[1].visible = false
 	_hero_ready[1].visible = false

@@ -17,6 +17,8 @@ var _p2_state := 0
 var _time := 0.0
 var _shake := 0.0
 var _portrait_rect: TextureRect
+## Card is 118 px wide; 3 px clip inset each side + the 3 px text outline leave ~104 px for the name.
+const CARD_NAME_MAX_W := 104.0
 var _lock_icon: TextureRect
 var _name_lbl: Label
 var _tag_p1: Label
@@ -111,12 +113,12 @@ func setup(new_warrior: WarriorData, unlocked: bool = true) -> void:
 		_portrait_rect.texture = new_warrior.sprite_frames.get_frame_texture(&"idle", 0)
 
 	if new_warrior.is_boss and not is_unlocked:
-		_name_lbl.text = "LOCKED"
+		HudElements.fit_label_text(_name_lbl, "LOCKED", CARD_NAME_MAX_W, 10, 7)
 		_name_lbl.add_theme_color_override("font_color", Color(0.62, 0.56, 0.48))
 		_portrait_rect.modulate = Color(0.08, 0.07, 0.12, 0.92)
 		_lock_icon.visible = true
 	else:
-		_name_lbl.text = new_warrior.display_name.to_upper()
+		HudElements.fit_label_text(_name_lbl, new_warrior.display_name.to_upper(), CARD_NAME_MAX_W, 10, 7)
 		_name_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.54) if new_warrior.is_boss else Color(0.96, 0.93, 0.85))
 		_portrait_rect.modulate = Color.WHITE
 		_lock_icon.visible = false

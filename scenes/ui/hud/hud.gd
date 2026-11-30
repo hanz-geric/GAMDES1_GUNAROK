@@ -1019,7 +1019,7 @@ func _announce(text: String, sub_text: String, duration: float, sound: StringNam
 	sub_announcer.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
 	sub_announcer.visible = sub_text != ""
 	sub_announcer.modulate.a = 1.0
-	AudioManager.play_sfx(sound)
+	AudioManager.play_round_end_sound(sound)  # &"ko" = Street Fighter / Tekken style K.O. hit + announcer shout
 	await _wait(maxf(0.15, duration - 0.16))
 	if serial == _announce_serial:
 		var out_tw := create_tween()
