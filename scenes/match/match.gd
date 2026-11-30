@@ -326,7 +326,7 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 		AudioManager.play_sfx(&"sfx_ult_clash", 1.0)
 		fighter.play_clash_voice(3.2)
 		if other_f != null:
-			_trigger_delayed_clash_voice(other_f, 0.22)
+			_trigger_delayed_clash_voice(other_f, 0.72)
 		var mid := (fighter1.sim_pos + fighter2.sim_pos) * 0.5 + Vector2(0, -110)
 		CombatVfx.spawn_impact_frame(effects, mid, Color(1.0, 0.88, 0.34), 0.11)
 		_showdown_impact_cd = 10

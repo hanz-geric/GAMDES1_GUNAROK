@@ -227,7 +227,6 @@ func play_pick_voice(champion_id: StringName) -> void:
 		add_child(_pick_player)
 
 	_announcer_player.stop()
-	_pick_player.stop()
 
 	# Dramatic Tekken-style lock-in hit sting
 	play_sfx(&"sfx_select_sting", -2.5, 1.0)
