@@ -60,10 +60,14 @@ let ANIM_FPS: [String: Double] = [
     "parried": 8.0,
     "grabbed": 6.0,
     "light": 12.0,
+    "light_2": 13.0,
+    "light_3": 13.0,
     "forward_light": 12.0,
     "back_light": 12.0,
     "jump_light": 12.0,
     "heavy": 12.0,
+    "heavy_2": 12.0,
+    "heavy_3": 12.0,
     "forward_heavy": 12.0,
     "back_heavy": 12.0,
     "jump_heavy": 12.0,
@@ -81,8 +85,8 @@ let ANIM_ORDER: [String] = [
     "idle", "walk", "jump", "crouch", "block", "crouch_block",
     "hitstun", "knockdown", "getup", "ko", "victory",
     "parry", "parry_fail", "parried", "grabbed",
-    "light", "forward_light", "back_light", "jump_light",
-    "heavy", "forward_heavy", "back_heavy", "jump_heavy",
+    "light", "light_2", "light_3", "forward_light", "back_light", "jump_light",
+    "heavy", "heavy_2", "heavy_3", "forward_heavy", "back_heavy", "jump_heavy",
     "seize", "seize_throw", "crouch_light", "crouch_heavy",
     "skill_ground", "skill_air", "skill_low", "ultimate",
 ]
@@ -1421,6 +1425,10 @@ func processChampion(artId: String, entries: [ManifestEntry], rootDir: String) {
 
     // Auto-discover any directional attack sheets present on disk even if not yet in manifest.csv.
     let directionalSpecs: [(String, Int, String)] = [
+        ("light_2", 4, "2x2"),
+        ("light_3", 4, "2x2"),
+        ("heavy_2", 5, "3 top + 2 bottom"),
+        ("heavy_3", 6, "3x2"),
         ("forward_light", 4, "2x2"),
         ("back_light", 3, "1 row"),
         ("jump_light", 3, "1 row"),

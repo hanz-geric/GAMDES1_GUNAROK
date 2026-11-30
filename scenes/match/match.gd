@@ -732,24 +732,44 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	var is_kei_monster := (id == &"dev_kei" and attacker.kei_monster_frames > 0)
 	var hand_pos := attacker.sim_pos + (Vector2(dir * 165.0, -138.0) if is_kei_monster else Vector2(dir * 58.0, -104.0))
 	var floor_front := Vector2(attacker.sim_pos.x + dir * (165.0 if is_kei_monster else 74.0), Balance.FLOOR_Y)
-	# FULL-POWER MONSTER KEI: EVERY basic light, heavy, air, crouch & seize attack erupts into a BIG EXPLOSION at his hands!
-	if is_kei_monster and move_name != &"ultimate" and not (move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]):
-		var is_hvy := move_name in [&"heavy", &"forward_heavy", &"back_heavy", &"crouch_heavy", &"jump_heavy", &"seize", &"seize_throw", &"power_launcher"]
-		_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", hand_pos, attacker.facing, 3.25 if is_hvy else 2.35, 26 if is_hvy else 20, false)
-		_spawn_visual("res://assets/sprites/fx/kei_hit_sparks_frames.tres", hand_pos + Vector2(dir * 18.0, 0), attacker.facing, 2.0 if is_hvy else 1.55, 16, false)
-		CombatVfx.spawn_shockwave_ring(effects, hand_pos, Color(1.0, 0.44, 0.06), 280.0 if is_hvy else 190.0, 0.34, 1.0, 16.0 if is_hvy else 11.0)
-		CombatVfx.spawn_lightning_arc(effects, hand_pos + Vector2(-dir * 40.0, -45.0), hand_pos + Vector2(dir * 120.0, 35.0), Color(1.0, 0.94, 0.72), 0.24, 8.0, 3)
-		CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 12 if is_hvy else 8, Color(0.14, 0.12, 0.12, 0.88))
-		camera_rig.add_shake(0.92 if is_hvy else 0.52)
-		AudioManager.play_sfx(&"sfx_kei_blast", 2.6 if is_hvy else 1.6, 0.80 if is_hvy else 0.92)
-		if is_hvy:
-			CombatVfx.spawn_ground_shatter(effects, floor_front, Color(1.0, 0.48, 0.08), 1.65)
-			_spawn_visual("res://assets/sprites/fx/kei_ground_eruption_frames.tres", floor_front + Vector2(0, -34.0), attacker.facing, 2.25, 22, false)
-			_spawn_travel(attacker, "res://assets/sprites/fx/kei_explosion_frames.tres",
-				hand_pos, Vector2(dir * 640.0, 0.0), Vector2(210, 210), 16.0, move_name,
-				{"scale": 2.9, "additive": false, "life_frames": 24, "launcher": true,
-					"launch_vel": Vector2(dir * 380.0, -920.0), "tint": Color.WHITE,
-					"trail_type": &"fire", "trail_color": Color(1.0, 0.46, 0.10), "impact_shatter": true})
+	# KEI HUMAN & FULL-POWER MONSTER 3-HIT COMBO & NORMAL EXPLOSION FX!
+	if id == &"dev_kei" and move_name != &"ultimate" and not (move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]):
+		var is_hvy := move_name in [&"heavy", &"heavy_2", &"heavy_3", &"forward_heavy", &"back_heavy", &"crouch_heavy", &"jump_heavy", &"seize", &"seize_throw", &"power_launcher"]
+		var is_finisher := move_name in [&"light_3", &"heavy_3", &"forward_heavy"]
+		if is_kei_monster:
+			var esc := 3.5 if is_finisher else (3.1 if is_hvy else 2.35)
+			_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", hand_pos, attacker.facing, esc, 26 if is_hvy else 20, false)
+			_spawn_visual("res://assets/sprites/fx/kei_hit_sparks_frames.tres", hand_pos + Vector2(dir * 20.0, 0), attacker.facing, 2.0 if is_hvy else 1.55, 16, false)
+			CombatVfx.spawn_shockwave_ring(effects, hand_pos, Color(1.0, 0.44, 0.06), 310.0 if is_finisher else (255.0 if is_hvy else 185.0), 0.34, 1.0, 16.0 if is_hvy else 11.0)
+			CombatVfx.spawn_lightning_arc(effects, hand_pos + Vector2(-dir * 45.0, -50.0), hand_pos + Vector2(dir * 145.0, 35.0), Color(1.0, 0.94, 0.72), 0.24, 9.0, 3)
+			CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 12 if is_hvy else 8, Color(0.14, 0.12, 0.12, 0.88))
+			camera_rig.add_shake(1.05 if is_finisher else (0.85 if is_hvy else 0.50))
+			AudioManager.play_sfx(&"sfx_kei_blast", 2.8 if is_hvy else 1.8, 0.78 if is_finisher else (0.84 if is_hvy else 0.94))
+			if move_name == &"heavy_3":
+				_play_kei_one_piece_impact()
+			if is_hvy or is_finisher:
+				CombatVfx.spawn_ground_shatter(effects, floor_front, Color(1.0, 0.48, 0.08), 1.8)
+				_spawn_visual("res://assets/sprites/fx/kei_ground_eruption_frames.tres", floor_front + Vector2(0, -34.0), attacker.facing, 2.35, 22, false)
+				_spawn_travel(attacker, "res://assets/sprites/fx/kei_barrage_fx_frames.tres",
+					hand_pos, Vector2(dir * 1080.0, 0.0), Vector2(180, 160), 18.0, move_name,
+					{"scale": 2.4, "additive": false, "life_frames": 48, "launcher": true,
+						"launch_vel": Vector2(dir * 400.0, -960.0), "tint": Color.WHITE,
+						"trail_type": &"fire", "trail_color": Color(1.0, 0.46, 0.10), "impact_shatter": true})
+		else:
+			# Human Kei: clean separate hand-blast FX escalating across 3-hit combos!
+			if is_finisher:
+				_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", hand_pos + Vector2(dir * 22.0, 0), attacker.facing, 2.05 if is_hvy else 1.55, 22, false)
+				_spawn_visual("res://assets/sprites/fx/kei_ground_eruption_frames.tres", floor_front + Vector2(0, -28.0), attacker.facing, 1.45, 18, false)
+				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 22.0, 0), Color(1.0, 0.46, 0.08), 185.0, 0.28, 1.0, 12.0)
+				CombatVfx.spawn_lightning_arc(effects, hand_pos, hand_pos + Vector2(dir * 120.0, -35.0), Color(1.0, 0.92, 0.72), 0.20, 7.0, 2)
+				camera_rig.add_shake(0.55 if is_hvy else 0.36)
+				AudioManager.play_sfx(&"sfx_kei_blast", 1.8 if is_hvy else 1.2, 0.94 if is_hvy else 1.08)
+			elif is_hvy or move_name == &"light_2":
+				_spawn_visual("res://assets/sprites/fx/kei_hit_sparks_frames.tres", hand_pos + Vector2(dir * 18.0, 0), attacker.facing, 1.45 if is_hvy else 1.10, 15, false)
+				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 18.0, 0), Color(1.0, 0.48, 0.08), 125.0, 0.22, 1.0, 8.0)
+				AudioManager.play_sfx(&"sfx_kei_blast", 0.9, 1.14)
+			else:
+				_spawn_visual("res://assets/sprites/fx/kei_hit_sparks_frames.tres", hand_pos + Vector2(dir * 14.0, 0), attacker.facing, 0.95, 12, false)
 		return
 	# Fire signature animal/power SFX on signature skills (full weight on ground/forward, lighter on back/air/low)
 	if move_name == &"skill_ground" or move_name == &"skill_forward":
@@ -849,31 +869,60 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 
 	if id == &"dev_kei" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
 		var is_m := attacker.kei_monster_frames > 0
-		var m_sc := 3.15 if is_m else 2.20
 		var dmg := 26.0 if is_m else 18.0
-		if move_name == &"skill_ground" or move_name == &"skill_low":
-			_spawn_visual("res://assets/sprites/fx/kei_ground_eruption_frames.tres", floor_front + Vector2(dir * 28.0, -32.0), attacker.facing, 2.25 if is_m else 1.65, 22, false)
-			_spawn_visual("res://assets/sprites/fx/kei_hit_sparks_frames.tres", floor_front + Vector2(dir * 34.0, -40.0), attacker.facing, 1.55, 16, false)
+		CombatVfx.spawn_shockwave_ring(effects, hand_pos, Color(1.0, 0.44, 0.06), 240.0 if is_m else 165.0, 0.30, 1.0, 14.0)
+		CombatVfx.spawn_lightning_arc(effects, hand_pos, hand_pos + Vector2(dir * 170.0, -50.0), Color(1.0, 0.94, 0.72), 0.24, 8.0, 3)
+		camera_rig.add_shake(0.85 if is_m else 0.48)
+		AudioManager.play_sfx(&"sfx_kei_blast", 2.4 if is_m else 1.8, 0.84 if is_m else 1.0)
+		if move_name == &"skill_ground":
+			# LONG-RANGE SPARKING NITRO PROJECTILE (crosses the whole arena & EXPLODES UPON IMPACT!)
+			var shots := 3 if is_m else 1
+			for s in shots:
+				var vy := (float(s) - 1.0) * 140.0 if is_m else 0.0
+				_spawn_travel(attacker, "res://assets/sprites/fx/kei_barrage_fx_frames.tres",
+					hand_pos + Vector2(dir * 20.0, float(s) * -14.0), Vector2(dir * 1160.0, vy),
+					Vector2(145, 130) * (1.30 if is_m else 1.0), dmg, move_name,
+					{"scale": 2.15 if is_m else 1.55, "additive": false, "life_frames": 62, "launcher": true,
+						"launch_vel": Vector2(dir * 360.0, -920.0), "tint": Color.WHITE,
+						"trail_type": &"fire", "trail_color": Color(1.0, 0.52, 0.12), "impact_shatter": true})
+		elif move_name == &"skill_low":
+			# CASCADING SEISMIC NITRO ERUPTION PILLARS across the arena floor!
+			var pillars := 5 if is_m else 3
+			CombatVfx.spawn_ground_shatter(effects, floor_front, Color(1.0, 0.48, 0.08), 1.75 if is_m else 1.25)
+			for k in pillars:
+				var px := clampf(attacker.sim_pos.x + dir * (110.0 + float(k) * 155.0), 80.0, stage.arena_width - 80.0)
+				_spawn_travel(attacker, "res://assets/sprites/fx/kei_ground_eruption_frames.tres",
+					Vector2(px, Balance.FLOOR_Y - 48.0), Vector2.ZERO, Vector2(165, 220),
+					dmg * 0.72, move_name,
+					{"scale": 2.15 if is_m else 1.65, "additive": false, "delay_frames": k * 5, "life_frames": 24,
+						"launcher": true, "launch_vel": Vector2(dir * 260.0, -980.0), "tint": Color.WHITE,
+						"trail_type": &"fire", "trail_color": Color(1.0, 0.46, 0.08), "impact_shatter": true})
 		elif move_name == &"skill_forward":
-			attacker.sim_vel.x = dir * (840.0 if is_m else 680.0)
-			_spawn_visual("res://assets/sprites/fx/kei_barrage_fx_frames.tres", hand_pos + Vector2(dir * 24.0, 0), attacker.facing, 1.75 if is_m else 1.35, 16, false)
-		elif move_name == &"skill_air":
-			_spawn_visual("res://assets/sprites/fx/kei_barrage_fx_frames.tres", hand_pos + Vector2(dir * 18.0, 18.0), attacker.facing, 1.65 if is_m else 1.30, 16, false)
+			# NITRO JET-BLITZ: high-speed forward lunge + colossal blast wave!
+			attacker.sim_vel.x = dir * (920.0 if is_m else 740.0)
+			_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", attacker.sim_pos + Vector2(-dir * 45.0, -92.0), attacker.facing, 1.9 if is_m else 1.35, 18, false)
+			_spawn_travel(attacker, "res://assets/sprites/fx/kei_explosion_frames.tres",
+				hand_pos + Vector2(dir * 30.0, 0), Vector2(dir * 960.0, 0.0), Vector2(195, 185) * (1.35 if is_m else 1.0),
+				dmg, move_name,
+				{"scale": 3.0 if is_m else 2.2, "additive": false, "life_frames": 30, "launcher": true, "knockdown": is_m,
+					"launch_vel": Vector2(dir * 440.0, -900.0), "tint": Color.WHITE,
+					"trail_type": &"fire", "trail_color": Color(1.0, 0.46, 0.10), "impact_shatter": true})
 		elif move_name == &"skill_back":
-			attacker.sim_vel.x = -dir * 600.0
-			_spawn_visual("res://assets/sprites/fx/kei_hit_sparks_frames.tres", hand_pos, attacker.facing, 1.45, 14, false)
-		CombatVfx.spawn_shockwave_ring(effects, hand_pos, Color(1.0, 0.44, 0.06), 260.0 if is_m else 185.0, 0.34, 1.0, 16.0)
-		CombatVfx.spawn_ground_shatter(effects, floor_front, Color(1.0, 0.48, 0.08), 1.65 if is_m else 1.15)
-		CombatVfx.spawn_lightning_arc(effects, hand_pos, hand_pos + Vector2(dir * 190.0, -65.0), Color(1.0, 0.92, 0.72), 0.26, 8.0, 3)
-		CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 14 if is_m else 10, Color(0.14, 0.12, 0.12, 0.88))
-		camera_rig.add_shake(0.88 if is_m else 0.52)
-		_spawn_travel(attacker, "res://assets/sprites/fx/kei_explosion_frames.tres",
-			hand_pos, Vector2(dir * 820.0, 0.0), Vector2(185, 185) * (1.40 if is_m else 1.05),
-			dmg, move_name,
-			{"scale": m_sc, "additive": false, "life_frames": 34, "launcher": true,
-				"launch_vel": Vector2(dir * 340.0, -900.0), "tint": Color.WHITE,
-				"trail_type": &"fire", "trail_color": Color(1.0, 0.46, 0.10), "impact_shatter": true})
-		AudioManager.play_sfx(&"sfx_kei_blast", 2.0, 0.84 if is_m else 1.0)
+			# BACKBLAST RECOIL SHOT: fires fast long-range sparking orb while blasting Kei safely back!
+			attacker.sim_vel.x = -dir * 640.0
+			_spawn_visual("res://assets/sprites/fx/kei_hit_sparks_frames.tres", hand_pos, attacker.facing, 1.55, 14, false)
+			_spawn_travel(attacker, "res://assets/sprites/fx/kei_barrage_fx_frames.tres",
+				hand_pos, Vector2(dir * 1120.0, 0.0), Vector2(140, 130), dmg * 0.9, move_name,
+				{"scale": 1.95 if is_m else 1.45, "additive": false, "life_frames": 56, "launcher": true,
+					"launch_vel": Vector2(dir * 340.0, -860.0), "tint": Color.WHITE,
+					"trail_type": &"fire", "trail_color": Color(1.0, 0.50, 0.12), "impact_shatter": true})
+		elif move_name == &"skill_air":
+			# METEOR NITRO DIVE: diagonal explosive fireball plunging straight down!
+			_spawn_travel(attacker, "res://assets/sprites/fx/kei_barrage_fx_frames.tres",
+				hand_pos, Vector2(dir * 780.0, 680.0), Vector2(165, 165), dmg, move_name,
+				{"scale": 2.25 if is_m else 1.65, "additive": false, "life_frames": 44, "launcher": true,
+					"launch_vel": Vector2(dir * 320.0, -960.0), "tint": Color.WHITE,
+					"trail_type": &"fire", "trail_color": Color(1.0, 0.46, 0.10), "impact_shatter": true})
 		return
 
 	if id == &"dev_king" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
@@ -1738,6 +1787,16 @@ func _resolve_projectile_hits() -> void:
 		var hs := target.receive_projectile_hit(p.owner_fighter, p, blocked, sim_frame)
 		p.register_contact()
 		hitstop_frames = maxi(hitstop_frames, hs)
+		if p.owner_fighter.data != null and p.owner_fighter.data.id == &"dev_kei":
+			var km := p.owner_fighter.kei_monster_frames > 0
+			var imp_pt := target.sim_pos + Vector2(0, -104)
+			_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", imp_pt, p.owner_fighter.facing, 3.15 if km else 2.35, 26, false)
+			_spawn_visual("res://assets/sprites/fx/kei_ground_eruption_frames.tres", Vector2(target.sim_pos.x, Balance.FLOOR_Y - 36.0), p.owner_fighter.facing, 2.25 if km else 1.55, 22, false)
+			CombatVfx.spawn_shockwave_ring(effects, imp_pt, Color(1.0, 0.44, 0.06), 280.0 if km else 200.0, 0.34, 1.0, 16.0)
+			CombatVfx.spawn_ground_shatter(effects, Vector2(target.sim_pos.x, Balance.FLOOR_Y), Color(1.0, 0.48, 0.08), 1.65 if km else 1.15)
+			CombatVfx.spawn_lightning_arc(effects, imp_pt + Vector2(-80, -60), imp_pt + Vector2(80, 60), Color(1.0, 0.94, 0.72), 0.24, 9.0, 3)
+			AudioManager.play_sfx(&"sfx_kei_blast", 2.8 if km else 2.0, 0.82 if km else 0.94)
+			camera_rig.add_shake(0.95 if km else 0.58)
 		camera_rig.add_shake((1.05 if ultimate_showdown_frames > 0 else 0.72) if p.is_ultimate else 0.32)
 		if p.is_ultimate and not blocked:
 			camera_rig.punch_zoom(0.18 if ultimate_showdown_frames > 0 else 0.14)

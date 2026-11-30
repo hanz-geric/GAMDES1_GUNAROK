@@ -60,8 +60,8 @@ const JUST_GUARD_WINDOW_FRAMES := 6
 const JUGGLE_GRAVITY_SCALE := 0.62
 const HIT_SPARK_SCENE := preload("res://scenes/effects/hit_spark.tscn")
 const SPRITE_SHADER := preload("res://scenes/fighter/fighter_sprite.gdshader")
-const LIGHT_FAMILY := [&"light", &"forward_light", &"back_light", &"crouch_light", &"jump_light"]
-const HEAVY_FAMILY := [&"heavy", &"forward_heavy", &"back_heavy", &"crouch_heavy", &"jump_heavy"]
+const LIGHT_FAMILY := [&"light", &"light_2", &"light_3", &"forward_light", &"back_light", &"crouch_light", &"jump_light"]
+const HEAVY_FAMILY := [&"heavy", &"heavy_2", &"heavy_3", &"forward_heavy", &"back_heavy", &"crouch_heavy", &"jump_heavy"]
 const CHAMPION_VOICE_PITCH := {
 	&"zeus": 0.84,
 	&"anubis": 0.82,
@@ -1806,10 +1806,24 @@ func _process_attack(bits: int, pressed: int) -> void:
 				next_move = buffered_attack
 				used_buffer = true
 			if next_move != &"" and _can_use(next_move):
+				# Round 3 3-Hit Target Combo Chains: light -> light_2 -> light_3 and heavy -> heavy_2 -> heavy_3!
+				var is_target_chain := false
+				if next_move == &"light" and attack_name == &"light":
+					next_move = &"light_2"
+					is_target_chain = true
+				elif next_move == &"light" and attack_name == &"light_2":
+					next_move = &"light_3"
+					is_target_chain = true
+				elif next_move == &"heavy" and attack_name == &"heavy":
+					next_move = &"heavy_2"
+					is_target_chain = true
+				elif next_move == &"heavy" and attack_name == &"heavy_2":
+					next_move = &"heavy_3"
+					is_target_chain = true
 				var next_tier: int = int(Balance.ATTACKS[next_move].get("cancel_tier", 0))
 				var allow_jab_chain := (cur_tier == 1 and next_tier == 1 and not _jab_chain_used)
-				if next_tier > cur_tier or allow_jab_chain:
-					if allow_jab_chain:
+				if next_tier > cur_tier or allow_jab_chain or is_target_chain:
+					if allow_jab_chain and not is_target_chain:
 						_jab_chain_used = true
 					if used_buffer:
 						buffered_attack = &""
@@ -3524,6 +3538,12 @@ func _resolve_sprite_anim(pose: StringName) -> StringName:
 		var fallback: StringName = Balance.ATTACKS[attack_name].get("anim", &"light")
 		if sprite.sprite_frames.has_animation(fallback):
 			return fallback
+		if fallback == &"light_2" or fallback == &"light_3":
+			if sprite.sprite_frames.has_animation(&"light"):
+				return &"light"
+		if fallback == &"heavy_2" or fallback == &"heavy_3":
+			if sprite.sprite_frames.has_animation(&"heavy"):
+				return &"heavy"
 	if sprite.sprite_frames.has_animation(&"idle"):
 		return &"idle"
 	return &""

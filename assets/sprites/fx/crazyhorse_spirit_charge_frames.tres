@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=8 format=3]
+[gd_resource type="SpriteFrames" load_steps=6 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/sprites/fx/crazyhorse_spirit_charge.png" id="1_fx"]
 
@@ -18,14 +18,6 @@ region = Rect2(288, 0, 144, 144)
 atlas = ExtResource("1_fx")
 region = Rect2(432, 0, 144, 144)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_5"]
-atlas = ExtResource("1_fx")
-region = Rect2(576, 0, 144, 144)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_6"]
-atlas = ExtResource("1_fx")
-region = Rect2(720, 0, 144, 144)
-
 [resource]
 animations = [{
 "frames": [{
@@ -40,14 +32,8 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_4")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_5")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_6")
 }],
-"loop": true,
+"loop": false,
 "name": &"default",
-"speed": 14.0
+"speed": 12.0
 }]
