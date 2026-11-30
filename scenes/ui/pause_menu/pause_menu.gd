@@ -673,12 +673,12 @@ func _populate_command_list() -> void:
 	_cl_passive_name.text = "PASSIVE  •  %s" % String(passive["name"])
 	_cl_passive_desc.text = String(passive["desc"])
 
-	# Button symbols tailored to P1 (WASD + F/G/H/J/T) or P2 Versus (Arrows + K/L/;/'/ENT)
-	var k_l := "K" if use_p2_keys else "F"
-	var k_h := "L" if use_p2_keys else "G"
-	var k_s := ";" if use_p2_keys else "H"
-	var k_b := "'" if use_p2_keys else "J"
-	var k_u := "ENTER" if use_p2_keys else "T"
+	# Button symbols tailored to P1 (WASD + U/I/O/P/0) or P2 Versus (Arrows + K/L/;/'/ENT)
+	var k_l := "K" if use_p2_keys else "U"
+	var k_h := "L" if use_p2_keys else "I"
+	var k_s := ";" if use_p2_keys else "O"
+	var k_b := "'" if use_p2_keys else "P"
+	var k_u := "ENTER" if use_p2_keys else "0"
 
 	# Build categorized Tekken 8 Move List for THIS champion!
 	_move_entries.clear()

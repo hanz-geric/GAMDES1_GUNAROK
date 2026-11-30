@@ -336,11 +336,11 @@ func is_warrior_unlocked(warrior: WarriorData) -> bool:
 
 
 func gods_selectable() -> bool:
-	return mode in GOD_SELECT_MODES
+	return true
 
 
 func dev_selectable() -> bool:
-	return mode in DEV_SELECT_MODES
+	return true
 
 
 ## True when every picked warrior is allowed right now (used to stop a rematch with cheat-unlocked gods).

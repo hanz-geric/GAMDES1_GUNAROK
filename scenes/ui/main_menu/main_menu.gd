@@ -100,7 +100,7 @@ func _exit_tree() -> void:
 
 func _on_dual_keyboard_changed(active: bool) -> void:
 	if active:
-		footer_lbl.text = "DUAL KEYBOARD ACTIVE   •   BOTH P1 & P2: WASD + F G H J T   •   Q/E TAG"
+		footer_lbl.text = "DUAL KEYBOARD ACTIVE   •   BOTH P1 & P2: WASD + U I O P 0   •   Q/E TAG"
 		footer_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42, 0.96))
 	else:
 		footer_lbl.text = _default_footer

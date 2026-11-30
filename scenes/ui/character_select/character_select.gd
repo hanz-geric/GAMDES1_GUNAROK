@@ -1012,23 +1012,23 @@ func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 	if _picking_stage:
 		_update_stage_preview()
 		if dual_kb:
-			_hint_label.text = "DUAL KEYBOARD  •  A / D STAGE     F / G FIGHT     J / BACKSPACE BACK"
+			_hint_label.text = "DUAL KEYBOARD  •  A / D STAGE     U / I FIGHT     P / BACKSPACE BACK"
 		else:
 			_hint_label.text = "LEFT / RIGHT  STAGE     F / K / ENTER  FIGHT     J / ' / BACKSPACE  BACK"
 	elif single_pick:
-		_hint_label.text = "WASD / ARROWS  SELECT     F / G / ENTER  FIGHT     BACKSPACE  MAIN MENU"
+		_hint_label.text = "WASD / ARROWS  SELECT     U / I / ENTER  FIGHT     BACKSPACE  MAIN MENU"
 	elif GameState.is_training():
-		_hint_label.text = "WASD / ARROWS  CHOOSE %s     F / ENTER  CONFIRM     J / BACKSPACE  BACK" % ("DUMMY" if _locked[0] else "YOUR FIGHTER")
+		_hint_label.text = "WASD / ARROWS  CHOOSE %s     U / ENTER  CONFIRM     P / BACKSPACE  BACK" % ("DUMMY" if _locked[0] else "YOUR FIGHTER")
 	elif GameState.is_tag_team():
 		if dual_kb:
-			_hint_label.text = "DUAL KEYBOARD  •  BOTH P1 & P2: WASD + F/G (J UNDO)  •  DRAFT 3 WARRIORS EACH!"
+			_hint_label.text = "DUAL KEYBOARD  •  BOTH P1 & P2: WASD + U/I (P UNDO)  •  DRAFT 3 WARRIORS EACH!"
 		else:
-			_hint_label.text = "P1: WASD + F/G (J UNDO)   •   P2: ARROWS + K/L (' UNDO)   •   DRAFT 3 WARRIORS EACH!"
+			_hint_label.text = "P1: WASD + U/I (P UNDO)   •   P2: ARROWS + K/L (' UNDO)   •   DRAFT 3 WARRIORS EACH!"
 	else:
 		if dual_kb:
-			_hint_label.text = "DUAL KEYBOARD ACTIVE  •  BOTH P1 & P2: WASD + F/G (J BACK)"
+			_hint_label.text = "DUAL KEYBOARD ACTIVE  •  BOTH P1 & P2: WASD + U/I (P BACK)"
 		else:
-			_hint_label.text = "P1: WASD + F/G (J BACK)        P2: ARROWS + K/L OR NUM1/2 (' / NUM0 BACK)"
+			_hint_label.text = "P1: WASD + U/I (P BACK)        P2: ARROWS + K/L OR NUM1/2 (' / NUM0 BACK)"
 
 
 func _update_hero_side(i: int, warrior: WarriorData, unlocked: bool, tag_text: String, slide_in: bool) -> void:
