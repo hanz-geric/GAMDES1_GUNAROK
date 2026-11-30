@@ -40,6 +40,7 @@ const SFX_PRELOADED := {
 const DYNAMIC_SFX_PATHS := {
 	&"whoosh_blade": "res://assets/audio/sfx/whoosh_blade.wav",
 	&"whoosh_heavy_weapon": "res://assets/audio/sfx/whoosh_heavy_weapon.wav",
+	&"whoosh_hammer": "res://assets/audio/sfx/whoosh_hammer.wav",
 	&"dash_whoosh": "res://assets/audio/sfx/dash_whoosh.wav",
 	&"hit_slash_light": "res://assets/audio/sfx/hit_slash_light.wav",
 	&"hit_slash_heavy": "res://assets/audio/sfx/hit_slash_heavy.wav",
@@ -103,7 +104,7 @@ const CHAMPION_IDS := [
 	&"simo_hayha", &"julius_caesar", &"crazy_horse", &"lapu_lapu", &"nai_khanom_tom",
 ]
 const VOICE_KINDS := [
-	&"pick", &"ult", &"light1", &"light2", &"heavy1", &"heavy2",
+	&"pick", &"ult", &"clash", &"light1", &"light2", &"heavy1", &"heavy2",
 	&"hurt_light", &"hurt_heavy", &"win", &"ko",
 ]
 
@@ -236,13 +237,24 @@ func play_pick_voice(champion_id: StringName) -> void:
 
 	if ann_stream != null:
 		_announcer_player.stream = ann_stream
-		_announcer_player.volume_db = 2.0
+		_announcer_player.volume_db = 2.5
 		_announcer_player.play()
 		if pick_stream != null:
-			var delay_s := maxf(0.45, ann_stream.get_length() - 0.12)
-			_play_pick_after_delay(my_serial, pick_stream, delay_s)
+			_play_pick_after_announcer(my_serial, pick_stream)
 	elif pick_stream != null:
-		_play_pick_after_delay(my_serial, pick_stream, 0.16)
+		_play_pick_after_delay(my_serial, pick_stream, 0.18)
+
+
+func _play_pick_after_announcer(serial: int, stream: AudioStream) -> void:
+	await _announcer_player.finished
+	if serial != _pick_serial or _pick_player == null:
+		return
+	await get_tree().create_timer(0.06).timeout
+	if serial != _pick_serial or _pick_player == null:
+		return
+	_pick_player.stream = stream
+	_pick_player.volume_db = 2.0
+	_pick_player.play()
 
 
 func _play_pick_after_delay(serial: int, stream: AudioStream, delay_s: float) -> void:

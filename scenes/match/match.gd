@@ -324,6 +324,9 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 		camera_rig.punch_zoom(0.32)
 		hud.play_dual_ultimate_cutin(fighter1, fighter2)
 		AudioManager.play_sfx(&"sfx_ult_clash", 1.0)
+		fighter.play_clash_voice(3.2)
+		if other_f != null:
+			_trigger_delayed_clash_voice(other_f, 0.22)
 		var mid := (fighter1.sim_pos + fighter2.sim_pos) * 0.5 + Vector2(0, -110)
 		CombatVfx.spawn_impact_frame(effects, mid, Color(1.0, 0.88, 0.34), 0.11)
 		_showdown_impact_cd = 10
@@ -343,6 +346,12 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 	camera_rig.add_shake(0.68)
 	hud.flash_screen(fighter.data.accent_color, 0.24)
 	hud.play_ultimate_cutin(fighter)
+
+
+func _trigger_delayed_clash_voice(f: Fighter, delay_s: float) -> void:
+	await get_tree().create_timer(delay_s).timeout
+	if is_instance_valid(f) and round_manager.phase == RoundManager.Phase.LIVE:
+		f.play_clash_voice(3.0)
 
 
 func _on_round_ended(_winner: int, reason: StringName) -> void:
@@ -659,7 +668,7 @@ func _play_champion_power_sfx(id: StringName, is_ultimate: bool) -> void:
 		# Legion's March: hobnailed legion stomping in step (royal fanfare already sounded at ignition).
 		&"julius_caesar":
 			if AudioManager.get_sfx_stream(&"sfx_caesar_march") != null:
-				AudioManager.play_sfx(&"sfx_caesar_march", 1.5 if is_ultimate else -7.0, pitch)
+				AudioManager.play_sfx(&"sfx_caesar_march", 4.5 if is_ultimate else -3.5, pitch)
 			else:
 				AudioManager.play_sfx(&"sfx_phalanx_spears", vol, pitch)
 		&"musashi": AudioManager.play_sfx(&"sfx_sword_storm", vol, pitch)

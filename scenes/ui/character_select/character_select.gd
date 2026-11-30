@@ -779,7 +779,7 @@ func _lock(i: int) -> void:
 	_refresh(false)
 	if GameState.is_single_pick_mode():
 		_starting = true
-		await get_tree().create_timer(1.15).timeout
+		await get_tree().create_timer(2.20).timeout
 		warrior_selected.emit(1, _cards[_cursor[0]].warrior)
 	elif _locked[0] and _locked[1]:
 		_starting = true

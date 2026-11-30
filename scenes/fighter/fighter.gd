@@ -3008,6 +3008,8 @@ func _spawn_spark(attacker: Fighter, move_name: StringName, blocked: bool, is_pa
 
 func _swing_sound_for(is_heavy: bool) -> StringName:
 	if data != null:
+		if data.id == &"thor":
+			return &"whoosh_hammer"
 		if data.id in BLADE_CHAMPIONS:
 			return &"whoosh_blade"
 		if data.id in HEAVY_WEAPON_CHAMPIONS:
@@ -3082,6 +3084,15 @@ func _play_champion_voice(kind: StringName, jitter: float = 0.0, vol_db: float =
 	if AudioManager.get_sfx_stream(key) != null:
 		_play_voice(key, jitter, vol_db)
 	return true
+
+
+## Plays this champion's dedicated Ultimate Clash Overdrive voice line (interrupting any normal ult line).
+func play_clash_voice(vol_db: float = 3.2) -> void:
+	if data == null:
+		return
+	if not _play_champion_voice(&"clash", 0.0, vol_db):
+		if not _play_champion_voice(&"ult", 0.0, vol_db):
+			_play_voice(&"voice_ult_god" if data.is_boss else &"voice_ult_mortal", 0.0, vol_db - 1.0)
 
 
 func _play_attack_voice(is_heavy: bool) -> void:
