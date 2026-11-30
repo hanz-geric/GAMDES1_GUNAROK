@@ -99,6 +99,7 @@ const DYNAMIC_SFX_PATHS := {
 	&"sfx_ignite_anubis": "res://assets/audio/sfx/sfx_ignite_anubis.wav",
 	&"sfx_kei_blast": "res://assets/audio/sfx/sfx_kei_blast.wav",
 	&"sfx_kei_mega_boom": "res://assets/audio/sfx/sfx_kei_mega_boom.wav",
+	&"sfx_kei_monster_roar": "res://assets/audio/sfx/sfx_kei_monster_roar.wav",
 }
 
 ## Every champion has their OWN distinct voice pack (assets/audio/voice/<id>_<kind>.wav)

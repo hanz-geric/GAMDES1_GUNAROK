@@ -2031,7 +2031,8 @@ func _on_kei_finisher_triggered(attacker: Fighter) -> void:
 	camera_rig.add_shake(2.10 if is_clash else 1.65)
 	camera_rig.punch_zoom(0.38)
 	hud.flash_screen(Color(1.0, 0.46, 0.04), 0.36)
-	AudioManager.play_sfx(&"sfx_kei_mega_boom", 4.5, 0.88 if is_clash else 0.96)
+	AudioManager.play_sfx(&"sfx_kei_mega_boom", 5.5, 0.86 if is_clash else 0.94)
+	AudioManager.play_sfx(&"sfx_kei_monster_roar", 3.5, 0.90)
 	AudioManager.play_sfx(&"sfx_ult_clash", 2.6, 0.86)
 	hitstop_frames = maxi(hitstop_frames, 14)
 

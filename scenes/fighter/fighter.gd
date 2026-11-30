@@ -3614,6 +3614,8 @@ func _start_kei_monster() -> void:
 	kei_transform_frames = 18  # 0.30s transformation sprite sequence before full Monster swap
 	kei_monster_smoke_cd = 0
 	kei_finisher_lockout = 20  # 0.33s buffer so transforming never double-fires finisher
+	AudioManager.play_sfx(&"sfx_kei_mega_boom", 4.0, 0.96)
+	AudioManager.play_sfx(&"sfx_ult_clash", 2.0, 0.92)
 	if sprite != null:
 		if sprite.sprite_frames != null and sprite.sprite_frames.has_animation(&"transform"):
 			sprite.play(&"transform")
@@ -3627,6 +3629,8 @@ func _start_kei_monster() -> void:
 
 func _finish_kei_transform_swap() -> void:
 	scale = Vector2(1.42, 1.42)
+	AudioManager.play_sfx(&"sfx_kei_monster_roar", 4.5, 0.96)
+	AudioManager.play_sfx(&"sfx_kei_blast", 3.0, 0.82)
 	if sprite != null:
 		var m_frames := load("res://assets/sprites/champions/dev_kei/dev_kei_monster_frames.tres") as SpriteFrames
 		if m_frames != null:
