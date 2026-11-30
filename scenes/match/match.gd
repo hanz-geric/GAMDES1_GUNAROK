@@ -264,8 +264,8 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 	# Champion-specific pre-strike Ultimate ignition cinematics (grounded, crisp, zero neon clutter!)
 	match fighter.data.id:
 		&"simo_hayha":
-			# Calm, mechanical: bolt racked, scope locked.  He never raises his voice.
-			AudioManager.play_sfx(&"sfx_simo_aim", -3.0)
+			# Calm, mechanical: bolt racked, scope locked. He never raises his voice.
+			AudioManager.play_sfx(&"sfx_simo_aim", -2.5)
 			if fighter.opponent != null:
 				var muzzle := fighter.sim_pos + Vector2(float(fighter.facing) * 86.0, -108.0)
 				var target := fighter.opponent.sim_pos + Vector2(0, -108.0)
@@ -273,20 +273,33 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 				CombatVfx.spawn_sniper_reticle(effects, target, Color(1.0, 0.22, 0.22), 0.72)
 		&"julius_caesar":
 			# Royal brass call to arms as the Legion forms up.
-			AudioManager.play_sfx(&"sfx_caesar_royal", -5.0)
+			AudioManager.play_sfx(&"sfx_caesar_royal", -3.5)
 		&"zeus":
-			AudioManager.play_sfx(&"sfx_zeus_charge", -4.0)
+			AudioManager.play_sfx(&"sfx_zeus_charge", -3.0)
 			CombatVfx.spawn_lightning_arc(effects, fighter.sim_pos + Vector2(0, -145), fighter.sim_pos + Vector2(-40, -560), Color(1.0, 0.94, 0.42), 0.48, 7.0, 2)
 		&"leonidas":
+			AudioManager.play_sfx(&"sfx_ignite_leonidas", -3.0)
 			# Subtle golden bronze aura pulse during ignition (individual spears launch AFTER cut-in!)
 			CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -102), Color(1.0, 0.80, 0.28), 165.0, 0.36, 0.35, 8.0)
 		&"ragnar":
+			AudioManager.play_sfx(&"sfx_ignite_ragnar", -3.0)
 			CombatVfx.spawn_dust_puff(effects, fighter.sim_pos, fighter.facing, 12)
+		&"musashi":
+			AudioManager.play_sfx(&"sfx_ignite_musashi", -3.0)
+		&"lapu_lapu":
+			AudioManager.play_sfx(&"sfx_ignite_lapu_lapu", -3.0)
+		&"crazy_horse":
+			AudioManager.play_sfx(&"sfx_ignite_crazy_horse", -3.0)
+		&"nai_khanom_tom":
+			AudioManager.play_sfx(&"sfx_ignite_nai", -2.5)
 		&"thor":
+			AudioManager.play_sfx(&"sfx_ignite_thor", -2.5)
 			CombatVfx.spawn_lightning_arc(effects, fighter.sim_pos + Vector2(0, -140), fighter.sim_pos + Vector2(-35, -560), Color(0.52, 0.88, 1.0), 0.46, 7.0, 2)
 		&"susanoo":
+			AudioManager.play_sfx(&"sfx_ignite_susanoo", -2.5)
 			CombatVfx.spawn_slash_arc(effects, fighter.sim_pos + Vector2(0, -100), fighter.facing, Color(0.45, 0.84, 1.0), 135.0, -1.4, 1.4, 14.0, 0.28)
 		&"anubis":
+			AudioManager.play_sfx(&"sfx_ignite_anubis", -2.5)
 			if fighter.opponent != null:
 				_spawn_visual("res://assets/sprites/fx/anubis_scale_glyph_frames.tres", fighter.opponent.sim_pos + Vector2(0, -210), fighter.facing, 1.75, 34, true)
 
@@ -674,9 +687,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	var dir := float(attacker.facing)
 	var hand_pos := attacker.sim_pos + Vector2(dir * 58.0, -104.0)
 	var floor_front := Vector2(attacker.sim_pos.x + dir * 74.0, Balance.FLOOR_Y)
-	# Fire signature animal/power SFX ONLY on the big signature skills (not back-evade, sweeps, or air pokes!)
+	# Fire signature animal/power SFX on signature skills (full weight on ground/forward, lighter on back/air/low)
 	if move_name == &"skill_ground" or move_name == &"skill_forward":
 		_play_champion_power_sfx(id, false)
+	elif move_name == &"skill_back" or move_name == &"skill_air" or move_name == &"skill_low":
+		if id != &"simo_hayha" and id != &"zeus" and id != &"thor":
+			_play_champion_power_sfx(id, false)
 
 	# ==================== SIMO BOLT-ACTION RIFLE HEAVY & EVASIVE SNIPE ====================
 	if id == &"simo_hayha" and (move_name == &"heavy" or move_name == &"forward_heavy"):

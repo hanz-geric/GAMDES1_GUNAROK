@@ -1,5 +1,6 @@
 extends Node
-## Autoload: music, interface, combat foley, and character voice SFX.
+## Autoload: music, interface, combat foley, Tekken-style character select announcer,
+## and per-champion character voice SFX.
 ## Supports instant playback of newly generated WAV files via raw PCM AudioStreamWAV
 ## fallback even before Godot finishes importing them!
 
@@ -73,6 +74,8 @@ const DYNAMIC_SFX_PATHS := {
 	&"sfx_ult_clash": "res://assets/audio/sfx/sfx_ult_clash.wav",
 	&"sfx_tag_switch": "res://assets/audio/sfx/sfx_tag_switch.wav",
 	&"sfx_tekken_slowmo": "res://assets/audio/sfx/sfx_tekken_slowmo.wav",
+	# Tekken-style character select lock-in sting
+	&"sfx_select_sting": "res://assets/audio/sfx/sfx_select_sting.wav",
 	# Ultimate signature sounds that match each fighter's ultimate + personality
 	&"sfx_caesar_march": "res://assets/audio/sfx/sfx_caesar_march.wav",
 	&"sfx_caesar_royal": "res://assets/audio/sfx/sfx_caesar_royal.wav",
@@ -81,10 +84,20 @@ const DYNAMIC_SFX_PATHS := {
 	&"sfx_zeus_storm": "res://assets/audio/sfx/sfx_zeus_storm.wav",
 	&"sfx_simo_aim": "res://assets/audio/sfx/sfx_simo_aim.wav",
 	&"sfx_simo_shot": "res://assets/audio/sfx/sfx_simo_shot.wav",
+	# Bespoke Ultimate cut-in ignition SFX for all remaining champions & bosses
+	&"sfx_ignite_nai": "res://assets/audio/sfx/sfx_ignite_nai.wav",
+	&"sfx_ignite_crazy_horse": "res://assets/audio/sfx/sfx_ignite_crazy_horse.wav",
+	&"sfx_ignite_leonidas": "res://assets/audio/sfx/sfx_ignite_leonidas.wav",
+	&"sfx_ignite_ragnar": "res://assets/audio/sfx/sfx_ignite_ragnar.wav",
+	&"sfx_ignite_musashi": "res://assets/audio/sfx/sfx_ignite_musashi.wav",
+	&"sfx_ignite_lapu_lapu": "res://assets/audio/sfx/sfx_ignite_lapu_lapu.wav",
+	&"sfx_ignite_thor": "res://assets/audio/sfx/sfx_ignite_thor.wav",
+	&"sfx_ignite_susanoo": "res://assets/audio/sfx/sfx_ignite_susanoo.wav",
+	&"sfx_ignite_anubis": "res://assets/audio/sfx/sfx_ignite_anubis.wav",
 }
 
-## Every champion has their OWN voice actor + lines (assets/audio/voice/<id>_<kind>.wav).
-## Cached as "v_<id>_<kind>".  See tools/voice_spec.py for who says what.
+## Every champion has their OWN distinct voice pack (assets/audio/voice/<id>_<kind>.wav)
+## and optional Tekken-style announcer callout (assets/audio/announcer/announcer_<id>.wav).
 const CHAMPION_IDS := [
 	&"zeus", &"anubis", &"thor", &"ragnar", &"leonidas", &"susanoo", &"musashi",
 	&"simo_hayha", &"julius_caesar", &"crazy_horse", &"lapu_lapu", &"nai_khanom_tom",
@@ -94,7 +107,7 @@ const VOICE_KINDS := [
 	&"hurt_light", &"hurt_heavy", &"win", &"ko",
 ]
 
-const SFX_VOICES := 12
+const SFX_VOICES := 14
 
 var _sfx_cache: Dictionary = {}
 var _music_player: AudioStreamPlayer
@@ -102,7 +115,9 @@ var _sfx_players: Array[AudioStreamPlayer] = []
 var _next_voice := 0
 var _music_key: StringName = &""
 var _voiced: Dictionary = {}
+var _announcer_player: AudioStreamPlayer
 var _pick_player: AudioStreamPlayer
+var _pick_serial := 0
 
 
 func _ready() -> void:
@@ -120,6 +135,10 @@ func _ready() -> void:
 			if vstream != null:
 				_sfx_cache[vkey] = vstream
 				_voiced[cid] = true
+		var ann_key := StringName("ann_%s" % cid)
+		var ann_stream := _load_wav_safe("res://assets/audio/announcer/announcer_%s.wav" % cid)
+		if ann_stream != null:
+			_sfx_cache[ann_key] = ann_stream
 
 	_music_player = AudioStreamPlayer.new()
 	_music_player.name = "MusicPlayer"
@@ -146,7 +165,7 @@ func _load_wav_safe(res_path: String) -> AudioStream:
 		return null
 	var pos := 12
 	var channels := 1
-	var mix_rate := 22050
+	var mix_rate := 44100
 	var bits := 16
 	var pcm := PackedByteArray()
 	while pos + 8 <= bytes.size():
@@ -176,7 +195,7 @@ func get_sfx_stream(key: StringName) -> AudioStream:
 	return _sfx_cache.get(key, null) as AudioStream
 
 
-## True when this champion has their own recorded voice set.
+## True when this champion has their own voice set.
 func has_champion_voice(champion_id: StringName) -> bool:
 	return _voiced.has(champion_id)
 
@@ -185,15 +204,51 @@ func champion_voice_key(champion_id: StringName, kind: StringName) -> StringName
 	return StringName("v_%s_%s" % [champion_id, kind])
 
 
-## Character-select "picked!" line.  Cuts off the previous pick line so quick re-picks don't pile up.
+func announcer_voice_key(champion_id: StringName) -> StringName:
+	return StringName("ann_%s" % champion_id)
+
+
+## Tekken-style Character Select sequence:
+## 1) Plays dramatic lock-in sting + Tekken-style announcer calling out the warrior's name
+##    (assets/audio/announcer/announcer_<id>.wav if generated).
+## 2) Immediately chains into the warrior's own select battle-cry / pick line (v_<id>_pick).
+## Cuts off any previous pick sequence cleanly on rapid re-picks.
 func play_pick_voice(champion_id: StringName) -> void:
-	var stream := get_sfx_stream(champion_voice_key(champion_id, &"pick"))
-	if stream == null:
-		return
+	_pick_serial += 1
+	var my_serial := _pick_serial
+	if _announcer_player == null:
+		_announcer_player = AudioStreamPlayer.new()
+		_announcer_player.name = "AnnouncerPlayer"
+		add_child(_announcer_player)
 	if _pick_player == null:
 		_pick_player = AudioStreamPlayer.new()
 		_pick_player.name = "PickVoicePlayer"
 		add_child(_pick_player)
+
+	_announcer_player.stop()
+	_pick_player.stop()
+
+	# Dramatic Tekken-style lock-in hit sting
+	play_sfx(&"sfx_select_sting", -2.5, 1.0)
+
+	var ann_stream := get_sfx_stream(announcer_voice_key(champion_id))
+	var pick_stream := get_sfx_stream(champion_voice_key(champion_id, &"pick"))
+
+	if ann_stream != null:
+		_announcer_player.stream = ann_stream
+		_announcer_player.volume_db = 2.0
+		_announcer_player.play()
+		if pick_stream != null:
+			var delay_s := maxf(0.45, ann_stream.get_length() - 0.12)
+			_play_pick_after_delay(my_serial, pick_stream, delay_s)
+	elif pick_stream != null:
+		_play_pick_after_delay(my_serial, pick_stream, 0.16)
+
+
+func _play_pick_after_delay(serial: int, stream: AudioStream, delay_s: float) -> void:
+	await get_tree().create_timer(delay_s).timeout
+	if serial != _pick_serial or _pick_player == null:
+		return
 	_pick_player.stream = stream
 	_pick_player.volume_db = 1.5
 	_pick_player.play()
