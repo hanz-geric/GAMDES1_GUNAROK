@@ -3,7 +3,7 @@ Gunarok Windows Dual-Keyboard Bridge (Zero-Install, Zero-Driver!)
 Uses built-in Windows User32 Raw Input API (RegisterRawInputDevices + RIDEV_INPUTSINK)
 to separate two physical keyboards by hardware handle (hDevice) so BOTH Player 1
 (built-in or external) and Player 2 (external) can play simultaneously using:
-  WASD = Move/Jump/Crouch | F = Light | G = Heavy | H = Seize | J = Block | T = Ultimate | Q/E = 3v3 Tag
+  WASD = Move/Jump/Crouch | U = Light | I = Heavy | O = Seize | P = Block | 0 = Ultimate | Q/E = 3v3 Tag
 
 Streams 10-byte UDP packets ("GK2K" + p1Mask + p2Mask + flags) to 127.0.0.1:47291.
 Compatible with Windows PowerShell 5.1 (built into every Windows 10/11 PC) and PowerShell 7+.
@@ -27,17 +27,18 @@ public class GunarokDualKeyboardBridge : NativeWindow
     private const uint RIDEV_INPUTSINK = 0x00000100;
     private const ushort RI_KEY_BREAK = 0x0001;
 
-    // Virtual key codes for WASD + F G H J T + Q E + F9 (re-pair)
+    // Virtual key codes for WASD + U I O P 0 + Q E + F9 (re-pair)
     private const ushort VK_A = 0x41;
     private const ushort VK_D = 0x44;
     private const ushort VK_E = 0x45;
-    private const ushort VK_F = 0x46;
-    private const ushort VK_G = 0x47;
-    private const ushort VK_H = 0x48;
-    private const ushort VK_J = 0x4A;
+    private const ushort VK_U = 0x55;
+    private const ushort VK_I = 0x49;
+    private const ushort VK_O = 0x4F;
+    private const ushort VK_P = 0x50;
     private const ushort VK_Q = 0x51;
     private const ushort VK_S = 0x53;
-    private const ushort VK_T = 0x54;
+    private const ushort VK_0 = 0x30;
+    private const ushort VK_NUMPAD0 = 0x60;
     private const ushort VK_W = 0x57;
     private const ushort VK_F9 = 0x78;
 
@@ -168,7 +169,7 @@ public class GunarokDualKeyboardBridge : NativeWindow
     private void PrintPrompt()
     {
         Console.WriteLine("================================================================");
-        Console.WriteLine("  GUNAROK  -  WINDOWS DUAL-KEYBOARD BRIDGE (WASD + FGHT)");
+        Console.WriteLine("  GUNAROK  -  WINDOWS DUAL-KEYBOARD BRIDGE (WASD + UIOP + 0)");
         Console.WriteLine("  Zero drivers required! Keep this window open while playing.");
         Console.WriteLine("================================================================");
         Console.WriteLine("");
@@ -314,7 +315,7 @@ public class GunarokDualKeyboardBridge : NativeWindow
                     Console.WriteLine("");
                     Console.WriteLine("================================================================");
                     Console.WriteLine("  DUAL KEYBOARD ACTIVE! Launch or switch to GUNAROK now!");
-                    Console.WriteLine("  BOTH P1 & P2: WASD = Move | F = Light | G = Heavy | H = Seize");
+                    Console.WriteLine("  BOTH P1 & P2: WASD = Move | U = Light | I = Heavy | O = Seize");
                     Console.WriteLine("                J = Block   | T = Ultimate | Q / E = 3v3 Tag");
                     Console.WriteLine("  Press F9 anytime to swap/re-pair keyboards. Close window to stop.");
                     Console.WriteLine("================================================================");
@@ -358,11 +359,11 @@ public class GunarokDualKeyboardBridge : NativeWindow
             case VK_D: bit = BIT_RIGHT; break;
             case VK_W: bit = BIT_JUMP; break;
             case VK_S: bit = BIT_CROUCH; break;
-            case VK_F: bit = BIT_LIGHT; break;
-            case VK_G: bit = BIT_HEAVY; break;
-            case VK_H: bit = BIT_SEIZE; break;
-            case VK_J: bit = BIT_BLOCK; break;
-            case VK_T: bit = BIT_ULTIMATE; break;
+            case VK_U: bit = BIT_LIGHT; break;
+            case VK_I: bit = BIT_HEAVY; break;
+            case VK_O: bit = BIT_SEIZE; break;
+            case VK_P: bit = BIT_BLOCK; break;
+            case VK_0: case VK_NUMPAD0: bit = BIT_ULTIMATE; break;
             case VK_Q:
                 qDown = pressed;
                 if (qDown || eDown) mask |= BIT_TAG;

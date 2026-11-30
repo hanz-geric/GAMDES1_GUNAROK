@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="WarriorData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/warrior_data.gd" id="1_warrior"]
+
+[resource]
+script = ExtResource("1_warrior")
+id = &"dev_jenny"
+display_name = "Jenny"
+homeland = "Dev Court"
+era = "Secret Dev Roster"
+special_name = "Skyfall Shuttle Storm"
+damage_rating = 5
+reach_rating = 4
+speed_rating = 5
+max_health = 280
+is_boss = false
+is_dev = true
+special_reach_bonus = 150.0
+weapon = &"fists"
+headgear = &"none"
+skin_color = Color(0.88, 0.72, 0.58, 1)
+hair_color = Color(0.10, 0.08, 0.12, 1)
+primary_color = Color(0.18, 0.78, 0.96, 1)
+secondary_color = Color(0.95, 0.97, 1.0, 1)
+alt_primary_color = Color(0.94, 0.34, 0.66, 1)
+alt_secondary_color = Color(0.95, 0.97, 1.0, 1)
+accent_color = Color(0.28, 0.92, 1.0, 1)
+bare_arms = true
+bare_torso = false
+bare_shins = true

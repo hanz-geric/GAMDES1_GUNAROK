@@ -97,6 +97,8 @@ const DYNAMIC_SFX_PATHS := {
 	&"sfx_ignite_thor": "res://assets/audio/sfx/sfx_ignite_thor.wav",
 	&"sfx_ignite_susanoo": "res://assets/audio/sfx/sfx_ignite_susanoo.wav",
 	&"sfx_ignite_anubis": "res://assets/audio/sfx/sfx_ignite_anubis.wav",
+	&"sfx_kei_blast": "res://assets/audio/sfx/sfx_kei_blast.wav",
+	&"sfx_kei_mega_boom": "res://assets/audio/sfx/sfx_kei_mega_boom.wav",
 }
 
 ## Every champion has their OWN distinct voice pack (assets/audio/voice/<id>_<kind>.wav)
@@ -303,11 +305,11 @@ func announcer_voice_key(champion_id: StringName) -> StringName:
 ## V15: lock-ins are QUEUED.  Before, the second player's lock-in stopped the first player's name call and replaced the
 ## first player's select line half-way (that was the "voice line gets cut" bug in 2-player select).  Now every
 ## sequence plays to the end, one after the other; if more than PICK_QUEUE_MAX are waiting the oldest waiting one is dropped.
-func play_pick_voice(champion_id: StringName, replace_current: bool = false) -> void:
+func play_pick_voice(champion_id: StringName, replace_current: bool = true) -> void:
 	_ensure_pick_players()
 	play_sfx(&"sfx_select_sting", -2.5, 1.0)  # lock-in hit (separate player: it never cuts a voice)
 	if replace_current:
-		stop_pick_voice()  # cut previous pick voice immediately with zero queuing (e.g. 3v3 Tag Team)
+		stop_pick_voice()  # end previous name announce/voice immediately when another character is selected
 	_pick_queue.append(champion_id)
 	while _pick_queue.size() > PICK_QUEUE_MAX:
 		_pick_queue.pop_front()

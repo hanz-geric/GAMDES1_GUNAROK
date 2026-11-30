@@ -160,6 +160,8 @@ func _wire_signals() -> void:
 		fighter.rush_canceled.connect(_on_rush_canceled)
 		fighter.move_executed.connect(hud.show_move_name)
 		fighter.ultimate_triggered.connect(_on_ultimate_triggered)
+		fighter.kei_finisher_triggered.connect(_on_kei_finisher_triggered)
+		fighter.kharl_chain_shot.connect(_on_kharl_chain_shot)
 		fighter.ultimate_interrupted.connect(_on_ultimate_interrupted)
 		fighter.attack_active_started.connect(_on_attack_active_started)
 		round_manager.round_started.connect(fighter._on_round_started)
@@ -778,6 +780,79 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			CombatVfx.spawn_slash_arc(effects, hand_pos + Vector2(0, -18), attacker.facing, col, 112.0, 0.95, -1.45, 18.0, 0.22)
 		return
 
+	# ==================== SECRET DEV CHARACTER SIGNATURE SKILLS ====================
+	if id == &"dev_hans" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
+		attacker.hans_pump_stacks = mini(5, attacker.hans_pump_stacks + 1)
+		attacker.hans_pump_decay = 300
+		var pump_dmg := (18.0 if move_name != &"skill_forward" else 24.0) * (1.0 + 0.06 * float(attacker.hans_pump_stacks))
+		var tx := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0)
+		CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -110), Color(1.0, 0.84, 0.24), 175.0, 0.28, 1.0, 12.0)
+		_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
+			"res://assets/sprites/fx/zeus_ground_electricity_frames.tres",
+			clampf(tx, 95.0, stage.arena_width - 95.0), pump_dmg, 8, move_name == &"skill_forward")
+		AudioManager.play_sfx(&"sfx_thor_mjolnir", -1.5, 1.08)
+		return
+
+	if id == &"dev_kharl" and move_name == &"skill_ground":
+		var spd := 980.0 * (1.0 + 0.10 * float(attacker.kharl_topspin_stacks))
+		_spawn_travel(attacker, "res://assets/sprites/fx/hit_spark_heavy_frames.tres",
+			hand_pos, Vector2(dir * spd, 0.0), Vector2(76, 76), 16.0, &"skill_ground",
+			{"scale": 1.35, "additive": true, "life_frames": 68, "tint": Color(1.0, 0.62, 0.18),
+				"trail_type": &"fire", "trail_color": Color(1.0, 0.52, 0.14)})
+		AudioManager.play_sfx(&"hit_light", 1.5, 1.45)
+		return
+
+	if id == &"dev_kharl" and move_name == &"skill_forward":
+		if attacker.opponent != null and absf(attacker.opponent.sim_pos.x - attacker.sim_pos.x) <= 680.0:
+			CombatVfx.spawn_radial_burst(effects, hand_pos, Color(1.0, 0.56, 0.14), 14, 420.0, 0.22)
+			attacker.start_kharl_chain(attacker.opponent)
+			_on_kharl_chain_shot(attacker, 1)
+		else:
+			_spawn_travel(attacker, "res://assets/sprites/fx/hit_spark_heavy_frames.tres",
+				hand_pos, Vector2(dir * 960.0, 0.0), Vector2(82, 82), 14.0, &"skill_forward",
+				{"scale": 1.35, "additive": true, "life_frames": 56, "tint": Color(1.0, 0.72, 0.20)})
+		return
+
+	if id == &"dev_jenny" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
+		var vel := Vector2(dir * 1040.0, 0.0)
+		if move_name == &"skill_air":
+			vel = Vector2(dir * 920.0, 620.0)
+		elif move_name == &"skill_back":
+			vel = Vector2(dir * 260.0, -140.0)
+		_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
+			hand_pos, vel, Vector2(98, 56), 17.5, move_name,
+			{"scale": 1.45, "additive": true, "life_frames": 64, "launcher": move_name == &"skill_low",
+				"launch_vel": Vector2(110.0, -960.0), "tint": Color(0.30, 0.94, 1.0),
+				"trail_type": &"frost", "trail_color": Color(0.35, 0.94, 1.0)})
+		AudioManager.play_sfx(&"whoosh_special", 1.0, 1.32)
+		return
+
+	if id == &"dev_kei" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
+		var m_sc := 2.55 if attacker.kei_monster_frames > 0 else 1.65
+		var dmg := 24.0 if attacker.kei_monster_frames > 0 else 16.5
+		if move_name == &"skill_forward":
+			attacker.sim_vel.x = dir * (820.0 if attacker.kei_monster_frames > 0 else 660.0)
+		elif move_name == &"skill_back":
+			attacker.sim_vel.x = -dir * 580.0
+		_spawn_travel(attacker, "res://assets/sprites/fx/kei_explosion_frames.tres",
+			hand_pos, Vector2(dir * 780.0, 0.0), Vector2(150, 150) * (1.35 if attacker.kei_monster_frames > 0 else 1.0),
+			dmg, move_name,
+			{"scale": m_sc, "additive": false, "life_frames": 32, "launcher": true,
+				"launch_vel": Vector2(dir * 320.0, -880.0), "tint": Color.WHITE,
+				"trail_type": &"fire", "trail_color": Color(1.0, 0.46, 0.10), "impact_shatter": true})
+		AudioManager.play_sfx(&"sfx_kei_blast", 1.5, 1.0 if attacker.kei_monster_frames == 0 else 0.85)
+		return
+
+	if id == &"dev_king" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
+		if move_name == &"skill_forward":
+			attacker.sim_vel.x = dir * 640.0
+		elif move_name == &"skill_back":
+			attacker.evade_invuln_frames = maxi(attacker.evade_invuln_frames, 14)
+		CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 26.0, 0), Color(1.0, 0.22, 0.20), 145.0, 0.22, 1.0, 10.0)
+		CombatVfx.spawn_radial_burst(effects, hand_pos + Vector2(dir * 26.0, 0), Color(1.0, 0.28, 0.22), 18, 480.0, 0.22)
+		AudioManager.play_sfx(&"hit_heavy", 1.0, 1.12)
+		return
+
 	# ==================== FORWARD SKILLS (Forward + F+G: Blitz / Breaker / Vault!) ====================
 	if move_name == &"skill_forward":
 		match id:
@@ -1286,6 +1361,71 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 						"trail_type": &"dust", "trail_color": Color(0.96, 0.88, 0.62),
 						"impact_shatter": is_finisher})
 
+		&"dev_king":
+			attacker.hitbox.deactivate()
+			attacker.sim_vel.x = dir * 640.0
+			for i in 10:
+				var is_end := (i == 9)
+				var sy := -116.0 + float(i % 3) * 18.0
+				_spawn_travel(attacker, "res://assets/sprites/fx/hit_spark_heavy_frames.tres",
+					attacker.sim_pos + Vector2(dir * 48.0, sy), Vector2(dir * 420.0, 0.0),
+					Vector2(170, 150) if not is_end else Vector2(230, 200),
+					6.0 if not is_end else 22.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(52.0, sy),
+						"scale": 1.65 if not is_end else 2.85, "delay_frames": i * 3, "life_frames": 18,
+						"knockdown": is_end, "hitstun": 28, "tint": Color(1.0, 0.22, 0.20),
+						"trail_type": &"fire", "trail_color": Color(1.0, 0.24, 0.20), "impact_shatter": is_end})
+
+		&"dev_kharl":
+			attacker.hitbox.deactivate()
+			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(-dir * 20.0, -100.0), Color(1.0, 0.42, 0.08), 260.0, 0.55, 1.0, 18.0)
+			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(-dir * 20.0, -100.0), Color(1.0, 0.54, 0.12), 32, 580.0, 0.50)
+			for i in 12:
+				var is_end := (i == 11)
+				var sy := -128.0 + float(i % 4) * 20.0
+				_spawn_travel(attacker, "res://assets/sprites/fx/hit_spark_heavy_frames.tres",
+					attacker.sim_pos + Vector2(dir * 52.0, sy), Vector2(dir * (1080.0 + float(i) * 30.0), 0.0),
+					Vector2(105, 95) if not is_end else Vector2(210, 180),
+					5.5 if not is_end else 18.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+						"scale": 1.55 if not is_end else 2.95, "delay_frames": i * 3, "life_frames": 68,
+						"knockdown": is_end, "hitstun": 28, "tint": Color(1.0, 0.48, 0.12),
+						"trail_type": &"fire", "trail_color": Color(1.0, 0.42, 0.08), "impact_shatter": is_end})
+
+		&"dev_jenny":
+			attacker.hitbox.deactivate()
+			attacker.sim_vel.y = -320.0
+			attacker.grounded = false
+			var tx := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 260.0)
+			for i in 6:
+				var off_x := (float(i) - 2.5) * 65.0
+				_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
+					"res://assets/sprites/fx/zeus_ground_electricity_frames.tres",
+					clampf(tx + off_x, 95.0, stage.arena_width - 95.0), 11.0 if i < 5 else 24.0, 4 + i * 5, i == 5)
+
+		&"dev_hans":
+			attacker.hitbox.deactivate()
+			var tx := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 260.0)
+			for i in 5:
+				_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
+					"res://assets/sprites/fx/zeus_ground_electricity_frames.tres",
+					clampf(tx, 95.0, stage.arena_width - 95.0), 14.0 if i < 4 else 28.0, 4 + i * 8, i == 4)
+
+		&"dev_kei":
+			attacker.hitbox.deactivate()
+			if ultimate_showdown_frames > 0:
+				for i in 6:
+					var is_end := (i == 5)
+					_spawn_travel(attacker, "res://assets/sprites/fx/kei_explosion_frames.tres",
+						attacker.sim_pos + Vector2(dir * (60.0 + float(i) * 45.0), -104.0),
+						Vector2(dir * 980.0, 0.0), Vector2(210, 195), 14.0 if not is_end else 22.0, &"ultimate",
+						{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+							"scale": 2.65 if not is_end else 3.4, "delay_frames": i * 4, "life_frames": 64,
+							"knockdown": is_end, "launcher": true, "launch_vel": Vector2(dir * 380.0, -980.0),
+							"tint": Color(1.0, 0.44, 0.08), "trail_type": &"fire", "trail_color": Color(1.0, 0.44, 0.08),
+							"impact_shatter": true})
+
 		_:
 			# NAI KHANOM TOM (Ten Champions Flurry — advancing Muay Boran blitz -> Blazing Golden Tiger Roar!):
 			# Keeps Nai's sprite silhouette clean on quick flurry punches, then unleashes the roaring Tiger cleanly ahead!
@@ -1745,3 +1885,49 @@ class TrainingDummyInput extends InputSource:
 				return cpu_brain.sample_bits() if cpu_brain != null else 0
 			_: # STAND
 				return 0
+
+
+# =========================================================================
+# SECRET DEV CHARACTER CALLBACKS (Kei 2nd-Press Mega-Explosion & Kharl QTE Chain)
+# =========================================================================
+
+func _on_kei_finisher_triggered(attacker: Fighter) -> void:
+	if round_manager.phase != RoundManager.Phase.LIVE:
+		return
+	var dir := float(attacker.facing)
+	var is_clash := ultimate_showdown_frames > 0
+	var blast_scale := 4.8 if is_clash else 3.4
+	var blast_box := Vector2(640, 420) if is_clash else Vector2(460, 320)
+	var blast_dmg := 78.0 if is_clash else 56.0
+	camera_rig.add_shake(1.65 if is_clash else 1.25)
+	camera_rig.punch_zoom(0.32)
+	hud.flash_screen(Color(1.0, 0.48, 0.08), 0.36)
+	AudioManager.play_sfx(&"sfx_kei_mega_boom", 3.5, 0.94 if is_clash else 1.0)
+	AudioManager.play_sfx(&"sfx_ult_clash", 2.0, 0.90)
+	var center := attacker.sim_pos + Vector2(dir * 140.0, -110.0)
+	CombatVfx.spawn_shockwave_ring(effects, center, Color(1.0, 0.42, 0.06), 420.0 if is_clash else 310.0, 0.55, 1.0, 20.0)
+	CombatVfx.spawn_radial_burst(effects, center, Color(1.0, 0.62, 0.14), 44, 820.0, 0.52)
+	CombatVfx.spawn_ground_shatter(effects, Vector2(center.x, Balance.FLOOR_Y), Color(1.0, 0.48, 0.08), 1.85)
+	_spawn_travel(attacker, "res://assets/sprites/fx/kei_explosion_frames.tres",
+		center, Vector2(dir * 420.0, 0.0), blast_box, blast_dmg, &"ultimate",
+		{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
+			"scale": blast_scale, "life_frames": 32, "knockdown": true,
+			"launcher": true, "launch_vel": Vector2(dir * 520.0, -1120.0),
+			"tint": Color(1.0, 0.44, 0.08), "trail_type": &"fire", "trail_color": Color(1.0, 0.44, 0.08),
+			"impact_shatter": true, "launch_pillar": true})
+
+
+func _on_kharl_chain_shot(attacker: Fighter, hits: int) -> void:
+	if attacker == null or attacker.opponent == null:
+		return
+	var dir := 1.0 if attacker.opponent.sim_pos.x >= attacker.sim_pos.x else -1.0
+	var start_pos := attacker.sim_pos + Vector2(dir * 54.0, -108.0)
+	var target_pos := attacker.opponent.sim_pos + Vector2(0.0, -104.0)
+	CombatVfx.spawn_sniper_beam(effects, start_pos, target_pos, Color(1.0, 0.72, 0.18), 0.14, 7.0)
+	CombatVfx.spawn_radial_burst(effects, target_pos, Color(1.0, 0.56, 0.14), 10, 320.0, 0.16)
+	AudioManager.play_sfx(&"hit_light", 1.5, minf(1.85, 1.25 + float(hits) * 0.04))
+	attacker.opponent.health = maxf(0.0, attacker.opponent.health - 8.5)
+	attacker.opponent.health_changed.emit(attacker.opponent, attacker.opponent.health)
+	camera_rig.add_shake(0.22)
+	if attacker.opponent.health <= 0.0:
+		attacker._end_kharl_chain(true)

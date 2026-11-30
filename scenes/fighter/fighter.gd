@@ -168,6 +168,21 @@ var _back_roll_active := false
 var _forward_roll_active := false
 var armor_active := false
 var clash_super_armor := false
+# Secret Dev Character runtime states:
+var kei_monster_frames := 0       # Kei 10-second (600f) Fiery Monster transformation timer
+var kei_monster_smoke_cd := 0
+var kei_finisher_lockout := 0
+var hans_pump_stacks := 0         # Hans Peak Pump passive (0..5 stacks)
+var hans_pump_decay := 0
+var kharl_topspin_stacks := 0     # Kharl Topspin Momentum passive (0..3)
+var kharl_chain_active := false   # Kharl Unlimited Rally QTE Chain state
+var kharl_chain_hits := 0
+var kharl_chain_prompt: StringName = &""
+var kharl_chain_timer := 0
+var kharl_chain_label: Label
+var chain_locked := false         # True on opponent while locked in Kharl's Unlimited Rally Chain!
+signal kei_finisher_triggered(fighter: Fighter)
+signal kharl_chain_shot(attacker: Fighter, hits: int)
 var evade_invuln_frames := 0
 var wakeup_invuln_frames := 0
 var corner_hits_taken := 0
@@ -339,6 +354,12 @@ func _reset_round_state() -> void:
 	_forward_roll_active = false
 	armor_active = false
 	clash_super_armor = false
+	_end_kei_monster()
+	hans_pump_stacks = 0
+	hans_pump_decay = 0
+	kharl_topspin_stacks = 0
+	_end_kharl_chain(false)
+	chain_locked = false
 	evade_invuln_frames = 0
 	wakeup_invuln_frames = 0
 	corner_hits_taken = 0
@@ -508,7 +529,8 @@ func _trigger_burst_escape() -> void:
 
 ## Allows simultaneous Dual Ultimates / Counter-Ultimates during an active cut-in!
 func can_counter_ultimate() -> bool:
-	if not input_enabled or meter < Balance.ULTIMATE_COST:
+	var kei_free_ult := (data != null and data.id == &"dev_kei" and kei_monster_frames > 0 and kei_finisher_lockout <= 0)
+	if not input_enabled or (meter < Balance.ULTIMATE_COST and not kei_free_ult):
 		return false
 	var s := state_machine.state
 	if s == StateMachine.State.ATTACK and attack_name == &"ultimate":
@@ -678,6 +700,17 @@ func capture_hitstop_input(bits: int) -> void:
 
 
 func step_tick(bits: int, sim_frame: int) -> void:
+	_step_dev_states()
+	if chain_locked:
+		# Locked in Kharl's Unlimited Rally Chain — cannot move or act until Kharl misses an input!
+		sim_vel = Vector2.ZERO
+		global_position = sim_pos
+		return
+	if kharl_chain_active:
+		_step_kharl_chain_input()
+		sim_vel.x = 0.0
+		global_position = sim_pos
+		return
 	if data == null:
 		return
 
@@ -1367,7 +1400,7 @@ func _can_use(attack: StringName) -> bool:
 	if not Balance.ATTACKS.has(attack):
 		return false
 	if attack == &"ultimate":
-		return meter >= Balance.ULTIMATE_COST
+		return (meter >= Balance.ULTIMATE_COST or (data != null and data.id == &"dev_kei" and kei_monster_frames > 0 and kei_finisher_lockout <= 0))
 	if Balance.SKILL_COOLDOWNS.has(attack):
 		return is_skill_ready(attack)
 	if not is_move_ready(attack):
@@ -1530,8 +1563,17 @@ func _start_attack(attack: StringName) -> void:
 		info.get("chip_ratio", Balance.CHIP_RATIO)
 	)
 
+	if attack == &"ultimate" and data != null and data.id == &"dev_kei" and kei_monster_frames > 0:
+		# Kei Second-Press Ultimate: unleash Cataclysmic Mega-Explosion Finisher & revert to human!
+		_end_kei_monster()
+		_play(&"whoosh_special")
+		_play_voice(&"voice_ult_god", 0.0, 1.0)
+		kei_finisher_triggered.emit(self)
+		return
 	if attack == &"ultimate":
 		meter = maxf(meter - Balance.ULTIMATE_COST, 0.0)
+		if data != null and data.id == &"dev_kei":
+			_start_kei_monster()
 		meter_changed.emit(self, meter)
 		_play(&"whoosh_special")
 		if not _play_champion_voice(&"ult", 0.0, -3.0) and not (data != null and data.id in SILENT_CHAMPIONS):
@@ -3114,7 +3156,6 @@ func _play_standin_voice(kind: StringName, vol_db: float) -> bool:
 func play_clash_voice(vol_db: float = -2.0) -> float:
 	if data == null:
 		return 0.0
-	# Ultimate Clash uses each champion's Character Selection / Victory voice line (&"pick").
 	if _play_standin_voice(&"pick", vol_db - 1.0):
 		return voice_line_seconds()
 	var key: StringName = &""
@@ -3124,7 +3165,6 @@ func play_clash_voice(vol_db: float = -2.0) -> float:
 			return 0.0
 		key = pick_key
 	else:
-		# Crazy Horse (and any champion without a dedicated spoken voice): shared select scream, pitched per champion.
 		key = &"voice_ult_god" if data.is_boss else &"voice_ult_mortal"
 		vol_db -= 1.0
 	_play_voice(key, 0.0, vol_db)
@@ -3319,7 +3359,7 @@ func sync_visuals() -> void:
 		progress = clampf(float(state_machine.frames_in_state) / float(Balance.GETUP_FRAMES), 0.0, 1.0)
 	elif pose == &"seize_throw":
 		progress = clampf(float(state_machine.frames_in_state) / float(Balance.SEIZE_THROW_FRAMES), 0.0, 1.0)
-	rig.set_pose(pose, progress, meter >= Balance.ULTIMATE_COST, block_lockout_frames > 0)
+	rig.set_pose(pose, progress, (meter >= Balance.ULTIMATE_COST or (data != null and data.id == &"dev_kei" and kei_monster_frames > 0)), block_lockout_frames > 0)
 
 	if sprite.visible and sprite.sprite_frames != null:
 		var anim := _resolve_sprite_anim(pose)
@@ -3371,7 +3411,7 @@ func sync_visuals() -> void:
 
 	# Restrained FighterAura & subtle rim highlight (never washes out pixel art in neon!)
 	var is_ult := state_machine.state == StateMachine.State.ATTACK and attack_name == &"ultimate"
-	var ult_ready := meter >= Balance.ULTIMATE_COST
+	var ult_ready := (meter >= Balance.ULTIMATE_COST or (data != null and data.id == &"dev_kei" and kei_monster_frames > 0))
 	var rage := is_in_rage()
 	var aura_lvl := 0.0
 	var aura_col := data.accent_color
@@ -3510,3 +3550,128 @@ func _pose_name() -> StringName:
 		StateMachine.State.VICTORY:
 			return &"victory"
 	return &"idle"
+
+
+# =========================================================================
+# SECRET DEV CHARACTER MECHANICS (King, Kharl, Jenny, Hans, Kei)
+# =========================================================================
+
+func _start_kei_monster() -> void:
+	kei_monster_frames = 600  # 10 full seconds at 60 Hz!
+	kei_monster_smoke_cd = 0
+	kei_finisher_lockout = 18  # 0.30s buffer so transforming never double-fires finisher
+	scale = Vector2(1.30, 1.30)
+	if sprite != null:
+		var m_frames := load("res://assets/sprites/champions/dev_kei/dev_kei_monster_frames.tres") as SpriteFrames
+		if m_frames != null:
+			sprite.sprite_frames = m_frames
+			sprite.play(&"idle")
+		sprite.modulate = Color.WHITE
+	if effects_layer != null:
+		CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -100), Color(1.0, 0.36, 0.06), 280.0, 0.38, 1.0, 16.0)
+		CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -100), Color(1.0, 0.56, 0.12), 28, 620.0, 0.36)
+
+
+func _end_kei_monster() -> void:
+	if kei_monster_frames > 0:
+		kei_monster_frames = 0
+	kei_finisher_lockout = 0
+	scale = Vector2.ONE
+	if sprite != null:
+		if data != null and data.sprite_frames != null:
+			sprite.sprite_frames = data.sprite_frames
+			sprite.play(&"idle")
+		sprite.modulate = Color.WHITE
+
+
+func _step_dev_states() -> void:
+	if data == null:
+		return
+	# Kei 10-second Fiery Monster countdown + continuous smoke & explosion sparks
+	if kei_finisher_lockout > 0:
+		kei_finisher_lockout -= 1
+	if kei_monster_frames > 0:
+		kei_monster_frames -= 1
+		kei_monster_smoke_cd -= 1
+		if kei_monster_smoke_cd <= 0 and effects_layer != null:
+			kei_monster_smoke_cd = 6
+			CombatVfx.spawn_dust_puff(effects_layer, sim_pos + Vector2(0, -120), facing, 4, Color(0.18, 0.14, 0.12, 0.85))
+			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(float(facing) * 32.0, -96.0), Color(1.0, 0.48, 0.08), 5, 220.0, 0.14)
+		if kei_monster_frames <= 0:
+			_end_kei_monster()
+	# Hans Peak Pump decay
+	if hans_pump_stacks > 0:
+		hans_pump_decay -= 1
+		if hans_pump_decay <= 0:
+			hans_pump_stacks = 0
+	# Jenny Featherweight Footwork: lighter air gravity while descending
+	if data.id == &"dev_jenny" and not grounded and sim_vel.y > 0.0:
+		sim_vel.y *= 0.94
+
+
+func start_kharl_chain(target: Fighter) -> void:
+	if target == null or target.health <= 0.0:
+		return
+	kharl_chain_active = true
+	kharl_chain_hits = 1
+	target.chain_locked = true
+	target.sim_vel = Vector2.ZERO
+	_next_kharl_prompt()
+
+
+func _next_kharl_prompt() -> void:
+	var pool := [&"light", &"heavy", &"jump", &"crouch", &"left", &"right"]
+	kharl_chain_prompt = pool[randi() % pool.size()]
+	# Starts generous (44f = 0.73s), tightens gradually down to 24f (0.40s) for high skill ceiling!
+	kharl_chain_timer = maxi(24, 44 - int(kharl_chain_hits / 3) * 3)
+	_update_kharl_prompt_ui()
+
+
+func _update_kharl_prompt_ui() -> void:
+	if kharl_chain_label == null:
+		kharl_chain_label = Label.new()
+		kharl_chain_label.position = Vector2(-75.0, -235.0)
+		kharl_chain_label.size = Vector2(150.0, 44.0)
+		kharl_chain_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		HudElements.apply_aaa_style(kharl_chain_label, HudElements.kinetic_display(), 26, 6, Vector2(2, 3))
+		kharl_chain_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.24))
+		add_child(kharl_chain_label)
+	var key_map := {
+		&"light": "U", &"heavy": "I", &"jump": "W", &"crouch": "S", &"left": "A", &"right": "D"
+	}
+	kharl_chain_label.text = "CHAIN x%d  [%s]" % [kharl_chain_hits, key_map.get(kharl_chain_prompt, "U")]
+	kharl_chain_label.visible = kharl_chain_active
+
+
+func _step_kharl_chain_input() -> void:
+	if opponent == null or opponent.health <= 0.0:
+		_end_kharl_chain(false)
+		return
+	kharl_chain_timer -= 1
+	if kharl_chain_timer <= 0:
+		_end_kharl_chain(true)
+		return
+	var prefix := "p%d_" % player_index
+	var all_actions := [&"light", &"heavy", &"jump", &"crouch", &"left", &"right"]
+	for act: StringName in all_actions:
+		if Input.is_action_just_pressed(prefix + String(act)):
+			if act == kharl_chain_prompt:
+				kharl_chain_hits += 1
+				kharl_topspin_stacks = mini(3, kharl_topspin_stacks + 1)
+				kharl_chain_shot.emit(self, kharl_chain_hits)
+				_next_kharl_prompt()
+			else:
+				_end_kharl_chain(true)
+			return
+
+
+func _end_kharl_chain(apply_release_kb: bool) -> void:
+	kharl_chain_active = false
+	if kharl_chain_label != null:
+		kharl_chain_label.visible = false
+	if opponent != null and opponent.chain_locked:
+		opponent.chain_locked = false
+		if apply_release_kb:
+			var kb := 1.0 if opponent.sim_pos.x >= sim_pos.x else -1.0
+			opponent.sim_vel = Vector2(kb * 380.0, -320.0)
+			opponent.grounded = false

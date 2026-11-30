@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="WarriorData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/warrior_data.gd" id="1_warrior"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/champions/dev_kei/dev_kei_frames.tres" id="2_frames"]
+[ext_resource type="Texture2D" path="res://assets/sprites/champions/dev_kei/cutin.png" id="3_cutin"]
+
+[resource]
+script = ExtResource("1_warrior")
+id = &"dev_kei"
+display_name = "Kei"
+homeland = "Blast Sector"
+era = "Secret Dev Roster"
+special_name = "Fiery Monster Overdrive"
+damage_rating = 5
+reach_rating = 5
+speed_rating = 5
+max_health = 280
+is_boss = false
+is_dev = true
+special_reach_bonus = 180.0
+weapon = &"fists"
+headgear = &"none"
+skin_color = Color(0.92, 0.78, 0.66, 1)
+hair_color = Color(0.92, 0.82, 0.56, 1)
+primary_color = Color(0.10, 0.10, 0.12, 1)
+secondary_color = Color(0.96, 0.36, 0.08, 1)
+alt_primary_color = Color(0.22, 0.10, 0.10, 1)
+alt_secondary_color = Color(1.0, 0.58, 0.12, 1)
+accent_color = Color(1.0, 0.46, 0.08, 1)
+bare_arms = false
+bare_torso = false
+bare_shins = false
+sprite_frames = ExtResource("2_frames")
+cutin_texture = ExtResource("3_cutin")

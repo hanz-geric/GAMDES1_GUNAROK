@@ -15,6 +15,7 @@ extends Resource
 @export_range(1, 5) var speed_rating: int = 3
 @export var max_health: int = 220
 @export var is_boss: bool = false
+@export var is_dev: bool = false
 ## Extra hitbox length for the special only (for example a rifle shot).
 @export var special_reach_bonus: float = 0.0
 

@@ -26,6 +26,14 @@ const TAG_TEAM := 5
 ## Modes where the MYTHIC GODS row exists on character select (and where gods can be played).
 ## Arcade / God Rush / Survival are CPU ladders: no gods row there.
 const GOD_SELECT_MODES := [VERSUS, TAG_TEAM, TRAINING]
+const DEV_SELECT_MODES := [VERSUS, TAG_TEAM]
+const DEV_PATHS := [
+	"res://data/warriors/dev_king.tres",
+	"res://data/warriors/dev_kharl.tres",
+	"res://data/warriors/dev_jenny.tres",
+	"res://data/warriors/dev_hans.tres",
+	"res://data/warriors/dev_kei.tres",
+]
 
 const GOD_RUSH_ORDER := [&"anubis", &"susanoo", &"thor", &"zeus"]
 
@@ -108,8 +116,11 @@ var mode := ARCADE
 var roster: Array[WarriorData] = []
 var mortal_roster: Array[WarriorData] = []
 var bosses: Array[WarriorData] = []
+var dev_roster: Array[WarriorData] = []
 ## Secret code (0926 on character select): every god is playable for ONE game only. Never saved.
 var cheat_gods_active := false
+## Secret code ("Husshusshuss" in 2P Versus or 3v3 Tag Team): unlocks the 5 secret Dev Characters.
+var cheat_dev_active := false
 var unlocked_gods: Dictionary = {} # StringName -> true (persisted when defeated in Arcade)
 var zeus: WarriorData
 var picks: Array = [null, null]
@@ -137,6 +148,11 @@ var _dual_kb_saved_keys: Dictionary = {} # StringName -> Array[InputEvent]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_apply_default_keybinds()
+	for dpath in DEV_PATHS:
+		var dw := load(dpath) as WarriorData
+		if dw != null:
+			dev_roster.append(dw)
 	for path in ROSTER_PATHS:
 		var w := load(path) as WarriorData
 		roster.append(w)
@@ -277,9 +293,41 @@ func _save_progress() -> void:
 	cfg.save(PROGRESS_SAVE_PATH)
 
 
+## Enforces WASD + U I O P + 0 (Ultimate) for P1 keyboard controls at startup.
+func _apply_default_keybinds() -> void:
+	var p1_map := {
+		&"p1_left": [KEY_A],
+		&"p1_right": [KEY_D],
+		&"p1_jump": [KEY_W],
+		&"p1_crouch": [KEY_S],
+		&"p1_light": [KEY_U],
+		&"p1_heavy": [KEY_I],
+		&"p1_seize": [KEY_O],
+		&"p1_block": [KEY_P],
+		&"p1_ultimate": [KEY_0, KEY_KP_0],
+	}
+	for action: StringName in p1_map:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		# Keep joypad events, replace keyboard events with WASD + UIOP + 0
+		var to_remove: Array[InputEvent] = []
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventKey:
+				to_remove.append(ev)
+		for ev in to_remove:
+			InputMap.action_erase_event(action, ev)
+		for kc in (p1_map[action] as Array):
+			var kev := InputEventKey.new()
+			kev.physical_keycode = kc
+			kev.keycode = kc
+			InputMap.action_add_event(action, kev)
+
+
 func is_warrior_unlocked(warrior: WarriorData) -> bool:
 	if warrior == null:
 		return false
+	if warrior.is_dev:
+		return cheat_dev_active and dev_selectable()
 	if not warrior.is_boss:
 		return true
 	if cheat_gods_active and gods_selectable():
@@ -289,6 +337,10 @@ func is_warrior_unlocked(warrior: WarriorData) -> bool:
 
 func gods_selectable() -> bool:
 	return mode in GOD_SELECT_MODES
+
+
+func dev_selectable() -> bool:
+	return mode in DEV_SELECT_MODES
 
 
 ## True when every picked warrior is allowed right now (used to stop a rematch with cheat-unlocked gods).
@@ -380,6 +432,7 @@ func start_mode(new_mode: int) -> void:
 
 func open_character_select() -> void:
 	cheat_gods_active = false
+	cheat_dev_active = false
 	picks = [null, null]
 	team_picks = [[], []]
 	screen_requested.emit(&"character_select")
@@ -387,6 +440,7 @@ func open_character_select() -> void:
 
 func go_to_main_menu() -> void:
 	cheat_gods_active = false
+	cheat_dev_active = false
 	screen_requested.emit(&"main_menu")
 
 
@@ -524,6 +578,7 @@ func on_round_ended(winner: int, _reason: StringName) -> void:
 ## Connected to RoundManager.match_ended.
 func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
 	cheat_gods_active = false  # the secret god unlock only lasts for the one match
+	cheat_dev_active = false
 	last_result = {"winner": winner, "perfect": perfect, "outcome": &"", "gained": 0}
 	if mode == ARCADE or mode == GOD_RUSH:
 		if winner == 1:

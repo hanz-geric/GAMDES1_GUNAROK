@@ -54,6 +54,10 @@ var _starting := false
 var _mortal_count := 0
 var _cheat_buffer := ""
 const GOD_CODE := "0926"
+const DEV_CODE := "husshusshuss"
+var _dev_code_buffer := ""
+var _dev_header: Label
+var _dev_grid: GridContainer
 var _stage_index := 0
 var _time := 0.0
 var _arcade_cycle_timer := 0.0
@@ -413,6 +417,29 @@ func _build_roster_dock() -> void:
 		_gods_grid.add_child(card)
 		card.setup(god, GameState.is_warrior_unlocked(god))
 		_cards.append(card)
+
+	_dev_header = Label.new()
+	_dev_header.offset_left = 340.0
+	_dev_header.offset_top = 588.0
+	_dev_header.offset_right = 940.0
+	_dev_header.offset_bottom = 606.0
+	_dev_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dev_header.text = "SECRET DEV ROSTER   UNLOCKED"
+	_dev_header.visible = false
+	HudElements.apply_aaa_style(_dev_header, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
+	_dev_header.add_theme_color_override("font_color", Color(1.0, 0.42, 0.16))
+	add_child(_dev_header)
+
+	_dev_grid = GridContainer.new()
+	_dev_grid.columns = 5
+	_dev_grid.offset_left = 340.0
+	_dev_grid.offset_top = 608.0
+	_dev_grid.offset_right = 940.0
+	_dev_grid.offset_bottom = 682.0
+	_dev_grid.add_theme_constant_override("h_separation", 6)
+	_dev_grid.add_theme_constant_override("v_separation", 6)
+	_dev_grid.visible = false
+	add_child(_dev_grid)
 	# No gods row in Arcade / God Rush / Survival (only Versus, Tag Team and Training use gods).
 	_gods_header.visible = GameState.gods_selectable()
 	_gods_grid.visible = GameState.gods_selectable()
@@ -619,7 +646,7 @@ func _build_stage_overlay() -> void:
 	shint.offset_top = -32.0
 	shint.offset_bottom = -8.0
 	shint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shint.text = "LEFT / RIGHT  BROWSE STAGES     •     F / K / ENTER  FIGHT     •     J / ' / BACKSPACE  BACK"
+	shint.text = "LEFT / RIGHT  BROWSE STAGES     •     U / I / ENTER  FIGHT     •     P / ' / BACKSPACE  BACK"
 	HudElements.apply_aaa_style(shint, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
 	shint.add_theme_color_override("font_color", Color(0.84, 0.80, 0.72))
 	_stage_overlay.add_child(shint)
@@ -694,6 +721,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _starting or not (event.is_pressed() and not event.is_echo()):
 		return
 	_feed_god_code(event)
+	_feed_dev_code(event)
 	var no_picks: bool = (not bool(_locked[0])) and (not bool(_locked[1])) and (_tag_draft[0] as Array).is_empty() and (_tag_draft[1] as Array).is_empty()
 	if event.is_action_pressed(&"menu_back") and no_picks and not _picking_stage:
 		get_viewport().set_input_as_handled()
@@ -754,6 +782,42 @@ func _nav_count() -> int:
 	return _cards.size() if GameState.gods_selectable() else _mortal_count
 
 
+## Secret code: type "Husshusshuss" in 2P Versus or 3v3 Tag Team to reveal the 5 Secret Dev Character boxes!
+func _feed_dev_code(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not GameState.dev_selectable() or GameState.cheat_dev_active:
+		return
+	var kc := (event as InputEventKey).keycode
+	if kc < KEY_A or kc > KEY_Z:
+		return
+	var ch := char(kc - KEY_A + ord("a"))
+	_dev_code_buffer = (_dev_code_buffer + ch).right(DEV_CODE.length())
+	if _dev_code_buffer == DEV_CODE:
+		GameState.cheat_dev_active = true
+		# Clear any accidental lock-in from typing 'U' while entering the code
+		_locked[0] = false
+		_locked[1] = false
+		(_tag_draft[0] as Array).clear()
+		(_tag_draft[1] as Array).clear()
+		# Shift mortal & god grids slightly upward to cleanly display the secret 5-box Dev Roster row
+		_mortal_grid.offset_top = 338.0
+		_mortal_grid.offset_bottom = 488.0
+		_gods_header.offset_top = 490.0
+		_gods_header.offset_bottom = 508.0
+		_gods_grid.offset_top = 510.0
+		_gods_grid.offset_bottom = 584.0
+		for dev_w in GameState.dev_roster:
+			var card := CARD_SCENE.instantiate() as WarriorCard
+			_dev_grid.add_child(card)
+			card.setup(dev_w, true)
+			_cards.append(card)
+		_dev_header.visible = true
+		_dev_grid.visible = true
+		AudioManager.play_sfx(&"special_ready", 2.5)
+		_backdrop.trigger_lock_flash(0)
+		_backdrop.trigger_lock_flash(1)
+		_refresh(true)
+
+
 ## Secret code: type 0926 on character select to play every god for this one game.
 func _feed_god_code(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not GameState.gods_selectable():
@@ -804,7 +868,7 @@ func _lock(i: int) -> void:
 			return
 		draft.append(card.warrior)
 		AudioManager.play_sfx(&"ui_confirm")
-		AudioManager.play_pick_voice(card.warrior.id, true)
+		AudioManager.play_pick_voice(card.warrior.id)
 		_backdrop.trigger_lock_flash(i)
 		if draft.size() >= 3:
 			_locked[i] = true

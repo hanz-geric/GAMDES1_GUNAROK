@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="WarriorData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/warrior_data.gd" id="1_warrior"]
+
+[resource]
+script = ExtResource("1_warrior")
+id = &"dev_king"
+display_name = "King"
+homeland = "Dev Ring"
+era = "Secret Dev Roster"
+special_name = "12-Round Knockout Rush"
+damage_rating = 5
+reach_rating = 4
+speed_rating = 5
+max_health = 280
+is_boss = false
+is_dev = true
+special_reach_bonus = 110.0
+weapon = &"fists"
+headgear = &"none"
+skin_color = Color(0.76, 0.56, 0.42, 1)
+hair_color = Color(0.08, 0.07, 0.07, 1)
+primary_color = Color(0.88, 0.14, 0.14, 1)
+secondary_color = Color(0.95, 0.22, 0.18, 1)
+alt_primary_color = Color(0.14, 0.36, 0.88, 1)
+alt_secondary_color = Color(0.92, 0.86, 0.22, 1)
+accent_color = Color(1.0, 0.24, 0.22, 1)
+bare_arms = true
+bare_torso = true
+bare_shins = true
