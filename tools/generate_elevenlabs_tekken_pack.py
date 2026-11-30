@@ -28,11 +28,16 @@ VOICE_DIR = ROOT / "assets" / "audio" / "voice"
 
 # Default ElevenLabs voice IDs (swap with any Voice Library "Fighting Game Announcer" / "Epic Trailer" ID!)
 # "Adam" / "Antoni" / "Clyde" (deep gritty war-veteran voice)
-ANNOUNCER_VOICE_ID = os.environ.get("ELEVENLABS_ANNOUNCER_ID", "2EiwWnXFnvU5JabPnv8n")  # Clyde (deep gritty)
-CAESAR_VOICE_ID = os.environ.get("ELEVENLABS_CAESAR_ID", "2EiwWnXFnvU5JabPnv8n")
+ANNOUNCER_VOICE_ID = os.environ.get("ELEVENLABS_ANNOUNCER_ID", "N2lVS1w4EtoT3dr4eOWO")  # Clyde (deep gritty)
+CAESAR_VOICE_ID = os.environ.get("ELEVENLABS_CAESAR_ID", "N2lVS1w4EtoT3dr4eOWO")
 
 CHAMPION_CALLOUTS = {
     "zeus": "ZEUS!",
+    "dev_kei": "KEI!",
+    "dev_king": "KING!",
+    "dev_kharl": "KHARL!",
+    "dev_jenny": "JENNY!",
+    "dev_hans": "HANS!",
     "anubis": "ANUBIS!",
     "thor": "THOR!",
     "ragnar": "RAGNAR!",
@@ -130,7 +135,9 @@ def main() -> None:
 
         print('Generating Julius Caesar "CHARGE!!" Overdrive Clash scream...')
         c_mp3 = td_path / "caesar_charge.mp3"
-        c_wav = VOICE_DIR / "julius_caesar_clash.wav"
+        if only_arg and only_arg != "julius_caesar":
+        print("Done!"); return
+    c_wav = VOICE_DIR / "julius_caesar_clash.wav"
         fetch_elevenlabs(api_key, CAESAR_VOICE_ID, "CHAAAARGE!!", c_mp3, stability=0.18, style=1.0)
         master_to_wav(c_mp3, c_wav, is_announcer=False)
         print(f"  wrote {c_wav.relative_to(ROOT)}  ->  \"CHAAAARGE!!\"")

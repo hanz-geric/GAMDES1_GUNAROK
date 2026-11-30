@@ -157,6 +157,7 @@ ANN_LINES = {
     "leonidas": "LEO-NAY-DAS!", "susanoo": "SUSANOO!", "musashi": "MIYAMOTO... MUSASHI!",
     "simo_hayha": "SIMO HÄYHÄ!", "julius_caesar": "JULIUS... CAESAR!",
     "crazy_horse": "CRAZY... HORSE!", "lapu_lapu": "LAH-poo... LAH-poo!", "nai_khanom_tom": "NAI... KHANOM... TOM!",
+    "dev_kei": "KEI!", "dev_king": "KING!", "dev_kharl": "KHARL!", "dev_jenny": "JENNY!", "dev_hans": "HANS!",
 }
 # Same wording + tags as before, so the existing takes are reused (0 credits).  Only mastering changed.
 ANN_TAGS = "[shouting, huge arena fighting-game announcer, booming, dramatic] "

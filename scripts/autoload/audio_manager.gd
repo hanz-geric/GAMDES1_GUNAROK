@@ -106,6 +106,7 @@ const DYNAMIC_SFX_PATHS := {
 const CHAMPION_IDS := [
 	&"zeus", &"anubis", &"thor", &"ragnar", &"leonidas", &"susanoo", &"musashi",
 	&"simo_hayha", &"julius_caesar", &"crazy_horse", &"lapu_lapu", &"nai_khanom_tom",
+	&"dev_kei", &"dev_king", &"dev_kharl", &"dev_jenny", &"dev_hans",
 ]
 const VOICE_KINDS := [
 	&"pick", &"ult", &"clash", &"light1", &"light2", &"heavy1", &"heavy2",

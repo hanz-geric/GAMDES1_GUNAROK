@@ -39,6 +39,7 @@ var hitstun_frames := 0
 var hitstop_frames := Balance.HITSTOP_LIGHT
 var meter_gain := 0.0
 var chip_ratio := Balance.CHIP_RATIO
+var monster_hand_mode := false
 
 
 func prepare(
@@ -83,6 +84,14 @@ func deactivate() -> void:
 
 
 func get_rect(origin: Vector2) -> Rect2:
+	if monster_hand_mode:
+		# Positioned right on Monster Kei's giant outstretched hands/claws!
+		var hand_start := 36.0
+		var hand_span := maxf(length, 155.0)
+		var m_size_y := 185.0
+		var m_centre_y := -115.0 if height != &"low" else -68.0
+		var m_left := origin.x + hand_start if facing >= 0 else origin.x - hand_start - hand_span
+		return Rect2(m_left, origin.y + m_centre_y - m_size_y * 0.5, hand_span, m_size_y)
 	var size_y: float = HEIGHT_SIZE[height]
 	var centre_y: float = HEIGHT_Y[height]
 	var span := (Balance.BODY_HALF_WIDTH - INNER_OFFSET) + length
@@ -107,6 +116,7 @@ func export_state() -> Dictionary:
 		"hitstop_frames": hitstop_frames,
 		"meter_gain": meter_gain,
 		"chip_ratio": chip_ratio,
+		"monster_hand_mode": monster_hand_mode,
 	}
 
 
@@ -126,3 +136,4 @@ func import_state(data: Dictionary) -> void:
 	hitstop_frames = data["hitstop_frames"]
 	meter_gain = data["meter_gain"]
 	chip_ratio = data["chip_ratio"]
+	monster_hand_mode = bool(data.get("monster_hand_mode", false))

@@ -172,6 +172,8 @@ var clash_super_armor := false
 var kei_monster_frames := 0       # Kei 10-second (600f) Fiery Monster transformation timer
 var kei_monster_smoke_cd := 0
 var kei_finisher_lockout := 0
+var kei_transform_frames := 0
+var _kei_aura_fx: AnimatedSprite2D = null
 var hans_pump_stacks := 0         # Hans Peak Pump passive (0..5 stacks)
 var hans_pump_decay := 0
 var kharl_topspin_stacks := 0     # Kharl Topspin Momentum passive (0..3)
@@ -1546,22 +1548,29 @@ func _start_attack(attack: StringName) -> void:
 
 	var base_dmg: float = info["base_damage"]
 	var rage_mult := 1.12 if is_in_rage() else 1.0
+	var is_kei_monster := (data != null and data.id == &"dev_kei" and kei_monster_frames > 0)
 	var final_dmg := base_dmg if info.get("flat_damage", false) else (base_dmg * _damage_multiplier * spam_dmg_mult * rage_mult)
+	if is_kei_monster:
+		final_dmg *= 1.45
+	var final_reach := attack_length(attack) + (115.0 if is_kei_monster else 0.0)
+	var final_launcher: bool = bool(info.get("launcher", false)) or is_kei_monster
+	var final_hitstop: int = maxi(int(info.get("hitstop", Balance.HITSTOP_LIGHT)), Balance.HITSTOP_HEAVY) if is_kei_monster else int(info.get("hitstop", Balance.HITSTOP_LIGHT))
 	hitbox.prepare(
 		attack,
 		info["height"],
 		facing,
-		attack_length(attack),
+		final_reach,
 		final_dmg,
 		info.get("parriable", true),
 		info.get("is_grab", false),
 		info.get("knockdown", false),
-		info.get("launcher", false),
+		final_launcher,
 		info.get("hitstun", 0),
-		info.get("hitstop", Balance.HITSTOP_LIGHT),
+		final_hitstop,
 		info.get("meter_gain", 0.0),
 		info.get("chip_ratio", Balance.CHIP_RATIO)
 	)
+	hitbox.monster_hand_mode = is_kei_monster
 
 	if attack == &"ultimate" and data != null and data.id == &"dev_kei" and kei_monster_frames > 0:
 		# Kei Second-Press Ultimate: unleash Cataclysmic Mega-Explosion Finisher & revert to human!
@@ -1659,6 +1668,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"musashi": return "FLASH IAIDO!"
 				&"ragnar": return "BERSERKER LEAP!"
 				&"julius_caesar": return "IMPERIAL THRUST!"
+				&"dev_kei": return "NITRO BLITZ!"
 				_: return "TIGER RUSH!"
 		&"skill_back":
 			match data.id:
@@ -2130,6 +2140,24 @@ func receive_seize_throw_damage(attacker: Fighter, damage: float, meter_gain: fl
 	_play_hurt_voice(true)
 	health_changed.emit(self, health)
 	hit_landed.emit(attacker, self, damage, false, &"seize", false, 1)
+
+
+func receive_kei_arena_nuke(attacker: Fighter, damage: float, sim_frame: int) -> void:
+	var away := 1.0 if sim_pos.x >= attacker.sim_pos.x else -1.0
+	var is_blocking := state_machine.state == StateMachine.State.BLOCK or state_machine.state == StateMachine.State.CROUCH_BLOCK
+	var final_dmg := damage * (0.40 if is_blocking else 1.0)
+	health = maxf(health - final_dmg, 0.0)
+	attacker.register_hit_dealt(final_dmg, 0.0, sim_frame)
+	add_meter(final_dmg * Balance.METER_PER_DAMAGE_TAKEN)
+	_spawn_spark(attacker, &"ultimate", false, true)
+	_flash_visual()
+	sim_vel = Vector2(away * 560.0, -1060.0)
+	grounded = false
+	_knock_down(away)
+	_play_hit(&"hit_blunt_heavy", 0.82, 2.5)
+	_play_hurt_voice(true)
+	health_changed.emit(self, health)
+	hit_landed.emit(attacker, self, final_dmg, false, &"ultimate", true, 1)
 
 
 ## Returns hitstop frames to apply for crunchy impact feel.
@@ -3306,7 +3334,8 @@ func _process(delta: float) -> void:
 	var sy := 2.0 - _landing_squash * 0.14 - _attack_punch * 0.07
 	var floor_settle := 22.0 if _is_lying_flat() else 0.0
 	sprite.scale = Vector2(sx, sy)
-	sprite.position.y = -60.0 * sy + floor_settle
+	var half_foot_y := 92.0 if (kei_monster_frames > 0 and kei_transform_frames <= 0) else 60.0
+	sprite.position.y = -half_foot_y * sy + floor_settle
 
 
 func _select_attack_frame(fc: int) -> int:
@@ -3517,7 +3546,11 @@ func _compute_sprite_speed_scale(anim: StringName) -> float:
 
 func _pose_name() -> StringName:
 	match state_machine.state:
-		StateMachine.State.WALK, StateMachine.State.DASH:
+		StateMachine.State.WALK:
+			return &"walk"
+		StateMachine.State.DASH:
+			if dash_dir == facing and sprite != null and sprite.sprite_frames != null and sprite.sprite_frames.has_animation(&"dash"):
+				return &"dash"
 			return &"walk"
 		StateMachine.State.CROUCH:
 			return &"crouch"
@@ -3558,25 +3591,64 @@ func _pose_name() -> StringName:
 
 func _start_kei_monster() -> void:
 	kei_monster_frames = 600  # 10 full seconds at 60 Hz!
+	kei_transform_frames = 18  # 0.30s transformation sprite sequence before full Monster swap
 	kei_monster_smoke_cd = 0
-	kei_finisher_lockout = 18  # 0.30s buffer so transforming never double-fires finisher
-	scale = Vector2(1.30, 1.30)
+	kei_finisher_lockout = 20  # 0.33s buffer so transforming never double-fires finisher
+	if sprite != null:
+		if sprite.sprite_frames != null and sprite.sprite_frames.has_animation(&"transform"):
+			sprite.play(&"transform")
+		sprite.modulate = Color.WHITE
+	if effects_layer != null:
+		_spawn_kei_fx_once("res://assets/sprites/fx/kei_ground_eruption_frames.tres", &"default", sim_pos + Vector2(0, -10), 1.85, false)
+		_spawn_kei_fx_once("res://assets/sprites/fx/kei_explosion_frames.tres", &"default", sim_pos + Vector2(0, -96), 2.1, false)
+		CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -100), Color(1.0, 0.36, 0.06), 310.0, 0.42, 1.0, 18.0)
+		CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -100), Color(1.0, 0.56, 0.12), 32, 680.0, 0.38)
+
+
+func _finish_kei_transform_swap() -> void:
+	scale = Vector2(1.42, 1.42)
 	if sprite != null:
 		var m_frames := load("res://assets/sprites/champions/dev_kei/dev_kei_monster_frames.tres") as SpriteFrames
 		if m_frames != null:
 			sprite.sprite_frames = m_frames
 			sprite.play(&"idle")
 		sprite.modulate = Color.WHITE
-	if effects_layer != null:
-		CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -100), Color(1.0, 0.36, 0.06), 280.0, 0.38, 1.0, 16.0)
-		CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -100), Color(1.0, 0.56, 0.12), 28, 620.0, 0.36)
+
+
+func _spawn_kei_fx_once(res_path: String, anim: StringName, world_pos: Vector2, sc: float, additive: bool = false, life_s: float = 0.42) -> void:
+	if effects_layer == null:
+		return
+	var sf := load(res_path) as SpriteFrames
+	if sf == null:
+		return
+	var fx := AnimatedSprite2D.new()
+	fx.sprite_frames = sf
+	fx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	fx.global_position = world_pos
+	fx.scale = Vector2(float(facing) * sc, sc)
+	fx.z_index = 25
+	if additive:
+		var mat := CanvasItemMaterial.new()
+		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		fx.material = mat
+	effects_layer.add_child(fx)
+	var play_anim := anim if sf.has_animation(anim) else &"default"
+	fx.play(play_anim)
+	fx.animation_finished.connect(func(): if is_instance_valid(fx): fx.queue_free())
+	get_tree().create_timer(life_s).timeout.connect(func(): if is_instance_valid(fx): fx.queue_free())
 
 
 func _end_kei_monster() -> void:
 	if kei_monster_frames > 0:
 		kei_monster_frames = 0
+	kei_transform_frames = 0
 	kei_finisher_lockout = 0
 	scale = Vector2.ONE
+	if sprite != null:
+		sprite.position.y = -120.0
+	if _kei_aura_fx != null and is_instance_valid(_kei_aura_fx):
+		_kei_aura_fx.queue_free()
+		_kei_aura_fx = null
 	if sprite != null:
 		if data != null and data.sprite_frames != null:
 			sprite.sprite_frames = data.sprite_frames
@@ -3587,18 +3659,28 @@ func _end_kei_monster() -> void:
 func _step_dev_states() -> void:
 	if data == null:
 		return
-	# Kei 10-second Fiery Monster countdown + continuous smoke & explosion sparks
+	# Kei 10-second Explosion Monster transformation + continuous crackling aura & smoke sparks
 	if kei_finisher_lockout > 0:
 		kei_finisher_lockout -= 1
+	if kei_transform_frames > 0:
+		kei_transform_frames -= 1
+		if kei_transform_frames <= 0 and kei_monster_frames > 0:
+			_finish_kei_transform_swap()
 	if kei_monster_frames > 0:
 		kei_monster_frames -= 1
 		kei_monster_smoke_cd -= 1
 		if kei_monster_smoke_cd <= 0 and effects_layer != null:
 			kei_monster_smoke_cd = 6
-			CombatVfx.spawn_dust_puff(effects_layer, sim_pos + Vector2(0, -120), facing, 4, Color(0.18, 0.14, 0.12, 0.85))
-			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(float(facing) * 32.0, -96.0), Color(1.0, 0.48, 0.08), 5, 220.0, 0.14)
+			CombatVfx.spawn_dust_puff(effects_layer, sim_pos + Vector2(0, -120), facing, 4, Color(0.14, 0.12, 0.12, 0.88))
+			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(float(facing) * 32.0, -96.0), Color(1.0, 0.48, 0.08), 6, 260.0, 0.16)
 		if kei_monster_frames <= 0:
 			_end_kei_monster()
+	# Kei explosive dash & jump jet-burst FX
+	if data.id == &"dev_kei" and effects_layer != null and state_machine != null:
+		if state_machine.state == StateMachine.State.JUMP and state_machine.frames_in_state == 1:
+			_spawn_kei_fx_once("res://assets/sprites/fx/kei_hit_sparks_frames.tres", &"dash_puff", sim_pos + Vector2(0, -24), 1.05, false)
+		elif state_machine.state == StateMachine.State.DASH and dash_dir == facing and (state_machine.frames_in_state == 1 or state_machine.frames_in_state == 5):
+			_spawn_kei_fx_once("res://assets/sprites/fx/kei_hit_sparks_frames.tres", &"default", sim_pos + Vector2(-float(facing) * 40.0, -68.0), 0.95, false, 0.28)
 	# Hans Peak Pump decay
 	if hans_pump_stacks > 0:
 		hans_pump_decay -= 1
