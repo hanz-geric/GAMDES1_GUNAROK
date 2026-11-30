@@ -804,7 +804,7 @@ func _lock(i: int) -> void:
 			return
 		draft.append(card.warrior)
 		AudioManager.play_sfx(&"ui_confirm")
-		AudioManager.play_pick_voice(card.warrior.id)
+		AudioManager.play_pick_voice(card.warrior.id, true)
 		_backdrop.trigger_lock_flash(i)
 		if draft.size() >= 3:
 			_locked[i] = true

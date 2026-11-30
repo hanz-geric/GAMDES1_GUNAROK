@@ -3112,19 +3112,19 @@ func _play_standin_voice(kind: StringName, vol_db: float) -> bool:
 ## how long it lasts in seconds, 0.0 when this champion is silent.  match.gd uses the length to let the two fighters'
 ## clash lines play ONE AFTER THE OTHER instead of on top of each other.
 func play_clash_voice(vol_db: float = -2.0) -> float:
-	if data == null or data.id in SILENT_CHAMPIONS:
+	if data == null:
 		return 0.0
+	# Ultimate Clash uses each champion's Character Selection / Victory voice line (&"pick").
+	if _play_standin_voice(&"pick", vol_db - 1.0):
+		return voice_line_seconds()
 	var key: StringName = &""
 	if AudioManager.has_champion_voice(data.id):
-		# Champions with their own voice set speak their clash line; one without a clash line (Simo) stays silent.
-		var clash_key := AudioManager.champion_voice_key(data.id, &"clash")
-		if AudioManager.get_sfx_stream(clash_key) == null:
+		var pick_key := AudioManager.champion_voice_key(data.id, &"pick")
+		if AudioManager.get_sfx_stream(pick_key) == null:
 			return 0.0
-		key = clash_key
+		key = pick_key
 	else:
-		# Leonidas: his own old scream.  Crazy Horse: the shared scream, pitched per champion in _play_voice.
-		if _play_standin_voice(&"clash", vol_db - 1.0):
-			return voice_line_seconds()
+		# Crazy Horse (and any champion without a dedicated spoken voice): shared select scream, pitched per champion.
 		key = &"voice_ult_god" if data.is_boss else &"voice_ult_mortal"
 		vol_db -= 1.0
 	_play_voice(key, 0.0, vol_db)

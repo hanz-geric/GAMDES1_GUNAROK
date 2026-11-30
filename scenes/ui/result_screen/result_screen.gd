@@ -305,7 +305,12 @@ func _on_focus_changed() -> void:
 	AudioManager.play_sfx(&"ui_move")
 
 
+func _exit_tree() -> void:
+	AudioManager.stop_champion_line()
+
+
 func _on_primary_pressed() -> void:
+	AudioManager.stop_champion_line()
 	AudioManager.play_sfx(&"ui_confirm")
 	if _outcome == &"lose":
 		retry_chosen.emit()
@@ -314,5 +319,6 @@ func _on_primary_pressed() -> void:
 
 
 func _on_secondary_pressed() -> void:
+	AudioManager.stop_champion_line()
 	AudioManager.play_sfx(&"ui_back")
 	quit_chosen.emit()
