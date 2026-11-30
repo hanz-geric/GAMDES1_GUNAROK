@@ -249,7 +249,7 @@ func _show(result: Dictionary) -> void:
 	# Spoken line: Victory -> your champion, Defeat -> the champion who beat you
 	# (featured is already that champion for win / lose / versus).
 	if featured != null and (_outcome == &"win" or _outcome == &"lose" or _outcome == &"versus"):
-		AudioManager.play_champion_line(featured.id, &"win", 0.55)
+		AudioManager.play_champion_line(featured.id, &"pick", 0.55)
 
 	_set_portrait(hero_portrait, featured)
 	hero_shadow.texture = hero_portrait.texture
