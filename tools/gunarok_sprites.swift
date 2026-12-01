@@ -31,12 +31,20 @@ let ART_TO_WARRIOR: [String: String] = [
     "susanoo": "susanoo",
     "anubis": "anubis",
     "crazyhorse": "crazy_horse",
+    // --- Expansion Roster (GAMDES1_GUNAROK_Expansion_Roster_Spec.pdf) ---
+    "magellan": "magellan",
+    "genghis_khan": "genghis_khan",
+    "sun_tzu": "sun_tzu",
+    "jack_the_ripper": "jack_the_ripper",
+    "joan_of_arc": "joan_of_arc",
+    "poseidon": "poseidon",
 ]
 
 let STAND_HEIGHT_OVERRIDES: [String: Double] = [
     "zeus": 90.0,
     "leonidas": 88.0, // includes helmet crest so body stays ~84 px
     "thor": 88.0,
+    "poseidon": 91.0, // matches Zeus-class god scale per the expansion spec
 ]
 
 let LOOPING_ANIMS: Set<String> = [
@@ -1224,7 +1232,7 @@ func processCutin(srcPath: String, dstPath: String, artId: String) {
     if artId == "lapulapu" {
         removePaintedCutinBackground(&img)
     } else {
-        removeBackground(&img, protectWhiteRobes: artId == "susanoo")
+        removeBackground(&img, protectWhiteRobes: artId == "susanoo" || artId == "joan_of_arc")
     }
     // Keep only main character + connected/nearby weapon components (drops stray snow/confetti specks!).
     let w0 = img.width, h0 = img.height, n0 = w0 * h0
@@ -1471,7 +1479,7 @@ func processChampion(artId: String, entries: [ManifestEntry], rootDir: String) {
             print("  WARN: failed to load \(srcPath)")
             return
         }
-        removeBackground(&img, protectWhiteRobes: artId == "susanoo")
+        removeBackground(&img, protectWhiteRobes: artId == "susanoo" || artId == "joan_of_arc")
 
         let rowCounts = rowCountsForLayout(entry.layout, frames: entry.frames)
         var crops: [FrameCrop]
