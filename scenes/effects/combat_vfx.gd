@@ -81,7 +81,7 @@ void fragment() {
 	float h_flare = exp(-ay * 52.0) * exp(-ax * 2.4);
 	float v_flare = exp(-ax * 58.0) * exp(-ay * 4.2);
 	float core_flash = exp(-dist * 11.0);
-	float star = clamp((h_flare + v_flare * 0.85 + core_flash * 1.35) * (1.0 - progress * 0.72), 0.0, 1.0);
+	float star = clamp((h_flare + v_flare * 0.85 + core_flash * 0.95) * (1.0 - progress * 0.72), 0.0, 1.0);
 
 	// 6. 4-Beat One Piece Wano/Egghead Sakuga Strobe (pure B&W manga ink + negative void!)
 	vec3 out_rgb = col;
@@ -89,32 +89,32 @@ void fragment() {
 
 	if (progress < 0.24) {
 		float ink = smoothstep(0.30, 0.45, lum);
-		vec3 bw = mix(vec3(0.015, 0.015, 0.02), vec3(0.99, 0.985, 0.96), ink);
+		vec3 bw = mix(vec3(0.015, 0.015, 0.02), vec3(0.88, 0.875, 0.855), ink);
 		bw = mix(bw, vec3(0.012, 0.012, 0.016), smoothstep(0.26, 0.54, edge) * 0.92);
 		bw = mix(bw, vec3(0.012, 0.012, 0.016), shuchusen * 0.85);
-		bw = mix(bw, vec3(0.99, 0.99, 0.97), clamp(ring_band * 0.85, 0.0, 1.0));
+		bw = mix(bw, vec3(0.88, 0.88, 0.865), clamp(ring_band * 0.85, 0.0, 1.0));
 		bw = mix(bw, vec3(0.012, 0.012, 0.016), clamp(star * 0.95, 0.0, 1.0));
 		out_rgb = bw;
 	} else if (progress < 0.58) {
 		float inv_ink = smoothstep(0.26, 0.46, 1.0 - lum);
-		vec3 bw = mix(vec3(0.012, 0.012, 0.016), vec3(0.99, 0.99, 0.98), inv_ink);
-		bw = mix(bw, vec3(1.0, 1.0, 1.0), smoothstep(0.22, 0.48, edge) * 0.95);
-		bw = mix(bw, vec3(0.98, 0.98, 0.96), shuchusen * 0.82);
-		bw = mix(bw, vec3(1.0, 1.0, 1.0), clamp(ring_band * 0.92 + star, 0.0, 1.0));
+		vec3 bw = mix(vec3(0.012, 0.012, 0.016), vec3(0.88, 0.88, 0.87), inv_ink);
+		bw = mix(bw, vec3(0.90, 0.90, 0.89), smoothstep(0.22, 0.48, edge) * 0.78);
+		bw = mix(bw, vec3(0.87, 0.87, 0.855), shuchusen * 0.82);
+		bw = mix(bw, vec3(0.90, 0.90, 0.89), clamp(ring_band * 0.92 + star, 0.0, 1.0));
 		out_rgb = bw;
 	} else if (progress < 0.80) {
 		float ink2 = smoothstep(0.36, 0.54, lum);
-		vec3 bw = mix(vec3(0.015, 0.015, 0.02), vec3(0.985, 0.98, 0.955), ink2);
+		vec3 bw = mix(vec3(0.015, 0.015, 0.02), vec3(0.875, 0.87, 0.85), ink2);
 		bw = mix(bw, vec3(0.012, 0.012, 0.016), smoothstep(0.25, 0.52, edge) * 0.85);
 		bw = mix(bw, vec3(0.012, 0.012, 0.016), shuchusen * 0.70);
-		bw = mix(bw, vec3(1.0, 1.0, 1.0), clamp(star * 0.90 + ring_band * 0.75, 0.0, 1.0));
+		bw = mix(bw, vec3(0.90, 0.90, 0.89), clamp(star * 0.90 + ring_band * 0.75, 0.0, 1.0));
 		out_rgb = bw;
 	} else {
 		float f = clamp((progress - 0.80) / 0.20, 0.0, 1.0);
 		float inv_f = 1.0 - f;
 		vec3 punched = clamp((col - 0.5) * (1.0 + 0.85 * inv_f) + 0.5, 0.0, 1.0);
 		punched = mix(punched, vec3(0.012, 0.012, 0.016), shuchusen * 0.50 * inv_f);
-		punched = mix(punched, vec3(1.0, 1.0, 0.98), ring_band * 0.55 * inv_f);
+		punched = mix(punched, vec3(0.90, 0.90, 0.885), ring_band * 0.55 * inv_f);
 		out_rgb = punched;
 		out_a = inv_f;
 	}
