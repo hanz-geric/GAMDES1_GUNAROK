@@ -187,6 +187,7 @@ var hans_pump_decay := 0
 var hans_armor_hits := 0
 var hans_pose_invuln_frames := 0
 var hans_pose_hold_frames := 0
+var _kei_second_wind_used := false
 var kharl_topspin_stacks := 0     # Kharl Topspin Momentum passive (0..3)
 var kharl_chain_active := false   # Kharl Unlimited Rally QTE Chain state
 var kharl_chain_hits := 0
@@ -381,6 +382,7 @@ func _reset_round_state() -> void:
 	hans_armor_hits = 0
 	hans_pose_invuln_frames = 0
 	hans_pose_hold_frames = 0
+	_kei_second_wind_used = false
 	kharl_topspin_stacks = 0
 	_end_kharl_chain(false)
 	chain_locked = false
@@ -1313,9 +1315,20 @@ func _process_seize_throw(sim_frame: int) -> void:
 		state_machine.change(StateMachine.State.IDLE)
 		return
 	var hold_x := clampf(sim_pos.x + float(facing) * (Balance.BODY_HALF_WIDTH * 2.0 + 4.0), _min_x(), _max_x())
-	opponent.sim_pos = Vector2(hold_x, Balance.FLOOR_Y)
-	opponent.sim_vel = Vector2.ZERO
-	opponent.grounded = true
+	if data != null and data.id == &"dev_hans":
+		# Hans's overhead-carry slam: visibly lifts the enemy right overhead into Hans's hands before slamming!
+		var slam_t := 1.0 - clampf(float(seize_frames) / 20.0, 0.0, 1.0)
+		var lift_y := Balance.FLOOR_Y - 148.0 if slam_t < 0.72 else lerpf(Balance.FLOOR_Y - 148.0, Balance.FLOOR_Y, (slam_t - 0.72) / 0.28)
+		opponent.sim_pos = Vector2(clampf(sim_pos.x + float(facing) * 18.0, _min_x(), _max_x()), lift_y)
+		opponent.sim_vel = Vector2.ZERO
+		opponent.grounded = (lift_y >= Balance.FLOOR_Y - 2.0)
+		if seize_frames == 1 and effects_layer != null:
+			CombatVfx.spawn_ground_shatter(effects_layer, Vector2(opponent.sim_pos.x, Balance.FLOOR_Y), Color(1.0, 0.84, 0.24), 1.55)
+			CombatVfx.spawn_shockwave_ring(effects_layer, Vector2(opponent.sim_pos.x, Balance.FLOOR_Y - 30.0), Color(1.0, 0.84, 0.24), 210.0, 0.28, 1.0, 12.0)
+	else:
+		opponent.sim_pos = Vector2(hold_x, Balance.FLOOR_Y)
+		opponent.sim_vel = Vector2.ZERO
+		opponent.grounded = true
 	seize_frames -= 1
 	if seize_frames <= 0:
 		var info: Dictionary = Balance.ATTACKS[&"seize"]
@@ -1560,6 +1573,10 @@ func _start_attack(attack: StringName) -> void:
 			# Cycling the bolt after ANY rifle skill also imposes a crisp 48f bolt beat on basic shots!
 			move_cooldowns[&"heavy"] = maxi(int(move_cooldowns.get(&"heavy", 0)), 48)
 			move_cooldowns[&"forward_heavy"] = maxi(int(move_cooldowns.get(&"forward_heavy", 0)), 48)
+	if data != null and data.id == &"dev_hans" and Balance.SKILL_COOLDOWNS.has(attack):
+		# Hans holds his Olympia muscle-flex poses visibly (~1.2s total) without sliding!
+		_recovery_frames = maxi(_recovery_frames, 56)
+		sim_vel.x = 0.0
 
 	# Always face opponent cleanly when initiating an attack (fixes mid-air cross-ups & turnaround combos!)
 	_face_opponent()
@@ -1662,10 +1679,24 @@ func _start_attack(attack: StringName) -> void:
 		return
 	if attack == &"ultimate":
 		meter = maxf(meter - Balance.ULTIMATE_COST, 0.0)
+		if data != null and data.is_dev:
+			# ALL Dev Champions (King, Kharl, Jenny, Hans, Kei) are UNHITTABLE during Ultimate activation!
+			evade_invuln_frames = maxi(evade_invuln_frames, _startup_frames + _active_frames + 16)
+		if data != null and data.id == &"dev_hans":
+			# Hans stays planted in his Olympia spotlight — never moves forward toward enemy!
+			sim_vel.x = 0.0
+			_startup_frames = 22
+			_active_frames = 12
+			_recovery_frames = 112
+			evade_invuln_frames = maxi(evade_invuln_frames, 156)
 		if data != null and data.id == &"dev_kei":
 			_start_kei_monster()
+			evade_invuln_frames = maxi(evade_invuln_frames, 42)
 		meter_changed.emit(self, meter)
-		if data == null or data.id != &"dev_kei":
+		if data != null and data.id == &"dev_jenny":
+			AudioManager.play_sfx(&"whoosh_special", 2.0, 1.62)
+			AudioManager.play_sfx(&"parry_clang", 0.5, 1.75)
+		elif data == null or data.id != &"dev_kei":
 			_play(&"whoosh_special")
 			if not _play_champion_voice(&"ult", 0.0, -3.0) and not (data != null and data.id in SILENT_CHAMPIONS):
 				if not _play_standin_voice(&"ult", -2.0):
@@ -1946,7 +1977,7 @@ func _process_attack(bits: int, pressed: int) -> void:
 				lunge = float(kit["skill_back_lunge"])
 			elif attack_name == &"skill_low" and kit.has("skill_low_lunge"):
 				lunge = float(kit["skill_low_lunge"])
-			if _kei_finisher_attack:
+			if _kei_finisher_attack or (data != null and data.id == &"dev_hans" and attack_name == &"ultimate"):
 				lunge = 0.0
 			if not is_zero_approx(lunge):
 				# Never override our forward Corner Wall-Kick Vault velocity with backward lunge!
@@ -2000,6 +2031,11 @@ func _step_ultimate_choreography() -> void:
 	var dir := float(facing)
 	var f := _phase_frames
 	match data.id:
+		&"dev_hans":
+			# Hans stays planted in his Olympia spotlight — never slides toward the opponent!
+			sim_vel.x = 0.0
+			if grounded:
+				_apply_friction()
 		&"zeus":
 			# Soars into the sky, hovers crackling with lightning while bolts rain down, then meteor-slams!
 			if f == 1:
@@ -2287,6 +2323,26 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 	var combo_num := 0
 	var damage := raw_damage
 	var hitstop := attacker.hitbox.hitstop_frames
+	# KING BOSS PASSIVE — PHANTOM SLIP COUNTER: 32% chance while being comboed (2+ hits) to slip-dodge & blast back!
+	if not blocked and data != null and data.id == &"dev_king" and combo_taken >= 2 and health > 0.0 and randf() < 0.32:
+		evade_invuln_frames = maxi(evade_invuln_frames, 16)
+		sim_pos.x = clampf(sim_pos.x - away * 44.0, _min_x(), _max_x())
+		sim_vel = Vector2(-away * 220.0, 0.0)
+		_stun_frames = 0
+		state_machine.force(StateMachine.State.IDLE)
+		_flash_visual(Color(1.0, 0.22, 0.24))
+		_emit_passive("PHANTOM SLIP!", Color(1.0, 0.24, 0.26))
+		if effects_layer != null:
+			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -104), Color(0.95, 0.18, 0.22), 185.0, 0.24, 1.0, 12.0)
+			CombatVfx.spawn_radial_burst(effects_layer, attacker.sim_pos + Vector2(0, -104), Color(1.0, 0.28, 0.22), 18, 460.0, 0.22)
+		# Instant counter-punch shockwave staggers the attacker wide open!
+		attacker.health = maxf(1.0, attacker.health - 10.0)
+		attacker.health_changed.emit(attacker, attacker.health)
+		attacker._stun_frames = 26
+		attacker.state_machine.force(StateMachine.State.HITSTUN)
+		attacker.sim_vel.x = -away * 340.0
+		AudioManager.play_sfx(&"parry_clang", 2.0, 1.25)
+		return 6
 
 	if blocked:
 		var chip_mult := attacker.hitbox.chip_ratio
@@ -2694,10 +2750,16 @@ func apply_offensive_passive_mult(move_name: StringName, is_precision: bool, com
 			if combo_num >= 3:
 				mult *= 1.08
 				_emit_passive("RHYTHM FLOW!", Color(0.95, 0.22, 0.22))
+		&"dev_kei":
+			mult *= 1.15
+			if combo_num == 1 and Balance.SKILL_COOLDOWNS.has(move_name):
+				_emit_passive("CRIMSON OVERDRIVE!", Color(0.88, 0.12, 0.16))
 		&"dev_jenny":
 			if not grounded:
-				mult *= 1.15
-				_emit_passive("FEATHERWEIGHT!", Color(0.22, 0.85, 1.0))
+				var alt_r := clampf((Balance.FLOOR_Y - sim_pos.y) / 260.0, 0.0, 1.0)
+				var bonus := 0.15 + alt_r * 0.30
+				mult *= (1.0 + bonus)
+				_emit_passive("ALTITUDE ACE +%d%%!" % int(round(bonus * 100.0)), Color(0.22, 0.88, 1.0))
 	mult *= float(home_turf_buff.get("damage_mult", 1.0))
 	if is_ult or move_name in HEAVY_FAMILY or Balance.SKILL_COOLDOWNS.has(move_name):
 		mult *= float(home_turf_buff.get("heavy_damage_mult", 1.0))
@@ -2728,6 +2790,9 @@ func on_passive_hit_landed(move_name: StringName, dealt_damage: float, _combo_nu
 			if is_ult or Balance.SKILL_COOLDOWNS.has(move_name):
 				var drain := clampf(dealt_damage * 0.14, 1.0, 12.0)
 				heal_hp(drain, "SOUL SIPHON!")
+		&"dev_kei":
+			if Balance.SKILL_COOLDOWNS.has(move_name) or is_ult:
+				heal_hp(3.5, "CRIMSON SIPHON!")
 		&"dev_kharl":
 			if Balance.SKILL_COOLDOWNS.has(move_name) or is_ult:
 				kharl_topspin_stacks = mini(3, kharl_topspin_stacks + 1)
@@ -3387,7 +3452,10 @@ func _play_attack_voice(is_heavy: bool) -> void:
 		var kind := (&"heavy1" if alt else &"heavy2") if is_heavy else (&"light1" if alt else &"light2")
 		_play_champion_voice(kind, jitter, vol + (1.5 if is_heavy else 1.0))
 		return
-	_play_voice(&"voice_grunt_light_1" if alt else &"voice_grunt_light_2", jitter, vol)
+	if data != null and data.id == &"dev_jenny":
+		AudioManager.play_sfx(&"whoosh_special", -3.0, 1.65)
+	else:
+		_play_voice(&"voice_grunt_light_1" if alt else &"voice_grunt_light_2", jitter, vol)
 
 
 func _play_hurt_voice(is_heavy: bool) -> void:
@@ -3396,7 +3464,10 @@ func _play_hurt_voice(is_heavy: bool) -> void:
 	if health <= 0.0:
 		# KO = non-verbal scream only (spoken lines live on select / ultimate / result screens).
 		if not (own_grunts and _play_champion_voice(&"ko", 0.0, 0.5)):
-			_play_voice(&"voice_ko", 0.0, 0.5)
+			if data != null and data.id == &"dev_jenny":
+				AudioManager.play_sfx(&"whoosh_special", 0.0, 1.38)
+			else:
+				_play_voice(&"voice_ko", 0.0, 0.5)
 		return
 	# Light hits are silent: the light "ow" played on every hit and got annoying.  Only heavy hits make a pain sound.
 	if not is_heavy and not own_grunts:
@@ -3412,7 +3483,10 @@ func _play_hurt_voice(is_heavy: bool) -> void:
 			return
 	if not is_heavy:
 		return
-	_play_voice(&"voice_hurt_heavy", jitter, -1.5)
+	if data != null and data.id == &"dev_jenny":
+		AudioManager.play_sfx(&"hit_light", -1.5, 1.45)
+	else:
+		_play_voice(&"voice_hurt_heavy", jitter, -1.5)
 
 
 func _setup_aura(_warrior: WarriorData) -> void:
@@ -3468,17 +3542,53 @@ func _process(delta: float) -> void:
 
 	# Crisp AAA squash-and-stretch with feet mathematically glued to y = 0.0
 	# (+22px floor settle when lying flat in KO/Knockdown so fallen bodies rest solidly in the sand!).
-	var sx := 2.0 + _landing_squash * 0.16 + _attack_punch * 0.14
-	var sy := 2.0 - _landing_squash * 0.14 - _attack_punch * 0.07
+	var fh := _get_sprite_frame_height()
+	var base_scale := (256.0 / fh) if fh >= 240.0 else 2.0
+	var punch_fx := 0.0 if (data != null and data.id == &"dev_hans" and hans_pose_invuln_frames > 0) else _attack_punch
+	var sx := base_scale * (1.0 + _landing_squash * 0.08 + punch_fx * 0.07)
+	var sy := base_scale * (1.0 - _landing_squash * 0.07 - punch_fx * 0.035)
 	var floor_settle := 22.0 if _is_lying_flat() else 0.0
 	sprite.scale = Vector2(sx, sy)
-	var half_foot_y := 92.0 if (kei_monster_frames > 0 and kei_transform_frames <= 0) else 60.0
+	var half_foot_y := (fh * 0.5) - (8.0 if fh >= 240.0 else 4.0)
 	sprite.position.y = -half_foot_y * sy + floor_settle
 
+
+
+
+func _get_sprite_frame_height() -> float:
+	if sprite != null and sprite.sprite_frames != null:
+		var a := sprite.animation
+		if not sprite.sprite_frames.has_animation(a):
+			a = &"idle"
+		if sprite.sprite_frames.has_animation(a) and sprite.sprite_frames.get_frame_count(a) > 0:
+			var tex := sprite.sprite_frames.get_frame_texture(a, 0)
+			if tex != null:
+				return float(tex.get_height())
+	return 128.0
 
 func _select_attack_frame(fc: int) -> int:
 	if fc <= 1:
 		return 0
+	if data != null and data.id == &"dev_hans":
+		if attack_name == &"ultimate" and fc >= 5:
+			var elapsed := _phase_frames
+			if attack_phase == Phase.ACTIVE:
+				elapsed += _startup_frames
+			elif attack_phase == Phase.RECOVERY:
+				elapsed += _startup_frames + _active_frames
+			var total := maxi(1, _startup_frames + _active_frames + _recovery_frames)
+			return clampi(int(floor(float(elapsed) / float(total) * float(fc))), 0, fc - 1)
+		elif Balance.SKILL_COOLDOWNS.has(attack_name) and fc >= 4:
+			var flex_peak := mini(fc - 2, maxi(1, int(floor(float(fc) * 0.6))))
+			if attack_phase == Phase.STARTUP:
+				var st := clampf(float(_phase_frames) / float(maxi(1, _startup_frames)), 0.0, 0.999)
+				return clampi(int(floor(st * float(flex_peak))), 0, flex_peak)
+			elif attack_phase == Phase.ACTIVE:
+				return flex_peak
+			elif attack_phase == Phase.RECOVERY:
+				var rt := clampf(float(_phase_frames) / float(maxi(1, _recovery_frames)), 0.0, 0.999)
+				# Hold the peak flex pose for 75% of recovery so the pose is clearly readable!
+				return flex_peak if rt < 0.75 else (fc - 1)
 	# True fighting-game keyframe curve:
 	# Startup -> anticipation wind-up frames
 	# Active  -> instant snap to peak strike/extension frames!
@@ -3903,6 +4013,19 @@ func _step_dev_states() -> void:
 			_spawn_kei_fx_once("res://assets/sprites/fx/kei_hit_sparks_frames.tres", &"dash_puff", sim_pos + Vector2(0, -24), 1.05, false)
 		elif state_machine.state == StateMachine.State.DASH and dash_dir == facing and (state_machine.frames_in_state == 1 or state_machine.frames_in_state == 5):
 			_spawn_kei_fx_once("res://assets/sprites/fx/kei_hit_sparks_frames.tres", &"default", sim_pos + Vector2(-float(facing) * 40.0, -68.0), 0.95, false, 0.28)
+	# KEI OP PASSIVE — CRIMSON SECOND WIND: at <35% HP once per round, erupts Crimson Aura & +45% Ultimate meter!
+	if data != null and data.id == &"dev_kei" and not _kei_second_wind_used and health > 0.0 and health <= float(data.max_health) * 0.35:
+		_kei_second_wind_used = true
+		add_meter(45.0)
+		evade_invuln_frames = maxi(evade_invuln_frames, 18)
+		_emit_passive("CRIMSON AWAKENING! +45% METER", Color(0.95, 0.12, 0.16))
+		if effects_layer != null:
+			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -104), Color(0.75, 0.06, 0.10), 230.0, 0.30, 1.0, 14.0)
+			CombatVfx.spawn_lightning_arc(effects_layer, sim_pos + Vector2(-70, -160), sim_pos + Vector2(70, -40), Color(0.92, 0.14, 0.18), 0.26, 7.0, 3)
+		AudioManager.play_sfx(&"sfx_kei_blast", -2.5, 0.90)
+	# Keep Hans planted in his spotlight during his Olympia Ultimate!
+	if data != null and data.id == &"dev_hans" and state_machine != null and state_machine.state == StateMachine.State.ATTACK and attack_name == &"ultimate":
+		sim_vel.x = 0.0
 	# Hans Untouchable Posing invulnerability + Olympia Gold shimmer!
 	if hans_pose_invuln_frames > 0:
 		hans_pose_invuln_frames -= 1
@@ -3910,15 +4033,6 @@ func _step_dev_states() -> void:
 			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(randf_range(-24.0, 24.0), randf_range(-132.0, -70.0)), Color(1.0, 0.88, 0.30), 5, 190.0, 0.16)
 	if hans_pose_hold_frames > 0:
 		hans_pose_hold_frames -= 1
-		if state_machine != null and state_machine.state == StateMachine.State.ATTACK:
-			if attack_name == &"ultimate" and sprite != null and sprite.sprite_frames != null and sprite.sprite_frames.has_animation(&"ultimate"):
-				# Cycle visibly through all 5 Olympia poses (1 new pose every 22 frames synced to the 5 energy bursts!)
-				var pose_idx := mini(4, int((136 - hans_pose_hold_frames) / 24))
-				sprite.animation = &"ultimate"
-				sprite.pause()
-				sprite.frame = pose_idx
-			elif state_machine.frames_in_state > 8:
-				state_machine.frames_in_state = 8
 	# Hans Peak Pump decay & golden bicep-glint particles!
 	if hans_pump_stacks > 0:
 		hans_pump_decay -= 1
@@ -3934,16 +4048,25 @@ func _step_dev_states() -> void:
 
 class KharlQteRing extends Node2D:
 	var ratio: float = 1.0
-	var key_text: String = "U"
+	var key_text: String = "W"
 	var hits: int = 1
 	func _draw() -> void:
-		var bg_col := Color(0.08, 0.06, 0.10, 0.88)
-		draw_circle(Vector2.ZERO, 36.0, bg_col)
-		draw_arc(Vector2.ZERO, 36.0, 0.0, TAU, 36, Color(0.35, 0.25, 0.18, 0.7), 3.0, true)
-		var ring_col := Color(1.0, 0.88, 0.24) if ratio > 0.45 else (Color(1.0, 0.48, 0.12) if ratio > 0.22 else Color(1.0, 0.18, 0.18))
-		var outer_r := lerpf(34.0, 56.0, ratio)
-		draw_arc(Vector2.ZERO, outer_r, -PI * 0.5, -PI * 0.5 + TAU * clampf(ratio, 0.0, 1.0), 40, ring_col, 6.0, true)
-		draw_arc(Vector2.ZERO, 32.0, 0.0, TAU, 32, ring_col, 2.5, true)
+		# Custom Table Tennis Paddle QTE Meter!
+		# 1) Wooden flared paddle handle extending down-left
+		var h_pts := PackedVector2Array([Vector2(-9, 28), Vector2(9, 28), Vector2(13, 62), Vector2(-13, 62)])
+		draw_colored_polygon(h_pts, Color(0.76, 0.52, 0.26, 0.96))
+		draw_polyline(PackedVector2Array([Vector2(-9, 28), Vector2(-13, 62), Vector2(13, 62), Vector2(9, 28)]), Color(0.28, 0.16, 0.08, 1.0), 2.5)
+		draw_line(Vector2(-3, 30), Vector2(-4, 60), Color(0.92, 0.42, 0.14, 0.85), 3.0)
+		draw_line(Vector2(3, 30), Vector2(4, 60), Color(0.14, 0.12, 0.16, 0.85), 3.0)
+		# 2) Paddle blade wood rim + classic crimson rubber face
+		draw_circle(Vector2.ZERO, 40.0, Color(0.86, 0.68, 0.42, 1.0))
+		draw_circle(Vector2.ZERO, 36.0, Color(0.76, 0.12, 0.12, 0.96))
+		draw_arc(Vector2.ZERO, 36.0, 0.0, TAU, 36, Color(0.18, 0.06, 0.06, 1.0), 2.5, true)
+		# 3) Shrinking glowing timing ring wrapping around the paddle face!
+		var ring_col := Color(1.0, 0.90, 0.28) if ratio > 0.45 else (Color(1.0, 0.52, 0.12) if ratio > 0.22 else Color(1.0, 0.20, 0.18))
+		var outer_r := lerpf(38.0, 62.0, ratio)
+		draw_arc(Vector2.ZERO, outer_r, -PI * 0.5, -PI * 0.5 + TAU * clampf(ratio, 0.0, 1.0), 44, ring_col, 6.5, true)
+		draw_arc(Vector2.ZERO, 38.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(ratio, 0.0, 1.0), 40, Color(1.0, 0.96, 0.82, 0.9), 2.5, true)
 
 
 func start_kharl_chain(target: Fighter) -> void:
@@ -3959,7 +4082,7 @@ func start_kharl_chain(target: Fighter) -> void:
 
 
 func _next_kharl_prompt() -> void:
-	var pool := [&"light", &"heavy", &"jump", &"crouch", &"left", &"right"]
+	var pool := [&"jump", &"crouch", &"left", &"right"]  # Strictly WASD (P1) / Arrows (P2)!
 	var next_act: StringName = pool[randi() % pool.size()]
 	if next_act == kharl_chain_prompt and pool.size() > 1:
 		next_act = pool[(pool.find(next_act) + 1) % pool.size()]
@@ -4061,7 +4184,7 @@ func _step_kharl_chain_input() -> void:
 		_end_kharl_chain(true)
 		return
 	var prefix := "p%d_" % player_index
-	var all_actions := [&"light", &"heavy", &"jump", &"crouch", &"left", &"right"]
+	var all_actions := [&"jump", &"crouch", &"left", &"right"]
 	for act: StringName in all_actions:
 		if Input.is_action_just_pressed(prefix + String(act)):
 			if act == kharl_chain_prompt:

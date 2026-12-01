@@ -451,11 +451,11 @@ const CHAMPION_PASSIVES := {
 	&"thor": {"name": "STORMFORGED", "desc": "+18% heavy/skill guard chip and +4 HP restored on Guard Crush or Wall Bounce"},
 	&"susanoo": {"name": "TEMPEST EDGE", "desc": "Landing Skills reduces other skill cooldowns by 0.75s and empowers follow-ups"},
 	&"anubis": {"name": "SCALES OF MA'AT", "desc": "Siphons 14% of unblocked Skill & Ultimate damage as HP"},
-	&"dev_kei": {"name": "CRIMSON", "desc": "Channels dark Crimson energy into every kick & hand-cast blast; Ultimate awakens KING CRIMSON for 10s!"},
-	&"dev_king": {"name": "RHYTHM COMBO FLOW", "desc": "Landing 3+ hits reduces cancel windows by +8% and raises minimum combo scaling floor to 0.42!"},
-	&"dev_kharl": {"name": "TOPSPIN MOMENTUM", "desc": "Consecutive ping-pong hits boost ball speed +10% (max +30%) and refund +2 bonus Ultimate meter!"},
-	&"dev_jenny": {"name": "FEATHERWEIGHT FOOTWORK", "desc": "0.85x air gravity, extra mid-air feather-hop jump, and +15% damage on all airborne strikes!"},
-	&"dev_hans": {"name": "PEAK PUMP", "desc": "Muscle flex skills stack Pump (max 5, 5s decay) for +6% flex shockwave damage per stack & golden aura!"},
+	&"dev_kei": {"name": "CRIMSON OVERDRIVE", "desc": "+15% Crimson dmg, +3.5 HP skill siphon, homing blasts, & <35% HP Crimson Awakening (+45% instant Ult meter)!"},
+	&"dev_king": {"name": "PHANTOM SLIP + RHYTHM FLOW", "desc": "32% chance to auto-slip & counter-punch when comboed (2+ hits); 3+ hit combos keep 0.42 scaling floor!"},
+	&"dev_kharl": {"name": "TOPSPIN OVERDRIVE", "desc": "Homing ping-pong balls speed up +10% per hit (max +30%), refund +2 meter, and power WASD Paddle Rally Chains!"},
+	&"dev_jenny": {"name": "ALTITUDE ACE", "desc": "0.85x gravity + double feather-hop; the higher Jenny jumps, the stronger her homing shuttlecocks (+45% max)!"},
+	&"dev_hans": {"name": "PEAK PUMP OVERLORD", "desc": "Untouchable flex poses stack Pump (max 5, +6% dmg/stack) with golden sky beams and overhead slam throws!"},
 }
 
 # Home-Turf Map Advantage: every champion gains a signature battlefield buff on their homeland!

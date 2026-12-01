@@ -50,6 +50,7 @@ var _tag_draft: Array = [[], []] # Array of WarriorData (up to 3 per side in TAG
 var _tag_slot_thumbs: Array = [[], []]
 var _tag_slot_labels: Array = [[], []]
 var _picking_stage := false
+var _skip_announcer := false
 var _starting := false
 var _mortal_count := 0
 var _cheat_buffer := ""
@@ -718,7 +719,20 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _starting or not (event.is_pressed() and not event.is_echo()):
+	if not (event.is_pressed() and not event.is_echo()):
+		return
+	if _starting and not _picking_stage:
+		if event is InputEventKey:
+			var kc: int = event.keycode
+			if not (kc in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_CAPSLOCK]):
+				_skip_announcer = true
+				AudioManager.stop_pick_voice()
+				if not GameState.is_single_pick_mode():
+					_starting = false
+					_open_stage_select()
+				get_viewport().set_input_as_handled()
+		return
+	if _starting:
 		return
 	_feed_god_code(event)
 	if _feed_dev_code(event):
@@ -765,23 +779,43 @@ func _handle_player_input(i: int, event: InputEvent, allow_ui_keys: bool) -> voi
 		AudioManager.play_sfx(&"ui_back")
 		_refresh(false)
 		return
-	var count := _nav_count()
 	if _pressed(event, prefix + "left", allow_ui_keys, &"ui_left"):
-		_move(i, (_cursor[i] - 1 + count) % count)
+		_move_step(i, -1)
 	elif _pressed(event, prefix + "right", allow_ui_keys, &"ui_right"):
-		_move(i, (_cursor[i] + 1) % count)
+		_move_step(i, 1)
 	elif _pressed(event, prefix + "jump", allow_ui_keys, &"ui_up"):
-		_move(i, (_cursor[i] - COLUMNS + count) % count)
+		_move_step(i, -COLUMNS)
 	elif _pressed(event, prefix + "crouch", allow_ui_keys, &"ui_down"):
-		_move(i, (_cursor[i] + COLUMNS) % count)
+		_move_step(i, COLUMNS)
 	elif event.is_action_pressed(prefix + "light") or event.is_action_pressed(prefix + "heavy") \
 			or (allow_ui_keys and event.is_action_pressed(&"ui_accept")):
 		_lock(i)
 
 
-## Cards the cursor can reach: the gods row is skipped entirely when it is hidden.
-func _nav_count() -> int:
-	return _cards.size() if GameState.gods_selectable() else _mortal_count
+func _is_card_navigable(idx: int) -> bool:
+	if idx < 0 or idx >= _cards.size():
+		return false
+	var w := _cards[idx].warrior
+	if w == null:
+		return false
+	if w.is_boss and not GameState.gods_selectable():
+		return false
+	if w.is_dev and not GameState.cheat_dev_active:
+		return false
+	return true
+
+
+func _move_step(i: int, step: int) -> void:
+	var total := _cards.size()
+	if total <= 0:
+		return
+	var next_idx: int = (int(_cursor[i]) + step + total * 4) % total
+	for _attempt in total:
+		if _is_card_navigable(next_idx):
+			_move(i, next_idx)
+			return
+		var s := 1 if step > 0 else -1
+		next_idx = (next_idx + s + total) % total
 
 
 ## Secret code: type "Husshusshuss" in 2P Versus or 3v3 Tag Team to reveal the 5 Secret Dev Character boxes!
@@ -821,6 +855,8 @@ func _feed_dev_code(event: InputEvent) -> bool:
 			_cards.append(card)
 		_dev_header.visible = true
 		_dev_grid.visible = true
+		if GameState.is_arcade() or GameState.is_god_rush() or GameState.is_survival():
+			_dev_header.text = "SECRET ADMIN ROSTER   ADDED TO ENEMY POOL"
 		AudioManager.play_sfx(&"special_ready", 2.5)
 		_backdrop.trigger_lock_flash(0)
 		_backdrop.trigger_lock_flash(1)
@@ -832,9 +868,12 @@ func _feed_dev_code(event: InputEvent) -> bool:
 
 ## Secret code: type 0926 on character select to play every god for this one game.
 func _feed_god_code(event: InputEvent) -> void:
-	if not (event is InputEventKey) or not GameState.gods_selectable():
+	if not (event is InputEventKey):
 		return
-	var key := (event as InputEventKey).keycode
+	var kev := event as InputEventKey
+	if not kev.pressed or kev.echo:
+		return
+	var key := kev.keycode
 	var digit := -1
 	if key >= KEY_0 and key <= KEY_9:
 		digit = key - KEY_0
@@ -845,6 +884,8 @@ func _feed_god_code(event: InputEvent) -> void:
 	_cheat_buffer = (_cheat_buffer + str(digit)).right(GOD_CODE.length())
 	if _cheat_buffer == GOD_CODE and not GameState.cheat_gods_active:
 		GameState.cheat_gods_active = true
+		_gods_header.visible = true
+		_gods_grid.visible = true
 		for node in _gods_grid.get_children():
 			var card := node as WarriorCard
 			if card != null:
@@ -887,9 +928,12 @@ func _lock(i: int) -> void:
 			_play_hero_lock_flex(i)
 		_refresh(false)
 		if _locked[0] and _locked[1]:
+			_skip_announcer = false
 			_starting = true
 			await get_tree().create_timer(0.32).timeout
+			if _skip_announcer: return
 			await AudioManager.wait_pick_voice_done()
+			if _skip_announcer: return
 			_starting = false
 			_open_stage_select()
 		return
@@ -901,14 +945,20 @@ func _lock(i: int) -> void:
 	_play_hero_lock_flex(i)
 	_refresh(false)
 	if GameState.is_single_pick_mode():
-		_starting = true
-		await get_tree().create_timer(0.60).timeout
-		await AudioManager.wait_pick_voice_done()  # let the champion's voice finish before the loading / map screen
-		warrior_selected.emit(1, _cards[_cursor[0]].warrior)
-	elif _locked[0] and _locked[1]:
+		_skip_announcer = false
 		_starting = true
 		await get_tree().create_timer(0.32).timeout
+		if not _skip_announcer:
+			await AudioManager.wait_pick_voice_done()
+		_starting = false
+		warrior_selected.emit(1, _cards[_cursor[0]].warrior)
+	elif _locked[0] and _locked[1]:
+		_skip_announcer = false
+		_starting = true
+		await get_tree().create_timer(0.32).timeout
+		if _skip_announcer: return
 		await AudioManager.wait_pick_voice_done()
+		if _skip_announcer: return
 		_starting = false
 		_open_stage_select()
 

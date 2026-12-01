@@ -21,6 +21,11 @@ const VICTORY_QUOTES := {
 	&"thor": "\"Mjolnir shatters all who stand before Asgard.\"",
 	&"susanoo": "\"The tempest devours every challenger of the sea.\"",
 	&"anubis": "\"Your heart has been weighed — and found wanting.\"",
+	&"dev_king": "\"Twelve rounds or twelve seconds—the belt stays right here.\"",
+	&"dev_kharl": "\"CHOLEEEE! Spin, smash, game over!\"",
+	&"dev_jenny": "\"Match point from the rafters—nobody returns that smash.\"",
+	&"dev_hans": "\"Light weight, baby! Never skip pose day.\"",
+	&"dev_kei": "\"Under the Crimson Eclipse, not even time can touch me.\"",
 }
 
 class GradeCrest extends Control:
@@ -322,3 +327,14 @@ func _on_secondary_pressed() -> void:
 	AudioManager.stop_champion_line()
 	AudioManager.play_sfx(&"ui_back")
 	quit_chosen.emit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or not (event.is_pressed() and not event.is_echo()):
+		return
+	if event.is_action_pressed(&"p1_jump") or (event is InputEventKey and event.keycode == KEY_W):
+		get_viewport().set_input_as_handled()
+		primary_button.grab_focus()
+	elif event.is_action_pressed(&"p1_crouch") or (event is InputEventKey and event.keycode == KEY_S):
+		get_viewport().set_input_as_handled()
+		secondary_button.grab_focus()

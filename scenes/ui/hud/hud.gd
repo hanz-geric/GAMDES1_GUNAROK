@@ -778,8 +778,11 @@ func _configure_cutin_slot(slot: int, fighter: Fighter, dual: bool) -> void:
 			portrait.size = Vector2(540, 420)
 			portrait.position = Vector2(40, 96)
 			portrait.pivot_offset = Vector2(270, 320)
-			title.size = Vector2(560, 56)
-			title.position = Vector2(28, 420)
+			title.clip_text = true
+			title.add_theme_font_size_override("font_size", 26 if title.text.length() > 18 else 32)
+			title.size = Vector2(540, 56)
+			title.position = Vector2(22, 420)
+			title.pivot_offset = Vector2(0, 28)
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			tag.size = Vector2(560, 26)
 			tag.position = Vector2(30, 474)
@@ -794,8 +797,11 @@ func _configure_cutin_slot(slot: int, fighter: Fighter, dual: bool) -> void:
 			portrait.size = Vector2(540, 420)
 			portrait.position = Vector2(96, 96)
 			portrait.pivot_offset = Vector2(270, 320)
-			title.size = Vector2(560, 56)
-			title.position = Vector2(88, 420)
+			title.clip_text = true
+			title.add_theme_font_size_override("font_size", 26 if title.text.length() > 18 else 32)
+			title.size = Vector2(540, 56)
+			title.position = Vector2(118, 420)
+			title.pivot_offset = Vector2(540, 28)
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			tag.size = Vector2(560, 26)
 			tag.position = Vector2(86, 474)
@@ -811,6 +817,8 @@ func _configure_cutin_slot(slot: int, fighter: Fighter, dual: bool) -> void:
 			portrait.size = Vector2(665, 475)
 			portrait.position = Vector2(28, 60)
 			portrait.pivot_offset = Vector2(332, 370)
+			title.clip_text = true
+			title.add_theme_font_size_override("font_size", 36 if title.text.length() > 22 else 44)
 			title.size = Vector2(720, 62)
 			title.position = Vector2(44, 416)
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -827,6 +835,8 @@ func _configure_cutin_slot(slot: int, fighter: Fighter, dual: bool) -> void:
 			portrait.size = Vector2(665, 475)
 			portrait.position = Vector2(187, 60)
 			portrait.pivot_offset = Vector2(332, 370)
+			title.clip_text = true
+			title.add_theme_font_size_override("font_size", 36 if title.text.length() > 22 else 44)
 			title.size = Vector2(720, 62)
 			title.position = Vector2(116, 416)
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

@@ -73,13 +73,16 @@ animations = [{
 "texture": SubResource("Atlas_0")
 }, {
 "duration": 1.0,
-"texture": SubResource("Atlas_1")
+"texture": SubResource("Atlas_13")
 }],
 "loop": true,
 "name": &"idle",
-"speed": 6.0
+"speed": 4.5
 }, {
 "frames": [{
+"duration": 1.0,
+"texture": SubResource("Atlas_0")
+}, {
 "duration": 1.0,
 "texture": SubResource("Atlas_1")
 }, {
@@ -87,16 +90,16 @@ animations = [{
 "texture": SubResource("Atlas_0")
 }, {
 "duration": 1.0,
-"texture": SubResource("Atlas_13")
-}, {
-"duration": 1.0,
-"texture": SubResource("Atlas_0")
+"texture": SubResource("Atlas_1")
 }],
 "loop": true,
 "name": &"walk",
-"speed": 9.0
+"speed": 8.5
 }, {
 "frames": [{
+"duration": 1.0,
+"texture": SubResource("Atlas_0")
+}, {
 "duration": 1.0,
 "texture": SubResource("Atlas_13")
 }, {
@@ -104,14 +107,11 @@ animations = [{
 "texture": SubResource("Atlas_0")
 }, {
 "duration": 1.0,
-"texture": SubResource("Atlas_1")
-}, {
-"duration": 1.0,
-"texture": SubResource("Atlas_0")
+"texture": SubResource("Atlas_13")
 }],
 "loop": true,
 "name": &"walk_back",
-"speed": 8.0
+"speed": 7.5
 }, {
 "frames": [{
 "duration": 1.0,
@@ -279,18 +279,18 @@ animations = [{
 "texture": SubResource("Atlas_8")
 }, {
 "duration": 1.0,
-"texture": SubResource("Atlas_9")
+"texture": SubResource("Atlas_8")
 }, {
 "duration": 1.0,
-"texture": SubResource("Atlas_8")
+"texture": SubResource("Atlas_0")
 }],
 "loop": false,
 "name": &"light",
-"speed": 14.0
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("Atlas_8")
+"texture": SubResource("Atlas_9")
 }, {
 "duration": 1.0,
 "texture": SubResource("Atlas_9")
@@ -300,7 +300,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"light_2",
-"speed": 14.0
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -314,7 +314,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"light_3",
-"speed": 14.0
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -332,7 +332,7 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("Atlas_10")
+"texture": SubResource("Atlas_13")
 }, {
 "duration": 1.0,
 "texture": SubResource("Atlas_8")
@@ -360,13 +360,13 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("Atlas_13")
+"texture": SubResource("Atlas_14")
 }, {
 "duration": 1.0,
 "texture": SubResource("Atlas_14")
 }, {
 "duration": 1.0,
-"texture": SubResource("Atlas_13")
+"texture": SubResource("Atlas_3")
 }],
 "loop": false,
 "name": &"jump_light",

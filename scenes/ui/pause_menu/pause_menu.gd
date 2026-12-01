@@ -186,7 +186,7 @@ const CHAMPION_MOVES := {
 	&"dev_kharl": {
 		"style": "THE SPIN-MASTER  •  QTE RALLY ZONER",
 		"ground": ["FOREHAND SMASH", "PROJ", "Smashes a fast, flat flaming ping-pong ball across the stage; builds Topspin Momentum."],
-		"forward": ["UNLIMITED RALLY CHAIN", "QTE", "Launches a stun-lock starter ball! Hit timed shrinking-ring prompts to chain uncapped ping-pong shots."],
+		"forward": ["UNLIMITED RALLY CHAIN", "QTE", "Launches a stun-lock starter ball! Hit timed WASD prompts on the Table Tennis Paddle meter to chain uncapped bouncing shots."],
 		"back": ["BACKSPIN LOB", "LAUNCH", "Steps backward and chops a slow, high-arcing spin ball that pops rushing enemies upward."],
 		"air": ["AERIAL DROP SHOT", "AIR", "Mid-air downward angled smash firing a flaming ball that bounces once off the floor."],
 		"low": ["UNDER-TABLE SLICE", "LOW", "Low-skimming ping-pong slice running along the ground line that trips standing foes."],

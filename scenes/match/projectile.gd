@@ -53,6 +53,7 @@ var floor_bounces := 0
 var pierces_projectiles := false
 var triggers_kharl_chain := false
 var ground_bounce_air := false
+var homing_strength := 0.0
 var _active_started := false
 var _tick_count := 0
 
@@ -112,6 +113,7 @@ func setup_travel(
 	pierces_projectiles = bool(opts.get("pierces_projectiles", false))
 	triggers_kharl_chain = bool(opts.get("triggers_kharl_chain", false))
 	ground_bounce_air = bool(opts.get("ground_bounce_air", false))
+	homing_strength = float(opts.get("homing_strength", 0.0))
 
 	var scale_val: float = float(opts.get("scale", 1.75))
 	var additive: bool = bool(opts.get("additive", true))
@@ -271,6 +273,13 @@ func step_tick(arena_width: float) -> void:
 		clash_fx_cooldown -= 1
 
 	if kind == Kind.TRAVEL:
+		if homing_strength > 0.0 and owner_fighter != null and owner_fighter.opponent != null and owner_fighter.opponent.health > 0.0:
+			var tgt := owner_fighter.opponent.sim_pos + Vector2(0.0, -96.0)
+			var to_tgt := tgt - sim_pos
+			if to_tgt.length_squared() > 16.0:
+				var cur_spd := maxf(sim_vel.length(), 420.0)
+				var des_vel := to_tgt.normalized() * cur_spd
+				sim_vel = sim_vel.lerp(des_vel, clampf(homing_strength * Balance.DT, 0.0, 0.35))
 		sim_vel.y += gravity * Balance.DT
 		sim_pos += sim_vel * Balance.DT
 		if not is_zero_approx(spin_dps) and _sprite != null:

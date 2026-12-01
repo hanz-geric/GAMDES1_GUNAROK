@@ -46,23 +46,16 @@ const ROSTER_PATHS := [
 	"res://data/warriors/crazy_horse.tres",
 	"res://data/warriors/simo_hayha.tres",
 	"res://data/warriors/nai_khanom_tom.tres",
-	"res://data/warriors/magellan.tres",
-	"res://data/warriors/genghis_khan.tres",
-	"res://data/warriors/sun_tzu.tres",
-	"res://data/warriors/jack_the_ripper.tres",
-	"res://data/warriors/joan_of_arc.tres",
 	"res://data/warriors/zeus.tres",
 	"res://data/warriors/thor.tres",
 	"res://data/warriors/susanoo.tres",
 	"res://data/warriors/anubis.tres",
-	"res://data/warriors/poseidon.tres",
 ]
 const BOSS_PATHS := [
 	"res://data/warriors/zeus.tres",
 	"res://data/warriors/thor.tres",
 	"res://data/warriors/susanoo.tres",
 	"res://data/warriors/anubis.tres",
-	"res://data/warriors/poseidon.tres",
 ]
 const ZEUS_PATH := "res://data/warriors/zeus.tres"
 
@@ -343,7 +336,7 @@ func is_warrior_unlocked(warrior: WarriorData) -> bool:
 
 
 func gods_selectable() -> bool:
-	return true
+	return (mode in GOD_SELECT_MODES) or cheat_gods_active
 
 
 func dev_selectable() -> bool:
@@ -390,8 +383,6 @@ func god_unlock_hint(god_id: StringName) -> String:
 			return "Defeat Susanoo in Arcade\n(God Sub-Boss Gauntlet)"
 		&"anubis":
 			return "Defeat Anubis in Arcade\n(God Sub-Boss Gauntlet)"
-		&"poseidon":
-			return "Defeat Poseidon in Arcade\n(God Sub-Boss Gauntlet)"
 		_:
 			return "Defeat this God in Arcade"
 
@@ -489,6 +480,23 @@ func _start_god_rush(warrior: WarriorData) -> void:
 			if b.id == gid:
 				ladder_opponents.append(b)
 				break
+	if cheat_dev_active and not dev_roster.is_empty():
+		var dev_pool: Array[WarriorData] = []
+		for d in dev_roster:
+			if d != warrior:
+				dev_pool.append(d)
+		if not dev_pool.is_empty():
+			var rng := RandomNumberGenerator.new()
+			rng.randomize()
+			for i in range(dev_pool.size() - 1, 0, -1):
+				var j := rng.randi_range(0, i)
+				var tmp: WarriorData = dev_pool[i]
+				dev_pool[i] = dev_pool[j]
+				dev_pool[j] = tmp
+			# Insert 2 secret Admin challengers into the God Rush gauntlet!
+			ladder_opponents.insert(mini(1, ladder_opponents.size()), dev_pool[0])
+			if dev_pool.size() > 1:
+				ladder_opponents.insert(mini(3, ladder_opponents.size()), dev_pool[1])
 	ladder_step = 0
 	continues = 2
 	score = 0
@@ -520,6 +528,10 @@ func _pick_next_survival_opponent(player_w: WarriorData, streak_idx: int) -> War
 		for m in mortal_roster:
 			if m != player_w:
 				pool.append(m)
+	if cheat_dev_active:
+		for d in dev_roster:
+			if d != player_w:
+				pool.append(d)
 	if pool.is_empty():
 		return roster[0]
 	return pool[_survival_rng.randi_range(0, pool.size() - 1)]
@@ -535,6 +547,10 @@ func _start_run(warrior: WarriorData) -> void:
 	for w in roster:
 		if not w.is_boss and w != warrior:
 			mortals.append(w)
+	if cheat_dev_active:
+		for d in dev_roster:
+			if d != warrior:
+				mortals.append(d)
 	# Fisher-Yates shuffle for true run-to-run variety
 	for i in range(mortals.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
@@ -586,8 +602,9 @@ func on_round_ended(winner: int, _reason: StringName) -> void:
 
 ## Connected to RoundManager.match_ended.
 func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
-	cheat_gods_active = false  # the secret god unlock only lasts for the one match
-	cheat_dev_active = false
+	if not (mode in [ARCADE, GOD_RUSH, SURVIVAL]):
+		cheat_gods_active = false  # the secret god unlock only lasts for the one match
+		cheat_dev_active = false
 	last_result = {"winner": winner, "perfect": perfect, "outcome": &"", "gained": 0}
 	if mode == ARCADE or mode == GOD_RUSH:
 		if winner == 1:
@@ -718,7 +735,7 @@ func match_label() -> String:
 		ARCADE:
 			return "ARCADE %d/%d   •   %s" % [ladder_step + 1, LADDER.size(), name_text]
 		GOD_RUSH:
-			return "GOD RUSH %d/4   •   %s" % [ladder_step + 1, name_text]
+			return "GOD RUSH %d/%d   •   %s" % [ladder_step + 1, maxi(4, ladder_opponents.size()), name_text]
 		SURVIVAL:
 			return "SURVIVAL #%d (BEST %d)   •   %s" % [survival_streak + 1, survival_best_streak, name_text]
 		TRAINING:

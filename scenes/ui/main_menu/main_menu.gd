@@ -264,7 +264,15 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _locked or not (event.is_pressed() and not event.is_echo()):
 		return
-	if event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"p1_left"):
+	if event.is_action_pressed(&"p1_jump") or (event is InputEventKey and event.keycode == KEY_W):
+		get_viewport().set_input_as_handled()
+		var prev_idx := (_focused_idx - 1 + _buttons.size()) % _buttons.size()
+		_buttons[prev_idx].grab_focus()
+	elif event.is_action_pressed(&"p1_crouch") or (event is InputEventKey and event.keycode == KEY_S):
+		get_viewport().set_input_as_handled()
+		var next_idx := (_focused_idx + 1) % _buttons.size()
+		_buttons[next_idx].grab_focus()
+	elif event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"p1_left"):
 		get_viewport().set_input_as_handled()
 		_switch_map((_map_index - 1 + STAGE_CYCLE.size()) % STAGE_CYCLE.size())
 	elif event.is_action_pressed(&"ui_right") or event.is_action_pressed(&"p1_right"):
