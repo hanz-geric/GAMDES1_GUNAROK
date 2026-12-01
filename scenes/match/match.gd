@@ -2029,12 +2029,19 @@ func _on_kei_finisher_triggered(attacker: Fighter) -> void:
 		return
 	var is_clash := ultimate_showdown_frames > 0
 	var blast_dmg := 92.0 if is_clash else 68.0
+	# PHASE 1: Play Titan Roar FIRST with brief dramatic tension buildup!
+	AudioManager.play_sfx(&"sfx_kei_monster_roar", 5.5, 0.98)
+	camera_rig.add_shake(0.55)
+	camera_rig.punch_zoom(0.22)
+	await get_tree().create_timer(0.45).timeout
+	if not is_instance_valid(self) or not is_instance_valid(attacker) or round_manager.phase != RoundManager.Phase.LIVE:
+		return
+	# PHASE 2: DETONATE! Impact frames + Mega Boom + Full-Arena Nuke!
 	_play_kei_one_piece_impact()
 	camera_rig.add_shake(2.10 if is_clash else 1.65)
 	camera_rig.punch_zoom(0.38)
 	hud.flash_screen(Color(1.0, 0.46, 0.04), 0.36)
-	AudioManager.play_sfx(&"sfx_kei_mega_boom", 5.5, 0.86 if is_clash else 0.94)
-	AudioManager.play_sfx(&"sfx_kei_monster_roar", 3.5, 0.90)
+	AudioManager.play_sfx(&"sfx_kei_mega_boom", 5.8, 0.86 if is_clash else 0.94)
 	AudioManager.play_sfx(&"sfx_ult_clash", 2.6, 0.86)
 	hitstop_frames = maxi(hitstop_frames, 14)
 
