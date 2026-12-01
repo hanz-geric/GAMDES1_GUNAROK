@@ -11,7 +11,7 @@ signal warrior_selected(player: int, warrior: WarriorData)
 const CARD_SCENE := preload("res://scenes/ui/character_select/warrior_card.tscn")
 const LOCK_CREST_TEX := preload("res://assets/sprites/ui/lock_crest_pixel.png")
 const HOME_TURF_TEX := preload("res://assets/sprites/ui/home_turf_badge.png")
-const COLUMNS := 4
+const COLUMNS := 7
 const P1_COLOR := Color(0.32, 0.86, 1.0)
 const P2_COLOR := Color(1.0, 0.42, 0.22)
 
@@ -133,7 +133,7 @@ func _exit_tree() -> void:
 ## Nameplate is 340 px wide (36 px font).  Long names ("MIYAMOTO MUSASHI") shrink to fit instead of spilling
 ## into the middle of the screen; short names always get the full 36 px back.
 func _set_hero_name(i: int, text: String) -> void:
-	HudElements.fit_label_text(_hero_names[i], text, 326.0, 36, 22)
+	HudElements.fit_label_text(_hero_names[i], text, 306.0, 34, 18)
 
 
 func _on_dual_keyboard_changed(_active: bool) -> void:
@@ -234,8 +234,8 @@ func _build_hero_showcases() -> void:
 		_hero_locks.append(lock_ic)
 
 		# 4. Crisp minimal AAA Nameplate (zero bulky side box!)
-		var left_x := 26.0 if not is_p2 else 914.0
-		var right_x := 366.0 if not is_p2 else 1254.0
+		var left_x := 22.0 if not is_p2 else 938.0
+		var right_x := 342.0 if not is_p2 else 1258.0
 		var align := HORIZONTAL_ALIGNMENT_RIGHT if is_p2 else HORIZONTAL_ALIGNMENT_LEFT
 
 		var tag := Label.new()
@@ -376,15 +376,13 @@ func _build_hero_showcases() -> void:
 
 
 func _build_roster_dock() -> void:
-	# Clean compact bottom-center chamfered portrait dock (x = 392..888, y = 424..672)
+	# Clean compact bottom-center chamfered portrait dock (7-col Mortals + 5-col Gods + 5-col Devs)
 	_mortal_grid = GridContainer.new()
 	_mortal_grid.columns = COLUMNS
-	_mortal_grid.offset_left = 392.0
-	_mortal_grid.offset_top = 424.0
-	_mortal_grid.offset_right = 888.0
-	_mortal_grid.offset_bottom = 574.0
-	_mortal_grid.add_theme_constant_override("h_separation", 8)
-	_mortal_grid.add_theme_constant_override("v_separation", 8)
+	_mortal_grid.offset_left = 355.0
+	_mortal_grid.offset_right = 925.0
+	_mortal_grid.add_theme_constant_override("h_separation", 4)
+	_mortal_grid.add_theme_constant_override("v_separation", 4)
 	add_child(_mortal_grid)
 	for warrior in GameState.mortal_roster:
 		var card := CARD_SCENE.instantiate() as WarriorCard
@@ -394,10 +392,8 @@ func _build_roster_dock() -> void:
 	_mortal_count = _cards.size()
 
 	_gods_header = Label.new()
-	_gods_header.offset_left = 392.0
-	_gods_header.offset_top = 577.0
-	_gods_header.offset_right = 888.0
-	_gods_header.offset_bottom = 597.0
+	_gods_header.offset_left = 435.0
+	_gods_header.offset_right = 845.0
 	_gods_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gods_header.text = "MYTHIC GODS   %d / %d UNLOCKED" % [GameState.unlocked_god_count(), GameState.bosses.size()]
 	HudElements.apply_aaa_style(_gods_header, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
@@ -405,13 +401,11 @@ func _build_roster_dock() -> void:
 	add_child(_gods_header)
 
 	_gods_grid = GridContainer.new()
-	_gods_grid.columns = COLUMNS
-	_gods_grid.offset_left = 392.0
-	_gods_grid.offset_top = 600.0
-	_gods_grid.offset_right = 888.0
-	_gods_grid.offset_bottom = 674.0
-	_gods_grid.add_theme_constant_override("h_separation", 8)
-	_gods_grid.add_theme_constant_override("v_separation", 8)
+	_gods_grid.columns = 5
+	_gods_grid.offset_left = 435.0
+	_gods_grid.offset_right = 845.0
+	_gods_grid.add_theme_constant_override("h_separation", 5)
+	_gods_grid.add_theme_constant_override("v_separation", 6)
 	add_child(_gods_grid)
 	for god in GameState.bosses:
 		var card := CARD_SCENE.instantiate() as WarriorCard
@@ -420,10 +414,8 @@ func _build_roster_dock() -> void:
 		_cards.append(card)
 
 	_dev_header = Label.new()
-	_dev_header.offset_left = 340.0
-	_dev_header.offset_top = 588.0
-	_dev_header.offset_right = 940.0
-	_dev_header.offset_bottom = 606.0
+	_dev_header.offset_left = 435.0
+	_dev_header.offset_right = 845.0
 	_dev_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_dev_header.text = "SECRET DEV ROSTER   UNLOCKED"
 	_dev_header.visible = false
@@ -433,17 +425,49 @@ func _build_roster_dock() -> void:
 
 	_dev_grid = GridContainer.new()
 	_dev_grid.columns = 5
-	_dev_grid.offset_left = 340.0
-	_dev_grid.offset_top = 608.0
-	_dev_grid.offset_right = 940.0
-	_dev_grid.offset_bottom = 682.0
-	_dev_grid.add_theme_constant_override("h_separation", 6)
+	_dev_grid.offset_left = 435.0
+	_dev_grid.offset_right = 845.0
+	_dev_grid.add_theme_constant_override("h_separation", 5)
 	_dev_grid.add_theme_constant_override("v_separation", 6)
 	_dev_grid.visible = false
 	add_child(_dev_grid)
-	# No gods row in Arcade / God Rush / Survival (only Versus, Tag Team and Training use gods).
+	# No gods row in Arcade / God Rush / Survival unless 0926 cheat is active.
 	_gods_header.visible = GameState.gods_selectable()
 	_gods_grid.visible = GameState.gods_selectable()
+	_layout_roster_grids()
+
+
+func _layout_roster_grids() -> void:
+	var show_gods := _gods_grid != null and _gods_grid.visible
+	var show_devs := _dev_grid != null and _dev_grid.visible
+	if show_gods and show_devs:
+		_mortal_grid.offset_top = 398.0
+		_mortal_grid.offset_bottom = 504.0
+		_gods_header.offset_top = 508.0
+		_gods_header.offset_bottom = 524.0
+		_gods_grid.offset_top = 526.0
+		_gods_grid.offset_bottom = 578.0
+		_dev_header.offset_top = 582.0
+		_dev_header.offset_bottom = 598.0
+		_dev_grid.offset_top = 600.0
+		_dev_grid.offset_bottom = 652.0
+	elif show_gods:
+		_mortal_grid.offset_top = 454.0
+		_mortal_grid.offset_bottom = 560.0
+		_gods_header.offset_top = 566.0
+		_gods_header.offset_bottom = 584.0
+		_gods_grid.offset_top = 588.0
+		_gods_grid.offset_bottom = 640.0
+	elif show_devs:
+		_mortal_grid.offset_top = 454.0
+		_mortal_grid.offset_bottom = 560.0
+		_dev_header.offset_top = 566.0
+		_dev_header.offset_bottom = 584.0
+		_dev_grid.offset_top = 588.0
+		_dev_grid.offset_bottom = 640.0
+	else:
+		_mortal_grid.offset_top = 516.0
+		_mortal_grid.offset_bottom = 622.0
 
 
 func _build_stage_overlay() -> void:
@@ -842,12 +866,7 @@ func _feed_dev_code(event: InputEvent) -> bool:
 		(_tag_draft[0] as Array).clear()
 		(_tag_draft[1] as Array).clear()
 		# Shift mortal & god grids slightly upward to cleanly display the secret 5-box Dev Roster row
-		_mortal_grid.offset_top = 338.0
 		_mortal_grid.offset_bottom = 488.0
-		_gods_header.offset_top = 490.0
-		_gods_header.offset_bottom = 508.0
-		_gods_grid.offset_top = 510.0
-		_gods_grid.offset_bottom = 584.0
 		for dev_w in GameState.dev_roster:
 			var card := CARD_SCENE.instantiate() as WarriorCard
 			_dev_grid.add_child(card)
@@ -857,6 +876,7 @@ func _feed_dev_code(event: InputEvent) -> bool:
 		_dev_grid.visible = true
 		if GameState.is_arcade() or GameState.is_god_rush() or GameState.is_survival():
 			_dev_header.text = "SECRET ADMIN ROSTER   ADDED TO ENEMY POOL"
+		_layout_roster_grids()
 		AudioManager.play_sfx(&"special_ready", 2.5)
 		_backdrop.trigger_lock_flash(0)
 		_backdrop.trigger_lock_flash(1)
@@ -886,6 +906,7 @@ func _feed_god_code(event: InputEvent) -> void:
 		GameState.cheat_gods_active = true
 		_gods_header.visible = true
 		_gods_grid.visible = true
+		_layout_roster_grids()
 		for node in _gods_grid.get_children():
 			var card := node as WarriorCard
 			if card != null:

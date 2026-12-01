@@ -18,7 +18,7 @@ var _time := 0.0
 var _shake := 0.0
 var _portrait_rect: TextureRect
 ## Card is 118 px wide; 3 px clip inset each side + the 3 px text outline leave ~104 px for the name.
-const CARD_NAME_MAX_W := 104.0
+const CARD_NAME_MAX_W := 68.0
 var _lock_icon: TextureRect
 var _name_lbl: Label
 var _tag_p1: Label
@@ -26,8 +26,8 @@ var _tag_p2: Label
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(118.0, 70.0)
-	pivot_offset = Vector2(59.0, 35.0)
+	custom_minimum_size = Vector2(78.0, 50.0)
+	pivot_offset = Vector2(39.0, 25.0)
 	clip_contents = false
 
 	# Clip container for crisp portrait crop inside chamfered frame

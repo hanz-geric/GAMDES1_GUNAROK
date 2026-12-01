@@ -108,6 +108,7 @@ const DYNAMIC_SFX_PATHS := {
 const CHAMPION_IDS := [
 	&"zeus", &"anubis", &"thor", &"ragnar", &"leonidas", &"susanoo", &"musashi",
 	&"simo_hayha", &"julius_caesar", &"crazy_horse", &"lapu_lapu", &"nai_khanom_tom",
+	&"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon",
 	&"dev_kei", &"dev_king", &"dev_kharl", &"dev_jenny", &"dev_hans",
 ]
 const VOICE_KINDS := [
@@ -121,17 +122,10 @@ const SFX_VOICES := 14
 ## Crazy Horse and Leonidas have no dedicated scream set, so they use the old shared scream (their generated clips are
 ## ignored, which also makes their ultimate / clash fall back to that same scream, pitched per champion in fighter.gd).
 ## Tom keeps his own kiai clips.
-const NO_SPOKEN_VOICE := [&"crazy_horse", &"leonidas"]
+const NO_SPOKEN_VOICE := []
 ## Anubis uses his V7 voice set (pick, grunts, hurt, KO) but has NO ultimate / clash / victory line.
-const SKIP_KINDS := {&"anubis": [&"ult", &"win", &"clash"]}
-const SCREAM_STANDINS := {
-	&"crazy_horse": {&"pick": &"voice_ult_mortal", &"win": &"voice_ult_mortal"},
-	# Leonidas uses his V7 character-select scream (assets/audio/voice/leonidas_scream.wav == V7's leonidas_pick.wav) on
-	# select / ultimate / victory, and V7's own clash roar (leonidas_clash.wav) for the Ultimate Clash.
-	&"leonidas": {&"pick": &"v_leonidas_scream", &"ult": &"v_leonidas_scream",
-		&"win": &"v_leonidas_scream", &"clash": &"v_leonidas_clash"},
-	&"nai_khanom_tom": {&"pick": &"v_nai_khanom_tom_heavy1", &"win": &"v_nai_khanom_tom_ult"},
-}
+const SKIP_KINDS := {}
+const SCREAM_STANDINS := {}
 ## Pitch of the shared scream on select / victory (same value fighter.gd uses in the fight), so Leonidas keeps his deeper scream.
 const SCREAM_PITCH := {&"leonidas": 0.93}
 ## Own-clip stand-ins that are not in the normal voice set (Leonidas is in NO_SPOKEN_VOICE, so his generated lines stay ignored).

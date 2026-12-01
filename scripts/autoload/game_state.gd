@@ -35,7 +35,7 @@ const DEV_PATHS := [
 	"res://data/warriors/dev_kei.tres",
 ]
 
-const GOD_RUSH_ORDER := [&"anubis", &"susanoo", &"thor", &"zeus"]
+const GOD_RUSH_ORDER := [&"anubis", &"susanoo", &"poseidon", &"thor", &"zeus"]
 
 const ROSTER_PATHS := [
 	"res://data/warriors/leonidas.tres",
@@ -46,16 +46,23 @@ const ROSTER_PATHS := [
 	"res://data/warriors/crazy_horse.tres",
 	"res://data/warriors/simo_hayha.tres",
 	"res://data/warriors/nai_khanom_tom.tres",
+	"res://data/warriors/magellan.tres",
+	"res://data/warriors/genghis_khan.tres",
+	"res://data/warriors/sun_tzu.tres",
+	"res://data/warriors/jack_the_ripper.tres",
+	"res://data/warriors/joan_of_arc.tres",
 	"res://data/warriors/zeus.tres",
 	"res://data/warriors/thor.tres",
 	"res://data/warriors/susanoo.tres",
 	"res://data/warriors/anubis.tres",
+	"res://data/warriors/poseidon.tres",
 ]
 const BOSS_PATHS := [
 	"res://data/warriors/zeus.tres",
 	"res://data/warriors/thor.tres",
 	"res://data/warriors/susanoo.tres",
 	"res://data/warriors/anubis.tres",
+	"res://data/warriors/poseidon.tres",
 ]
 const ZEUS_PATH := "res://data/warriors/zeus.tres"
 
@@ -383,6 +390,8 @@ func god_unlock_hint(god_id: StringName) -> String:
 			return "Defeat Susanoo in Arcade\n(God Sub-Boss Gauntlet)"
 		&"anubis":
 			return "Defeat Anubis in Arcade\n(God Sub-Boss Gauntlet)"
+		&"poseidon":
+			return "Defeat Poseidon in Arcade\n(God Sub-Boss Gauntlet)"
 		_:
 			return "Defeat this God in Arcade"
 

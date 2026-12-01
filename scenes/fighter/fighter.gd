@@ -78,7 +78,7 @@ const CHAMPION_VOICE_PITCH := {
 	&"lapu_lapu": 1.03,
 	&"nai_khanom_tom": 1.05,
 }
-const SILENT_CHAMPIONS := [&"anubis"]  # no ultimate / clash voice line (his grunts, hurt and KO are his own V7 clips)
+const SILENT_CHAMPIONS := []  # no ultimate / clash voice line (his grunts, hurt and KO are his own V7 clips)
 const OWN_GRUNT_CHAMPIONS := [&"anubis"]  # grunts / hurt / KO come from the champion's own V7 clips, not the shared ones
 const BLADE_CHAMPIONS := [&"musashi", &"julius_caesar", &"lapu_lapu", &"susanoo"]
 const HEAVY_WEAPON_CHAMPIONS := [&"leonidas", &"ragnar", &"thor", &"anubis", &"crazy_horse"]
@@ -1694,8 +1694,9 @@ func _start_attack(attack: StringName) -> void:
 			evade_invuln_frames = maxi(evade_invuln_frames, 42)
 		meter_changed.emit(self, meter)
 		if data != null and data.id == &"dev_jenny":
-			AudioManager.play_sfx(&"whoosh_special", 2.0, 1.62)
-			AudioManager.play_sfx(&"parry_clang", 0.5, 1.75)
+			AudioManager.play_sfx(&"whoosh_special", 0.0, 1.62)
+			AudioManager.play_sfx(&"parry_clang", -2.5, 1.75)
+			_play_champion_voice(&"ult", 0.0, -2.0)
 		elif data == null or data.id != &"dev_kei":
 			_play(&"whoosh_special")
 			if not _play_champion_voice(&"ult", 0.0, -3.0) and not (data != null and data.id in SILENT_CHAMPIONS):
@@ -2133,6 +2134,53 @@ func _step_ultimate_choreography() -> void:
 				sim_vel.x = move_toward(sim_vel.x, 0.0, 1200.0 * Balance.DT)
 			elif f == 15:
 				sim_vel = Vector2(dir * 580.0, 480.0)
+		&"magellan":
+			if f == 1:
+				sim_vel.x = -dir * 320.0
+			elif f == 10:
+				sim_vel.x = dir * 560.0
+			elif grounded:
+				_apply_friction()
+		&"genghis_khan":
+			if f <= 8:
+				sim_vel.x = dir * 680.0
+			elif f == 10:
+				sim_vel = Vector2(dir * 420.0, -380.0)
+				grounded = false
+			elif grounded:
+				_apply_friction()
+		&"sun_tzu":
+			if f <= 5:
+				sim_vel.x = dir * 420.0
+			elif f == 10:
+				sim_vel.x = -dir * 260.0
+			elif f == 15:
+				sim_vel.x = dir * 580.0
+			elif grounded:
+				_apply_friction()
+		&"jack_the_ripper":
+			if f <= 5:
+				sim_vel.x = dir * 880.0
+			elif f == 8:
+				sim_vel.x = -dir * 520.0
+			elif f == 13:
+				sim_vel.x = dir * 740.0
+			elif grounded:
+				_apply_friction()
+		&"joan_of_arc":
+			if f <= 7:
+				sim_vel.x = dir * 560.0
+			elif f == 9:
+				sim_vel = Vector2(dir * 380.0, -440.0)
+				grounded = false
+			elif f == 16:
+				sim_vel = Vector2(dir * 320.0, 740.0)
+		&"poseidon":
+			if f == 1:
+				sim_vel = Vector2(dir * 340.0, -480.0)
+				grounded = false
+			elif f == 13:
+				sim_vel = Vector2(dir * 420.0, 820.0)
 		&"crazy_horse":
 			# Warrior's Charge: blazing low Plains sprint burst -> soaring war-club uppercut -> meteor slam!
 			if f <= 8:
@@ -2746,6 +2794,18 @@ func apply_offensive_passive_mult(move_name: StringName, is_precision: bool, com
 				_tempest_frames = 0
 				mult *= 1.12
 				_emit_passive("TEMPEST FLOW!", Color(0.38, 0.86, 1.0))
+		&"magellan":
+			if opponent != null and absf(opponent.sim_pos.x - sim_pos.x) >= 180.0:
+				mult *= 1.14
+		&"genghis_khan":
+			if combo_num >= 3 or move_name in [&"forward_heavy", &"skill_forward", &"skill_ground"]:
+				mult *= 1.12
+		&"jack_the_ripper":
+			if combo_num >= 4:
+				mult *= 1.15
+		&"poseidon":
+			if is_ult or move_name in HEAVY_FAMILY or Balance.SKILL_COOLDOWNS.has(move_name):
+				mult *= 1.14
 		&"dev_king":
 			if combo_num >= 3:
 				mult *= 1.08
@@ -2790,6 +2850,19 @@ func on_passive_hit_landed(move_name: StringName, dealt_damage: float, _combo_nu
 			if is_ult or Balance.SKILL_COOLDOWNS.has(move_name):
 				var drain := clampf(dealt_damage * 0.14, 1.0, 12.0)
 				heal_hp(drain, "SOUL SIPHON!")
+		&"sun_tzu":
+			if Balance.SKILL_COOLDOWNS.has(move_name):
+				add_meter(6.0)
+				for sk in skill_cooldowns:
+					if sk != move_name:
+						skill_cooldowns[sk] = maxi(0, int(skill_cooldowns[sk]) - 45)
+				cooldowns_changed.emit(self, skill_cooldowns.duplicate())
+		&"joan_of_arc":
+			if Balance.SKILL_COOLDOWNS.has(move_name) or is_ult:
+				heal_hp(3.0, "ORLEANS RADIANCE!")
+		&"genghis_khan":
+			if _combo_num >= 3:
+				add_meter(3.0)
 		&"dev_kei":
 			if Balance.SKILL_COOLDOWNS.has(move_name) or is_ult:
 				heal_hp(3.5, "CRIMSON SIPHON!")
@@ -3387,14 +3460,18 @@ func _play_standin_voice(kind: StringName, vol_db: float) -> bool:
 func play_clash_voice(vol_db: float = -2.0) -> float:
 	if data == null:
 		return 0.0
-	if _play_standin_voice(&"pick", vol_db - 1.0):
+	if _play_standin_voice(&"clash", vol_db - 1.0) or _play_standin_voice(&"pick", vol_db - 1.0):
 		return voice_line_seconds()
 	var key: StringName = &""
 	if AudioManager.has_champion_voice(data.id):
+		var clash_key := AudioManager.champion_voice_key(data.id, &"clash")
 		var pick_key := AudioManager.champion_voice_key(data.id, &"pick")
-		if AudioManager.get_sfx_stream(pick_key) == null:
+		if AudioManager.get_sfx_stream(clash_key) != null:
+			key = clash_key
+		elif AudioManager.get_sfx_stream(pick_key) != null:
+			key = pick_key
+		else:
 			return 0.0
-		key = pick_key
 	else:
 		key = &"voice_ult_god" if data.is_boss else &"voice_ult_mortal"
 		vol_db -= 1.0

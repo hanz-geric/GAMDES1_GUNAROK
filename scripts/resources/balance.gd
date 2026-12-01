@@ -435,6 +435,36 @@ const CHAMPION_KITS := {
 		"skill_air_dive": 540.0, "skill_low_lunge": 140.0,
 		"timing_bonus": 0.95, "damage_bonus": 1.04, "reach_bonus": 10.0,
 	},
+	&"magellan": {
+		"skill_ground_lunge": 240.0, "skill_forward_lunge": 540.0, "skill_back_lunge": -500.0,
+		"skill_air_dive": 480.0, "skill_low_lunge": 180.0,
+		"reach_bonus": 10.0,
+	},
+	&"genghis_khan": {
+		"skill_ground_lunge": 360.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -460.0,
+		"skill_air_dive": 540.0, "skill_low_lunge": 240.0,
+		"forward_heavy_armor": true, "timing_bonus": 0.96, "damage_bonus": 1.04,
+	},
+	&"sun_tzu": {
+		"skill_ground_lunge": 220.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -540.0,
+		"skill_air_dive": 480.0, "skill_low_lunge": 180.0,
+		"timing_bonus": 0.94, "reach_bonus": 6.0,
+	},
+	&"jack_the_ripper": {
+		"skill_ground_lunge": 480.0, "skill_forward_lunge": 660.0, "skill_back_lunge": -580.0,
+		"skill_air_dive": 580.0, "skill_low_lunge": 320.0,
+		"timing_bonus": 0.90,
+	},
+	&"joan_of_arc": {
+		"skill_ground_lunge": 340.0, "skill_forward_lunge": 560.0, "skill_back_lunge": -420.0,
+		"skill_air_dive": 540.0, "skill_low_lunge": 220.0,
+		"forward_heavy_armor": true, "reach_bonus": 10.0,
+	},
+	&"poseidon": {
+		"skill_ground_lunge": 260.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -480.0,
+		"skill_air_dive": 580.0, "skill_low_lunge": 200.0,
+		"forward_heavy_armor": true, "damage_bonus": 1.06, "reach_bonus": 12.0,
+	},
 }
 
 # Signature Passive catalog (every champion has a distinct fighting-game passive!)
@@ -451,6 +481,12 @@ const CHAMPION_PASSIVES := {
 	&"thor": {"name": "STORMFORGED", "desc": "+18% heavy/skill guard chip and +4 HP restored on Guard Crush or Wall Bounce"},
 	&"susanoo": {"name": "TEMPEST EDGE", "desc": "Landing Skills reduces other skill cooldowns by 0.75s and empowers follow-ups"},
 	&"anubis": {"name": "SCALES OF MA'AT", "desc": "Siphons 14% of unblocked Skill & Ultimate damage as HP"},
+	&"magellan": {"name": "ARMADA SALVO", "desc": "Mid-to-long range strikes and flintlock shots deal +14% bonus damage"},
+	&"genghis_khan": {"name": "KHAN'S MOMENTUM", "desc": "Advancing attacks and 3+ hit combos gain +12% damage and +3 Meter"},
+	&"sun_tzu": {"name": "ART OF WAR", "desc": "Counter-hits and Skills shave 0.75s off cooldowns and grant +6 Meter"},
+	&"jack_the_ripper": {"name": "WHITECHAPEL MIST", "desc": "Lightning-fast normals; combos of 4+ hits deal +15% bleed-burst damage"},
+	&"joan_of_arc": {"name": "ORLEANS BANNER", "desc": "Landing Skills restores +3 HP and bolsters guard resistance"},
+	&"poseidon": {"name": "ABYSSAL TIDE", "desc": "Heavy Trident and Wave Skills deal +14% damage and crush guard faster"},
 	&"dev_kei": {"name": "CRIMSON OVERDRIVE", "desc": "+15% Crimson dmg, +3.5 HP skill siphon, homing blasts, & <35% HP Crimson Awakening (+45% instant Ult meter)!"},
 	&"dev_king": {"name": "PHANTOM SLIP + RHYTHM FLOW", "desc": "32% chance to auto-slip & counter-punch when comboed (2+ hits); 3+ hit combos keep 0.42 scaling floor!"},
 	&"dev_kharl": {"name": "TOPSPIN OVERDRIVE", "desc": "Homing ping-pong balls speed up +10% per hit (max +30%), refund +2 meter, and power WASD Paddle Rally Chains!"},

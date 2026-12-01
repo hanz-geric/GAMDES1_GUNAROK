@@ -21,6 +21,12 @@ const VICTORY_QUOTES := {
 	&"thor": "\"Mjolnir shatters all who stand before Asgard.\"",
 	&"susanoo": "\"The tempest devours every challenger of the sea.\"",
 	&"anubis": "\"Your heart has been weighed — and found wanting.\"",
+	&"magellan": "\"The horizon belongs to those bold enough to cross it.\"",
+	&"genghis_khan": "\"The steppe stretches forever—and so does my conquest.\"",
+	&"sun_tzu": "\"The battle was decided long before you drew your weapon.\"",
+	&"jack_the_ripper": "\"When the Whitechapel mist clears, nothing remains.\"",
+	&"joan_of_arc": "\"Under the banner of Orleans, faith never falters.\"",
+	&"poseidon": "\"All shores bow before the wrath of the deep.\"",
 	&"dev_king": "\"Twelve rounds or twelve seconds—the belt stays right here.\"",
 	&"dev_kharl": "\"CHOLEEEE! Spin, smash, game over!\"",
 	&"dev_jenny": "\"Match point from the rafters—nobody returns that smash.\"",
@@ -254,7 +260,7 @@ func _show(result: Dictionary) -> void:
 	# Spoken line: Victory -> your champion, Defeat -> the champion who beat you
 	# (featured is already that champion for win / lose / versus).
 	if featured != null and (_outcome == &"win" or _outcome == &"lose" or _outcome == &"versus"):
-		AudioManager.play_champion_line(featured.id, &"pick", 0.55)
+		AudioManager.play_champion_line(featured.id, &"win", 0.55)
 
 	_set_portrait(hero_portrait, featured)
 	hero_shadow.texture = hero_portrait.texture
