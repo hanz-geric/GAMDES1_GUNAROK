@@ -2,12 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://p86c7oobowio"
-valid=false
+uid="uid://bs4ug8t6kr3dn"
+path="res://.godot/imported/cutin.png-4a936a35d3ecf1622c0db0161563ab2c.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/sprites/champions/dev_hans/cutin.png"
+dest_files=["res://.godot/imported/cutin.png-4a936a35d3ecf1622c0db0161563ab2c.ctex"]
 
 [params]
 
