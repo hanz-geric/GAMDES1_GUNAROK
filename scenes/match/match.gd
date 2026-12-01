@@ -737,9 +737,9 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		var is_hvy := move_name in [&"heavy", &"heavy_2", &"heavy_3", &"forward_heavy", &"back_heavy", &"crouch_heavy", &"jump_heavy", &"seize", &"seize_throw", &"power_launcher"]
 		var is_finisher := move_name in [&"light_3", &"heavy_3", &"forward_heavy"]
 		if is_kei_monster:
-			var esc := 3.5 if is_finisher else (3.1 if is_hvy else 2.35)
-			_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", hand_pos, attacker.facing, esc, 26 if is_hvy else 20, false)
-			_spawn_visual("res://assets/sprites/fx/kei_hit_sparks_frames.tres", hand_pos + Vector2(dir * 20.0, 0), attacker.facing, 2.0 if is_hvy else 1.55, 16, false)
+			var esc := 2.35 if is_finisher else (2.05 if is_hvy else 1.60)
+			_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", hand_pos, attacker.facing, esc, 22 if is_hvy else 18, false, 0.84)
+			_spawn_visual("res://assets/sprites/fx/kei_hit_sparks_frames.tres", hand_pos + Vector2(dir * 20.0, 0), attacker.facing, 1.50 if is_hvy else 1.20, 14, false, 0.90)
 			CombatVfx.spawn_shockwave_ring(effects, hand_pos, Color(1.0, 0.44, 0.06), 310.0 if is_finisher else (255.0 if is_hvy else 185.0), 0.34, 1.0, 16.0 if is_hvy else 11.0)
 			CombatVfx.spawn_lightning_arc(effects, hand_pos + Vector2(-dir * 45.0, -50.0), hand_pos + Vector2(dir * 145.0, 35.0), Color(1.0, 0.94, 0.72), 0.24, 9.0, 3)
 			CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 12 if is_hvy else 8, Color(0.14, 0.12, 0.12, 0.88))
@@ -748,18 +748,18 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			if move_name == &"heavy_3":
 				_play_kei_one_piece_impact()
 			if is_hvy or is_finisher:
-				CombatVfx.spawn_ground_shatter(effects, floor_front, Color(1.0, 0.48, 0.08), 1.8)
-				_spawn_visual("res://assets/sprites/fx/kei_ground_eruption_frames.tres", floor_front + Vector2(0, -34.0), attacker.facing, 2.35, 22, false)
+				CombatVfx.spawn_ground_shatter(effects, floor_front, Color(1.0, 0.48, 0.08), 1.55)
+				_spawn_visual("res://assets/sprites/fx/kei_ground_eruption_frames.tres", floor_front + Vector2(0, -28.0), attacker.facing, 1.65, 20, false, 0.84)
 				_spawn_travel(attacker, "res://assets/sprites/fx/kei_barrage_fx_frames.tres",
 					hand_pos, Vector2(dir * 1080.0, 0.0), Vector2(180, 160), 18.0, move_name,
-					{"scale": 2.4, "additive": false, "life_frames": 48, "launcher": true,
+					{"scale": 1.65, "additive": false, "life_frames": 48, "launcher": true,
 						"launch_vel": Vector2(dir * 400.0, -960.0), "tint": Color.WHITE,
 						"trail_type": &"fire", "trail_color": Color(1.0, 0.46, 0.10), "impact_shatter": true})
 		else:
 			# Human Kei: clean separate hand-blast FX escalating across 3-hit combos!
 			if is_finisher:
-				_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", hand_pos + Vector2(dir * 22.0, 0), attacker.facing, 2.05 if is_hvy else 1.55, 22, false)
-				_spawn_visual("res://assets/sprites/fx/kei_ground_eruption_frames.tres", floor_front + Vector2(0, -28.0), attacker.facing, 1.45, 18, false)
+				_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", hand_pos + Vector2(dir * 22.0, 0), attacker.facing, 1.45 if is_hvy else 1.15, 18, false, 0.84)
+				_spawn_visual("res://assets/sprites/fx/kei_ground_eruption_frames.tres", floor_front + Vector2(0, -24.0), attacker.facing, 1.10, 16, false, 0.84)
 				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 22.0, 0), Color(1.0, 0.46, 0.08), 185.0, 0.28, 1.0, 12.0)
 				CombatVfx.spawn_lightning_arc(effects, hand_pos, hand_pos + Vector2(dir * 120.0, -35.0), Color(1.0, 0.92, 0.72), 0.20, 7.0, 2)
 				camera_rig.add_shake(0.55 if is_hvy else 0.36)
@@ -882,7 +882,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_travel(attacker, "res://assets/sprites/fx/kei_barrage_fx_frames.tres",
 					hand_pos + Vector2(dir * 20.0, float(s) * -14.0), Vector2(dir * 1160.0, vy),
 					Vector2(145, 130) * (1.30 if is_m else 1.0), dmg, move_name,
-					{"scale": 2.15 if is_m else 1.55, "additive": false, "life_frames": 62, "launcher": true,
+					{"scale": 1.55 if is_m else 1.18, "additive": false, "life_frames": 62, "launcher": true,
 						"launch_vel": Vector2(dir * 360.0, -920.0), "tint": Color.WHITE,
 						"trail_type": &"fire", "trail_color": Color(1.0, 0.52, 0.12), "impact_shatter": true})
 		elif move_name == &"skill_low":
@@ -900,11 +900,11 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		elif move_name == &"skill_forward":
 			# NITRO JET-BLITZ: high-speed forward lunge + colossal blast wave!
 			attacker.sim_vel.x = dir * (920.0 if is_m else 740.0)
-			_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", attacker.sim_pos + Vector2(-dir * 45.0, -92.0), attacker.facing, 1.9 if is_m else 1.35, 18, false)
+			_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", attacker.sim_pos + Vector2(-dir * 45.0, -92.0), attacker.facing, 1.35 if is_m else 1.05, 16, false, 0.84)
 			_spawn_travel(attacker, "res://assets/sprites/fx/kei_explosion_frames.tres",
 				hand_pos + Vector2(dir * 30.0, 0), Vector2(dir * 960.0, 0.0), Vector2(195, 185) * (1.35 if is_m else 1.0),
 				dmg, move_name,
-				{"scale": 3.0 if is_m else 2.2, "additive": false, "life_frames": 30, "launcher": true, "knockdown": is_m,
+				{"scale": 2.05 if is_m else 1.55, "additive": false, "life_frames": 30, "launcher": true, "knockdown": is_m,
 					"launch_vel": Vector2(dir * 440.0, -900.0), "tint": Color.WHITE,
 					"trail_type": &"fire", "trail_color": Color(1.0, 0.46, 0.10), "impact_shatter": true})
 		elif move_name == &"skill_back":
@@ -1700,9 +1700,11 @@ func _spawn_sky_strike(attacker: Fighter, bolt_path: String, tele_path: String, 
 	projectiles.append(p)
 
 
-func _spawn_visual(fx_path: String, pos: Vector2, dir: int, scale_val: float, life: int, additive: bool = true) -> void:
+func _spawn_visual(fx_path: String, pos: Vector2, dir: int, scale_val: float, life: int, additive: bool = true, alpha: float = 1.0) -> void:
 	var p := PROJECTILE_SCRIPT.new() as Projectile
 	p.setup_visual(fx_path, pos, dir, scale_val, life, additive)
+	if alpha < 1.0:
+		p.modulate.a = alpha
 	effects.add_child(p)
 	projectiles.append(p)
 

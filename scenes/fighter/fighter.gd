@@ -3467,6 +3467,29 @@ func sync_visuals() -> void:
 	elif ult_ready:
 		aura_lvl = 0.24
 		aura_col = Color(0.92, 0.74, 0.28)
+	# Kei custom override: replace generic ultimate glow with aggressive black-accent crackling micro-explosions
+	# on BOTH Human Kei (at 100% Ultimate meter) AND Monster Form!
+	var is_kei_crackle := (data != null and data.id == &"dev_kei" and (ult_ready or kei_monster_frames > 0))
+	if is_kei_crackle:
+		aura_lvl = 0.0
+		if _kei_aura_fx == null or not is_instance_valid(_kei_aura_fx):
+			var csf := load("res://assets/sprites/fx/kei_crackling_aura_frames.tres") as SpriteFrames
+			if csf != null:
+				_kei_aura_fx = AnimatedSprite2D.new()
+				_kei_aura_fx.sprite_frames = csf
+				_kei_aura_fx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				_kei_aura_fx.z_index = 4
+				add_child(_kei_aura_fx)
+				_kei_aura_fx.play(&"default")
+		if _kei_aura_fx != null and is_instance_valid(_kei_aura_fx):
+			_kei_aura_fx.visible = true
+			var is_m := kei_monster_frames > 0
+			_kei_aura_fx.position = Vector2(0.0, -126.0 if is_m else -106.0)
+			_kei_aura_fx.scale = Vector2(1.85, 1.85) if is_m else Vector2(1.52, 1.52)
+			if not _kei_aura_fx.is_playing():
+				_kei_aura_fx.play(&"default")
+	elif _kei_aura_fx != null and is_instance_valid(_kei_aura_fx):
+		_kei_aura_fx.visible = false
 	if _aura != null:
 		_aura.set_aura(aura_lvl, aura_col)
 	if _sprite_mat != null:

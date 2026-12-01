@@ -449,6 +449,11 @@ const CHAMPION_PASSIVES := {
 	&"thor": {"name": "STORMFORGED", "desc": "+18% heavy/skill guard chip and +4 HP restored on Guard Crush or Wall Bounce"},
 	&"susanoo": {"name": "TEMPEST EDGE", "desc": "Landing Skills reduces other skill cooldowns by 0.75s and empowers follow-ups"},
 	&"anubis": {"name": "SCALES OF MA'AT", "desc": "Siphons 14% of unblocked Skill & Ultimate damage as HP"},
+	&"dev_kei": {"name": "NITROGEN IGNITION", "desc": "Every strike detonates explosive nitro sparks; Ultimate unleashes 10s Explosion Monster form with a 2nd-press full-arena Nuke"},
+	&"dev_king": {"name": "SOVEREIGN GAMBIT", "desc": "Royal command chains amplify counter-hits and accelerate Super Meter build"},
+	&"dev_kharl": {"name": "TOPSPIN MOMENTUM", "desc": "Consecutive rally strikes stack up to 3 Topspin levels for faster pressure and QTE chains"},
+	&"dev_jenny": {"name": "CRIMSON GRACE", "desc": "Swift feints and precision strikes extend combo windows with heightened mobility"},
+	&"dev_hans": {"name": "PEAK PUMP", "desc": "Landing heavy attacks stacks up to 5 Pump levels boosting strike impact and armor poise"},
 }
 
 # Home-Turf Map Advantage: every champion gains a signature battlefield buff on their homeland!

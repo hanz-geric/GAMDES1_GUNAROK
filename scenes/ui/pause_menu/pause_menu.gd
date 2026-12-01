@@ -154,7 +154,57 @@ const CHAMPION_MOVES := {
 		"crush": ["CURSE BREAKER", "CRUSH", "Shattering underworld blow that breaks enemy defense."],
 		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
 		"sweep": ["LOW SWEEP", "LOW", "Low staff sweep for hard knockdown setups."],
-		"feint": ["SHADOW STEP", "EVADE", "Spectral phase-step through incoming strikes."],
+		"ult": ["WEIGHING OF THE HEART", "ULT", "Judges the opponent on the Golden Scales of Ma'at before unleashing an underworld blast."],
+	},
+	&"dev_kei": {
+		"style": "NITRO EXPLOSION BRAWLER  •  DETONATION GAUNTLETS",
+		"ground": ["NITRO SPARK SHOT", "PROJ", "Fires a long-range crackling nitro spark orb that detonates on impact across the arena."],
+		"forward": ["NITRO JET-BLITZ", "ARMOR", "Explosive jet-propelled lunge that blasts through space with a concussive shockwave."],
+		"back": ["BACKBLAST RECOIL", "EVADE", "Detonates a point-blank spark orb while propelling Kei safely backward out of danger."],
+		"air": ["METEOR NITRO DIVE", "AIR", "Launches a diagonal explosive fireball straight downward to intercept grounded rivals."],
+		"low": ["SEISMIC NITRO ERUPTION", "LOW", "Shatters the floor with cascading ground-level nitro pillars that launch standing foes."],
+		"crush": ["BLAST BREAKER", "CRUSH", "Point-blank gauntlet detonation that shatters enemy guard meter on contact."],
+		"ult": ["EXPLOSION MONSTER / ARENA NUKE", "ULT", "1st press transforms Kei into the towering Explosion Monster for 10s; press 0 again mid-form for a guaranteed full-arena Nuke!"],
+	},
+	&"dev_king": {
+		"style": "DEV SOVEREIGN  •  ROYAL STRIKER",
+		"ground": ["CROWN STRIKE", "MID", "Commanding mid-range strike that controls neutral and links into heavy combos."],
+		"forward": ["ROYAL ADVANCE", "ARMOR", "Advancing burst rush that drives opponents toward the corner."],
+		"back": ["SOVEREIGN STEP", "EVADE", "Quick evasive step-back with a sharp counter-poke."],
+		"air": ["DECREE DROP", "AIR", "High-priority descending strike from mid-air."],
+		"low": ["LOW SWEEP", "LOW", "Fast ankle-level sweep that cracks standing guard."],
+		"crush": ["IMPERIAL CRUSH", "CRUSH", "Heavy guard-breaking blow that opens big punish windows."],
+		"ult": ["ROYAL VERDICT", "ULT", "Unleashes King's full-power sovereign finisher."],
+	},
+	&"dev_kharl": {
+		"style": "DEV RALLY MASTER  •  TOPSPIN COMBO",
+		"ground": ["TOPSPIN DRIVE", "MID", "Crisp spinning strike that builds Topspin Momentum stacks."],
+		"forward": ["SMASH RUSH", "ARMOR", "High-speed forward dash strike that closes distance instantly."],
+		"back": ["BACKSPIN FADE", "EVADE", "Retreating counter-slice that baits whiffs."],
+		"air": ["OVERHEAD SLAM", "AIR", "Steep aerial smash that spikes airborne opponents."],
+		"low": ["UNDERSPIN SLICE", "LOW", "Low skimming strike that catches standing opponents."],
+		"crush": ["POWER SMASH", "CRUSH", "Heavy guard-crushing smash."],
+		"ult": ["UNLIMITED RALLY", "ULT", "Triggers Kharl's relentless QTE Rally Chain finisher!"],
+	},
+	&"dev_jenny": {
+		"style": "DEV DUELIST  •  SWIFT PRECISION",
+		"ground": ["PRECISION FLURRY", "MID", "Rapid multi-hit strike sequence with crisp frame advantage."],
+		"forward": ["DASH PIERCE", "ARMOR", "Fast lunging strike that punishes unsafe recovery."],
+		"back": ["FEINT STEP", "EVADE", "Agile backstep that slips past pressure."],
+		"air": ["CRESCENT DROP", "AIR", "Acrobatic aerial strike with strong air-to-ground control."],
+		"low": ["SLIDE SWEEP", "LOW", "Low sliding sweep that knocks standing guards off balance."],
+		"crush": ["GUARD BREAKER", "CRUSH", "Focused heavy impact that shatters blocks."],
+		"ult": ["CRIMSON FINALE", "ULT", "High-speed cinematic combo finisher."],
+	},
+	&"dev_hans": {
+		"style": "DEV POWERHOUSE  •  PEAK PUMP GRAPPLER",
+		"ground": ["HEAVY FLEX SLAM", "MID", "Crushing mid-range blow that builds Peak Pump stacks."],
+		"forward": ["BULLDOZER CHARGE", "ARMOR", "Armored shoulder barge that plows through light pokes."],
+		"back": ["IRON BRACE", "EVADE", "Grounded defensive recoil with counter-hit power."],
+		"air": ["METEOR ELBOW", "AIR", "Heavy plunging aerial crash."],
+		"low": ["GROUND QUAKE", "LOW", "Low stomping tremor that hits crouching and standing foes."],
+		"crush": ["TITAN CRUSH", "CRUSH", "Massive guard-shattering overhead."],
+		"ult": ["MAXIMUM PUMP", "ULT", "Unleashes Hans's peak-power earthshattering finisher!"],
 	},
 }
 
@@ -398,24 +448,42 @@ func _build_command_list_view() -> void:
 	var prof_bg := ColorRect.new()
 	prof_bg.offset_left = 24.0
 	prof_bg.offset_right = 1148.0
-	prof_bg.offset_top = 64.0
-	prof_bg.offset_bottom = 152.0
-	prof_bg.color = Color(0.055, 0.058, 0.082, 0.95)
+	prof_bg.offset_top = 60.0
+	prof_bg.offset_bottom = 166.0
+	prof_bg.color = Color(0.055, 0.058, 0.082, 0.96)
 	frame.add_child(prof_bg)
 
-	_cl_portrait = _make_portrait_box(Color(0.96, 0.78, 0.28), 72.0)
-	var p_frame: Control = _cl_portrait.get_parent()
-	p_frame.offset_left = 34.0
-	p_frame.offset_top = 72.0
-	p_frame.offset_right = 106.0
-	p_frame.offset_bottom = 144.0
-	frame.add_child(p_frame)
+	# Revamped wide Cut-In Portrait Banner on the left beside the fighter's name!
+	var cutin_card := Panel.new()
+	cutin_card.offset_left = 32.0
+	cutin_card.offset_top = 66.0
+	cutin_card.offset_right = 198.0
+	cutin_card.offset_bottom = 160.0
+	var cutin_sb := StyleBoxFlat.new()
+	cutin_sb.bg_color = Color(0.08, 0.085, 0.12, 1.0)
+	cutin_sb.border_color = Color(0.96, 0.78, 0.28, 0.95)
+	cutin_sb.set_border_width_all(2)
+	cutin_sb.set_corner_radius_all(4)
+	cutin_card.add_theme_stylebox_override("panel", cutin_sb)
+	cutin_card.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	frame.add_child(cutin_card)
+
+	_cl_portrait = TextureRect.new()
+	_cl_portrait.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cl_portrait.offset_left = 2.0
+	_cl_portrait.offset_top = 2.0
+	_cl_portrait.offset_right = -2.0
+	_cl_portrait.offset_bottom = -2.0
+	_cl_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_cl_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_cl_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	cutin_card.add_child(_cl_portrait)
 
 	_cl_champ_name = Label.new()
-	_cl_champ_name.offset_left = 122.0
-	_cl_champ_name.offset_right = 562.0
+	_cl_champ_name.offset_left = 212.0
+	_cl_champ_name.offset_right = 602.0
 	_cl_champ_name.offset_top = 70.0
-	_cl_champ_name.offset_bottom = 112.0
+	_cl_champ_name.offset_bottom = 114.0
 	_cl_champ_name.clip_text = true
 	_cl_champ_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	HudElements.apply_aaa_style(_cl_champ_name, HudElements.kinetic_display(), 28, 7, Vector2(2, 3))
@@ -423,30 +491,30 @@ func _build_command_list_view() -> void:
 	frame.add_child(_cl_champ_name)
 
 	_cl_champ_style = Label.new()
-	_cl_champ_style.offset_left = 124.0
-	_cl_champ_style.offset_right = 562.0
-	_cl_champ_style.offset_top = 114.0
-	_cl_champ_style.offset_bottom = 142.0
+	_cl_champ_style.offset_left = 214.0
+	_cl_champ_style.offset_right = 602.0
+	_cl_champ_style.offset_top = 116.0
+	_cl_champ_style.offset_bottom = 152.0
 	_cl_champ_style.clip_text = true
 	_cl_champ_style.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	HudElements.apply_aaa_style(_cl_champ_style, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
-	_cl_champ_style.add_theme_color_override("font_color", Color(0.82, 0.80, 0.74))
+	_cl_champ_style.add_theme_color_override("font_color", Color(0.84, 0.82, 0.76))
 	frame.add_child(_cl_champ_style)
 
 	# Right-side Signature Passive block
 	var p_div := ColorRect.new()
-	p_div.offset_left = 574.0
-	p_div.offset_right = 577.0
-	p_div.offset_top = 74.0
-	p_div.offset_bottom = 142.0
+	p_div.offset_left = 612.0
+	p_div.offset_right = 615.0
+	p_div.offset_top = 72.0
+	p_div.offset_bottom = 154.0
 	p_div.color = Color(0.92, 0.74, 0.28, 0.75)
 	frame.add_child(p_div)
 
 	_cl_passive_name = Label.new()
-	_cl_passive_name.offset_left = 592.0
+	_cl_passive_name.offset_left = 628.0
 	_cl_passive_name.offset_right = 1136.0
-	_cl_passive_name.offset_top = 70.0
-	_cl_passive_name.offset_bottom = 94.0
+	_cl_passive_name.offset_top = 68.0
+	_cl_passive_name.offset_bottom = 92.0
 	_cl_passive_name.clip_text = true
 	_cl_passive_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	HudElements.apply_aaa_style(_cl_passive_name, HudElements.studio_caps(), 12, 4, Vector2(1, 1))
@@ -454,10 +522,10 @@ func _build_command_list_view() -> void:
 	frame.add_child(_cl_passive_name)
 
 	_cl_passive_desc = Label.new()
-	_cl_passive_desc.offset_left = 592.0
+	_cl_passive_desc.offset_left = 628.0
 	_cl_passive_desc.offset_right = 1136.0
-	_cl_passive_desc.offset_top = 96.0
-	_cl_passive_desc.offset_bottom = 148.0
+	_cl_passive_desc.offset_top = 94.0
+	_cl_passive_desc.offset_bottom = 158.0
 	_cl_passive_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cl_passive_desc.clip_text = true
 	HudElements.apply_aaa_style(_cl_passive_desc, HudElements.studio_caps(), 11, 3, Vector2(1, 1))
@@ -468,8 +536,8 @@ func _build_command_list_view() -> void:
 	var hdr_bar := ColorRect.new()
 	hdr_bar.offset_left = 24.0
 	hdr_bar.offset_right = 1148.0
-	hdr_bar.offset_top = 158.0
-	hdr_bar.offset_bottom = 184.0
+	hdr_bar.offset_top = 172.0
+	hdr_bar.offset_bottom = 198.0
 	hdr_bar.color = Color(0.08, 0.075, 0.10, 0.95)
 	frame.add_child(hdr_bar)
 
@@ -481,7 +549,7 @@ func _build_command_list_view() -> void:
 	_cl_scroll = ScrollContainer.new()
 	_cl_scroll.offset_left = 24.0
 	_cl_scroll.offset_right = 1148.0
-	_cl_scroll.offset_top = 188.0
+	_cl_scroll.offset_top = 202.0
 	_cl_scroll.offset_bottom = 528.0
 	_cl_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	frame.add_child(_cl_scroll)

@@ -72,6 +72,7 @@ var _letterbox_top: ColorRect
 var _letterbox_bot: ColorRect
 var _cutin_panels: Array[Control] = []
 var _cutin_bands: Array[Polygon2D] = []
+var _cutin_kei_banners: Array[AnimatedSprite2D] = []
 var _cutin_glows: Array[ColorRect] = []
 var _cutin_top_rails: Array[Polygon2D] = []
 var _cutin_bot_rails: Array[Polygon2D] = []
@@ -719,10 +720,25 @@ func _configure_cutin_slot(slot: int, fighter: Fighter, dual: bool) -> void:
 	var title := _cutin_titles[slot]
 	var tag := _cutin_tags[slot]
 
+	var is_kei_cutin := (fighter.data != null and fighter.data.id == &"dev_kei")
 	band.color = Color(dark_band.r, dark_band.g, dark_band.b, 0.96)
+	band.visible = not is_kei_cutin
 	_cutin_glows[slot].color = Color(accent.r, accent.g, accent.b, 0.16)
+	_cutin_glows[slot].visible = not is_kei_cutin
 	top_rail.color = Color(accent.r, accent.g, accent.b, 1.0)
+	top_rail.visible = not is_kei_cutin
 	bot_rail.color = Color(accent.r, accent.g, accent.b, 1.0)
+	bot_rail.visible = not is_kei_cutin
+	if slot < _cutin_kei_banners.size():
+		var kb := _cutin_kei_banners[slot]
+		kb.visible = is_kei_cutin
+		if is_kei_cutin:
+			kb.flip_h = not is_left
+			kb.position = Vector2(340.0 if dual else 440.0, 365.0)
+			kb.scale = Vector2(0.76, 1.06) if dual else Vector2(0.98, 1.12)
+			kb.play(&"default")
+		else:
+			kb.stop()
 	for line in _cutin_speed_lines[slot]:
 		(line as ColorRect).visible = false
 
@@ -1383,6 +1399,16 @@ func _build_cutin_overlay() -> void:
 		band.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 		panel.add_child(band)
 		_cutin_bands.append(band)
+
+		# Animated jagged battle-worn noir cloth cut-in frame exclusively for Kei!
+		var k_banner := AnimatedSprite2D.new()
+		var k_sf := load("res://assets/sprites/fx/kei_cutin_banner_frames.tres") as SpriteFrames
+		if k_sf != null:
+			k_banner.sprite_frames = k_sf
+		k_banner.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		k_banner.visible = false
+		panel.add_child(k_banner)
+		_cutin_kei_banners.append(k_banner)
 
 		# Luminous energy flare behind the champion portrait
 		var glow := ColorRect.new()

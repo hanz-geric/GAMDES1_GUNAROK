@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=2 format=3]
+[gd_resource type="SpriteFrames" load_steps=14 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/sprites/champions/dev_kei/monster_sheet.png" id="1_tex"]
 
@@ -34,6 +34,22 @@ region = Rect2(512, 192, 256, 192)
 atlas = ExtResource("1_tex")
 region = Rect2(768, 192, 256, 192)
 
+[sub_resource type="AtlasTexture" id="Atlas_8"]
+atlas = ExtResource("1_tex")
+region = Rect2(0, 384, 256, 192)
+
+[sub_resource type="AtlasTexture" id="Atlas_9"]
+atlas = ExtResource("1_tex")
+region = Rect2(256, 384, 256, 192)
+
+[sub_resource type="AtlasTexture" id="Atlas_10"]
+atlas = ExtResource("1_tex")
+region = Rect2(512, 384, 256, 192)
+
+[sub_resource type="AtlasTexture" id="Atlas_11"]
+atlas = ExtResource("1_tex")
+region = Rect2(768, 384, 256, 192)
+
 [resource]
 animations = [
 {
@@ -49,7 +65,7 @@ animations = [
 ],
 "loop": true,
 "name": &"idle",
-"speed": 6.5
+"speed": 7.0
 },
 {
 "frames": [
@@ -59,20 +75,27 @@ animations = [
 },
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_0")
+"texture": SubResource("Atlas_3")
+}
+],
+"loop": true,
+"name": &"walk",
+"speed": 9.0
 },
+{
+"frames": [
 {
 "duration": 1.0,
 "texture": SubResource("Atlas_3")
 },
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_1")
+"texture": SubResource("Atlas_2")
 }
 ],
 "loop": true,
-"name": &"walk",
-"speed": 9.5
+"name": &"walk_back",
+"speed": 8.5
 },
 {
 "frames": [
@@ -93,32 +116,43 @@ animations = [
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_2")
+"texture": SubResource("Atlas_10")
+}
+],
+"loop": true,
+"name": &"crouch",
+"speed": 6.0
+},
+{
+"frames": [
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_5")
 }
 ],
 "loop": false,
 "name": &"jump",
-"speed": 8.0
+"speed": 6.0
 },
 {
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_1")
+"texture": SubResource("Atlas_4")
 }
 ],
 "loop": false,
-"name": &"crouch",
-"speed": 8.0
+"name": &"fall",
+"speed": 6.0
 },
 {
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_1")
+"texture": SubResource("Atlas_8")
 }
 ],
-"loop": false,
+"loop": true,
 "name": &"block",
 "speed": 8.0
 },
@@ -126,55 +160,44 @@ animations = [
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_1")
+"texture": SubResource("Atlas_10")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_8")
 }
 ],
 "loop": false,
 "name": &"crouch_block",
-"speed": 8.0
+"speed": 6.0
 },
 {
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_1")
+"texture": SubResource("Atlas_7")
 }
 ],
 "loop": false,
 "name": &"hitstun",
-"speed": 10.0
-},
-{
-"frames": [
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_1")
-}
-],
-"loop": false,
-"name": &"knockdown",
 "speed": 8.0
 },
 {
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_1")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_0")
+"texture": SubResource("Atlas_9")
 }
 ],
 "loop": false,
-"name": &"getup",
-"speed": 10.0
+"name": &"knockdown",
+"speed": 6.0
 },
 {
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_1")
+"texture": SubResource("Atlas_9")
 }
 ],
 "loop": false,
@@ -185,87 +208,31 @@ animations = [
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_7")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_7")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_0")
+"texture": SubResource("Atlas_11")
 }
 ],
 "loop": false,
-"name": &"victory",
-"speed": 8.0
+"name": &"seize",
+"speed": 10.0
 },
 {
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_1")
+"texture": SubResource("Atlas_11")
 },
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_4")
+"texture": SubResource("Atlas_5")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_6")
 }
 ],
 "loop": false,
-"name": &"parry",
+"name": &"seize_throw",
 "speed": 12.0
-},
-{
-"frames": [
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_1")
-}
-],
-"loop": false,
-"name": &"parry_fail",
-"speed": 8.0
-},
-{
-"frames": [
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_1")
-}
-],
-"loop": false,
-"name": &"parried",
-"speed": 8.0
-},
-{
-"frames": [
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_1")
-}
-],
-"loop": false,
-"name": &"grabbed",
-"speed": 8.0
-},
-{
-"frames": [
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_0")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_4")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_4")
-}
-],
-"loop": false,
-"name": &"light",
-"speed": 13.0
 },
 {
 "frames": [
@@ -276,6 +243,17 @@ animations = [
 {
 "duration": 1.0,
 "texture": SubResource("Atlas_6")
+}
+],
+"loop": false,
+"name": &"light",
+"speed": 13.0
+},
+{
+"frames": [
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_5")
 },
 {
 "duration": 1.0,
@@ -290,75 +268,26 @@ animations = [
 "frames": [
 {
 "duration": 1.0,
+"texture": SubResource("Atlas_4")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_5")
+},
+{
+"duration": 1.0,
 "texture": SubResource("Atlas_6")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_5")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_5")
 }
 ],
 "loop": false,
 "name": &"light_3",
-"speed": 13.0
+"speed": 14.0
 },
 {
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_2")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_6")
-}
-],
-"loop": false,
-"name": &"forward_light",
-"speed": 13.0
-},
-{
-"frames": [
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_4")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_6")
-}
-],
-"loop": false,
-"name": &"back_light",
-"speed": 13.0
-},
-{
-"frames": [
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_2")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_4")
-}
-],
-"loop": false,
-"name": &"jump_light",
-"speed": 13.0
-},
-{
-"frames": [
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_4")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_6")
+"texture": SubResource("Atlas_5")
 },
 {
 "duration": 1.0,
@@ -367,13 +296,13 @@ animations = [
 ],
 "loop": false,
 "name": &"heavy",
-"speed": 12.0
+"speed": 11.0
 },
 {
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_5")
+"texture": SubResource("Atlas_4")
 },
 {
 "duration": 1.0,
@@ -396,7 +325,7 @@ animations = [
 },
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_7")
+"texture": SubResource("Atlas_6")
 },
 {
 "duration": 1.0,
@@ -405,21 +334,17 @@ animations = [
 ],
 "loop": false,
 "name": &"heavy_3",
-"speed": 12.0
+"speed": 13.0
 },
 {
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_2")
+"texture": SubResource("Atlas_4")
 },
 {
 "duration": 1.0,
 "texture": SubResource("Atlas_6")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_7")
 }
 ],
 "loop": false,
@@ -430,11 +355,11 @@ animations = [
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_4")
+"texture": SubResource("Atlas_5")
 },
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_7")
+"texture": SubResource("Atlas_6")
 }
 ],
 "loop": false,
@@ -445,52 +370,7 @@ animations = [
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_2")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_5")
-}
-],
-"loop": false,
-"name": &"jump_heavy",
-"speed": 12.0
-},
-{
-"frames": [
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_4")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_6")
-}
-],
-"loop": false,
-"name": &"seize",
-"speed": 12.0
-},
-{
-"frames": [
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_5")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_7")
-}
-],
-"loop": false,
-"name": &"seize_throw",
-"speed": 13.0
-},
-{
-"frames": [
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_1")
+"texture": SubResource("Atlas_10")
 },
 {
 "duration": 1.0,
@@ -505,11 +385,15 @@ animations = [
 "frames": [
 {
 "duration": 1.0,
+"texture": SubResource("Atlas_10")
+},
+{
+"duration": 1.0,
 "texture": SubResource("Atlas_5")
 },
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_7")
+"texture": SubResource("Atlas_6")
 }
 ],
 "loop": false,
@@ -520,34 +404,30 @@ animations = [
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_5")
+"texture": SubResource("Atlas_4")
 },
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_7")
+"texture": SubResource("Atlas_6")
 }
 ],
 "loop": false,
-"name": &"skill_ground",
+"name": &"jump_light",
 "speed": 12.0
 },
 {
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_2")
-},
-{
-"duration": 1.0,
 "texture": SubResource("Atlas_5")
 },
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_7")
+"texture": SubResource("Atlas_6")
 }
 ],
 "loop": false,
-"name": &"skill_air",
+"name": &"jump_heavy",
 "speed": 12.0
 },
 {
@@ -566,6 +446,66 @@ animations = [
 }
 ],
 "loop": false,
+"name": &"skill_ground",
+"speed": 12.0
+},
+{
+"frames": [
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_4")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_6")
+}
+],
+"loop": false,
+"name": &"skill_forward",
+"speed": 13.0
+},
+{
+"frames": [
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_4")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_7")
+}
+],
+"loop": false,
+"name": &"skill_back",
+"speed": 12.0
+},
+{
+"frames": [
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_5")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_6")
+}
+],
+"loop": false,
+"name": &"skill_air",
+"speed": 12.0
+},
+{
+"frames": [
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_10")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_6")
+}
+],
+"loop": false,
 "name": &"skill_low",
 "speed": 12.0
 },
@@ -573,11 +513,7 @@ animations = [
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_1")
-},
-{
-"duration": 1.0,
-"texture": SubResource("Atlas_7")
+"texture": SubResource("Atlas_5")
 },
 {
 "duration": 1.0,
@@ -586,6 +522,40 @@ animations = [
 ],
 "loop": false,
 "name": &"ultimate",
-"speed": 13.0
+"speed": 10.0
+},
+{
+"frames": [
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_7")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_5")
+}
+],
+"loop": true,
+"name": &"victory",
+"speed": 6.0
+},
+{
+"frames": [
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_7")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_5")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_0")
+}
+],
+"loop": false,
+"name": &"transform",
+"speed": 10.0
 }
 ]
