@@ -72,9 +72,9 @@ func _ready() -> void:
 	_lock_icon = TextureRect.new()
 	_lock_icon.texture = LOCK_CREST_TEX
 	_lock_icon.visible = false
-	_lock_icon.offset_left = 39.0
+	_lock_icon.offset_left = 21.0
 	_lock_icon.offset_top = 8.0
-	_lock_icon.offset_right = 79.0
+	_lock_icon.offset_right = 57.0
 	_lock_icon.offset_bottom = 48.0
 	_lock_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_lock_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -94,9 +94,9 @@ func _ready() -> void:
 
 	_tag_p2 = Label.new()
 	_tag_p2.visible = false
-	_tag_p2.offset_left = 62.0
+	_tag_p2.offset_left = 22.0
 	_tag_p2.offset_top = 1.0
-	_tag_p2.offset_right = 114.0
+	_tag_p2.offset_right = 74.0
 	_tag_p2.offset_bottom = 18.0
 	_tag_p2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	HudElements.apply_aaa_style(_tag_p2, HudElements.kinetic_name(), 12, 4, Vector2(1, 1))
