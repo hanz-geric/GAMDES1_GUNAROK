@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="WarriorData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/warrior_data.gd" id="1_warrior"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/champions/magellan/magellan_frames.tres" id="2_frames"]
+[ext_resource type="Texture2D" path="res://assets/sprites/champions/magellan/cutin.png" id="3_cutin"]
+
+[resource]
+script = ExtResource("1_warrior")
+id = &"magellan"
+display_name = "Ferdinand Magellan"
+homeland = "Portugal / Spain"
+era = "Age of Exploration, 16th century"
+special_name = "Armada Broadside"
+damage_rating = 3
+reach_rating = 4
+speed_rating = 3
+max_health = 220
+is_boss = false
+is_dev = false
+special_reach_bonus = 0.0
+weapon = &"rapier_flintlock"
+headgear = &"morion_helmet"
+skin_color = Color(0.88, 0.7, 0.56, 1)
+hair_color = Color(0.16, 0.11, 0.08, 1)
+primary_color = Color(0.62, 0.64, 0.68, 1)
+secondary_color = Color(0.12, 0.16, 0.34, 1)
+alt_primary_color = Color(0.3, 0.34, 0.4, 1)
+alt_secondary_color = Color(0.45, 0.1, 0.12, 1)
+accent_color = Color(0.831, 0.627, 0.141, 1)
+cape_color = Color(0.68, 0.11, 0.13, 1)
+bare_arms = false
+bare_torso = false
+bare_shins = false
+sprite_frames = ExtResource("2_frames")
+cutin_texture = ExtResource("3_cutin")

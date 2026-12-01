@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="WarriorData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/warrior_data.gd" id="1_warrior"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/champions/genghis_khan/genghis_khan_frames.tres" id="2_frames"]
+[ext_resource type="Texture2D" path="res://assets/sprites/champions/genghis_khan/cutin.png" id="3_cutin"]
+
+[resource]
+script = ExtResource("1_warrior")
+id = &"genghis_khan"
+display_name = "Genghis Khan"
+homeland = "Mongol Steppe"
+era = "Mongol Empire, 13th century"
+special_name = "Steppe Storm"
+damage_rating = 4
+reach_rating = 3
+speed_rating = 4
+max_health = 220
+is_boss = false
+is_dev = false
+special_reach_bonus = 0.0
+weapon = &"mongol_saber"
+headgear = &"mongol_helm"
+skin_color = Color(0.84, 0.66, 0.5, 1)
+hair_color = Color(0.1, 0.08, 0.06, 1)
+primary_color = Color(0.784, 0.157, 0.125, 1)
+secondary_color = Color(0.32, 0.22, 0.14, 1)
+alt_primary_color = Color(0.16, 0.22, 0.34, 1)
+alt_secondary_color = Color(0.2, 0.18, 0.16, 1)
+accent_color = Color(0.96, 0.78, 0.3, 1)
+cape_color = Color(0.4, 0.26, 0.14, 1)
+bare_arms = false
+bare_torso = false
+bare_shins = false
+sprite_frames = ExtResource("2_frames")
+cutin_texture = ExtResource("3_cutin")
