@@ -35,6 +35,8 @@ const ROUND_END_TIME := 2.4
 # Ultimate bar (tuned so active play earns Ultimates & Rush Cancels organically!)
 const METER_MAX := 100.0
 const ULTIMATE_COST := 100.0
+## Kei's Monster Form (King Crimson) damage boost: applies to his melee, his skills/projectiles AND the Ultimate Clash cleaves.
+const KEI_MONSTER_DAMAGE_MULT := 1.5
 const RUSH_CANCEL_COST := 25.0 # SF6 Drive-Rush-style forward dash-cancel on hit!
 const METER_GAIN_LIGHT := 9.0
 const METER_GAIN_HEAVY := 15.0
@@ -450,10 +452,10 @@ const CHAMPION_PASSIVES := {
 	&"susanoo": {"name": "TEMPEST EDGE", "desc": "Landing Skills reduces other skill cooldowns by 0.75s and empowers follow-ups"},
 	&"anubis": {"name": "SCALES OF MA'AT", "desc": "Siphons 14% of unblocked Skill & Ultimate damage as HP"},
 	&"dev_kei": {"name": "CRIMSON", "desc": "Channels dark Crimson energy into every kick & hand-cast blast; Ultimate awakens KING CRIMSON for 10s!"},
-	&"dev_king": {"name": "SOVEREIGN GAMBIT", "desc": "Royal command chains amplify counter-hits and accelerate Super Meter build"},
-	&"dev_kharl": {"name": "TOPSPIN MOMENTUM", "desc": "Consecutive rally strikes stack up to 3 Topspin levels for faster pressure and QTE chains"},
-	&"dev_jenny": {"name": "CRIMSON GRACE", "desc": "Swift feints and precision strikes extend combo windows with heightened mobility"},
-	&"dev_hans": {"name": "PEAK PUMP", "desc": "Landing heavy attacks stacks up to 5 Pump levels boosting strike impact and armor poise"},
+	&"dev_king": {"name": "RHYTHM COMBO FLOW", "desc": "Landing 3+ hits reduces cancel windows by +8% and raises minimum combo scaling floor to 0.42!"},
+	&"dev_kharl": {"name": "TOPSPIN MOMENTUM", "desc": "Consecutive ping-pong hits boost ball speed +10% (max +30%) and refund +2 bonus Ultimate meter!"},
+	&"dev_jenny": {"name": "FEATHERWEIGHT FOOTWORK", "desc": "0.85x air gravity, extra mid-air feather-hop jump, and +15% damage on all airborne strikes!"},
+	&"dev_hans": {"name": "PEAK PUMP", "desc": "Muscle flex skills stack Pump (max 5, 5s decay) for +6% flex shockwave damage per stack & golden aura!"},
 }
 
 # Home-Turf Map Advantage: every champion gains a signature battlefield buff on their homeland!

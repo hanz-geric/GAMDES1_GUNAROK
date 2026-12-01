@@ -49,6 +49,10 @@ var spawn_offset := Vector2.ZERO
 var track_target_x := false
 var target_x_offset := 0.0
 var spin_dps := 0.0
+var floor_bounces := 0
+var pierces_projectiles := false
+var triggers_kharl_chain := false
+var ground_bounce_air := false
 var _active_started := false
 var _tick_count := 0
 
@@ -104,6 +108,10 @@ func setup_travel(
 	floor_locked = bool(opts.get("floor_locked", false))
 	spawn_offset = opts.get("spawn_offset", Vector2.ZERO)
 	spin_dps = float(opts.get("spin_dps", 0.0))
+	floor_bounces = int(opts.get("floor_bounces", 0))
+	pierces_projectiles = bool(opts.get("pierces_projectiles", false))
+	triggers_kharl_chain = bool(opts.get("triggers_kharl_chain", false))
+	ground_bounce_air = bool(opts.get("ground_bounce_air", false))
 
 	var scale_val: float = float(opts.get("scale", 1.75))
 	var additive: bool = bool(opts.get("additive", true))
@@ -283,7 +291,13 @@ func step_tick(arena_width: float) -> void:
 
 		if sim_pos.y > Balance.FLOOR_Y - 12.0:
 			sim_pos.y = Balance.FLOOR_Y - 12.0
-			if gravity > 0.0 or sim_vel.y > 0.0:
+			if floor_bounces > 0 and (gravity > 0.0 or sim_vel.y > 0.0):
+				floor_bounces -= 1
+				sim_vel.y = -maxf(320.0, absf(sim_vel.y) * 0.72)
+				if fx_parent != null:
+					CombatVfx.spawn_shockwave_ring(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 78.0, 0.20, 0.28, 6.0)
+				AudioManager.play_sfx(&"hit_light", 1.2, 1.55)
+			elif gravity > 0.0 or sim_vel.y > 0.0:
 				if impact_shatter and fx_parent != null:
 					CombatVfx.spawn_ground_shatter(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 1.25)
 					CombatVfx.spawn_shockwave_ring(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 155.0, 0.28, 0.26, 9.0)

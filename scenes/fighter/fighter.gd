@@ -29,6 +29,8 @@ signal attack_active_started(fighter: Fighter, move_name: StringName)
 
 enum Phase { NONE, STARTUP, ACTIVE, RECOVERY }
 
+## Kei's Monster Form (King Crimson) damage boost: melee, skills/projectiles AND Ultimate Clash cleaves.
+const KEI_MONSTER_DAMAGE_MULT := 1.5
 const ART_ID_MAP := {
 	&"leonidas": "leonidas",
 	&"julius_caesar": "caesar",
@@ -178,14 +180,25 @@ var kei_monster_smoke_cd := 0
 var _kei_glint_cd := 0
 var kei_finisher_lockout := 0
 var kei_transform_frames := 0
+var _kei_finisher_attack := false  # true while Kei is in the short, planted 2nd-press nuke state
 var _kei_aura_fx: AnimatedSprite2D = null
 var hans_pump_stacks := 0         # Hans Peak Pump passive (0..5 stacks)
 var hans_pump_decay := 0
+var hans_armor_hits := 0
+var hans_pose_invuln_frames := 0
+var hans_pose_hold_frames := 0
 var kharl_topspin_stacks := 0     # Kharl Topspin Momentum passive (0..3)
 var kharl_chain_active := false   # Kharl Unlimited Rally QTE Chain state
 var kharl_chain_hits := 0
 var kharl_chain_prompt: StringName = &""
 var kharl_chain_timer := 0
+var kharl_chain_max_timer := 39
+var kharl_chain_grace := 0
+var kharl_chain_ring: Node2D
+var _kharl_rally_ball: AnimatedSprite2D
+var _kharl_ball_phase := 0
+var _kharl_ball_t := 0.0
+var _kharl_ball_speed := 0.14
 var kharl_chain_label: Label
 var chain_locked := false         # True on opponent while locked in Kharl's Unlimited Rally Chain!
 signal kei_finisher_triggered(fighter: Fighter)
@@ -364,6 +377,9 @@ func _reset_round_state() -> void:
 	_end_kei_monster()
 	hans_pump_stacks = 0
 	hans_pump_decay = 0
+	hans_armor_hits = 0
+	hans_pose_invuln_frames = 0
+	hans_pose_hold_frames = 0
 	kharl_topspin_stacks = 0
 	_end_kharl_chain(false)
 	chain_locked = false
@@ -461,7 +477,12 @@ func swap_warrior_mid_match(new_warrior: WarriorData, carry_hp: float, new_max_h
 # --- Queries ---------------------------------------------------------------
 
 func can_be_hit(allow_otg: bool = false) -> bool:
-	if wakeup_invuln_frames > 0 or evade_invuln_frames > 0:
+	if wakeup_invuln_frames > 0 or (evade_invuln_frames > 0 or hans_pose_invuln_frames > 0):
+		return false
+	# Kei is fully untouchable from the moment he ignites until the Monster swap has FINISHED, so a hit can
+	# never knock him out of the transformation (previously only the first 6 frames were protected, which let
+	# opponents interrupt the animation while the swap still went through).
+	if kei_transform_frames > 0 and data != null and data.id == &"dev_kei":
 		return false
 	var s := state_machine.state
 	# Ultimate caster is invulnerable during cut-in & first 6 startup frames,
@@ -486,7 +507,7 @@ func can_be_hit(allow_otg: bool = false) -> bool:
 func is_phasing_through() -> bool:
 	if _forward_roll_active and state_machine.state == StateMachine.State.GETUP:
 		return true
-	if evade_invuln_frames > 0 and state_machine.state == StateMachine.State.ATTACK \
+	if (evade_invuln_frames > 0 or hans_pose_invuln_frames > 0) and state_machine.state == StateMachine.State.ATTACK \
 			and attack_name in [&"feint_step", &"back_seize", &"skill_back"]:
 		return true
 	return false
@@ -494,6 +515,9 @@ func is_phasing_through() -> bool:
 
 func can_burst_escape() -> bool:
 	if not input_enabled or burst_cooldown_frames > 0 or opponent == null:
+		return false
+	# A burst forces the opponent into hitstun, so it must not be able to cancel Kei's transformation either.
+	if opponent.kei_transform_frames > 0 and opponent.data != null and opponent.data.id == &"dev_kei":
 		return false
 	var s := state_machine.state
 	if s == StateMachine.State.KO or s == StateMachine.State.KNOCKDOWN or s == StateMachine.State.GRABBED or s == StateMachine.State.SEIZE_THROW:
@@ -768,7 +792,7 @@ func step_tick(bits: int, sim_frame: int) -> void:
 		block_lockout_frames -= 1
 	if wakeup_invuln_frames > 0:
 		wakeup_invuln_frames -= 1
-	if evade_invuln_frames > 0:
+	if (evade_invuln_frames > 0 or hans_pose_invuln_frames > 0):
 		evade_invuln_frames -= 1
 	if burst_cooldown_frames > 0:
 		burst_cooldown_frames -= 1
@@ -941,13 +965,15 @@ func _integrate_kinematics() -> void:
 			and not (attack_name in [&"jump_seize", &"skill_air"]) \
 			and opponent != null and not opponent.grounded and opponent.state_machine.state == StateMachine.State.HITSTUN
 		var grav_mult := JUGGLE_GRAVITY_SCALE if (state_machine.state == StateMachine.State.HITSTUN or in_air_combo_atk) else 1.0
+		if data != null and data.id == &"dev_jenny" and state_machine.state != StateMachine.State.HITSTUN:
+			grav_mult *= 0.85
 		sim_vel.y += Balance.GRAVITY * grav_mult * Balance.DT
 	sim_pos += sim_vel * Balance.DT
 	if sim_pos.y >= Balance.FLOOR_Y:
 		sim_pos.y = Balance.FLOOR_Y
 		sim_vel.y = 0.0
 		grounded = true
-		air_jumps_left = 1
+		air_jumps_left = 2 if (data != null and data.id == &"dev_jenny") else 1
 	else:
 		grounded = false
 	sim_pos.x = clampf(sim_pos.x, _min_x(), _max_x())
@@ -1596,7 +1622,7 @@ func _start_attack(attack: StringName) -> void:
 	var is_kei_monster := (data != null and data.id == &"dev_kei" and kei_monster_frames > 0)
 	var final_dmg := base_dmg if info.get("flat_damage", false) else (base_dmg * _damage_multiplier * spam_dmg_mult * rage_mult)
 	if is_kei_monster:
-		final_dmg *= 1.45
+		final_dmg *= KEI_MONSTER_DAMAGE_MULT
 	var final_reach := attack_length(attack) + (115.0 if is_kei_monster else 0.0)
 	var final_launcher: bool = bool(info.get("launcher", false)) or is_kei_monster
 	var final_hitstop: int = maxi(int(info.get("hitstop", Balance.HITSTOP_LIGHT)), Balance.HITSTOP_HEAVY) if is_kei_monster else int(info.get("hitstop", Balance.HITSTOP_LIGHT))
@@ -1620,6 +1646,15 @@ func _start_attack(attack: StringName) -> void:
 	if attack == &"ultimate" and data != null and data.id == &"dev_kei" and kei_monster_frames > 0:
 		# Kei Second-Press Ultimate: unleash Cataclysmic Mega-Explosion Finisher & revert to human!
 		_end_kei_monster()
+		# The nuke is arena-wide, so Kei must NOT charge the opponent or sit in a long ultimate recovery:
+		# stay planted (no lunge / no carried dash), shorten the lock, and be untouchable for all of it,
+		# so he can never be punished after exploding.
+		_kei_finisher_attack = true
+		_startup_frames = 10
+		_active_frames = 4
+		_recovery_frames = 6
+		sim_vel.x = 0.0
+		evade_invuln_frames = maxi(evade_invuln_frames, 24)
 		_play(&"whoosh_special")
 		_play_voice(&"voice_ult_god", 0.0, 1.0)
 		kei_finisher_triggered.emit(self)
@@ -1910,6 +1945,8 @@ func _process_attack(bits: int, pressed: int) -> void:
 				lunge = float(kit["skill_back_lunge"])
 			elif attack_name == &"skill_low" and kit.has("skill_low_lunge"):
 				lunge = float(kit["skill_low_lunge"])
+			if _kei_finisher_attack:
+				lunge = 0.0
 			if not is_zero_approx(lunge):
 				# Never override our forward Corner Wall-Kick Vault velocity with backward lunge!
 				if not (lunge < 0.0 and not grounded and signf(sim_vel.x) == float(facing)):
@@ -1954,6 +1991,11 @@ func _process_attack(bits: int, pressed: int) -> void:
 ## Dynamic multi-beat movement choreography during every champion's Ultimate
 ## so NO champion stands stiffly in place while unleashing their Super!
 func _step_ultimate_choreography() -> void:
+	if _kei_finisher_attack:
+		# Kei's nuke has no movement: stay put (the old fallthrough ran Nai's forward blitz + hop).
+		if grounded:
+			_apply_friction()
+		return
 	var dir := float(facing)
 	var f := _phase_frames
 	match data.id:
@@ -2077,6 +2119,7 @@ func _step_ultimate_choreography() -> void:
 
 
 func _cancel_attack() -> void:
+	_kei_finisher_attack = false
 	attack_name = &""
 	attack_phase = Phase.NONE
 	_phase_frames = 0
@@ -2097,10 +2140,12 @@ func evaluate_hitbox_against(defender: Fighter) -> StringName:
 		return &""
 	if defender == null or not defender.can_be_hit(hitbox.attack_name == &"ultimate"):
 		return &""
-	if (hitbox.height == &"high" or hitbox.height == &"anti_air") and defender.is_crouching():
-		return &""
-	if (hitbox.height == &"low" or hitbox.height == &"grab") and defender.is_airborne():
-		return &""
+	# Monster Kei's giant claw box covers floor-to-above-head, so the high/low height gates don't apply to it.
+	if not hitbox.monster_hand_mode:
+		if (hitbox.height == &"high" or hitbox.height == &"anti_air") and defender.is_crouching():
+			return &""
+		if (hitbox.height == &"low" or hitbox.height == &"grab") and defender.is_airborne():
+			return &""
 	var attack_rect := hitbox.get_rect(sim_pos)
 	var defend_rect := defender.hurtbox.get_rect(defender.sim_pos)
 	if not attack_rect.intersects(defend_rect):
@@ -2213,6 +2258,8 @@ func receive_seize_throw_damage(attacker: Fighter, damage: float, meter_gain: fl
 
 
 func receive_kei_arena_nuke(attacker: Fighter, damage: float, sim_frame: int) -> void:
+	if kei_transform_frames > 0 and data != null and data.id == &"dev_kei":
+		return  # mid-transformation Kei can't be touched, not even by an arena-wide nuke
 	var away := 1.0 if sim_pos.x >= attacker.sim_pos.x else -1.0
 	var is_blocking := state_machine.state == StateMachine.State.BLOCK or state_machine.state == StateMachine.State.CROUCH_BLOCK
 	var final_dmg := damage * (0.40 if is_blocking else 1.0)
@@ -2261,6 +2308,8 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 		combo_num = combo_taken
 		var was_parried_punish := (state_machine.state == StateMachine.State.PARRIED)
 		var scale_mult := Balance.combo_scale(combo_num)
+		if attacker.data != null and attacker.data.id == &"dev_king" and combo_num >= 3:
+			scale_mult = maxf(scale_mult, 0.42)
 		if is_counter:
 			scale_mult *= Balance.COUNTER_DAMAGE_MULT
 			hitstop = maxi(hitstop, Balance.HITSTOP_COUNTER)
@@ -2640,6 +2689,14 @@ func apply_offensive_passive_mult(move_name: StringName, is_precision: bool, com
 				_tempest_frames = 0
 				mult *= 1.12
 				_emit_passive("TEMPEST FLOW!", Color(0.38, 0.86, 1.0))
+		&"dev_king":
+			if combo_num >= 3:
+				mult *= 1.08
+				_emit_passive("RHYTHM FLOW!", Color(0.95, 0.22, 0.22))
+		&"dev_jenny":
+			if not grounded:
+				mult *= 1.15
+				_emit_passive("FEATHERWEIGHT!", Color(0.22, 0.85, 1.0))
 	mult *= float(home_turf_buff.get("damage_mult", 1.0))
 	if is_ult or move_name in HEAVY_FAMILY or Balance.SKILL_COOLDOWNS.has(move_name):
 		mult *= float(home_turf_buff.get("heavy_damage_mult", 1.0))
@@ -2670,6 +2727,14 @@ func on_passive_hit_landed(move_name: StringName, dealt_damage: float, _combo_nu
 			if is_ult or Balance.SKILL_COOLDOWNS.has(move_name):
 				var drain := clampf(dealt_damage * 0.14, 1.0, 12.0)
 				heal_hp(drain, "SOUL SIPHON!")
+		&"dev_kharl":
+			if Balance.SKILL_COOLDOWNS.has(move_name) or is_ult:
+				kharl_topspin_stacks = mini(3, kharl_topspin_stacks + 1)
+				add_meter(2.0)
+				_emit_passive("TOPSPIN x%d!" % kharl_topspin_stacks, Color(1.0, 0.42, 0.14))
+		&"dev_king":
+			if _combo_num >= 3 and state_machine != null and state_machine.state == StateMachine.State.ATTACK:
+				state_machine.frames_in_state += 1
 
 
 func _knock_down(away: float, air_spike: bool = false) -> void:
@@ -3817,14 +3882,40 @@ func _step_dev_states() -> void:
 			_spawn_kei_fx_once("res://assets/sprites/fx/kei_hit_sparks_frames.tres", &"dash_puff", sim_pos + Vector2(0, -24), 1.05, false)
 		elif state_machine.state == StateMachine.State.DASH and dash_dir == facing and (state_machine.frames_in_state == 1 or state_machine.frames_in_state == 5):
 			_spawn_kei_fx_once("res://assets/sprites/fx/kei_hit_sparks_frames.tres", &"default", sim_pos + Vector2(-float(facing) * 40.0, -68.0), 0.95, false, 0.28)
-	# Hans Peak Pump decay
+	# Hans Untouchable Posing invulnerability + Olympia Gold shimmer!
+	if hans_pose_invuln_frames > 0:
+		hans_pose_invuln_frames -= 1
+		if effects_layer != null and (hans_pose_invuln_frames % 6 == 0):
+			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(randf_range(-24.0, 24.0), randf_range(-132.0, -70.0)), Color(1.0, 0.88, 0.30), 5, 190.0, 0.16)
+	if hans_pose_hold_frames > 0:
+		hans_pose_hold_frames -= 1
+		if state_machine != null and state_machine.state == StateMachine.State.ATTACK and state_machine.frames_in_state > 8:
+			state_machine.frames_in_state = 8  # Holds Hans's iconic bodybuilding pose visibly for 1.0-2.2s!
+	# Hans Peak Pump decay & golden bicep-glint particles!
 	if hans_pump_stacks > 0:
 		hans_pump_decay -= 1
+		if effects_layer != null and (hans_pump_decay % maxi(8, 22 - hans_pump_stacks * 3) == 0):
+			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(randf_range(-28.0, 28.0), randf_range(-138.0, -72.0)), Color(1.0, 0.84, 0.24), 4 + hans_pump_stacks, 180.0, 0.16)
 		if hans_pump_decay <= 0:
 			hans_pump_stacks = 0
-	# Jenny Featherweight Footwork: lighter air gravity while descending
-	if data.id == &"dev_jenny" and not grounded and sim_vel.y > 0.0:
-		sim_vel.y *= 0.94
+	# Jenny Featherweight Footwork: cyan feather-particle movement trails!
+	if data.id == &"dev_jenny" and effects_layer != null:
+		if (not grounded or state_machine.state == StateMachine.State.DASH) and (state_machine.frames_in_state % 5 == 1):
+			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(-float(facing) * 18.0, -68.0), Color(0.22, 0.85, 1.0), 4, 140.0, 0.18)
+
+
+class KharlQteRing extends Node2D:
+	var ratio: float = 1.0
+	var key_text: String = "U"
+	var hits: int = 1
+	func _draw() -> void:
+		var bg_col := Color(0.08, 0.06, 0.10, 0.88)
+		draw_circle(Vector2.ZERO, 36.0, bg_col)
+		draw_arc(Vector2.ZERO, 36.0, 0.0, TAU, 36, Color(0.35, 0.25, 0.18, 0.7), 3.0, true)
+		var ring_col := Color(1.0, 0.88, 0.24) if ratio > 0.45 else (Color(1.0, 0.48, 0.12) if ratio > 0.22 else Color(1.0, 0.18, 0.18))
+		var outer_r := lerpf(34.0, 56.0, ratio)
+		draw_arc(Vector2.ZERO, outer_r, -PI * 0.5, -PI * 0.5 + TAU * clampf(ratio, 0.0, 1.0), 40, ring_col, 6.0, true)
+		draw_arc(Vector2.ZERO, 32.0, 0.0, TAU, 32, ring_col, 2.5, true)
 
 
 func start_kharl_chain(target: Fighter) -> void:
@@ -3832,6 +3923,7 @@ func start_kharl_chain(target: Fighter) -> void:
 		return
 	kharl_chain_active = true
 	kharl_chain_hits = 1
+	kharl_chain_grace = 10
 	target.chain_locked = true
 	target.sim_vel = Vector2.ZERO
 	_next_kharl_prompt()
@@ -3839,34 +3931,104 @@ func start_kharl_chain(target: Fighter) -> void:
 
 func _next_kharl_prompt() -> void:
 	var pool := [&"light", &"heavy", &"jump", &"crouch", &"left", &"right"]
-	kharl_chain_prompt = pool[randi() % pool.size()]
-	# Starts generous (44f = 0.73s), tightens gradually down to 24f (0.40s) for high skill ceiling!
-	kharl_chain_timer = maxi(24, 44 - int(kharl_chain_hits / 3) * 3)
+	var next_act: StringName = pool[randi() % pool.size()]
+	if next_act == kharl_chain_prompt and pool.size() > 1:
+		next_act = pool[(pool.find(next_act) + 1) % pool.size()]
+	kharl_chain_prompt = next_act
+	# Snappy, readable start (48f = 0.80s on hit 1), smoothly ramps faster every hit down to 20f (0.33s)!
+	kharl_chain_max_timer = maxi(20, 48 - (kharl_chain_hits - 1) * 3)
+	kharl_chain_timer = kharl_chain_max_timer
+	_kharl_ball_phase = 1
+	_kharl_ball_t = 0.0
 	_update_kharl_prompt_ui()
 
 
 func _update_kharl_prompt_ui() -> void:
+	if kharl_chain_ring == null:
+		kharl_chain_ring = KharlQteRing.new()
+		kharl_chain_ring.position = Vector2(0.0, -218.0)
+		kharl_chain_ring.z_index = 40
+		add_child(kharl_chain_ring)
 	if kharl_chain_label == null:
 		kharl_chain_label = Label.new()
-		kharl_chain_label.position = Vector2(-75.0, -235.0)
-		kharl_chain_label.size = Vector2(150.0, 44.0)
+		kharl_chain_label.position = Vector2(-95.0, -258.0)
+		kharl_chain_label.size = Vector2(190.0, 76.0)
 		kharl_chain_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		kharl_chain_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		kharl_chain_label.z_index = 41
 		HudElements.apply_aaa_style(kharl_chain_label, HudElements.kinetic_display(), 26, 6, Vector2(2, 3))
-		kharl_chain_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.24))
+		kharl_chain_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.28))
 		add_child(kharl_chain_label)
-	var key_map := {
-		&"light": "U", &"heavy": "I", &"jump": "W", &"crouch": "S", &"left": "A", &"right": "D"
-	}
-	kharl_chain_label.text = "CHAIN x%d  [%s]" % [kharl_chain_hits, key_map.get(kharl_chain_prompt, "U")]
+	var key_map_p1 := {&"light": "U", &"heavy": "I", &"jump": "W", &"crouch": "S", &"left": "A", &"right": "D"}
+	var key_map_p2 := {&"light": "K", &"heavy": "L", &"jump": "UP", &"crouch": "DN", &"left": "LT", &"right": "RT"}
+	var kmap := key_map_p1 if player_index == 1 else key_map_p2
+	var ktxt: String = kmap.get(kharl_chain_prompt, "U")
+	kharl_chain_label.text = "RALLY x%d\n[%s]" % [kharl_chain_hits, ktxt]
 	kharl_chain_label.visible = kharl_chain_active
+	kharl_chain_ring.visible = kharl_chain_active
+	kharl_chain_ring.ratio = clampf(float(kharl_chain_timer) / float(maxi(1, kharl_chain_max_timer)), 0.0, 1.0)
+	kharl_chain_ring.key_text = ktxt
+	kharl_chain_ring.hits = kharl_chain_hits
+	kharl_chain_ring.queue_redraw()
+
+
+func _step_kharl_rally_ball_visual() -> void:
+	if effects_layer == null or opponent == null:
+		return
+	if _kharl_rally_ball == null or not is_instance_valid(_kharl_rally_ball):
+		_kharl_rally_ball = AnimatedSprite2D.new()
+		_kharl_rally_ball.sprite_frames = load("res://assets/sprites/fx/dev_kharl_pingpong_ball_frames.tres")
+		_kharl_rally_ball.scale = Vector2(1.45, 1.45)
+		_kharl_rally_ball.z_index = 25
+		_kharl_rally_ball.play(&"default")
+		effects_layer.add_child(_kharl_rally_ball)
+	_kharl_rally_ball.visible = kharl_chain_active
+	if not kharl_chain_active:
+		return
+	var dir := 1.0 if opponent.sim_pos.x >= sim_pos.x else -1.0
+	var kharl_pt := sim_pos + Vector2(dir * 52.0, -102.0)
+	var enemy_pt := opponent.sim_pos + Vector2(-dir * 18.0, -104.0)
+	# Lock ball flight 100% to the QTE timer with animated spin speed, tangent rotation, and squash-and-stretch!
+	var prog := clampf(1.0 - (float(kharl_chain_timer) / float(maxi(1, kharl_chain_max_timer))), 0.0, 1.0)
+	_kharl_rally_ball.speed_scale = clampf(1.0 + float(kharl_chain_hits) * 0.14, 1.0, 2.8)
+	var prev_pos := _kharl_rally_ball.global_position
+	var next_pos := prev_pos
+	if prog < 0.22:
+		# Outgoing smash: ball stretches fast & straight from Kharl's paddle into the Enemy!
+		var out_t := prog / 0.22
+		next_pos = kharl_pt.lerp(enemy_pt, out_t)
+		_kharl_rally_ball.flip_h = false
+		_kharl_rally_ball.rotation = (enemy_pt - kharl_pt).angle()
+		_kharl_rally_ball.scale = Vector2(1.58, 1.12)
+	else:
+		# Return bounce: brief squash on enemy impact, then crisp parabolic arc back to Kharl's paddle!
+		var ret_t := (prog - 0.22) / 0.78
+		var arc_y := -sin(ret_t * PI) * 58.0
+		next_pos = enemy_pt.lerp(kharl_pt, ret_t) + Vector2(0.0, arc_y)
+		var vel_vec := next_pos - prev_pos
+		_kharl_rally_ball.flip_h = false
+		if vel_vec.length_squared() > 0.5:
+			_kharl_rally_ball.rotation = vel_vec.angle()
+		if ret_t < 0.10:
+			_kharl_rally_ball.scale = Vector2(0.95, 1.65)  # Impact bounce squash!
+		else:
+			_kharl_rally_ball.scale = Vector2(1.38, 1.24)
+	_kharl_rally_ball.global_position = next_pos
 
 
 func _step_kharl_chain_input() -> void:
 	if opponent == null or opponent.health <= 0.0:
 		_end_kharl_chain(false)
 		return
+	_step_kharl_rally_ball_visual()
+	if kharl_chain_grace > 0:
+		kharl_chain_grace -= 1
+		_update_kharl_prompt_ui()
+		return
 	kharl_chain_timer -= 1
+	_update_kharl_prompt_ui()
 	if kharl_chain_timer <= 0:
+		AudioManager.play_sfx(&"block", -1.0, 0.65)
 		_end_kharl_chain(true)
 		return
 	var prefix := "p%d_" % player_index
@@ -3876,20 +4038,27 @@ func _step_kharl_chain_input() -> void:
 			if act == kharl_chain_prompt:
 				kharl_chain_hits += 1
 				kharl_topspin_stacks = mini(3, kharl_topspin_stacks + 1)
+				add_meter(2.0)
 				kharl_chain_shot.emit(self, kharl_chain_hits)
 				_next_kharl_prompt()
 			else:
+				AudioManager.play_sfx(&"block", -1.0, 0.62)
 				_end_kharl_chain(true)
 			return
 
 
 func _end_kharl_chain(apply_release_kb: bool) -> void:
 	kharl_chain_active = false
+	kharl_chain_grace = 0
 	if kharl_chain_label != null:
 		kharl_chain_label.visible = false
+	if kharl_chain_ring != null:
+		kharl_chain_ring.visible = false
+	if _kharl_rally_ball != null and is_instance_valid(_kharl_rally_ball):
+		_kharl_rally_ball.visible = false
 	if opponent != null and opponent.chain_locked:
 		opponent.chain_locked = false
 		if apply_release_kb:
 			var kb := 1.0 if opponent.sim_pos.x >= sim_pos.x else -1.0
-			opponent.sim_vel = Vector2(kb * 380.0, -320.0)
+			opponent.sim_vel = Vector2(kb * 420.0, -340.0)
 			opponent.grounded = false

@@ -85,11 +85,13 @@ func deactivate() -> void:
 
 func get_rect(origin: Vector2) -> Rect2:
 	if monster_hand_mode:
-		# Positioned right on Monster Kei's giant outstretched hands/claws!
-		var hand_start := 36.0
-		var hand_span := maxf(length, 155.0)
-		var m_size_y := 185.0
-		var m_centre_y := -115.0 if height != &"low" else -68.0
+		# Monster Kei's whole point is that you can just SPAM him: one huge claw-swipe box that starts a bit
+		# BEHIND his origin (point-blank never whiffs), reaches far forward, and spans floor-to-above-head so it
+		# connects on standing, crouching and airborne foes alike, whatever the move's nominal height.
+		var hand_start := -40.0
+		var hand_span := maxf(length * 1.5, 340.0)
+		var m_size_y := 340.0
+		var m_centre_y := -150.0
 		var m_left := origin.x + hand_start if facing >= 0 else origin.x - hand_start - hand_span
 		return Rect2(m_left, origin.y + m_centre_y - m_size_y * 0.5, hand_span, m_size_y)
 	var size_y: float = HEIGHT_SIZE[height]
