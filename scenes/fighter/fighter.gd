@@ -3659,7 +3659,7 @@ func _start_kei_monster() -> void:
 	kei_transform_frames = 28  # ~0.47s transformation lightning buildup before full Monster swap + Titan Roar!
 	kei_monster_smoke_cd = 0
 	kei_finisher_lockout = 32  # buffer so transforming never double-fires finisher
-	AudioManager.play_sfx(&"sfx_kei_transform_lightning", 4.8, 1.0)
+	AudioManager.play_priority_sfx(&"sfx_kei_transform_lightning", 5.5, 1.0)
 	if sprite != null:
 		if sprite.sprite_frames != null and sprite.sprite_frames.has_animation(&"transform"):
 			sprite.play(&"transform")
@@ -3673,7 +3673,7 @@ func _start_kei_monster() -> void:
 
 func _finish_kei_transform_swap() -> void:
 	scale = Vector2(1.42, 1.42)
-	AudioManager.play_sfx(&"sfx_kei_monster_roar", 5.5, 1.0)
+	AudioManager.play_priority_sfx(&"sfx_kei_monster_roar", 6.0, 1.0)
 	if sprite != null:
 		var m_frames := load("res://assets/sprites/champions/dev_kei/dev_kei_monster_frames.tres") as SpriteFrames
 		if m_frames != null:

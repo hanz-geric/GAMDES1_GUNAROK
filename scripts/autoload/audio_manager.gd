@@ -235,7 +235,7 @@ func _load_wav_safe(res_path: String) -> AudioStream:
 			mix_rate = bytes.decode_u32(data_start + 4)
 			bits = bytes.decode_u16(data_start + 14)
 		elif chunk_id == "data":
-			var data_end := mini(bytes.size(), data_start + int(chunk_size))
+			var data_end := bytes.size() if (chunk_size == 0 or chunk_size >= 0x7FFFFFFF) else mini(bytes.size(), data_start + int(chunk_size))
 			pcm = bytes.slice(data_start, data_end)
 			break
 		pos = data_start + int(chunk_size) + (int(chunk_size) & 1)
@@ -250,7 +250,15 @@ func _load_wav_safe(res_path: String) -> AudioStream:
 
 
 func get_sfx_stream(key: StringName) -> AudioStream:
-	return _sfx_cache.get(key, null) as AudioStream
+	var cached := _sfx_cache.get(key, null) as AudioStream
+	if cached != null:
+		return cached
+	if DYNAMIC_SFX_PATHS.has(key):
+		var loaded := _load_wav_safe(String(DYNAMIC_SFX_PATHS[key]))
+		if loaded != null:
+			_sfx_cache[key] = loaded
+			return loaded
+	return null
 
 
 ## True when this champion has their own voice set.
@@ -468,6 +476,21 @@ func play_sfx(key: StringName, volume_db: float = 0.0, pitch_scale: float = 1.0)
 	player.volume_db = volume_db
 	player.pitch_scale = pitch_scale
 	player.play()
+
+
+## Dedicated non-stealable one-shot SFX player (never cut off by cut-ins, hitstop, or pooled SFX!).
+func play_priority_sfx(key: StringName, volume_db: float = 0.0, pitch_scale: float = 1.0) -> void:
+	var stream := get_sfx_stream(key)
+	if stream == null:
+		return
+	var p := AudioStreamPlayer.new()
+	p.process_mode = Node.PROCESS_MODE_ALWAYS
+	p.stream = stream
+	p.volume_db = volume_db
+	p.pitch_scale = pitch_scale
+	add_child(p)
+	p.finished.connect(p.queue_free)
+	p.play()
 
 
 func _on_music_finished() -> void:

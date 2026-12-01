@@ -154,6 +154,7 @@ const CHAMPION_MOVES := {
 		"crush": ["CURSE BREAKER", "CRUSH", "Shattering underworld blow that breaks enemy defense."],
 		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
 		"sweep": ["LOW SWEEP", "LOW", "Low staff sweep for hard knockdown setups."],
+		"feint": ["SHADOW STEP", "EVADE", "Spectral phase-step through incoming strikes."],
 		"ult": ["WEIGHING OF THE HEART", "ULT", "Judges the opponent on the Golden Scales of Ma'at before unleashing an underworld blast."],
 	},
 	&"dev_kei": {
@@ -165,6 +166,9 @@ const CHAMPION_MOVES := {
 		"low": ["SEISMIC NITRO ERUPTION", "LOW", "Shatters the floor with cascading ground-level nitro pillars that launch standing foes."],
 		"crush": ["BLAST BREAKER", "CRUSH", "Point-blank gauntlet detonation that shatters enemy guard meter on contact."],
 		"ult": ["EXPLOSION MONSTER / ARENA NUKE", "ULT", "1st press transforms Kei into the towering Explosion Monster for 10s; press 0 again mid-form for a guaranteed full-arena Nuke!"],
+		"evade": ["BLAST DASH", "EVADE", "Explosive jet-step that slips through pressure or wall-kicks out of corners."],
+		"sweep": ["NITRO SWEEP", "LOW", "Low-profile explosive slide sweep that knocks foes off their feet."],
+		"feint": ["SPARK FEINT", "EVADE", "Crackling detonation feint to slip past incoming counters."],
 	},
 	&"dev_king": {
 		"style": "DEV SOVEREIGN  •  ROYAL STRIKER",
@@ -175,6 +179,9 @@ const CHAMPION_MOVES := {
 		"low": ["LOW SWEEP", "LOW", "Fast ankle-level sweep that cracks standing guard."],
 		"crush": ["IMPERIAL CRUSH", "CRUSH", "Heavy guard-breaking blow that opens big punish windows."],
 		"ult": ["ROYAL VERDICT", "ULT", "Unleashes King's full-power sovereign finisher."],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Low knockdown sweep to open up standing guards."],
+		"feint": ["SHADOW STEP", "EVADE", "Brief evasive feint to bait whiffs and punish."],
 	},
 	&"dev_kharl": {
 		"style": "DEV RALLY MASTER  •  TOPSPIN COMBO",
@@ -185,6 +192,9 @@ const CHAMPION_MOVES := {
 		"low": ["UNDERSPIN SLICE", "LOW", "Low skimming strike that catches standing opponents."],
 		"crush": ["POWER SMASH", "CRUSH", "Heavy guard-crushing smash."],
 		"ult": ["UNLIMITED RALLY", "ULT", "Triggers Kharl's relentless QTE Rally Chain finisher!"],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Low knockdown sweep to open up standing guards."],
+		"feint": ["SHADOW STEP", "EVADE", "Brief evasive feint to bait whiffs and punish."],
 	},
 	&"dev_jenny": {
 		"style": "DEV DUELIST  •  SWIFT PRECISION",
@@ -195,6 +205,9 @@ const CHAMPION_MOVES := {
 		"low": ["SLIDE SWEEP", "LOW", "Low sliding sweep that knocks standing guards off balance."],
 		"crush": ["GUARD BREAKER", "CRUSH", "Focused heavy impact that shatters blocks."],
 		"ult": ["CRIMSON FINALE", "ULT", "High-speed cinematic combo finisher."],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Low knockdown sweep to open up standing guards."],
+		"feint": ["SHADOW STEP", "EVADE", "Brief evasive feint to bait whiffs and punish."],
 	},
 	&"dev_hans": {
 		"style": "DEV POWERHOUSE  •  PEAK PUMP GRAPPLER",
@@ -205,6 +218,9 @@ const CHAMPION_MOVES := {
 		"low": ["GROUND QUAKE", "LOW", "Low stomping tremor that hits crouching and standing foes."],
 		"crush": ["TITAN CRUSH", "CRUSH", "Massive guard-shattering overhead."],
 		"ult": ["MAXIMUM PUMP", "ULT", "Unleashes Hans's peak-power earthshattering finisher!"],
+		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW SWEEP", "LOW", "Low knockdown sweep to open up standing guards."],
+		"feint": ["SHADOW STEP", "EVADE", "Brief evasive feint to bait whiffs and punish."],
 	},
 }
 
@@ -777,9 +793,9 @@ func _populate_command_list() -> void:
 
 	_move_entries.append({"section": "UNIQUE NORMALS & LAUNCHERS"})
 	var c_info: Array = kit["crush"]
-	var e_info: Array = kit["evade"]
-	var sw_info: Array = kit["sweep"]
-	var f_info: Array = kit["feint"]
+	var e_info: Array = kit.get("evade", ["EVADE STEP", "EVADE", "Quick evasive step."])
+	var sw_info: Array = kit.get("sweep", ["LOW SWEEP", "LOW", "Low knockdown sweep."])
+	var f_info: Array = kit.get("feint", ["SHADOW STEP", "EVADE", "Quick evasive feint."])
 	_move_entries.append({"name": String(c_info[0]), "keys": ["→", k_s], "badge": String(c_info[1]), "desc": String(c_info[2])})
 	_move_entries.append({"name": "SKY LAUNCHER", "keys": [k_h, k_s], "badge": "AIR", "desc": "High anime launcher — tap JUMP immediately on hit to Air-Chase into a full aerial juggle!"})
 	_move_entries.append({"name": String(sw_info[0]), "keys": ["↓", k_s], "badge": String(sw_info[1]), "desc": String(sw_info[2])})
