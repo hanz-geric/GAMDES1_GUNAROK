@@ -856,12 +856,14 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		if move_name == &"skill_air":
 			# Sky Vacuum Pose: the abdomen is drawn IN, so the air rushes toward
 			# him. An expanding ring here would fight the animation.
-			CombatVfx.spawn_radial_implode(effects, attacker.sim_pos + Vector2(0, -110), air, 20 + pump * 3, 240.0, 0.30)
+			CombatVfx.spawn_radial_implode(effects, attacker.sim_pos + Vector2(0, -110), air, 24 + pump * 3, 330.0, 0.30)
+			CombatVfx.spawn_air_scythes(effects, attacker.sim_pos + Vector2(0, -110), air, 5 + pump, 250.0, 0.22, 1.0)
 			camera_rig.add_shake(0.26)
 		elif move_name == &"skill_low":
 			# Quad Stomp Flex, from a low stance: force goes DOWN and OUT along
 			# the floor. Nothing above waist height.
-			CombatVfx.spawn_shockwave_ring(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y - 18.0), air, 210.0, 0.26, 0.32, 10.0)
+			CombatVfx.spawn_shockwave_ring(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y - 18.0), air, 320.0, 0.26, 0.32, 10.0)
+			CombatVfx.spawn_air_scythes(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y - 30.0), air, 6 + pump, 230.0, 0.20, 1.0)
 			CombatVfx.spawn_dust_puff(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), -1, 9, dust, 0.34)
 			CombatVfx.spawn_dust_puff(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), 1, 9, dust, 0.34)
 			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), dust, 1.35)
@@ -869,16 +871,18 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		elif move_name == &"skill_ground":
 			# Front Double Biceps - the signature full-screen flex. The only one
 			# that earns a true omnidirectional blast, and the biggest shake.
-			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(0, -118), air, 20 + pump * 3, 440.0, 0.26)
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), air, 230.0, 0.28, 1.0, 13.0)
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), Color(1, 1, 1), 150.0, 0.20, 1.0, 7.0)
+			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(0, -118), air, 22 + pump * 3, 560.0, 0.26)
+			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), air, 380.0, 0.30, 1.0, 13.0)
+			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), Color(1, 1, 1), 240.0, 0.20, 1.0, 7.0)
+			CombatVfx.spawn_air_scythes(effects, attacker.sim_pos + Vector2(0, -112), air, 9 + pump, 300.0, 0.22, 1.0)
 			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), dust, 1.35)
 			camera_rig.add_shake(0.90)
 		else:
 			# skill_forward / skill_back are directional attacks, not poses - they
 			# alias to the heavies. Keep them modest so the flexes stay the big ones.
-			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(dir * 26.0, -108), air, 12 + pump * 2, 330.0, 0.22)
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), air, 150.0, 0.22, 1.0, 8.0)
+			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(dir * 26.0, -108), air, 14 + pump * 2, 420.0, 0.22)
+			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), air, 220.0, 0.22, 1.0, 8.0)
+			CombatVfx.spawn_air_scythes(effects, attacker.sim_pos + Vector2(dir * 30.0, -108), air, 4, 190.0, 0.18, 1.0)
 			camera_rig.add_shake(0.35)
 		if move_name == &"skill_back":
 			attacker.hans_armor_hits = 1
@@ -1697,7 +1701,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			var ult_dust := Color(0.86, 0.80, 0.70)
 			_spawn_visual("res://assets/sprites/fx/dev_hans_spotlight_beam_frames.tres",
 				Vector2(attacker.sim_pos.x, Balance.FLOOR_Y - 256.0), 1, 1.85, 138, false, 0.94)
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), ult_air, 280.0, 0.34, 1.0, 16.0)
+			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), ult_air, 430.0, 0.34, 1.0, 16.0)
+			CombatVfx.spawn_air_scythes(effects, attacker.sim_pos + Vector2(0, -110), ult_air, 10, 340.0, 0.24, 1.0)
 			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), ult_dust, 1.75)
 			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(0, -118), ult_air, 24, 480.0, 0.30)
 			camera_rig.add_shake(0.70)
@@ -1711,7 +1716,9 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				# full-screen wave on the final Most Muscular. The gold pillar that
 				# used to fire at the opponent is gone: the force comes from him.
 				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), ult_air,
-					360.0 if is_end else (150.0 + float(i) * 45.0), 0.30, 1.0, 15.0 if is_end else 9.0)
+					560.0 if is_end else (230.0 + float(i) * 70.0), 0.30, 1.0, 15.0 if is_end else 9.0)
+				CombatVfx.spawn_air_scythes(effects, attacker.sim_pos + Vector2(0, -110), ult_air,
+					12 if is_end else 6, 420.0 if is_end else (200.0 + float(i) * 55.0), 0.24, 1.0)
 				_spawn_travel(attacker, "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres",
 					Vector2(px, Balance.FLOOR_Y - 104.0), Vector2.ZERO,
 					Vector2(400, 290) if is_end else Vector2(230, 225),

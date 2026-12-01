@@ -506,6 +506,40 @@ static func spawn_radial_burst(
 	return fx
 
 
+static func spawn_air_scythes(
+	parent: Node,
+	pos: Vector2,
+	col: Color,
+	count: int = 7,
+	radius: float = 180.0,
+	dur: float = 0.20,
+	spread: float = 1.0
+) -> void:
+	# Anime compressed-air crescents: several short curved blades thrown off at
+	# random angles, each a different size and starting a beat apart, so they
+	# read as fast slashes of displaced air rather than a tidy ring.
+	#
+	# SLASH_ARC already draws a crescent and takes a rotation, so this is a
+	# scatter of them rather than a new effect kind. The randomness is the
+	# point - evenly spaced arcs read as a mandala, not as force.
+	for i in count:
+		var ang := randf_range(0.0, 360.0)
+		var r := radius * randf_range(0.62, 1.35) * spread
+		var span := randf_range(0.45, 0.95)          # short blades, not long sweeps
+		var mid := randf_range(-0.35, 0.35)
+		spawn_slash_arc(
+			parent, pos,
+			1 if randf() < 0.5 else -1,
+			col,
+			r,
+			mid - span,
+			mid + span,
+			randf_range(7.0, 15.0),                   # thin: a blade, not a smear
+			dur * randf_range(0.70, 1.25),
+			randf_range(0.55, 1.0),
+			ang)
+
+
 static func spawn_radial_implode(
 	parent: Node,
 	pos: Vector2,
