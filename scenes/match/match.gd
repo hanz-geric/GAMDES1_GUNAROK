@@ -842,15 +842,20 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		AudioManager.play_sfx(&"hit_light", 1.5, 1.45)
 		return
 
-	if id == &"dev_kharl" and move_name == &"skill_forward":
-		if attacker.opponent != null and absf(attacker.opponent.sim_pos.x - attacker.sim_pos.x) <= 680.0:
+	if id == &"dev_kharl" and move_name in [&"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
+		if move_name == &"skill_forward" and attacker.opponent != null and absf(attacker.opponent.sim_pos.x - attacker.sim_pos.x) <= 680.0:
 			CombatVfx.spawn_radial_burst(effects, hand_pos, Color(1.0, 0.56, 0.14), 14, 420.0, 0.22)
 			attacker.start_kharl_chain(attacker.opponent)
 			_on_kharl_chain_shot(attacker, 1)
 		else:
+			var kvel := Vector2(dir * 960.0, 560.0 if move_name == &"skill_air" else 0.0)
+			if move_name == &"skill_back":
+				attacker.sim_vel.x = -dir * 460.0
 			_spawn_travel(attacker, "res://assets/sprites/fx/hit_spark_heavy_frames.tres",
-				hand_pos, Vector2(dir * 960.0, 0.0), Vector2(82, 82), 14.0, &"skill_forward",
-				{"scale": 1.35, "additive": true, "life_frames": 56, "tint": Color(1.0, 0.72, 0.20)})
+				hand_pos, kvel, Vector2(86, 86), 15.0, move_name,
+				{"scale": 1.38, "additive": true, "life_frames": 56, "launcher": move_name == &"skill_low",
+					"tint": Color(1.0, 0.72, 0.20)})
+			AudioManager.play_sfx(&"hit_light", 1.5, 1.38)
 		return
 
 	if id == &"dev_jenny" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
@@ -2033,7 +2038,7 @@ func _on_kei_finisher_triggered(attacker: Fighter) -> void:
 	AudioManager.play_priority_sfx(&"sfx_kei_monster_roar", 6.0, 0.98)
 	camera_rig.add_shake(0.55)
 	camera_rig.punch_zoom(0.22)
-	await get_tree().create_timer(0.45).timeout
+	await get_tree().create_timer(0.65).timeout
 	if not is_instance_valid(self) or not is_instance_valid(attacker) or round_manager.phase != RoundManager.Phase.LIVE:
 		return
 	# PHASE 2: DETONATE! Impact frames + Mega Boom + Full-Arena Nuke!

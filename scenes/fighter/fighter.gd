@@ -121,6 +121,10 @@ var attack_name: StringName = &""
 var attack_phase: Phase = Phase.NONE
 var attack_serial := 0
 var _phase_frames := 0
+var _attack_elapsed_frames := 0
+var _recent_move_dir := 0
+var _recent_dir_frames := 0
+var _recent_down_frames := 0
 var _startup_frames := 1
 var _active_frames := 1
 var _recovery_frames := 1
@@ -380,6 +384,10 @@ func _reset_round_state() -> void:
 	_ko_from_knockdown = false
 	_jab_chain_used = false
 	prev_input_bits = 0
+	_recent_move_dir = 0
+	_recent_dir_frames = 0
+	_recent_down_frames = 0
+	_attack_elapsed_frames = 0
 	_clear_chord()
 	_clear_parry_hold()
 	block_lockout_frames = 0
@@ -807,6 +815,20 @@ func step_tick(bits: int, sim_frame: int) -> void:
 		prev_input_bits = bits
 		return
 
+	# AAA 10-frame directional memory so A+U+I, D+U+I, and S+U+I NEVER drop your direction!
+	var _live_mdir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
+	if _live_mdir != 0:
+		_recent_move_dir = _live_mdir
+		_recent_dir_frames = 10
+	elif _recent_dir_frames > 0:
+		_recent_dir_frames -= 1
+		if _recent_dir_frames <= 0:
+			_recent_move_dir = 0
+	if (bits & InputSource.DOWN) != 0:
+		_recent_down_frames = 10
+	elif _recent_down_frames > 0:
+		_recent_down_frames -= 1
+
 	# SF6 / Tekken 10-frame Input Buffer during ACTIVE, RECOVERY, HITSTUN, BLOCKSTUN, GETUP & PARRY!
 	# Captures attacks, Super-Jump Chase (W), AND double-tap dashes so cancels & reversals NEVER drop!
 	var in_bufferable_state := state_machine.state == StateMachine.State.HITSTUN \
@@ -817,6 +839,17 @@ func step_tick(bits: int, sim_frame: int) -> void:
 	if input_enabled and in_bufferable_state and pressed != 0:
 		var buf_atk := _peek_buffered_attack(bits, pressed)
 		if buf_atk != &"":
+			# If we already buffered a Light/Heavy normal and the 2nd chord button just landed, upgrade to the Skill!
+			if buffer_frames > 0 and ((buffered_attack in LIGHT_FAMILY and (pressed & InputSource.HEAVY) != 0) or (buffered_attack in HEAVY_FAMILY and (pressed & InputSource.LIGHT) != 0)):
+				var b_air := (not grounded) or ((bits & InputSource.UP) != 0)
+				var b_low := ((bits & InputSource.DOWN) != 0) or (_recent_down_frames > 0) or (buffered_attack in [&"crouch_light", &"crouch_heavy"])
+				var b_dir := _live_mdir if _live_mdir != 0 else _recent_move_dir
+				if b_dir == 0:
+					if buffered_attack in [&"back_light", &"back_heavy"]:
+						b_dir = -facing
+					elif buffered_attack in [&"forward_light", &"forward_heavy"]:
+						b_dir = facing
+				buf_atk = _chord_skill_name(b_air, b_low, b_dir)
 			buffered_attack = buf_atk
 			buffer_frames = Balance.INPUT_BUFFER_FRAMES
 		if (pressed & InputSource.UP) != 0:
@@ -1281,23 +1314,28 @@ func _resolve_attack_input(bits: int, pressed: int, airborne: bool) -> StringNam
 	var light_just := (pressed & InputSource.LIGHT) != 0
 	var heavy_just := (pressed & InputSource.HEAVY) != 0
 	var seize_just := (pressed & InputSource.SEIZE) != 0
+	var light_held := (bits & InputSource.LIGHT) != 0
+	var heavy_held := (bits & InputSource.HEAVY) != 0
+	var seize_held := (bits & InputSource.SEIZE) != 0
 	var ult_just := (pressed & InputSource.ULTIMATE) != 0
 	var down_held := (bits & InputSource.DOWN) != 0
 	var up_held := (bits & InputSource.UP) != 0
 	var move_dir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
+	var eff_dir := move_dir if move_dir != 0 else _recent_move_dir
+	var eff_down := down_held or (_recent_down_frames > 0)
 
 	if not airborne and ult_just and _can_use(&"ultimate"):
 		_clear_chord()
 		return &"ultimate"
 
-	# Simultaneous dual-button chords fire immediately on Frame 1!
-	if light_just and heavy_just:
+	# Forgiving AAA dual-button chords: fire immediately whether pressed on the exact same tick OR held+pressed!
+	if (light_just and heavy_held) or (heavy_just and light_held):
 		_clear_chord()
-		return _chord_skill_name(airborne or up_held, down_held, move_dir)
-	if light_just and seize_just and not airborne:
+		return _chord_skill_name(airborne or up_held, eff_down, eff_dir)
+	if ((light_just and seize_held) or (seize_just and light_held)) and not airborne:
 		_clear_chord()
 		return &"feint_step"
-	if heavy_just and seize_just and not airborne:
+	if ((heavy_just and seize_held) or (seize_just and heavy_held)) and not airborne:
 		_clear_chord()
 		return &"power_launcher"
 
@@ -1356,11 +1394,16 @@ func _peek_buffered_attack(bits: int, pressed: int) -> StringName:
 	var l := (pressed & InputSource.LIGHT) != 0
 	var h := (pressed & InputSource.HEAVY) != 0
 	var s := (pressed & InputSource.SEIZE) != 0
-	if l and h:
-		return _chord_skill_name(up_held or not grounded, down_held, move_dir)
-	if l and s:
+	var lh := (bits & InputSource.LIGHT) != 0
+	var hh := (bits & InputSource.HEAVY) != 0
+	var sh := (bits & InputSource.SEIZE) != 0
+	var eff_dir := move_dir if move_dir != 0 else _recent_move_dir
+	var eff_down := down_held or (_recent_down_frames > 0)
+	if (l and hh) or (h and lh):
+		return _chord_skill_name(up_held or not grounded, eff_down, eff_dir)
+	if (l and sh) or (s and lh):
 		return &"feint_step"
-	if h and s:
+	if (h and sh) or (s and hh):
 		return &"power_launcher"
 	if s:
 		return _directional_normal(InputSource.SEIZE, not grounded, up_held, down_held, move_dir)
@@ -1423,6 +1466,7 @@ func _start_attack(attack: StringName) -> void:
 	attack_name = attack
 	attack_phase = Phase.STARTUP
 	_phase_frames = 0
+	_attack_elapsed_frames = 0
 	attack_serial += 1
 	combo_cancel_ready = false
 	combo_hit_landed = false
@@ -1585,10 +1629,11 @@ func _start_attack(attack: StringName) -> void:
 		if data != null and data.id == &"dev_kei":
 			_start_kei_monster()
 		meter_changed.emit(self, meter)
-		_play(&"whoosh_special")
-		if not _play_champion_voice(&"ult", 0.0, -3.0) and not (data != null and data.id in SILENT_CHAMPIONS):
-			if not _play_standin_voice(&"ult", -2.0):
-				_play_voice(&"voice_ult_god" if data.is_boss else &"voice_ult_mortal", 0.0, -2.0)
+		if data == null or data.id != &"dev_kei":
+			_play(&"whoosh_special")
+			if not _play_champion_voice(&"ult", 0.0, -3.0) and not (data != null and data.id in SILENT_CHAMPIONS):
+				if not _play_standin_voice(&"ult", -2.0):
+					_play_voice(&"voice_ult_god" if data.is_boss else &"voice_ult_mortal", 0.0, -2.0)
 		ultimate_triggered.emit(self)
 	elif Balance.SKILL_COOLDOWNS.has(attack):
 		var cd_mult := float(home_turf_buff.get("cd_mult", 1.0))
@@ -1692,14 +1737,17 @@ func _move_display_name(atk: StringName) -> String:
 
 
 func _process_attack(bits: int, pressed: int) -> void:
-	# 1. Forgiving 6-frame startup-upgrade into F+G Skill, F+H Shadow Step, or G+H Sky Launcher!
-	# Lets single-button attacks fire with ZERO Frame-1 delay while 2-button chords remain effortless!
-	if input_enabled and attack_phase == Phase.STARTUP and _phase_frames <= Balance.SKILL_CANCEL_WINDOW_FRAMES:
+	_attack_elapsed_frames += 1
+	# 1. Forgiving 10-frame (166ms) Startup + Early-Active chord upgrade into U+I Skill, U+O Shadow Step, or I+O Sky Launcher!
+	# Preserves directional intent from live keys, 10f direction memory, AND the started normal (back_light -> skill_back, crouch_light -> skill_low)!
+	var in_chord_upgrade_window := (attack_phase == Phase.STARTUP or (attack_phase == Phase.ACTIVE and not combo_hit_landed)) \
+		and _attack_elapsed_frames <= Balance.SKILL_CANCEL_WINDOW_FRAMES
+	if input_enabled and in_chord_upgrade_window:
 		var in_light := attack_name in LIGHT_FAMILY
 		var in_heavy := attack_name in HEAVY_FAMILY
 		var in_seize := attack_name in [&"seize", &"forward_seize", &"back_seize", &"crouch_seize", &"jump_seize"]
-		var cancel_to_skill := (in_light and (pressed & InputSource.HEAVY) != 0) \
-			or (in_heavy and (pressed & InputSource.LIGHT) != 0)
+		var cancel_to_skill := (in_light and ((pressed & InputSource.HEAVY) != 0 or (bits & InputSource.HEAVY) != 0)) \
+			or (in_heavy and ((pressed & InputSource.LIGHT) != 0 or (bits & InputSource.LIGHT) != 0))
 		var cancel_to_fh := grounded and ((in_light and (pressed & InputSource.SEIZE) != 0) \
 			or (in_seize and (pressed & InputSource.LIGHT) != 0))
 		var cancel_to_gh := grounded and ((in_heavy and (pressed & InputSource.SEIZE) != 0) \
@@ -1707,9 +1755,16 @@ func _process_attack(bits: int, pressed: int) -> void:
 
 		var upgrade_move: StringName = &""
 		if cancel_to_skill:
-			var is_air := (not grounded) or ((bits & InputSource.UP) != 0)
-			var is_low := (bits & InputSource.DOWN) != 0
+			var is_air := (not grounded) or ((bits & InputSource.UP) != 0) or (attack_name in [&"jump_light", &"jump_heavy"])
+			var is_low := ((bits & InputSource.DOWN) != 0) or (_recent_down_frames > 0) or (attack_name in [&"crouch_light", &"crouch_heavy"])
 			var move_dir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
+			if move_dir == 0:
+				move_dir = _recent_move_dir
+			if move_dir == 0:
+				if attack_name in [&"back_light", &"back_heavy"]:
+					move_dir = -facing
+				elif attack_name in [&"forward_light", &"forward_heavy"]:
+					move_dir = facing
 			var target_skill := _chord_skill_name(is_air, is_low, move_dir)
 			if is_skill_ready(target_skill):
 				upgrade_move = target_skill
@@ -3656,10 +3711,9 @@ func _start_kei_monster() -> void:
 	kei_monster_frames = 600
 	meter = Balance.METER_MAX
 	meter_changed.emit(self, meter)  # 10 full seconds at 60 Hz!
-	kei_transform_frames = 28  # ~0.47s transformation lightning buildup before full Monster swap + Titan Roar!
+	kei_transform_frames = 34  # ~0.47s transformation lightning buildup before full Monster swap + Titan Roar!
 	kei_monster_smoke_cd = 0
-	kei_finisher_lockout = 32  # buffer so transforming never double-fires finisher
-	AudioManager.play_priority_sfx(&"sfx_kei_transform_lightning", 5.5, 1.0)
+	kei_finisher_lockout = 38  # buffer so transforming never double-fires finisher
 	if sprite != null:
 		if sprite.sprite_frames != null and sprite.sprite_frames.has_animation(&"transform"):
 			sprite.play(&"transform")
@@ -3734,6 +3788,9 @@ func _step_dev_states() -> void:
 	if kei_finisher_lockout > 0:
 		kei_finisher_lockout -= 1
 	if kei_transform_frames > 0:
+		if kei_transform_frames == 34:
+			# Play Lightning right as the live transformation begins (after the cut-in freeze ends)!
+			AudioManager.play_priority_sfx(&"sfx_kei_transform_lightning", 6.0, 1.0)
 		kei_transform_frames -= 1
 		if kei_transform_frames <= 0 and kei_monster_frames > 0:
 			_finish_kei_transform_swap()

@@ -211,41 +211,64 @@ func _ready() -> void:
 
 
 func _load_wav_safe(res_path: String) -> AudioStream:
+	# First try Godot's imported resource (only accept if non-empty > 0.05s!)
 	if ResourceLoader.exists(res_path):
 		var loaded := ResourceLoader.load(res_path)
-		if loaded is AudioStream:
+		if loaded is AudioStream and (loaded as AudioStream).get_length() > 0.05:
 			return loaded as AudioStream
-	# Fallback: parse 16-bit PCM WAV directly from disk so new WAVs work immediately on F5!
+	# Direct disk WAV parser: handles 8-bit, 16-bit, 24-bit PCM, AND 32-bit float WAVs immediately on F5!
 	if not FileAccess.file_exists(res_path):
 		return null
 	var bytes := FileAccess.get_file_as_bytes(res_path)
 	if bytes.size() < 44:
 		return null
 	var pos := 12
+	var audio_fmt := 1
 	var channels := 1
 	var mix_rate := 44100
 	var bits := 16
-	var pcm := PackedByteArray()
+	var raw_pcm := PackedByteArray()
 	while pos + 8 <= bytes.size():
 		var chunk_id := bytes.slice(pos, pos + 4).get_string_from_ascii()
 		var chunk_size := bytes.decode_u32(pos + 4)
 		var data_start := pos + 8
 		if chunk_id == "fmt " and data_start + 16 <= bytes.size():
+			audio_fmt = bytes.decode_u16(data_start)
 			channels = bytes.decode_u16(data_start + 2)
 			mix_rate = bytes.decode_u32(data_start + 4)
 			bits = bytes.decode_u16(data_start + 14)
 		elif chunk_id == "data":
 			var data_end := bytes.size() if (chunk_size == 0 or chunk_size >= 0x7FFFFFFF) else mini(bytes.size(), data_start + int(chunk_size))
-			pcm = bytes.slice(data_start, data_end)
+			raw_pcm = bytes.slice(data_start, data_end)
 			break
 		pos = data_start + int(chunk_size) + (int(chunk_size) & 1)
-	if pcm.is_empty():
+	if raw_pcm.is_empty():
 		return null
+	var final_pcm := raw_pcm
+	var fmt := AudioStreamWAV.FORMAT_16_BITS
+	if bits == 8:
+		fmt = AudioStreamWAV.FORMAT_8_BITS
+	elif bits == 24:
+		# Convert 24-bit PCM -> 16-bit PCM cleanly
+		var n := raw_pcm.size() / 3
+		final_pcm = PackedByteArray()
+		final_pcm.resize(n * 2)
+		for i in n:
+			final_pcm[i * 2] = raw_pcm[i * 3 + 1]
+			final_pcm[i * 2 + 1] = raw_pcm[i * 3 + 2]
+	elif bits == 32 and audio_fmt == 3:
+		# Convert 32-bit IEEE float WAV -> 16-bit PCM cleanly
+		var n := raw_pcm.size() / 4
+		final_pcm = PackedByteArray()
+		final_pcm.resize(n * 2)
+		for i in n:
+			var s := clampi(int(round(raw_pcm.decode_float(i * 4) * 32767.0)), -32768, 32767)
+			final_pcm.encode_s16(i * 2, s)
 	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS if bits == 16 else AudioStreamWAV.FORMAT_8_BITS
+	wav.format = fmt
 	wav.stereo = channels > 1
 	wav.mix_rate = mix_rate
-	wav.data = pcm
+	wav.data = final_pcm
 	return wav
 
 
@@ -481,13 +504,24 @@ func play_sfx(key: StringName, volume_db: float = 0.0, pitch_scale: float = 1.0)
 ## Dedicated non-stealable one-shot SFX player (never cut off by cut-ins, hitstop, or pooled SFX!).
 func play_priority_sfx(key: StringName, volume_db: float = 0.0, pitch_scale: float = 1.0) -> void:
 	var stream := get_sfx_stream(key)
+	var use_pitch := pitch_scale
+	if stream == null:
+		push_warning("[AudioManager] Priority SFX missing/empty: %s — using fallback" % String(key))
+		if key == &"sfx_kei_transform_lightning":
+			stream = get_sfx_stream(&"thunder")
+		elif key == &"sfx_kei_monster_roar":
+			stream = get_sfx_stream(&"voice_ult_god")
+			use_pitch = 0.62
+		elif key == &"sfx_kei_mega_boom":
+			stream = get_sfx_stream(&"hit_special")
+			use_pitch = 0.55
 	if stream == null:
 		return
 	var p := AudioStreamPlayer.new()
 	p.process_mode = Node.PROCESS_MODE_ALWAYS
 	p.stream = stream
 	p.volume_db = volume_db
-	p.pitch_scale = pitch_scale
+	p.pitch_scale = use_pitch
 	add_child(p)
 	p.finished.connect(p.queue_free)
 	p.play()

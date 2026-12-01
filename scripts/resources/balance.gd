@@ -73,7 +73,7 @@ const WALL_BOUNCE_VEL := Vector2(265.0, -780.0)
 
 # Input cancels, anti-spam punish, landing recovery, parry & seize
 const CHORD_BUFFER_FRAMES := 0 # ZERO input lag! Normals fire on Frame 1; startup-cancel upgrades F+G / F+H / G+H!
-const SKILL_CANCEL_WINDOW_FRAMES := 6 # startup frames where pressing 2nd attack seamlessly upgrades to F+G / F+H / G+H
+const SKILL_CANCEL_WINDOW_FRAMES := 10 # forgiving 166ms window where 2nd chord button seamlessly upgrades to U+I / U+O / I+O
 const COMBO_CANCEL_EXTRA_FRAMES := 14 # generous recovery cancel window on hit OR block!
 const SPAM_MEMORY_FRAMES := 150 # 2.5 s decay window (only penalizes repetitive 3-4x identical spam, never real strings!)
 const LANDING_RECOVERY_FRAMES := 10 # landing recovery on whiffed/blocked dive attacks (0f on hit!)
