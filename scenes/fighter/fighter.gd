@@ -3467,29 +3467,36 @@ func sync_visuals() -> void:
 	elif ult_ready:
 		aura_lvl = 0.24
 		aura_col = Color(0.92, 0.74, 0.28)
-	# Kei custom override: replace generic ultimate glow with aggressive black-accent crackling micro-explosions
-	# on BOTH Human Kei (at 100% Ultimate meter) AND Monster Form!
+	# Kei custom override: NO circular ring aura! Spawn random individual black-accent
+	# explosion glint particles popping sporadically across & around Kei (Human 100% Ult & Monster Form)!
 	var is_kei_crackle := (data != null and data.id == &"dev_kei" and (ult_ready or kei_monster_frames > 0))
 	if is_kei_crackle:
 		aura_lvl = 0.0
-		if _kei_aura_fx == null or not is_instance_valid(_kei_aura_fx):
-			var csf := load("res://assets/sprites/fx/kei_crackling_aura_frames.tres") as SpriteFrames
-			if csf != null:
-				_kei_aura_fx = AnimatedSprite2D.new()
-				_kei_aura_fx.sprite_frames = csf
-				_kei_aura_fx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-				_kei_aura_fx.z_index = 4
-				add_child(_kei_aura_fx)
-				_kei_aura_fx.play(&"default")
-		if _kei_aura_fx != null and is_instance_valid(_kei_aura_fx):
-			_kei_aura_fx.visible = true
+		kei_monster_smoke_cd -= 1
+		if kei_monster_smoke_cd <= 0:
 			var is_m := kei_monster_frames > 0
-			_kei_aura_fx.position = Vector2(0.0, -126.0 if is_m else -106.0)
-			_kei_aura_fx.scale = Vector2(1.85, 1.85) if is_m else Vector2(1.52, 1.52)
-			if not _kei_aura_fx.is_playing():
-				_kei_aura_fx.play(&"default")
-	elif _kei_aura_fx != null and is_instance_valid(_kei_aura_fx):
-		_kei_aura_fx.visible = false
+			kei_monster_smoke_cd = randi_range(3, 7) if is_m else randi_range(5, 10)
+			var psf := load("res://assets/sprites/fx/kei_crackle_pop_frames.tres") as SpriteFrames
+			if psf != null:
+				var burst_count := 2 if (is_m and randf() < 0.45) else 1
+				for _b in burst_count:
+					var pop := AnimatedSprite2D.new()
+					pop.sprite_frames = psf
+					pop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+					pop.z_index = 6 if randf() < 0.7 else -1
+					var rx := randf_range(-78.0, 78.0) if is_m else randf_range(-52.0, 52.0)
+					var ry := randf_range(-215.0, -24.0) if is_m else randf_range(-162.0, -22.0)
+					pop.position = Vector2(rx, ry)
+					var sc := randf_range(0.65, 1.25) if is_m else randf_range(0.45, 0.90)
+					pop.scale = Vector2(sc, sc)
+					pop.rotation = randf_range(0.0, TAU)
+					add_child(pop)
+					pop.play(&"default")
+					pop.animation_finished.connect(pop.queue_free)
+					get_tree().create_timer(0.24).timeout.connect(func() -> void:
+						if is_instance_valid(pop):
+							pop.queue_free()
+					)
 	if _aura != null:
 		_aura.set_aura(aura_lvl, aura_col)
 	if _sprite_mat != null:
