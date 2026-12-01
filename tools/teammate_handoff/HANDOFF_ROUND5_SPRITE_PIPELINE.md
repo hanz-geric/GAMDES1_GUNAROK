@@ -104,14 +104,26 @@ direction call, not a technical one.
 
 ## What is done
 
-### Expansion roster — six characters, complete
+### Expansion roster — six characters, LIVE ON `main`
 
 Magellan, Genghis Khan, Sun Tzu, Jack the Ripper, Joan of Arc, Poseidon.
-144 frames / 37 animations each, champion parity, keyed RGBA.
+Merged via PR #5. Each has a 1920x1920 RGBA atlas at champion parity (144
+frames, 37 animations including the `ultimate` the code requests), a 700x500
+RGBA cut-in, and `sprite_frames`/`cutin_texture` wired on its `WarriorData`.
 
-Not in the repo. `expansion-roster` holds their `WarriorData` resources and
-`game_state.gd` registration but no art, so they currently fall back to the
-procedural rig.
+They were wired *before* merging deliberately. The `expansion-roster` branch
+registered the six but carried no art, and the atlases were not in git at all —
+so merging it alone would have put six rig-rendered characters on `main` and
+left a hand-off nobody else could finish, since the art existed on one machine.
+
+**Poseidon's cut-in was regenerated during this.** It came back on a mottled
+painted grey plate rather than a flat one: unkeyable, and the worst possible
+backdrop for a white-haired character — his sheets already use green for that
+reason. Caught on the visual check, not by any scan. The redo asks for a flat
+green plate and keys cleanly. The other five converted straight from their
+generated plates to 700x500 RGBA, figure at ~97% canvas height and
+bottom-anchored, which is how every other cut-in in the game is framed.
+`make_cutins.py` does that conversion.
 
 ### Dev roster rework — on `art/dev-roster-parity`, PR #4
 
@@ -143,6 +155,7 @@ All in `C:\Users\Hanz Geric\Desktop\gunarok-sprites` unless noted.
 | `pack_roster.py` | Repacks any character at any cell size (`--cell 2`). Reads the **shipped** `frames.tres` for animation names, counts, loop flags and speeds so nothing hand-tuned is re-derived. |
 | `pack_expansion.py` | Expansion packer; keying, de-fringe, cell placement live here. |
 | `pack_dev_sheets.py` | Dev packer (in `gunarok-dev-sprites`). |
+| `make_cutins.py` | Converts a generated cut-in plate to the house standard: keyed, 700x500 RGBA, figure at ~97% height, bottom-anchored. |
 | `check_frames.py` | Finds art cut by the image border or colliding with a neighbour. |
 | `check_clipping.py` | Border-only scan, bottom edge excluded. |
 | `verify_recut.py` | Confirms recut output has nothing on a cut line. |
@@ -180,8 +193,23 @@ fallback when it did.**
 | `poseidon/ultimate_1` | Grazes the top border by 7px. Cosmetic. |
 | `poseidon/knockdown` | Grazes the right border by 1px. Cosmetic. |
 | `poseidon/parry` frame 2 | A pale green motion arc beside the trident, though the prompt asks for no energy effects. Small. |
-| Expansion cut-ins | Still opaque RGB at 1152–1376px against the house 700x500 RGBA. **Apply the same fix already made on `main` for the dev cut-ins.** |
 | `dev_kei` | No source art in either workspace; cannot be repacked. |
+
+---
+
+## The source art is not backed up anywhere
+
+`gunarok-sprites/sprites` (973MB) and `gunarok-dev-sprites/sprites` (144MB) are
+**not git repositories and exist only on one machine.** That is every source
+sheet for all 22 characters across five rounds, and it cost real generation
+quota. Everything else — packed atlases, recut sheets, the 2x repack — is
+derived and can be rebuilt from them in about twenty minutes. They cannot be
+rebuilt, and a re-roll would not give the same art.
+
+The repo already archives source sheets under `art_source/sprites/sheets/` (12
+characters, 444 sheets), so the convention exists; the later rounds were simply
+never added. **Getting these backed up is the only irreversible item in this
+hand-off.** Everything else is recoverable.
 
 ---
 
