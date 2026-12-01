@@ -42,9 +42,21 @@ across the four characters**, not 48.
 
 ## Decision 2 — the 2x repack needs three constants changed
 
-Every character has been repacked at 384x256 cells (figure ~190px instead of
-~95px) into `gunarok-sprites/packed_2x_roster/`. **Dropping those in without the
-code change renders every fighter at double size.**
+All 22 characters have been repacked at 384x256 cells (figure ~190px instead of
+~95px) into `gunarok-sprites/packed_2x_roster/`, and verified. **Dropping those
+in without the code change renders every fighter at double size.**
+
+| Check | Result |
+| :--- | :--- |
+| Atlas | 3840x3840 for all 22, inside the 4096 limit |
+| Keyed | RGBA, 82-92% transparent, same band as the champions |
+| Unique cells | 144 (148 Hans); `ultimate` reuses its halves rather than duplicating |
+| Empty or sparse cells | none |
+| Loop flags and speeds | **match the source resources exactly, all 22** |
+
+Rerun with `python pack_roster.py --cell 2 --out packed_2x_roster`, verify with
+`python verify_2x.py`. Both are idempotent; `--cell 1` reproduces the current
+geometry if the change is ever backed out.
 
 ```
 scenes/fighter/fighter.tscn:13   scale = Vector2(2, 2)
@@ -123,6 +135,7 @@ All in `C:\Users\Hanz Geric\Desktop\gunarok-sprites` unless noted.
 | `check_frames.py` | Finds art cut by the image border or colliding with a neighbour. |
 | `check_clipping.py` | Border-only scan, bottom edge excluded. |
 | `verify_recut.py` | Confirms recut output has nothing on a cut line. |
+| `verify_2x.py` | Checks a repack against the resource it came from: atlas size and keying, every region inside the atlas and holding art, and animation names, counts, loop flags and speeds unchanged. |
 | `ref_survives.py` | Simulates the packer's downsample on a reference candidate and counts breaks in the weapon outline. Calibration: leonidas 19, musashi 41 both fine; magellan 63 dissolved. Aim under 40. |
 
 ### Why mask extraction, not cropping
@@ -132,6 +145,19 @@ bounding boxes **overlap**, so no straight vertical cut separates them. Any
 rectangular crop takes a sliver of the neighbour. This is also why three rounds
 of prompt rewrites and a one-frame-per-image regeneration all failed: the problem
 was the cut, not the art.
+
+### Where recut can go wrong, and the guard
+
+Recut groups figures into rows by the largest vertical gap between component
+centroids. On a sheet whose art spreads oddly that split lands wrong: on
+`anubis/ultimate_1` it piled every figure into the top row and left the bottom
+two cells blank, which reached the packed atlas as two empty frames.
+
+`pack_roster.py` now treats a near-empty cell as proof the recut is untrustworthy
+for that sheet and falls back to the raw grid — which is what the 1x pack always
+used, so the result is never worse than before. The lesson generalises: **a
+cleverer step needs a cheap check that it did not make things worse, and a plain
+fallback when it did.**
 
 ---
 
