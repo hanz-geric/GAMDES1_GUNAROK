@@ -726,6 +726,18 @@ func _play_champion_power_sfx(id: StringName, is_ultimate: bool) -> void:
 		&"anubis": AudioManager.play_sfx(&"sfx_anubis_curse", vol, pitch)
 
 
+## Smart range-adaptive projectile aim: hits both close-range AND full-screen opponents instead of slamming into the floor short!
+func _aimed_air_vel(attacker: Fighter, origin: Vector2, speed: float, fallback_vy: float) -> Vector2:
+	var dir := float(attacker.facing)
+	if attacker.opponent != null:
+		var tgt := attacker.opponent.sim_pos + Vector2(0.0, -84.0)
+		var diff := tgt - origin
+		if diff.x * dir > 30.0:
+			var ang := clampf(atan2(diff.y, absf(diff.x)), deg_to_rad(-12.0), deg_to_rad(44.0))
+			return Vector2(dir * cos(ang) * speed, sin(ang) * speed)
+	return Vector2(dir * speed * 0.94, fallback_vy * 0.45)
+
+
 func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void:
 	var id := attacker.data.id
 	var dir := float(attacker.facing)
@@ -849,7 +861,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			attacker.start_kharl_chain(attacker.opponent)
 			_on_kharl_chain_shot(attacker, 1)
 		else:
-			var kvel := Vector2(dir * 960.0, 560.0 if move_name == &"skill_air" else 0.0)
+			var kvel := _aimed_air_vel(attacker, hand_pos, 1080.0, 240.0) if move_name == &"skill_air" else Vector2(dir * 960.0, 0.0)
 			if move_name == &"skill_back":
 				attacker.sim_vel.x = -dir * 460.0
 			_spawn_travel(attacker, "res://assets/sprites/fx/hit_spark_heavy_frames.tres",
@@ -862,7 +874,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	if id == &"dev_jenny" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
 		var vel := Vector2(dir * 1040.0, 0.0)
 		if move_name == &"skill_air":
-			vel = Vector2(dir * 920.0, 620.0)
+			vel = _aimed_air_vel(attacker, hand_pos, 1120.0, 260.0)
 		elif move_name == &"skill_back":
 			vel = Vector2(dir * 260.0, -140.0)
 		_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
@@ -904,8 +916,9 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 						"launcher": true, "launch_vel": Vector2(dir * 260.0, -980.0), "tint": Color.WHITE,
 						"trail_type": &"fire", "trail_color": Color(1.0, 0.46, 0.08), "impact_shatter": true})
 		elif move_name == &"skill_forward":
-			# NITRO JET-BLITZ: high-speed forward lunge + colossal blast wave!
-			attacker.sim_vel.x = dir * (920.0 if is_m else 740.0)
+			# NITRO JET-BLITZ: low explosive rocket-hop forward so ground friction never eats the lunge!
+			attacker.sim_vel = Vector2(dir * (960.0 if is_m else 780.0), -180.0)
+			attacker.grounded = false
 			_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", attacker.sim_pos + Vector2(-dir * 45.0, -92.0), attacker.facing, 1.35 if is_m else 1.05, 16, false, 0.84)
 			_spawn_travel(attacker, "res://assets/sprites/fx/kei_explosion_frames.tres",
 				hand_pos + Vector2(dir * 30.0, 0), Vector2(dir * 960.0, 0.0), Vector2(195, 185) * (1.35 if is_m else 1.0),
@@ -914,8 +927,10 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					"launch_vel": Vector2(dir * 440.0, -900.0), "tint": Color.WHITE,
 					"trail_type": &"fire", "trail_color": Color(1.0, 0.46, 0.10), "impact_shatter": true})
 		elif move_name == &"skill_back":
-			# BACKBLAST RECOIL SHOT: fires fast long-range sparking orb while blasting Kei safely back!
-			attacker.sim_vel.x = -dir * 640.0
+			# BACKBLAST RECOIL SHOT: explosive rocket recoil launches Kei cleanly backward & slightly airborne while blasting forward!
+			attacker.sim_vel = Vector2(-dir * (880.0 if is_m else 760.0), -340.0)
+			attacker.grounded = false
+			attacker.evade_invuln_frames = maxi(attacker.evade_invuln_frames, 10)
 			_spawn_visual("res://assets/sprites/fx/kei_hit_sparks_frames.tres", hand_pos, attacker.facing, 1.55, 14, false)
 			_spawn_travel(attacker, "res://assets/sprites/fx/kei_barrage_fx_frames.tres",
 				hand_pos, Vector2(dir * 1120.0, 0.0), Vector2(140, 130), dmg * 0.9, move_name,
@@ -923,10 +938,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					"launch_vel": Vector2(dir * 340.0, -860.0), "tint": Color.WHITE,
 					"trail_type": &"fire", "trail_color": Color(1.0, 0.50, 0.12), "impact_shatter": true})
 		elif move_name == &"skill_air":
-			# METEOR NITRO DIVE: diagonal explosive fireball plunging straight down!
+			# METEOR NITRO DIVE: smart-aimed high-speed explosive fireball that tracks enemy distance (hits close OR full-screen!)
+			attacker.sim_vel.y = minf(attacker.sim_vel.y, -190.0)
+			var k_air_vel := _aimed_air_vel(attacker, hand_pos, 1140.0 if is_m else 1040.0, 320.0)
 			_spawn_travel(attacker, "res://assets/sprites/fx/kei_barrage_fx_frames.tres",
-				hand_pos, Vector2(dir * 780.0, 680.0), Vector2(165, 165), dmg, move_name,
-				{"scale": 2.25 if is_m else 1.65, "additive": false, "life_frames": 44, "launcher": true,
+				hand_pos, k_air_vel, Vector2(165, 165), dmg, move_name,
+				{"scale": 1.85 if is_m else 1.45, "additive": false, "life_frames": 68, "launcher": true,
 					"launch_vel": Vector2(dir * 320.0, -960.0), "tint": Color.WHITE,
 					"trail_type": &"fire", "trail_color": Color(1.0, 0.46, 0.10), "impact_shatter": true})
 		return
@@ -953,8 +970,9 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				# Snow-Step Vault-Over: vaults over corner pressurers with snow cloud + downward shot!
 				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 14, Color(0.88, 0.96, 1.0, 0.9))
 				var muzzle := attacker.sim_pos + Vector2(dir * 60.0, -76.0)
+				var sf_vel := _aimed_air_vel(attacker, muzzle, 1260.0, 220.0)
 				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-					muzzle, Vector2(dir * 820.0, 620.0), Vector2(92, 50), 9.5, &"skill_forward",
+					muzzle, sf_vel, Vector2(114, 52), 9.5, &"skill_forward",
 					{"scale": 1.30, "additive": true, "rotation_deg": 36.0, "life_frames": 44, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"crazy_horse":
@@ -1114,10 +1132,15 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				AudioManager.play_sfx(&"thunder", -2.0)
 			&"simo_hayha":
 				var muzzle := attacker.sim_pos + Vector2(dir * 75.0, -90.0)
+				# Recoil hover control + smart-aimed high-velocity sniper round that hits close OR full-screen!
+				attacker.sim_vel.y = minf(attacker.sim_vel.y, -220.0)
+				attacker.sim_vel.x = -dir * 220.0
+				var s_vel := _aimed_air_vel(attacker, muzzle, 1340.0, 260.0)
+				var s_deg := rad_to_deg(atan2(s_vel.y, absf(s_vel.x)))
 				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.4, 11)
 				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-					muzzle, Vector2(dir * 940.0, 580.0), Vector2(96, 52), 10.5, &"skill_air",
-					{"scale": 1.40, "additive": true, "rotation_deg": 30.0, "life_frames": 46, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
+					muzzle, s_vel, Vector2(118, 52), 10.5, &"skill_air",
+					{"scale": 1.42, "additive": true, "rotation_deg": s_deg, "life_frames": 68, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"ragnar":
 				_spawn_visual("res://assets/sprites/fx/thor_shockwave_frames.tres", Vector2(attacker.sim_pos.x + dir * 24, Balance.FLOOR_Y - 28), attacker.facing, 1.8, 22, true)
