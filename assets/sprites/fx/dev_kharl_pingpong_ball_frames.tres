@@ -4,35 +4,35 @@
 
 [sub_resource type="AtlasTexture" id="Atlas_0"]
 atlas = ExtResource("1_tex")
-region = Rect2(0, 0, 96, 64)
+region = Rect2(0, 0, 48, 24)
 
 [sub_resource type="AtlasTexture" id="Atlas_1"]
 atlas = ExtResource("1_tex")
-region = Rect2(96, 0, 96, 64)
+region = Rect2(48, 0, 48, 24)
 
 [sub_resource type="AtlasTexture" id="Atlas_2"]
 atlas = ExtResource("1_tex")
-region = Rect2(192, 0, 96, 64)
+region = Rect2(96, 0, 48, 24)
 
 [sub_resource type="AtlasTexture" id="Atlas_3"]
 atlas = ExtResource("1_tex")
-region = Rect2(288, 0, 96, 64)
+region = Rect2(144, 0, 48, 24)
 
 [sub_resource type="AtlasTexture" id="Atlas_4"]
 atlas = ExtResource("1_tex")
-region = Rect2(384, 0, 96, 64)
+region = Rect2(192, 0, 48, 24)
 
 [sub_resource type="AtlasTexture" id="Atlas_5"]
 atlas = ExtResource("1_tex")
-region = Rect2(480, 0, 96, 64)
+region = Rect2(240, 0, 48, 24)
 
 [sub_resource type="AtlasTexture" id="Atlas_6"]
 atlas = ExtResource("1_tex")
-region = Rect2(576, 0, 96, 64)
+region = Rect2(288, 0, 48, 24)
 
 [sub_resource type="AtlasTexture" id="Atlas_7"]
 atlas = ExtResource("1_tex")
-region = Rect2(672, 0, 96, 64)
+region = Rect2(336, 0, 48, 24)
 
 [resource]
 animations = [{
@@ -63,5 +63,5 @@ animations = [{
 }],
 "loop": true,
 "name": &"default",
-"speed": 26.0
+"speed": 28.0
 }]

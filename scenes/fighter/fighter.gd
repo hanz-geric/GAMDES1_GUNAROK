@@ -199,6 +199,7 @@ var _kharl_rally_ball: AnimatedSprite2D
 var _kharl_ball_phase := 0
 var _kharl_ball_t := 0.0
 var _kharl_ball_speed := 0.14
+var _kharl_swing_frames := 0
 var kharl_chain_label: Label
 var chain_locked := false         # True on opponent while locked in Kharl's Unlimited Rally Chain!
 signal kei_finisher_triggered(fighter: Fighter)
@@ -3528,6 +3529,26 @@ func sync_visuals() -> void:
 	rig.set_pose(pose, progress, (meter >= Balance.ULTIMATE_COST or (data != null and data.id == &"dev_kei" and kei_monster_frames > 0)), block_lockout_frames > 0)
 
 	if sprite.visible and sprite.sprite_frames != null:
+		if kharl_chain_active:
+			if _kharl_swing_frames > 0:
+				_kharl_swing_frames -= 1
+				var sw := &"skill_forward" if (kharl_chain_hits % 2 == 1) else &"skill_ground"
+				if sprite.sprite_frames.has_animation(sw):
+					sprite.animation = sw
+					sprite.pause()
+					sprite.frame = 1 if _kharl_swing_frames > 6 else 2
+			else:
+				if sprite.sprite_frames.has_animation(&"heavy"):
+					sprite.animation = &"heavy"
+					sprite.pause()
+					sprite.frame = 0
+			return
+		elif chain_locked:
+			if sprite.sprite_frames.has_animation(&"hitstun"):
+				sprite.animation = &"hitstun"
+				sprite.pause()
+				sprite.frame = 0
+			return
 		var anim := _resolve_sprite_anim(pose)
 		if anim != &"":
 			var fc := sprite.sprite_frames.get_frame_count(anim)
@@ -3889,8 +3910,15 @@ func _step_dev_states() -> void:
 			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(randf_range(-24.0, 24.0), randf_range(-132.0, -70.0)), Color(1.0, 0.88, 0.30), 5, 190.0, 0.16)
 	if hans_pose_hold_frames > 0:
 		hans_pose_hold_frames -= 1
-		if state_machine != null and state_machine.state == StateMachine.State.ATTACK and state_machine.frames_in_state > 8:
-			state_machine.frames_in_state = 8  # Holds Hans's iconic bodybuilding pose visibly for 1.0-2.2s!
+		if state_machine != null and state_machine.state == StateMachine.State.ATTACK:
+			if attack_name == &"ultimate" and sprite != null and sprite.sprite_frames != null and sprite.sprite_frames.has_animation(&"ultimate"):
+				# Cycle visibly through all 5 Olympia poses (1 new pose every 22 frames synced to the 5 energy bursts!)
+				var pose_idx := mini(4, int((136 - hans_pose_hold_frames) / 24))
+				sprite.animation = &"ultimate"
+				sprite.pause()
+				sprite.frame = pose_idx
+			elif state_machine.frames_in_state > 8:
+				state_machine.frames_in_state = 8
 	# Hans Peak Pump decay & golden bicep-glint particles!
 	if hans_pump_stacks > 0:
 		hans_pump_decay -= 1
@@ -3924,6 +3952,7 @@ func start_kharl_chain(target: Fighter) -> void:
 	kharl_chain_active = true
 	kharl_chain_hits = 1
 	kharl_chain_grace = 10
+	_kharl_swing_frames = 14
 	target.chain_locked = true
 	target.sim_vel = Vector2.ZERO
 	_next_kharl_prompt()
@@ -3978,7 +4007,7 @@ func _step_kharl_rally_ball_visual() -> void:
 	if _kharl_rally_ball == null or not is_instance_valid(_kharl_rally_ball):
 		_kharl_rally_ball = AnimatedSprite2D.new()
 		_kharl_rally_ball.sprite_frames = load("res://assets/sprites/fx/dev_kharl_pingpong_ball_frames.tres")
-		_kharl_rally_ball.scale = Vector2(1.45, 1.45)
+		_kharl_rally_ball.scale = Vector2(0.95, 0.95)
 		_kharl_rally_ball.z_index = 25
 		_kharl_rally_ball.play(&"default")
 		effects_layer.add_child(_kharl_rally_ball)
@@ -3999,7 +4028,7 @@ func _step_kharl_rally_ball_visual() -> void:
 		next_pos = kharl_pt.lerp(enemy_pt, out_t)
 		_kharl_rally_ball.flip_h = false
 		_kharl_rally_ball.rotation = (enemy_pt - kharl_pt).angle()
-		_kharl_rally_ball.scale = Vector2(1.58, 1.12)
+		_kharl_rally_ball.scale = Vector2(1.15, 0.85)
 	else:
 		# Return bounce: brief squash on enemy impact, then crisp parabolic arc back to Kharl's paddle!
 		var ret_t := (prog - 0.22) / 0.78
@@ -4010,9 +4039,9 @@ func _step_kharl_rally_ball_visual() -> void:
 		if vel_vec.length_squared() > 0.5:
 			_kharl_rally_ball.rotation = vel_vec.angle()
 		if ret_t < 0.10:
-			_kharl_rally_ball.scale = Vector2(0.95, 1.65)  # Impact bounce squash!
+			_kharl_rally_ball.scale = Vector2(0.75, 1.22)  # Impact bounce squash!
 		else:
-			_kharl_rally_ball.scale = Vector2(1.38, 1.24)
+			_kharl_rally_ball.scale = Vector2(0.96, 0.92)
 	_kharl_rally_ball.global_position = next_pos
 
 
@@ -4037,8 +4066,17 @@ func _step_kharl_chain_input() -> void:
 		if Input.is_action_just_pressed(prefix + String(act)):
 			if act == kharl_chain_prompt:
 				kharl_chain_hits += 1
+				_kharl_swing_frames = 14
 				kharl_topspin_stacks = mini(3, kharl_topspin_stacks + 1)
 				add_meter(2.0)
+				if sprite != null and sprite.sprite_frames != null:
+					var sw_anim := &"skill_ground" if (kharl_chain_hits % 2 == 0) else &"skill_forward"
+					if sprite.sprite_frames.has_animation(sw_anim):
+						sprite.play(sw_anim)
+						sprite.frame = 0
+				if opponent != null and opponent.sprite != null and opponent.sprite.sprite_frames != null and opponent.sprite.sprite_frames.has_animation(&"hitstun"):
+					opponent.sprite.play(&"hitstun")
+					opponent._flash_visual(Color(1.0, 0.65, 0.25))
 				kharl_chain_shot.emit(self, kharl_chain_hits)
 				_next_kharl_prompt()
 			else:
