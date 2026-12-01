@@ -1714,7 +1714,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"musashi": return "FLASH IAIDO!"
 				&"ragnar": return "BERSERKER LEAP!"
 				&"julius_caesar": return "IMPERIAL THRUST!"
-				&"dev_kei": return "NITRO BLITZ!"
+				&"dev_kei": return "CRIMSON RUSH!"
 				_: return "TIGER RUSH!"
 		&"skill_back":
 			match data.id:
@@ -3533,14 +3533,15 @@ func sync_visuals() -> void:
 	var kei_human_ready := (is_kei and kei_monster_frames <= 0 and ult_ready)
 	if kei_monster_ready or kei_human_ready or (is_kei and kei_monster_frames > 0):
 		aura_lvl = 0.0
+	# No bulky flame ring on Monster Kei — clean all-black body with Conqueror's Haki red/black lightning only!
 	if kei_monster_ready or kei_human_ready:
 		_kei_glint_cd -= 1
 		if _kei_glint_cd <= 0:
-			_kei_glint_cd = randi_range(2, 5) if kei_monster_ready else randi_range(4, 8)
+			_kei_glint_cd = randi_range(5, 10) if kei_monster_ready else randi_range(8, 14)
 			var fx_res := "res://assets/sprites/fx/kei_monster_flare_pop_frames.tres" if kei_monster_ready else "res://assets/sprites/fx/kei_crackle_pop_frames.tres"
 			var psf := load(fx_res) as SpriteFrames
 			if psf != null:
-				var burst_count := (randi_range(2, 3) if randf() < 0.65 else 1) if kei_monster_ready else (2 if randf() < 0.40 else 1)
+				var burst_count := 1
 				for _b in burst_count:
 					var pop := AnimatedSprite2D.new()
 					pop.sprite_frames = psf
@@ -3549,7 +3550,7 @@ func sync_visuals() -> void:
 					var rx := randf_range(-84.0, 84.0) if kei_monster_ready else randf_range(-56.0, 56.0)
 					var ry := randf_range(-220.0, -22.0) if kei_monster_ready else randf_range(-168.0, -20.0)
 					pop.position = Vector2(rx, ry)
-					var sc := randf_range(0.75, 1.40) if kei_monster_ready else randf_range(0.58, 1.12)
+					var sc := randf_range(0.55, 0.92) if kei_monster_ready else randf_range(0.42, 0.72)
 					pop.scale = Vector2(sc * 0.55, sc * 0.55)
 					pop.rotation = randf_range(0.0, TAU)
 					add_child(pop)
@@ -3715,11 +3716,11 @@ func _start_kei_monster() -> void:
 	kei_monster_smoke_cd = 0
 	kei_finisher_lockout = 24  # buffer so transforming never double-fires finisher
 	# T=0.00s: Attack on Titan Lightning cracks IMMEDIATELY on pressing 0!
-	AudioManager.play_priority_sfx(&"sfx_kei_transform_lightning", 6.0, 1.0)
+	AudioManager.play_priority_sfx(&"sfx_kei_transform_lightning", 2.0, 1.0)
 	# T=0.35s: Attack Titan Roar erupts right on top of the lightning and echoes ~1.5s past the cut-in!
 	get_tree().create_timer(0.35).timeout.connect(func() -> void:
 		if is_instance_valid(self) and kei_monster_frames > 0:
-			AudioManager.play_priority_sfx(&"sfx_kei_monster_roar", 6.5, 1.0)
+			AudioManager.play_priority_sfx(&"sfx_kei_monster_roar", 3.0, 1.0)
 	)
 	if sprite != null:
 		if sprite.sprite_frames != null and sprite.sprite_frames.has_animation(&"transform"):
@@ -3728,13 +3729,13 @@ func _start_kei_monster() -> void:
 	if effects_layer != null:
 		_spawn_kei_fx_once("res://assets/sprites/fx/kei_ground_eruption_frames.tres", &"default", sim_pos + Vector2(0, -10), 1.85, false)
 		_spawn_kei_fx_once("res://assets/sprites/fx/kei_explosion_frames.tres", &"default", sim_pos + Vector2(0, -96), 2.1, false)
-		CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -100), Color(1.0, 0.36, 0.06), 310.0, 0.42, 1.0, 18.0)
-		CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -100), Color(1.0, 0.56, 0.12), 32, 680.0, 0.38)
+		CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -100), Color(0.55, 0.03, 0.06), 240.0, 0.36, 1.0, 14.0)
+		CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(0, -100), Color(0.55, 0.03, 0.06), 24, 580.0, 0.34)
 
 
 func _finish_kei_transform_swap() -> void:
 	scale = Vector2(1.42, 1.42)
-	AudioManager.play_priority_sfx(&"sfx_kei_blast", 2.5, 0.80)
+	AudioManager.play_priority_sfx(&"sfx_kei_blast", -3.0, 0.82)
 	if sprite != null:
 		var m_frames := load("res://assets/sprites/champions/dev_kei/dev_kei_monster_frames.tres") as SpriteFrames
 		if m_frames != null:
@@ -3784,7 +3785,10 @@ func _end_kei_monster() -> void:
 	if sprite != null:
 		if data != null and data.sprite_frames != null:
 			sprite.sprite_frames = data.sprite_frames
-			sprite.play(&"idle")
+			if was_monster and data.sprite_frames.has_animation(&"detransform"):
+				sprite.play(&"detransform")
+			else:
+				sprite.play(&"idle")
 		sprite.modulate = Color.WHITE
 
 
@@ -3798,7 +3802,7 @@ func _step_dev_states() -> void:
 		kei_transform_frames -= 1
 		if kei_transform_frames <= 0 and kei_monster_frames > 0:
 			_finish_kei_transform_swap()
-	if kei_monster_frames > 0:
+	if kei_monster_frames > 0 and (state_machine == null or state_machine.state != StateMachine.State.VICTORY):
 		kei_monster_frames -= 1
 		# Drive Kei's Ultimate bar as a smooth live 10s countdown timer during Monster Form!
 		var timer_meter := (float(kei_monster_frames) / 600.0) * Balance.METER_MAX

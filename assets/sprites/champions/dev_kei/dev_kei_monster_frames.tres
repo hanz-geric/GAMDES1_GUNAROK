@@ -183,31 +183,34 @@ animations = [
 "speed": 8.0
 },
 {
-"frames": [
-{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("Atlas_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("Atlas_5")
+}, {
 "duration": 1.0,
 "texture": SubResource("Atlas_7")
-},
-{
+}, {
 "duration": 1.0,
 "texture": SubResource("Atlas_9")
-}
-],
+}],
 "loop": false,
 "name": &"knockdown",
 "speed": 8.0
 },
 {
-"frames": [
-{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("Atlas_5")
+}, {
 "duration": 1.0,
 "texture": SubResource("Atlas_7")
-},
-{
+}, {
 "duration": 1.0,
 "texture": SubResource("Atlas_9")
-}
-],
+}],
 "loop": false,
 "name": &"ko",
 "speed": 6.0
@@ -555,14 +558,14 @@ animations = [
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_7")
+"texture": SubResource("Atlas_5")
 },
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_5")
+"texture": SubResource("Atlas_7")
 }
 ],
-"loop": true,
+"loop": false,
 "name": &"victory",
 "speed": 6.0
 },
