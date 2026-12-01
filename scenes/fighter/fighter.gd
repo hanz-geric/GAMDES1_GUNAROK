@@ -171,6 +171,7 @@ var clash_super_armor := false
 # Secret Dev Character runtime states:
 var kei_monster_frames := 0       # Kei 10-second (600f) Fiery Monster transformation timer
 var kei_monster_smoke_cd := 0
+var _kei_glint_cd := 0
 var kei_finisher_lockout := 0
 var kei_transform_frames := 0
 var _kei_aura_fx: AnimatedSprite2D = null
@@ -2515,6 +2516,8 @@ func register_chip_dealt(damage: float, sim_frame: int) -> void:
 
 
 func add_meter(amount: float) -> void:
+	if data != null and data.id == &"dev_kei" and kei_monster_frames > 0:
+		return
 	var mult := 1.20 if (data != null and data.id == &"ragnar" and _berserker_active and amount > 0.0) else 1.0
 	if amount > 0.0:
 		mult *= float(home_turf_buff.get("meter_mult", 1.0))
@@ -3467,31 +3470,41 @@ func sync_visuals() -> void:
 	elif ult_ready:
 		aura_lvl = 0.24
 		aura_col = Color(0.92, 0.74, 0.28)
-	# Kei custom override: NO circular ring aura! Spawn random individual black-accent
-	# explosion glint particles popping sporadically across & around Kei (Human 100% Ult & Monster Form)!
-	var is_kei_crackle := (data != null and data.id == &"dev_kei" and (ult_ready or kei_monster_frames > 0))
-	if is_kei_crackle:
+	# Kei custom AAA volatile glints (ZERO circular ring!):
+	# - Human Kei (100% Ultimate ready, NOT in Monster Form): intense black-accent ignition glints
+	# - Monster Kei (ONLY AFTER transformation swap finishes, ready for 2nd-press Nuke): intense fiery living-flame flares!
+	var is_kei := (data != null and data.id == &"dev_kei")
+	var kei_monster_ready := (is_kei and kei_monster_frames > 0 and kei_transform_frames <= 0)
+	var kei_human_ready := (is_kei and kei_monster_frames <= 0 and ult_ready)
+	if kei_monster_ready or kei_human_ready or (is_kei and kei_monster_frames > 0):
 		aura_lvl = 0.0
-		kei_monster_smoke_cd -= 1
-		if kei_monster_smoke_cd <= 0:
-			var is_m := kei_monster_frames > 0
-			kei_monster_smoke_cd = randi_range(3, 7) if is_m else randi_range(5, 10)
-			var psf := load("res://assets/sprites/fx/kei_crackle_pop_frames.tres") as SpriteFrames
+	if kei_monster_ready or kei_human_ready:
+		_kei_glint_cd -= 1
+		if _kei_glint_cd <= 0:
+			_kei_glint_cd = randi_range(2, 5) if kei_monster_ready else randi_range(4, 8)
+			var fx_res := "res://assets/sprites/fx/kei_monster_flare_pop_frames.tres" if kei_monster_ready else "res://assets/sprites/fx/kei_crackle_pop_frames.tres"
+			var psf := load(fx_res) as SpriteFrames
 			if psf != null:
-				var burst_count := 2 if (is_m and randf() < 0.45) else 1
+				var burst_count := (randi_range(2, 3) if randf() < 0.65 else 1) if kei_monster_ready else (2 if randf() < 0.40 else 1)
 				for _b in burst_count:
 					var pop := AnimatedSprite2D.new()
 					pop.sprite_frames = psf
 					pop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-					pop.z_index = 6 if randf() < 0.7 else -1
-					var rx := randf_range(-78.0, 78.0) if is_m else randf_range(-52.0, 52.0)
-					var ry := randf_range(-215.0, -24.0) if is_m else randf_range(-162.0, -22.0)
+					pop.z_index = 6 if randf() < 0.78 else -1
+					var rx := randf_range(-84.0, 84.0) if kei_monster_ready else randf_range(-56.0, 56.0)
+					var ry := randf_range(-220.0, -22.0) if kei_monster_ready else randf_range(-168.0, -20.0)
 					pop.position = Vector2(rx, ry)
-					var sc := randf_range(0.65, 1.25) if is_m else randf_range(0.45, 0.90)
-					pop.scale = Vector2(sc, sc)
+					var sc := randf_range(0.75, 1.40) if kei_monster_ready else randf_range(0.58, 1.12)
+					pop.scale = Vector2(sc * 0.55, sc * 0.55)
 					pop.rotation = randf_range(0.0, TAU)
 					add_child(pop)
 					pop.play(&"default")
+					# Punchy AAA impact scale-snap + thermal upward drift!
+					var tw := pop.create_tween()
+					tw.set_parallel(true)
+					tw.tween_property(pop, "scale", Vector2(sc * 1.18, sc * 1.18), 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+					var drift := Vector2(randf_range(-16.0, 16.0), -randf_range(22.0, 50.0)) if kei_monster_ready else Vector2(randf_range(-14.0, 14.0), randf_range(-20.0, 8.0))
+					tw.tween_property(pop, "position", pop.position + drift, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 					pop.animation_finished.connect(pop.queue_free)
 					get_tree().create_timer(0.24).timeout.connect(func() -> void:
 						if is_instance_valid(pop):
@@ -3640,7 +3653,9 @@ func _pose_name() -> StringName:
 # =========================================================================
 
 func _start_kei_monster() -> void:
-	kei_monster_frames = 600  # 10 full seconds at 60 Hz!
+	kei_monster_frames = 600
+	meter = Balance.METER_MAX
+	meter_changed.emit(self, meter)  # 10 full seconds at 60 Hz!
 	kei_transform_frames = 18  # 0.30s transformation sprite sequence before full Monster swap
 	kei_monster_smoke_cd = 0
 	kei_finisher_lockout = 20  # 0.33s buffer so transforming never double-fires finisher
@@ -3693,9 +3708,13 @@ func _spawn_kei_fx_once(res_path: String, anim: StringName, world_pos: Vector2, 
 
 
 func _end_kei_monster() -> void:
+	var was_monster := kei_monster_frames > 0
 	if kei_monster_frames > 0:
 		kei_monster_frames = 0
 	kei_transform_frames = 0
+	if was_monster and data != null and data.id == &"dev_kei":
+		meter = 0.0
+		meter_changed.emit(self, 0.0)
 	kei_finisher_lockout = 0
 	scale = Vector2.ONE
 	if sprite != null:
@@ -3722,11 +3741,11 @@ func _step_dev_states() -> void:
 			_finish_kei_transform_swap()
 	if kei_monster_frames > 0:
 		kei_monster_frames -= 1
-		kei_monster_smoke_cd -= 1
-		if kei_monster_smoke_cd <= 0 and effects_layer != null:
-			kei_monster_smoke_cd = 6
-			CombatVfx.spawn_dust_puff(effects_layer, sim_pos + Vector2(0, -120), facing, 4, Color(0.14, 0.12, 0.12, 0.88))
-			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(float(facing) * 32.0, -96.0), Color(1.0, 0.48, 0.08), 6, 260.0, 0.16)
+		# Drive Kei's Ultimate bar as a smooth live 10s countdown timer during Monster Form!
+		var timer_meter := (float(kei_monster_frames) / 600.0) * Balance.METER_MAX
+		if absf(meter - timer_meter) >= 0.15 or kei_monster_frames == 599:
+			meter = timer_meter
+			meter_changed.emit(self, meter)
 		if kei_monster_frames <= 0:
 			_end_kei_monster()
 	# Kei explosive dash & jump jet-burst FX

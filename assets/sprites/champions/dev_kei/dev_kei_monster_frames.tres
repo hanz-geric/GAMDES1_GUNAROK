@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=14 format=3]
+[gd_resource type="SpriteFrames" load_steps=18 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/sprites/champions/dev_kei/monster_sheet.png" id="1_tex"]
 
@@ -49,6 +49,22 @@ region = Rect2(512, 384, 256, 192)
 [sub_resource type="AtlasTexture" id="Atlas_11"]
 atlas = ExtResource("1_tex")
 region = Rect2(768, 384, 256, 192)
+
+[sub_resource type="AtlasTexture" id="Atlas_12"]
+atlas = ExtResource("1_tex")
+region = Rect2(0, 576, 256, 192)
+
+[sub_resource type="AtlasTexture" id="Atlas_13"]
+atlas = ExtResource("1_tex")
+region = Rect2(256, 576, 256, 192)
+
+[sub_resource type="AtlasTexture" id="Atlas_14"]
+atlas = ExtResource("1_tex")
+region = Rect2(512, 576, 256, 192)
+
+[sub_resource type="AtlasTexture" id="Atlas_15"]
+atlas = ExtResource("1_tex")
+region = Rect2(768, 576, 256, 192)
 
 [resource]
 animations = [
@@ -175,34 +191,77 @@ animations = [
 "frames": [
 {
 "duration": 1.0,
+"texture": SubResource("Atlas_12")
+},
+{
+"duration": 1.0,
 "texture": SubResource("Atlas_7")
 }
 ],
 "loop": false,
 "name": &"hitstun",
+"speed": 10.0
+},
+{
+"frames": [
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_12")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_13")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_15")
+}
+],
+"loop": false,
+"name": &"knockdown",
+"speed": 10.0
+},
+{
+"frames": [
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_12")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_13")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_15")
+}
+],
+"loop": false,
+"name": &"ko",
 "speed": 8.0
 },
 {
 "frames": [
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_9")
-}
-],
-"loop": false,
-"name": &"knockdown",
-"speed": 6.0
+"texture": SubResource("Atlas_15")
 },
 {
-"frames": [
+"duration": 1.0,
+"texture": SubResource("Atlas_14")
+},
 {
 "duration": 1.0,
-"texture": SubResource("Atlas_9")
+"texture": SubResource("Atlas_10")
+},
+{
+"duration": 1.0,
+"texture": SubResource("Atlas_0")
 }
 ],
 "loop": false,
-"name": &"ko",
-"speed": 6.0
+"name": &"getup",
+"speed": 10.0
 },
 {
 "frames": [
