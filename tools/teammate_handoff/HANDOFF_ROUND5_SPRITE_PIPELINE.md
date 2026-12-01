@@ -1,0 +1,185 @@
+# Round-5 hand-off — expansion roster, dev roster rework, and the 2x repack
+
+Covers the six expansion characters, a rework of the four dev characters, and a
+roster-wide resolution increase that is packed but **not usable until three
+constants change in `fighter.gd`**.
+
+Two things need a human decision before any of this lands. They are at the top
+because nothing else matters until they are settled.
+
+---
+
+## Decision 1 — two different dev rosters now exist
+
+`main` and `art/dev-roster-parity` each carry a complete, incompatible dev roster.
+They conflict on all eight files (four `sheet.png`, four `frames.tres`).
+
+| | `main` (yours) | `art/dev-roster-parity` (PR #4) |
+| :--- | :--- | :--- |
+| Unique frames | 16, reused ~7.4x | 144 (148 Hans), no reuse |
+| Animations | 46 | 37 |
+| Atlas | 1536x256 | 1920x1920 |
+| King's design | regenerated, leaner build | the earlier approved design |
+| Cut-ins | **fixed properly** (PNG + imports) | untouched |
+
+**The cut-in fix on `main` is better and is not in the branch. Keep it either
+way** — the branch never touches cut-ins, so it survives any merge.
+
+On animation coverage: `main`'s 46 names exceed what any champion provides. All
+twelve champions declare 35 and only `ultimate` from the extended set, and
+`fighter.gd` resolves anything missing through a fallback chain (requested pose →
+`walk` for dash → named fallback → `light`/`heavy` → `idle`). So 37 is not a
+regression against the house standard — but 46 does give `dash`, `feint_step`,
+`power_launcher` and the directional seizes their own entries instead of falling
+back.
+
+If the 144-frame art is wanted with the 46-animation coverage, the gap is smaller
+than it looks: nine of the twelve extra animations can reuse frames that already
+exist (`walk_back`/`dash`/`feint_step` from `walk`, `fall` from `jump`, the four
+seize variants from `seize`, `ultimate` from its two halves). Only
+`power_launcher`, `skill_back` and `skill_forward` need new art — **12 sheets
+across the four characters**, not 48.
+
+## Decision 2 — the 2x repack needs three constants changed
+
+Every character has been repacked at 384x256 cells (figure ~190px instead of
+~95px) into `gunarok-sprites/packed_2x_roster/`. **Dropping those in without the
+code change renders every fighter at double size.**
+
+```
+scenes/fighter/fighter.tscn:13   scale = Vector2(2, 2)
+scenes/fighter/fighter.gd:3405   var sx := 2.0 + _landing_squash * 0.16 + ...
+scenes/fighter/fighter.gd:3409   var half_foot_y := 92.0 (Kei monster) else 60.0
+```
+
+**Recommended: derive these from the SpriteFrames' frame height rather than
+hardcoding a new number.** Three reasons:
+
+1. Characters can migrate one at a time instead of in a flag day.
+2. It deletes Kei's `92.0` special case, which exists only because
+   `dev_kei_monster` already uses 256x192 cells — the codebase has needed this
+   for a while.
+3. `dev_kei` has no source art in either sprite workspace, so he **cannot** be
+   repacked and will stay at 192x128. With a derived scale he still renders at
+   the correct on-screen size, just coarser. Ask Paul for his sources if that
+   matters.
+
+### Why bother
+
+The source sheets carry ~415px figures; packing to 95px discards roughly 4x
+linear detail. Below one pixel, nearest-neighbour sampling drops features
+entirely — that is why Magellan's rapier rendered as a dotted line while every
+champion's weapon stayed solid. 2x fixes that class of problem permanently and
+still fits one 3840x3840 texture per character, inside the 4096 limit. VRAM goes
+14MB to 59MB per character, ~118MB for two fighters.
+
+**This changes the look** — finer pixels, less chunky-SNES — and it is all-or-
+nothing, because a 190px character beside a 95px one is obvious. That is a
+direction call, not a technical one.
+
+---
+
+## What is done
+
+### Expansion roster — six characters, complete
+
+Magellan, Genghis Khan, Sun Tzu, Jack the Ripper, Joan of Arc, Poseidon.
+144 frames / 37 animations each, champion parity, keyed RGBA.
+
+Not in the repo. `expansion-roster` holds their `WarriorData` resources and
+`game_state.gd` registration but no art, so they currently fall back to the
+procedural rig.
+
+### Dev roster rework — on `art/dev-roster-parity`, PR #4
+
+Three real defects, all verified against the packed atlas rather than the source:
+
+1. **Atlases were never keyed.** The packer composited onto an opaque
+   `(203,203,203)` plate and wrote RGB, so all four fought inside a grey
+   rectangle while every champion ships RGBA at ~90% transparent.
+2. **Art crossed grid cut lines.** The packer splits on the grid first and trims
+   second, and trimming cannot discard a neighbour's art — it trims *around* it.
+   `dev_kharl/parry` frame 1 lost half its racket and frames 2 and 3 each carried
+   a red fragment of it.
+3. **Enclosed background pockets** (between arms and torso, inside a bent elbow)
+   stayed opaque, leaving grey patches inside the figures' outlines.
+
+Plus `ultimate`: the code calls `&"ultimate"` but these were generated as two
+halves, so the ultimate fell through the fallback chain and never played its own
+art.
+
+---
+
+## Tools
+
+All in `C:\Users\Hanz Geric\Desktop\gunarok-sprites` unless noted.
+
+| Tool | What it does |
+| :--- | :--- |
+| `recut.py` | Rebuilds a sheet so each figure sits alone in its cell, extracted **by its mask, not a bounding box**. Refuses sheets whose figures genuinely touch rather than producing something worse. |
+| `pack_roster.py` | Repacks any character at any cell size (`--cell 2`). Reads the **shipped** `frames.tres` for animation names, counts, loop flags and speeds so nothing hand-tuned is re-derived. |
+| `pack_expansion.py` | Expansion packer; keying, de-fringe, cell placement live here. |
+| `pack_dev_sheets.py` | Dev packer (in `gunarok-dev-sprites`). |
+| `check_frames.py` | Finds art cut by the image border or colliding with a neighbour. |
+| `check_clipping.py` | Border-only scan, bottom edge excluded. |
+| `verify_recut.py` | Confirms recut output has nothing on a cut line. |
+| `ref_survives.py` | Simulates the packer's downsample on a reference candidate and counts breaks in the weapon outline. Calibration: leonidas 19, musashi 41 both fine; magellan 63 dissolved. Aim under 40. |
+
+### Why mask extraction, not cropping
+
+In `dev_kharl/parry` figure 1 spans x38–502 and figure 2 starts at x476 — the
+bounding boxes **overlap**, so no straight vertical cut separates them. Any
+rectangular crop takes a sliver of the neighbour. This is also why three rounds
+of prompt rewrites and a one-frame-per-image regeneration all failed: the problem
+was the cut, not the art.
+
+---
+
+## Known defects still open
+
+| Item | Notes |
+| :--- | :--- |
+| `sun_tzu` jian | Renders as a plain tan rod, not a bladed sword. Reference-level, so consistent across all 36 sheets. Needs a re-lock and regeneration, as Magellan did. |
+| `poseidon/ultimate_1` | Grazes the top border by 7px. Cosmetic. |
+| `poseidon/knockdown` | Grazes the right border by 1px. Cosmetic. |
+| `poseidon/parry` frame 2 | A pale green motion arc beside the trident, though the prompt asks for no energy effects. Small. |
+| Expansion cut-ins | Still opaque RGB at 1152–1376px against the house 700x500 RGBA. **Apply the same fix already made on `main` for the dev cut-ins.** |
+| `dev_kei` | No source art in either workspace; cannot be repacked. |
+
+---
+
+## Nothing has been verified in the engine
+
+Godot is not installed on the machine this was done on. Every check is
+file-level: pixel counts, atlas regions, resource paths, transparency. No one has
+seen these characters move. Specifically unverified: Hans's tracksuit-rip timing,
+the custom knockdown/getup speeds, and how the 2x scale feels in a match.
+
+**Do this before shipping either roster.**
+
+---
+
+## Lessons worth keeping
+
+**Look at the top-scoring item before acting on a scan.** Three separate metrics
+in this round were wrong in ways that drove real work:
+
+- A clipping scan counted figures standing on the cell floor and art crossing
+  interior cell lines as defects, reporting "382 clipped frames across 46
+  sheets". The true figure was 6 sheets, 1–15px. Two prompt rewrites and a
+  structural redesign were spent chasing it.
+- A "single-pixel columns" metric said Magellan got *worse* after his reference
+  was fixed. It was counting the plume tip and a holstered weapon pulled into the
+  measured band by a changed pose. The blade was plainly fixed by eye.
+- The figure-count scan cannot see two figures that touch, because a 9x9 closing
+  merges them — which is exactly how four sheets with opponents drawn in them
+  shipped.
+
+**Frame-to-frame continuity only exists within a single generation.** Generating
+one frame per image and assembling them produces unrelated poses, not an
+animation. Tried and reverted.
+
+**"Slim" in a prompt means slim.** Magellan's reference said *"ONE slim steel
+rapier"* and got a 2px blade that became 0.52px once packed. Weapons must be
+specified as thick and blocky, with the reason stated — a blade too thin
+disappears when the sprite is scaled down.
