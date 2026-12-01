@@ -506,6 +506,28 @@ static func spawn_radial_burst(
 	return fx
 
 
+static func spawn_radial_implode(
+	parent: Node,
+	pos: Vector2,
+	col: Color,
+	count: int = 18,
+	radius: float = 220.0,
+	dur: float = 0.34
+) -> CombatVfx:
+	# A vacuum, not a blast. Hans's Sky Vacuum Pose draws the abdomen IN, so an
+	# expanding ring would contradict the animation - the air has to rush toward
+	# him instead. RADIAL_BURST already integrates pos += vel * delta with drag,
+	# so seeding each particle out at `radius` with an inward velocity is the
+	# only difference, and the drag makes them settle as they converge.
+	var fx := spawn_radial_burst(parent, pos, col, count, 0.0, dur)
+	for p in fx._particles:
+		var ang := fx._rng.randf_range(0.0, TAU)
+		var off := Vector2(cos(ang), sin(ang)) * radius * fx._rng.randf_range(0.70, 1.15)
+		p["pos"] = off
+		p["vel"] = -off / maxf(0.08, dur * 0.55)
+	return fx
+
+
 static func spawn_super_backdrop(
 	parent: Node,
 	center_pos: Vector2,
