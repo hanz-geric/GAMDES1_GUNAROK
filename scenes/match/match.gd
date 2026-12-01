@@ -364,8 +364,10 @@ var _clash_voice_serial := 0
 func _start_clash_voice_relay(first: Fighter, second: Fighter) -> void:
 	_clash_voice_serial += 1
 	var serial := _clash_voice_serial
+	if first != null:
+		first.stop_voice(0.06)
 	if second != null:
-		second.stop_voice(0.10)
+		second.stop_voice(0.06)
 	var first_len := first.play_clash_voice(-2.0)
 	if second == null:
 		return
@@ -1130,6 +1132,30 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_travel(attacker, "res://assets/sprites/fx/anubis_spirit_hand_frames.tres",
 					hand_pos, Vector2(dir * 660.0, 0.0), Vector2(104, 108), 14.0, &"skill_forward",
 					{"scale": 1.65, "additive": true, "life_frames": 54, "trail_type": &"fire", "trail_color": Color(0.78, 0.36, 1.0)})
+			&"magellan":
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_magellan_broadside_frames.tres",
+					hand_pos, Vector2(dir * 960.0, 0.0), Vector2(108, 92), 14.0, &"skill_forward",
+					{"scale": 0.95, "additive": false, "life_frames": 52, "tint": Color.WHITE, "trail_type": &"fire", "trail_color": Color(1.0, 0.78, 0.24)})
+			&"genghis_khan":
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_genghis_arrows_frames.tres",
+					hand_pos, Vector2(dir * 860.0, 0.0), Vector2(118, 112), 14.5, &"skill_forward",
+					{"scale": 1.05, "additive": false, "life_frames": 48, "tint": Color.WHITE, "trail_type": &"fire", "trail_color": Color(0.96, 0.42, 0.18)})
+			&"sun_tzu":
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_suntzu_jade_frames.tres",
+					hand_pos, Vector2(dir * 760.0, 0.0), Vector2(112, 116), 13.5, &"skill_forward",
+					{"scale": 1.00, "additive": false, "life_frames": 50, "tint": Color.WHITE, "trail_type": &"slash", "trail_color": Color(0.24, 0.86, 0.68)})
+			&"jack_the_ripper":
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_jack_mist_frames.tres",
+					hand_pos, Vector2(dir * 840.0, 0.0), Vector2(104, 112), 13.0, &"skill_forward",
+					{"scale": 0.95, "additive": false, "life_frames": 42, "tint": Color.WHITE, "trail_type": &"slash", "trail_color": Color(0.84, 0.14, 0.24)})
+			&"joan_of_arc":
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_joan_radiance_frames.tres",
+					hand_pos, Vector2(dir * 800.0, 0.0), Vector2(118, 108), 14.5, &"skill_forward",
+					{"scale": 1.05, "additive": false, "life_frames": 50, "tint": Color.WHITE, "trail_type": &"fire", "trail_color": Color(1.0, 0.86, 0.34)})
+			&"poseidon":
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_poseidon_wave_frames.tres",
+					hand_pos, Vector2(dir * 760.0, 0.0), Vector2(130, 134), 15.5, &"skill_forward",
+					{"scale": 1.15, "additive": false, "life_frames": 56, "tint": Color.WHITE, "trail_type": &"frost", "trail_color": Color(0.16, 0.86, 1.0)})
 			_:
 				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 30, 0), attacker.data.accent_color, 145.0, 0.26, 1.0, 10.0)
 				CombatVfx.spawn_radial_burst(effects, hand_pos + Vector2(dir * 30, 0), attacker.data.accent_color, 16, 440.0, 0.26)
@@ -1245,6 +1271,33 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_travel(attacker, "res://assets/sprites/fx/crazyhorse_spirit_charge_frames.tres",
 					hand_pos + Vector2(dir * 20.0, 0.0), Vector2(dir * 660.0, 0.0), Vector2(118, 118), 13.5, &"skill_ground",
 					{"scale": 1.72, "additive": true, "life_frames": 38, "trail_type": &"dust", "trail_color": Color(0.96, 0.88, 0.62)})
+			&"magellan":
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_magellan_broadside_frames.tres",
+					hand_pos, Vector2(dir * 1020.0, 0.0), Vector2(106, 92), 14.0, &"skill_ground",
+					{"scale": 0.98, "additive": false, "life_frames": 56, "tint": Color.WHITE, "trail_type": &"fire", "trail_color": Color(1.0, 0.78, 0.22)})
+				AudioManager.play_sfx(&"rifle", -4.0, 1.12)
+			&"genghis_khan":
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_genghis_arrows_frames.tres",
+					hand_pos, Vector2(dir * 820.0, 0.0), Vector2(116, 116), 14.0, &"skill_ground",
+					{"scale": 1.02, "additive": false, "life_frames": 54, "tint": Color.WHITE, "trail_type": &"fire", "trail_color": Color(0.96, 0.56, 0.18)})
+			&"sun_tzu":
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_suntzu_jade_frames.tres",
+					hand_pos + Vector2(dir * 28.0, 0.0), Vector2(dir * 580.0, 0.0), Vector2(114, 114), 13.5, &"skill_ground",
+					{"scale": 1.00, "additive": false, "life_frames": 58, "tint": Color.WHITE, "trail_type": &"slash", "trail_color": Color(0.24, 0.90, 0.70)})
+			&"jack_the_ripper":
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_jack_mist_frames.tres",
+					hand_pos, Vector2(dir * 860.0, 0.0), Vector2(104, 110), 13.0, &"skill_ground",
+					{"scale": 0.96, "additive": false, "life_frames": 44, "tint": Color.WHITE, "trail_type": &"slash", "trail_color": Color(0.84, 0.14, 0.24)})
+			&"joan_of_arc":
+				CombatVfx.spawn_shockwave_ring(effects, hand_pos, Color(1.0, 0.88, 0.36), 155.0, 0.26, 1.0, 10.0)
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_joan_radiance_frames.tres",
+					hand_pos, Vector2(dir * 760.0, 0.0), Vector2(118, 120), 14.5, &"skill_ground",
+					{"scale": 1.04, "additive": false, "life_frames": 54, "tint": Color.WHITE, "trail_type": &"fire", "trail_color": Color(1.0, 0.86, 0.34)})
+			&"poseidon":
+				CombatVfx.spawn_shockwave_ring(effects, hand_pos, Color(0.16, 0.86, 1.0), 165.0, 0.26, 1.0, 11.0)
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_poseidon_wave_frames.tres",
+					hand_pos, Vector2(dir * 760.0, 0.0), Vector2(128, 130), 15.5, &"skill_ground",
+					{"scale": 1.15, "additive": false, "life_frames": 60, "tint": Color.WHITE, "trail_type": &"frost", "trail_color": Color(0.16, 0.86, 1.0)})
 			_:
 				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 25, 0), attacker.data.accent_color, 140.0, 0.26, 1.0, 10.0)
 				CombatVfx.spawn_radial_burst(effects, hand_pos + Vector2(dir * 25, 0), attacker.data.accent_color, 16, 420.0, 0.26)
@@ -1601,6 +1654,86 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 						"trail_type": &"dust", "trail_color": Color(0.96, 0.88, 0.62),
 						"impact_shatter": is_finisher})
 
+		&"magellan":
+			# ARMADA BROADSIDE: 4-shot flintlock & naval broadside cannon barrage + final golden shockwave!
+			attacker.hitbox.deactivate()
+			CombatVfx.spawn_shockwave_ring(effects, hand_pos, Color(1.0, 0.82, 0.28), 180.0, 0.28, 1.0, 12.0)
+			for i in 4:
+				var is_end := (i == 3)
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_magellan_broadside_frames.tres",
+					hand_pos + Vector2(dir * 24.0, -20.0 + float(i) * 12.0), Vector2(dir * 1320.0, 0.0),
+					Vector2(200, 135) if is_end else Vector2(140, 95), 24.0 if is_end else 11.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+						"scale": 1.65 if is_end else 1.25, "delay_frames": i * 6, "life_frames": 62,
+						"knockdown": is_end, "hitstun": 28, "tint": Color(1.0, 0.84, 0.32),
+						"trail_type": &"fire", "trail_color": Color(1.0, 0.78, 0.24), "impact_shatter": true})
+		&"genghis_khan":
+			# STEPPE STORM: Blazing Mongol flaming arrow storm & crimson crescent saber wave!
+			attacker.hitbox.deactivate()
+			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), Color(1.0, 0.44, 0.16), 1.40)
+			for i in 4:
+				var is_end := (i == 3)
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_genghis_arrows_frames.tres",
+					attacker.sim_pos + Vector2(dir * (58.0 + float(i) * 26.0), -104.0), Vector2(dir * 780.0, 0.0),
+					Vector2(240, 195) if is_end else Vector2(200, 175), 24.0 if is_end else 11.5, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+						"scale": 1.65 if is_end else 1.25, "delay_frames": i * 6, "life_frames": 50,
+						"knockdown": is_end, "hitstun": 28, "tint": Color(1.0, 0.42, 0.18),
+						"trail_type": &"fire", "trail_color": Color(0.96, 0.42, 0.16), "impact_shatter": true})
+		&"sun_tzu":
+			# ART OF WAR: 5-beat tactical jade-gold blade formation + strategic glyph detonation!
+			attacker.hitbox.deactivate()
+			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), Color(0.24, 0.94, 0.74), 210.0, 0.30, 1.0, 12.0)
+			for i in 5:
+				var is_end := (i == 4)
+				var fx_p := "res://assets/sprites/fx/exp_suntzu_jade_frames.tres"
+				_spawn_travel(attacker, fx_p,
+					attacker.sim_pos + Vector2(dir * (52.0 + float(i) * 32.0), -104.0), Vector2(dir * 860.0, 0.0),
+					Vector2(215, 195) if is_end else Vector2(150, 145), 22.0 if is_end else 9.5, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+						"scale": 1.55 if is_end else 1.15, "delay_frames": i * 5, "life_frames": 56,
+						"knockdown": is_end, "hitstun": 26, "tint": Color(0.24, 0.94, 0.74),
+						"trail_type": &"slash", "trail_color": Color(0.24, 0.90, 0.70), "impact_shatter": is_end})
+		&"jack_the_ripper":
+			# WHITECHAPEL MIST: 5 blistering crimson X-slashes through violet fog!
+			attacker.hitbox.deactivate()
+			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(0, -100), Color(0.86, 0.14, 0.24), 20, 480.0, 0.28)
+			for i in 5:
+				var is_end := (i == 4)
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_jack_mist_frames.tres",
+					attacker.sim_pos + Vector2(dir * 52.0, -96.0 + float(i % 2) * 26.0 - 13.0), Vector2(dir * 980.0, 0.0),
+					Vector2(205, 180) if is_end else Vector2(140, 138), 22.0 if is_end else 9.5, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+						"scale": 1.50 if is_end else 1.15, "delay_frames": i * 4, "life_frames": 48,
+						"knockdown": is_end, "hitstun": 26, "tint": Color(0.90, 0.14, 0.24),
+						"trail_type": &"slash", "trail_color": Color(0.84, 0.14, 0.24), "impact_shatter": is_end})
+		&"joan_of_arc":
+			# ORLEANS RADIANCE: Holy golden lance phalanx charge + twin radiant sky pillars!
+			attacker.hitbox.deactivate()
+			var jtx := clampf(attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0), 100.0, stage.arena_width - 100.0)
+			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), Color(1.0, 0.88, 0.36), 220.0, 0.32, 1.0, 14.0)
+			_spawn_travel(attacker, "res://assets/sprites/fx/exp_joan_radiance_frames.tres",
+				attacker.sim_pos + Vector2(dir * 60.0, -104.0), Vector2(dir * 820.0, 0.0), Vector2(230, 195), 24.0, &"ultimate",
+				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+					"scale": 1.55, "delay_frames": 4, "life_frames": 58, "knockdown": false, "hitstun": 28,
+					"tint": Color(1.0, 0.90, 0.42), "trail_type": &"fire", "trail_color": Color(1.0, 0.86, 0.34)})
+			_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
+				"res://assets/sprites/fx/zeus_ground_electricity_frames.tres", clampf(jtx - dir * 70.0, 95.0, stage.arena_width - 95.0), 16.0, 12, false)
+			_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
+				"res://assets/sprites/fx/zeus_ground_electricity_frames.tres", jtx, 26.0, 22, true)
+		&"poseidon":
+			# ABYSSAL MAELSTROM: Colossal 4-wave ocean tsunami + crashing whirlpool surge!
+			attacker.hitbox.deactivate()
+			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), Color(0.14, 0.86, 1.0), 1.65)
+			for i in 4:
+				var is_end := (i == 3)
+				_spawn_travel(attacker, "res://assets/sprites/fx/exp_poseidon_wave_frames.tres",
+					attacker.sim_pos + Vector2(dir * (60.0 + float(i) * 38.0), -114.0), Vector2(dir * 820.0, 0.0),
+					Vector2(265, 225) if is_end else Vector2(195, 185), 26.0 if is_end else 13.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+						"scale": 1.75 if is_end else 1.30, "delay_frames": i * 6, "life_frames": 66,
+						"knockdown": is_end, "hitstun": 30, "tint": Color(0.14, 0.86, 1.0),
+						"trail_type": &"frost", "trail_color": Color(0.16, 0.88, 1.0), "impact_shatter": true})
 		&"dev_king":
 			attacker.hitbox.deactivate()
 			attacker.sim_vel.x = dir * 640.0
@@ -1849,6 +1982,14 @@ func _spawn_overdrive_clash_bonus(attacker: Fighter) -> void:
 						"scale": 2.85, "delay_frames": 18 + k * 5, "life_frames": 38, "knockdown": k == 1, "hitstun": 32,
 						"tint": Color.WHITE, "trail_type": &"dust", "trail_color": Color(0.98, 0.88, 0.56),
 						"impact_shatter": true})
+		&"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon":
+			var efx := "res://assets/sprites/fx/exp_poseidon_wave_frames.tres" if id == &"poseidon" else ("res://assets/sprites/fx/exp_magellan_broadside_frames.tres" if id == &"magellan" else ("res://assets/sprites/fx/exp_genghis_arrows_frames.tres" if id == &"genghis_khan" else ("res://assets/sprites/fx/exp_joan_radiance_frames.tres" if id == &"joan_of_arc" else ("res://assets/sprites/fx/exp_suntzu_jade_frames.tres" if id == &"sun_tzu" else "res://assets/sprites/fx/exp_jack_mist_frames.tres"))))
+			for k in 2:
+				_spawn_travel(attacker, efx,
+					attacker.sim_pos + Vector2(dir * (68.0 + float(k) * 44.0), -104.0), Vector2(dir * 860.0, 0.0), Vector2(220, 190), 16.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+						"scale": 2.70, "delay_frames": 14 + k * 6, "life_frames": 54, "knockdown": k == 1, "hitstun": 30,
+						"tint": col, "trail_type": &"fire", "trail_color": col, "impact_shatter": true})
 		&"dev_kei":
 			for k in 3:
 				_spawn_travel(attacker, "res://assets/sprites/fx/kei_explosion_frames.tres",
