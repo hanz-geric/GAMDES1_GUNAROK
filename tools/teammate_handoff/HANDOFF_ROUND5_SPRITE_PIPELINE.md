@@ -197,19 +197,26 @@ fallback when it did.**
 
 ---
 
-## The source art is not backed up anywhere
+## Source art — archived
 
-`gunarok-sprites/sprites` (973MB) and `gunarok-dev-sprites/sprites` (144MB) are
-**not git repositories and exist only on one machine.** That is every source
-sheet for all 22 characters across five rounds, and it cost real generation
-quota. Everything else — packed atlases, recut sheets, the 2x repack — is
-derived and can be rebuilt from them in about twenty minutes. They cannot be
-rebuilt, and a re-roll would not give the same art.
+`art_source/sprites/sheets/` now holds all 22 characters (817 sheets), and
+`art_source/sprites/references/` all 22 locked references. The Round-3 to
+Round-5 material was added in `3b48de5`, verified byte-identical to the
+originals by hash.
 
-The repo already archives source sheets under `art_source/sprites/sheets/` (12
-characters, 444 sheets), so the convention exists; the later rounds were simply
-never added. **Getting these backed up is the only irreversible item in this
-hand-off.** Everything else is recoverable.
+What is still only on one machine is intermediates — `_raw`, `sprites_recut`,
+`_review`, the packed atlases and the 2x repack — and all of it is reproducible
+from what is archived, in roughly twenty minutes:
+
+```
+python recut.py --jobs sprites/expansion_prompts.json --key champion --write
+python pack_expansion.py
+python pack_roster.py --cell 2 --out packed_2x_roster   # the 2x repack
+```
+
+The rejected sets under `sprites/_rejected/` are also local only. They are kept
+deliberately (nothing generated is ever deleted) but are not needed to rebuild
+anything.
 
 ---
 
