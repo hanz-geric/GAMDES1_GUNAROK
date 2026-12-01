@@ -873,7 +873,9 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			# that earns a true omnidirectional blast, and the biggest shake.
 			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(0, -118), air, 22 + pump * 3, 700.0, 0.42)
 			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), air, 500.0, 0.46, 1.0, 13.0)
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), Color(1, 1, 1), 320.0, 0.34, 1.0, 7.0)
+			# Pale, not pure white. A full-intensity white ring this size reads as
+			# a flash rather than as compressed air, and it is harsh to look at.
+			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), Color(0.88, 0.95, 1.0), 320.0, 0.34, 1.0, 6.0)
 			CombatVfx.spawn_air_scythes(effects, attacker.sim_pos + Vector2(0, -112), air, 9 + pump, 400.0, 0.42, 1.0)
 			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), dust, 1.35)
 			camera_rig.add_shake(0.90)
