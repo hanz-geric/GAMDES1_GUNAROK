@@ -3711,9 +3711,16 @@ func _start_kei_monster() -> void:
 	kei_monster_frames = 600
 	meter = Balance.METER_MAX
 	meter_changed.emit(self, meter)  # 10 full seconds at 60 Hz!
-	kei_transform_frames = 34  # ~0.47s transformation lightning buildup before full Monster swap + Titan Roar!
+	kei_transform_frames = 18  # crisp 0.30s swap right as cut-in clears!
 	kei_monster_smoke_cd = 0
-	kei_finisher_lockout = 38  # buffer so transforming never double-fires finisher
+	kei_finisher_lockout = 24  # buffer so transforming never double-fires finisher
+	# T=0.00s: Attack on Titan Lightning cracks IMMEDIATELY on pressing 0!
+	AudioManager.play_priority_sfx(&"sfx_kei_transform_lightning", 6.0, 1.0)
+	# T=0.35s: Attack Titan Roar erupts right on top of the lightning and echoes ~1.5s past the cut-in!
+	get_tree().create_timer(0.35).timeout.connect(func() -> void:
+		if is_instance_valid(self) and kei_monster_frames > 0:
+			AudioManager.play_priority_sfx(&"sfx_kei_monster_roar", 6.5, 1.0)
+	)
 	if sprite != null:
 		if sprite.sprite_frames != null and sprite.sprite_frames.has_animation(&"transform"):
 			sprite.play(&"transform")
@@ -3727,7 +3734,7 @@ func _start_kei_monster() -> void:
 
 func _finish_kei_transform_swap() -> void:
 	scale = Vector2(1.42, 1.42)
-	AudioManager.play_priority_sfx(&"sfx_kei_monster_roar", 6.0, 1.0)
+	AudioManager.play_priority_sfx(&"sfx_kei_blast", 2.5, 0.80)
 	if sprite != null:
 		var m_frames := load("res://assets/sprites/champions/dev_kei/dev_kei_monster_frames.tres") as SpriteFrames
 		if m_frames != null:
@@ -3788,9 +3795,6 @@ func _step_dev_states() -> void:
 	if kei_finisher_lockout > 0:
 		kei_finisher_lockout -= 1
 	if kei_transform_frames > 0:
-		if kei_transform_frames == 34:
-			# Play Lightning right as the live transformation begins (after the cut-in freeze ends)!
-			AudioManager.play_priority_sfx(&"sfx_kei_transform_lightning", 6.0, 1.0)
 		kei_transform_frames -= 1
 		if kei_transform_frames <= 0 and kei_monster_frames > 0:
 			_finish_kei_transform_swap()

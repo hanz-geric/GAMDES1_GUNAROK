@@ -770,6 +770,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				AudioManager.play_sfx(&"sfx_kei_blast", 0.9, 1.14)
 			else:
 				_spawn_visual("res://assets/sprites/fx/kei_hit_sparks_frames.tres", hand_pos + Vector2(dir * 14.0, 0), attacker.facing, 0.95, 12, false)
+				AudioManager.play_sfx(&"sfx_kei_blast", 0.4, 1.24)
 		return
 	# Fire signature animal/power SFX on signature skills (full weight on ground/forward, lighter on back/air/low)
 	if move_name == &"skill_ground" or move_name == &"skill_forward":
@@ -2038,7 +2039,7 @@ func _on_kei_finisher_triggered(attacker: Fighter) -> void:
 	AudioManager.play_priority_sfx(&"sfx_kei_monster_roar", 6.0, 0.98)
 	camera_rig.add_shake(0.55)
 	camera_rig.punch_zoom(0.22)
-	await get_tree().create_timer(0.65).timeout
+	await get_tree().create_timer(0.50).timeout
 	if not is_instance_valid(self) or not is_instance_valid(attacker) or round_manager.phase != RoundManager.Phase.LIVE:
 		return
 	# PHASE 2: DETONATE! Impact frames + Mega Boom + Full-Arena Nuke!
