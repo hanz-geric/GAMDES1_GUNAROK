@@ -94,6 +94,9 @@ var _letterbox_tween: Tween
 @onready var health_bars: Array = [$Root/HealthBar1, $Root/HealthBar2]
 @onready var name_labels: Array = [$Root/NameLabel1, $Root/NameLabel2]
 @onready var meter_bars: Array = [$Root/MeterBar1, $Root/MeterBar2]
+var _simo_ammo_boxes: Array = []
+var _simo_ammo_pips: Array = []
+var _simo_ammo_labels: Array = []
 @onready var ready_labels: Array = [$Root/ReadyLabel1, $Root/ReadyLabel2]
 @onready var round_markers: Array = [$Root/RoundMarkers1, $Root/RoundMarkers2]
 @onready var timer_label: Label = $Root/TimerLabel
@@ -223,6 +226,12 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	(name_labels[1] as Label).text = opponent.display_name.to_upper()
 	info_label.text = GameState.match_label()
 	_ensure_training_and_tag_hud()
+	_ensure_simo_ammo_hud()
+	for si in 2:
+		(_simo_ammo_boxes[si] as Control).visible = (fighters_data[si].id == &"simo_hayha")
+		(_simo_ammo_labels[si] as Label).text = "AMMO"
+		for pip: ColorRect in _simo_ammo_pips[si]:
+			pip.color = Color(0.98, 0.82, 0.28)
 	if GameState.is_training():
 		intro_card.visible = false
 		timer_label.text = "INF"
@@ -240,6 +249,57 @@ func _refresh_home_turf(i: int, stage_id: StringName, warrior: WarriorData) -> v
 	_home_turf_boxes[i].visible = has_turf
 	if has_turf:
 		_home_turf_labels[i].text = "HOME TURF  %s" % String(turf.get("desc", "")).to_upper()
+
+
+func _ensure_simo_ammo_hud() -> void:
+	if not _simo_ammo_boxes.is_empty():
+		return
+	for i in 2:
+		var bar: Control = meter_bars[i]
+		var hbox := HBoxContainer.new()
+		hbox.add_theme_constant_override("separation", 5)
+		hbox.position = Vector2(bar.position.x, bar.position.y + bar.size.y + 6.0)
+		hbox.visible = false
+		var lbl := Label.new()
+		lbl.text = "AMMO"
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override("font_color", Color(0.98, 0.84, 0.36))
+		hbox.add_child(lbl)
+		var pips: Array = []
+		for p in 5:
+			var pip := ColorRect.new()
+			pip.custom_minimum_size = Vector2(14, 7)
+			pip.color = Color(0.98, 0.82, 0.28)
+			hbox.add_child(pip)
+			pips.append(pip)
+		$Root.add_child(hbox)
+		_simo_ammo_boxes.append(hbox)
+		_simo_ammo_pips.append(pips)
+		_simo_ammo_labels.append(lbl)
+
+
+func _on_simo_ammo_changed(fighter: Fighter, ammo: int, _max_ammo: int, reloading: bool) -> void:
+	_ensure_simo_ammo_hud()
+	var idx := 0 if fighter.player_index == 1 else 1
+	if idx >= _simo_ammo_boxes.size():
+		return
+	var is_simo := fighter.data != null and fighter.data.id == &"simo_hayha"
+	(_simo_ammo_boxes[idx] as Control).visible = is_simo
+	if not is_simo:
+		return
+	var lbl: Label = _simo_ammo_labels[idx]
+	if reloading:
+		lbl.text = "RELOADING..."
+		lbl.add_theme_color_override("font_color", Color(0.55, 0.94, 1.0))
+	elif ammo <= 0:
+		lbl.text = "EMPTY! [S+P]"
+		lbl.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32))
+	else:
+		lbl.text = "AMMO"
+		lbl.add_theme_color_override("font_color", Color(0.98, 0.84, 0.36))
+	var pips: Array = _simo_ammo_pips[idx]
+	for p in pips.size():
+		(pips[p] as ColorRect).color = Color(0.98, 0.82, 0.28) if p < ammo else Color(0.22, 0.24, 0.28, 0.75)
 
 
 func _ensure_training_and_tag_hud() -> void:

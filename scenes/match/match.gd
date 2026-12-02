@@ -148,6 +148,7 @@ func _wire_signals() -> void:
 	for fighter: Fighter in [fighter1, fighter2]:
 		fighter.health_changed.connect(hud._on_health_changed)
 		fighter.meter_changed.connect(hud._on_meter_changed)
+		fighter.simo_ammo_changed.connect(hud._on_simo_ammo_changed)
 		fighter.cooldowns_changed.connect(hud._on_cooldowns_changed)
 		fighter.hit_landed.connect(hud._on_hit_landed)
 		fighter.parry_landed.connect(hud._on_parry_landed)
@@ -161,6 +162,7 @@ func _wire_signals() -> void:
 		fighter.move_executed.connect(hud.show_move_name)
 		fighter.ultimate_triggered.connect(_on_ultimate_triggered)
 		fighter.kei_finisher_triggered.connect(_on_kei_finisher_triggered)
+		fighter.grapple_impact.connect(_on_grapple_impact)
 		fighter.kharl_chain_shot.connect(_on_kharl_chain_shot)
 		fighter.ultimate_interrupted.connect(_on_ultimate_interrupted)
 		fighter.attack_active_started.connect(_on_attack_active_started)
@@ -794,6 +796,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_play_champion_power_sfx(id, false)
 
 	# ==================== SIMO BOLT-ACTION RIFLE HEAVY & EVASIVE SNIPE ====================
+	if id == &"simo_hayha" and attacker.simo_reload_frames > 0 and move_name in [&"heavy", &"forward_heavy", &"skill_ground", &"skill_forward", &"skill_air", &"skill_low"]:
+		return
 	if id == &"simo_hayha" and (move_name == &"heavy" or move_name == &"forward_heavy"):
 		var muzzle := attacker.sim_pos + Vector2(dir * 90.0, -106.0)
 		_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.35, 10)
@@ -844,81 +848,47 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		var pump_mult := 1.0 + 0.06 * float(attacker.hans_pump_stacks)
 		var tx := clampf(attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 260.0), 90.0, stage.arena_width - 90.0)
 		var ty := attacker.opponent.sim_pos.y - 96.0 if attacker.opponent != null else (Balance.FLOOR_Y - 96.0)
-		# The spotlight is his stage, and it stays - it is theatrical rather than
-		# magical, so it sits fine alongside physical force and it is the one
-		# piece of FX that is unmistakably him.
+		# Instant Olympia Gold Spotlight + Twin Flex Shockwave Rings + Golden Lightning on Hans himself!
 		_spawn_visual("res://assets/sprites/fx/dev_hans_spotlight_beam_frames.tres", Vector2(attacker.sim_pos.x, Balance.FLOOR_Y - 256.0), 1, 1.45, 36, false, 0.72)
-		# Everything else is displaced AIR, not gold sparkle. Gold is the house
-		# colour for Zeus, Leonidas and the generic hit spark, so it said nothing
-		# about Hans. His power is muscle, so it reads as pressure and dust.
-		var air := Color(0.82, 0.92, 1.0)
-		var dust := Color(0.86, 0.80, 0.70)
-		var pump := attacker.hans_pump_stacks
-		# Each skill is a DIFFERENT pose, so each gets its own force shape.
-		if move_name == &"skill_air":
-			# Sky Vacuum Pose: the abdomen is drawn IN, so the air rushes toward
-			# him. An expanding ring here would fight the animation.
-			CombatVfx.spawn_radial_implode(effects, attacker.sim_pos + Vector2(0, -110), air, 24 + pump * 3, 430.0, 0.46)
-			CombatVfx.spawn_air_scythes(effects, attacker.sim_pos + Vector2(0, -110), air, 5 + pump, 340.0, 0.40, 1.0)
-			camera_rig.add_shake(0.26)
-		elif move_name == &"skill_low":
-			# Quad Stomp Flex, from a low stance: force goes DOWN and OUT along
-			# the floor. Nothing above waist height.
-			CombatVfx.spawn_shockwave_ring(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y - 18.0), air, 420.0, 0.42, 0.32, 10.0)
-			CombatVfx.spawn_air_scythes(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y - 30.0), air, 6 + pump, 310.0, 0.38, 1.0)
-			CombatVfx.spawn_dust_puff(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), -1, 9, dust, 0.34)
-			CombatVfx.spawn_dust_puff(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), 1, 9, dust, 0.34)
-			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), dust, 1.35)
-			camera_rig.add_shake(0.60)
-		elif move_name == &"skill_ground":
-			# Front Double Biceps - the signature full-screen flex. The only one
-			# that earns a true omnidirectional blast, and the biggest shake.
-			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(0, -118), air, 22 + pump * 3, 700.0, 0.42)
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), air, 500.0, 0.46, 1.0, 13.0)
-			# Pale, not pure white. A full-intensity white ring this size reads as
-			# a flash rather than as compressed air, and it is harsh to look at.
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), Color(0.88, 0.95, 1.0), 320.0, 0.34, 1.0, 6.0)
-			CombatVfx.spawn_air_scythes(effects, attacker.sim_pos + Vector2(0, -112), air, 9 + pump, 400.0, 0.42, 1.0)
-			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), dust, 1.35)
-			camera_rig.add_shake(0.90)
-		else:
-			# skill_forward / skill_back are directional attacks, not poses - they
-			# alias to the heavies. Keep them modest so the flexes stay the big ones.
-			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(dir * 26.0, -108), air, 14 + pump * 2, 540.0, 0.34)
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), air, 290.0, 0.36, 1.0, 8.0)
-			CombatVfx.spawn_air_scythes(effects, attacker.sim_pos + Vector2(dir * 30.0, -108), air, 4, 250.0, 0.32, 1.0)
-			camera_rig.add_shake(0.35)
+		CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(0, -118), Color(1.0, 0.90, 0.34), 18 + attacker.hans_pump_stacks * 3, 420.0, 0.26)
+		CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), Color(1.0, 0.84, 0.24), 195.0, 0.26, 1.0, 12.0)
+		CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), Color(1.0, 0.98, 0.72), 130.0, 0.22, 1.0, 8.0)
+		CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), Color(1.0, 0.84, 0.24), 1.35)
 		if move_name == &"skill_back":
 			attacker.hans_armor_hits = 1
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres",
 				attacker.sim_pos + Vector2(0, -104), Vector2.ZERO, Vector2(280, 220), 16.0 * pump_mult, move_name,
 				{"scale": 2.25, "additive": false, "life_frames": 22, "knockdown": true,
-					"tint": Color.WHITE, "trail_color": Color(0.82, 0.92, 1.0), "impact_shatter": true})
+					"tint": Color.WHITE, "trail_color": Color(1.0, 0.84, 0.24), "impact_shatter": true})
+			_spawn_visual("res://assets/sprites/fx/dev_hans_olympia_pillar_frames.tres", Vector2(attacker.sim_pos.x, Balance.FLOOR_Y - 128.0), 1, 1.35, 22, false, 0.88)
 			AudioManager.play_sfx(&"sfx_thor_mjolnir", -1.0, 1.12)
 		elif move_name == &"skill_air":
 			attacker.sim_vel = Vector2.ZERO
 			_spawn_visual("res://assets/sprites/fx/dev_hans_spotlight_beam_frames.tres", Vector2(tx, Balance.FLOOR_Y - 256.0), 1, 1.50, 14, false, 0.86)
+			_spawn_visual("res://assets/sprites/fx/dev_hans_olympia_pillar_frames.tres", Vector2(tx, Balance.FLOOR_Y - 140.0), 1, 1.48, 22, false, 0.96, 12)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres",
 				Vector2(tx, Balance.FLOOR_Y - 104.0), Vector2.ZERO, Vector2(210, 240), 18.0 * pump_mult, move_name,
 				{"scale": 2.15, "additive": false, "delay_frames": 14, "life_frames": 22, "knockdown": true,
-					"tint": Color.WHITE, "trail_color": Color(0.82, 0.92, 1.0), "impact_shatter": true})
+					"tint": Color.WHITE, "trail_color": Color(1.0, 0.84, 0.24), "impact_shatter": true})
 			AudioManager.play_sfx(&"sfx_thor_mjolnir", -1.2, 1.08)
 		elif move_name == &"skill_low":
 			_spawn_visual("res://assets/sprites/fx/dev_hans_spotlight_beam_frames.tres", Vector2(tx, Balance.FLOOR_Y - 256.0), 1, 1.40, 12, false, 0.82)
+			_spawn_visual("res://assets/sprites/fx/dev_hans_olympia_pillar_frames.tres", Vector2(tx, Balance.FLOOR_Y - 120.0), 1, 1.32, 20, false, 0.92, 10)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres",
 				Vector2(tx, Balance.FLOOR_Y - 38.0), Vector2.ZERO, Vector2(200, 120), 17.0 * pump_mult, move_name,
 				{"scale": 1.95, "additive": false, "delay_frames": 12, "life_frames": 20, "height": &"low", "knockdown": true,
-					"tint": Color.WHITE, "trail_color": Color(0.82, 0.92, 1.0), "impact_shatter": true})
+					"tint": Color.WHITE, "trail_color": Color(1.0, 0.84, 0.24), "impact_shatter": true})
 			AudioManager.play_sfx(&"sfx_thor_mjolnir", -0.8, 0.94)
 		else:
 			var is_mm := (move_name == &"skill_forward")
 			_spawn_visual("res://assets/sprites/fx/dev_hans_spotlight_beam_frames.tres", Vector2(tx, Balance.FLOOR_Y - 256.0), 1, 1.65 if is_mm else 1.45, 15, false, 0.90)
+			_spawn_visual("res://assets/sprites/fx/dev_hans_olympia_pillar_frames.tres", Vector2(tx, Balance.FLOOR_Y - 148.0), 1, 1.68 if is_mm else 1.42, 24, false, 1.0, 12)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres",
 				Vector2(tx, ty), Vector2.ZERO, Vector2(215, 220) if is_mm else Vector2(190, 200),
 				(24.0 if is_mm else 18.0) * pump_mult, move_name,
 				{"scale": 2.25 if is_mm else 1.95, "additive": false, "delay_frames": 14, "life_frames": 22,
 					"launcher": is_mm, "launch_vel": Vector2(dir * 120.0, -900.0), "knockdown": false, "hitstun": 24,
-					"tint": Color.WHITE, "trail_color": Color(0.82, 0.92, 1.0), "impact_shatter": is_mm})
+					"tint": Color.WHITE, "trail_color": Color(1.0, 0.84, 0.24), "impact_shatter": is_mm})
 			AudioManager.play_sfx(&"sfx_thor_mjolnir", -1.2, 1.02 if is_mm else 1.16)
 		return
 
@@ -1261,8 +1231,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			attacker.evade_invuln_frames = maxi(attacker.evade_invuln_frames, 10)
 			CombatVfx.spawn_shockwave_ring(effects, hand_pos, s_col, 150.0, 0.26, 1.0, 8.0)
 			_spawn_travel(attacker, s_fx,
-				attacker.sim_pos + Vector2(dir * 46.0, -92.0), Vector2.ZERO, Vector2(126, 126), 13.5, move_name,
-				{"scale": 1.80, "spin_dps": 480.0, "additive": true, "life_frames": 74, "knockdown": false, "hitstun": 26,
+				attacker.sim_pos + Vector2(dir * 42.0, -96.0), Vector2(dir * 580.0, 0.0), Vector2(122, 122), 13.5, move_name,
+				{"scale": 1.72, "additive": true, "life_frames": 56, "knockdown": false, "hitstun": 26,
 					"trail_type": &"slash", "trail_color": s_col})
 			AudioManager.play_sfx(&"whoosh_special", 0.5, 1.32)
 		elif move_name == &"skill_air":
@@ -1281,9 +1251,9 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			CombatVfx.spawn_shockwave_ring(effects, Vector2(tx, Balance.FLOOR_Y - 12.0), s_col, 155.0, 0.28, 1.0, 9.0)
 			CombatVfx.spawn_ground_shatter(effects, Vector2(tx, Balance.FLOOR_Y), s_col, 1.10)
 			_spawn_travel(attacker, s_fx,
-				Vector2(tx, Balance.FLOOR_Y - 56.0), Vector2(0.0, -140.0), Vector2(132, 140), 14.0, move_name,
-				{"height": &"low", "delay_frames": 9, "knockdown": false, "launcher": true, "launch_vel": Vector2(dir * 95.0, -940.0),
-					"scale": 1.85, "spin_dps": 520.0, "additive": true, "life_frames": 28, "impact_shatter": true,
+				Vector2(attacker.sim_pos.x + dir * 56.0, Balance.FLOOR_Y - 46.0), Vector2(dir * 640.0, 0.0), Vector2(128, 86), 14.0, move_name,
+				{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(dir * 115.0, -940.0),
+					"scale": 1.75, "additive": true, "life_frames": 58, "impact_shatter": true,
 					"trail_type": &"slash", "trail_color": s_col})
 			AudioManager.play_sfx(&"whoosh_special", 0.9, 0.96)
 		return
@@ -1418,8 +1388,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			attacker.evade_invuln_frames = maxi(attacker.evade_invuln_frames, 10)
 			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -90), p_col, 165.0, 0.26, 1.0, 10.0)
 			_spawn_travel(attacker, p_fx,
-				attacker.sim_pos + Vector2(dir * 52.0, -90.0), Vector2.ZERO, Vector2(138, 138), 14.5, move_name,
-				{"scale": 1.85, "spin_dps": 540.0, "additive": true, "knockdown": false, "hitstun": 28, "life_frames": 72,
+				attacker.sim_pos + Vector2(dir * 42.0, -94.0), Vector2(dir * 560.0, 0.0), Vector2(132, 132), 14.5, move_name,
+				{"scale": 1.80, "additive": true, "knockdown": false, "hitstun": 26, "life_frames": 58,
 					"trail_type": &"frost", "trail_color": p_col})
 			AudioManager.play_sfx(&"whoosh_special", 0.8, 0.96)
 		elif move_name == &"skill_air":
@@ -1433,10 +1403,10 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			var tx := clampf(opp_p.sim_pos.x, attacker.sim_pos.x - 450.0, attacker.sim_pos.x + 450.0) if opp_p != null else (attacker.sim_pos.x + dir * 200.0)
 			CombatVfx.spawn_ground_shatter(effects, Vector2(tx, Balance.FLOOR_Y), p_col, 1.30)
 			CombatVfx.spawn_shockwave_ring(effects, Vector2(tx, Balance.FLOOR_Y - 14.0), p_col, 170.0, 0.28, 1.0, 11.0)
-			_spawn_travel(attacker, p_fx,
-				Vector2(tx, Balance.FLOOR_Y - 70.0), Vector2(0.0, -160.0), Vector2(138, 160), 16.0, move_name,
-				{"height": &"low", "delay_frames": 9, "knockdown": false, "launcher": true, "launch_vel": Vector2(dir * 115.0, -980.0),
-					"scale": 1.95, "additive": true, "life_frames": 28, "impact_shatter": true,
+			_spawn_travel(attacker, "res://assets/sprites/fx/exp_poseidon_sky_pillar_frames.tres",
+				Vector2(tx, Balance.FLOOR_Y - 118.0), Vector2.ZERO, Vector2(132, 210), 16.0, move_name,
+				{"height": &"low", "delay_frames": 8, "knockdown": false, "launcher": true, "launch_vel": Vector2(dir * 115.0, -980.0),
+					"scale": 1.45, "additive": true, "life_frames": 26, "impact_shatter": true,
 					"trail_type": &"frost", "trail_color": p_col})
 			AudioManager.play_sfx(&"thunder", -3.0)
 		return
@@ -1495,14 +1465,20 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, -attacker.facing, 12)
 		match id:
 			&"simo_hayha":
-				# White Death Disengage: frost smoke cloud + tactical step-back + suppressing shot (no free full-screen knockdown!)
-				var muzzle := attacker.sim_pos + Vector2(dir * 86.0, -104.0)
-				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -90), Color(0.84, 0.96, 1.0), 140.0, 0.26, 1.0, 7.0)
-				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.50, 12)
-				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-					muzzle, Vector2(dir * 1200.0, 0.0), Vector2(124, 42), 10.5, &"skill_back",
-					{"scale": 1.45, "additive": true, "knockdown": false, "hitstun": 18, "life_frames": 52, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
-				AudioManager.play_sfx(&"rifle")
+				# SUOMI KP/-31 SMG HIP-FIRE SLIDE: 0 rifle ammo cost! Low snowy back-slide spraying 5 rapid close-range SMG bursts!
+				attacker.sim_vel = Vector2(-dir * 720.0, 0.0)
+				attacker.evade_invuln_frames = maxi(attacker.evade_invuln_frames, 12)
+				var hip_muzzle := attacker.sim_pos + Vector2(dir * 46.0, -68.0)
+				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 16, Color(0.86, 0.96, 1.0, 0.92))
+				CombatVfx.spawn_radial_burst(effects, hip_muzzle, Color(1.0, 0.88, 0.42), 12, 340.0, 0.20)
+				for b in 5:
+					var spread_y := -18.0 + float(b) * 9.0
+					_spawn_travel(attacker, "res://assets/sprites/fx/simo_smg_burst_frames.tres",
+						hip_muzzle + Vector2(0.0, spread_y * 0.45), Vector2(dir * 980.0, spread_y * 4.5), Vector2(114, 58), 2.6, &"skill_back",
+						{"scale": 1.32, "additive": true, "delay_frames": b * 2, "life_frames": 15, "knockdown": false, "hitstun": 17,
+							"meter_gain": 1.6, "trail_type": &"frost", "trail_color": Color(1.0, 0.88, 0.42)})
+				AudioManager.play_sfx(&"hit_light", 1.2, 1.88)
+				AudioManager.play_sfx(&"whoosh_punch", 0.5, 1.72)
 			&"zeus":
 				# Storm-Blink Retreat + Ground Lightning Bolt!
 				CombatVfx.spawn_lightning_arc(effects, attacker.sim_pos + Vector2(dir * 80, -100), attacker.sim_pos + Vector2(0, -100), Color(1.0, 0.94, 0.35), 0.24, 7.0, 2)
@@ -1970,7 +1946,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				clampf(tx_m + dir * 85.0, 95.0, stage.arena_width - 95.0),
 			]
 			for i in 3:
-				_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
+				_spawn_sky_strike(attacker, "res://assets/sprites/fx/exp_magellan_sky_pillar_frames.tres",
 					"res://assets/sprites/fx/exp_magellan_broadside_frames.tres",
 					m_pts[i], 14.0 if i < 2 else 22.0, 6 + i * 9, i == 2)
 			_spawn_travel(attacker, "res://assets/sprites/fx/exp_magellan_broadside_frames.tres",
@@ -2050,7 +2026,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				clampf(tx_jo - dir * 48.0, 95.0, stage.arena_width - 95.0),
 			]
 			for i in 3:
-				_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
+				_spawn_sky_strike(attacker, "res://assets/sprites/fx/exp_joan_sky_pillar_frames.tres",
 					"res://assets/sprites/fx/exp_joan_radiance_frames.tres",
 					jo_pts[i], 16.0 if i < 2 else 24.0, 5 + i * 9, i == 2)
 			_spawn_visual("res://assets/sprites/fx/exp_joan_radiance_frames.tres",
@@ -2070,7 +2046,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 						"trail_type": &"frost", "trail_color": p_col, "launch_slash": true})
 			var tx_p := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 280.0)
 			for j in 2:
-				_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
+				_spawn_sky_strike(attacker, "res://assets/sprites/fx/exp_poseidon_sky_pillar_frames.tres",
 					"res://assets/sprites/fx/exp_poseidon_wave_frames.tres",
 					clampf(tx_p + dir * float(j) * 65.0, 95.0, stage.arena_width - 95.0),
 					16.0 if j == 0 else 24.0, 16 + j * 10, j == 1)
@@ -2137,29 +2113,20 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			attacker.hans_pose_invuln_frames = 156  # Completely untouchable during his 2.4s 5-Pose Olympia Routine!
 			attacker.hans_pose_hold_frames = 136    # Holds dramatic poses visibly before & during every energy burst!
 			var tx := clampf(attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 260.0), 100.0, stage.arena_width - 100.0)
-			# Spotlight stays - it is his stage. The force is displaced air.
-			var ult_air := Color(0.82, 0.92, 1.0)
-			var ult_dust := Color(0.86, 0.80, 0.70)
+			# Dramatic Olympia spotlight + golden ground shatter & aura shockwaves on Hans himself!
 			_spawn_visual("res://assets/sprites/fx/dev_hans_spotlight_beam_frames.tres",
 				Vector2(attacker.sim_pos.x, Balance.FLOOR_Y - 256.0), 1, 1.85, 138, false, 0.94)
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), ult_air, 560.0, 0.50, 1.0, 16.0)
-			CombatVfx.spawn_air_scythes(effects, attacker.sim_pos + Vector2(0, -110), ult_air, 10, 450.0, 0.44, 1.0)
-			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), ult_dust, 1.75)
-			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(0, -118), ult_air, 24, 620.0, 0.46)
-			camera_rig.add_shake(0.70)
+			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), Color(1.0, 0.86, 0.26), 280.0, 0.34, 1.0, 16.0)
+			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), Color(1.0, 0.84, 0.24), 1.75)
+			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(0, -118), Color(1.0, 0.92, 0.38), 24, 480.0, 0.30)
 			for i in 5:
 				var is_end := (i == 4)
 				var px := clampf(tx + (float(i % 3) - 1.0) * 35.0, 95.0, stage.arena_width - 95.0) if not is_end else tx
 				var dly := 24 + i * 22  # Pose FIRST (24f), then each pose fires a towering Olympia pillar + supernova!
 				_spawn_visual("res://assets/sprites/fx/dev_hans_spotlight_beam_frames.tres",
 					Vector2(px, Balance.FLOOR_Y - 256.0), 1, 2.05 if is_end else 1.50, dly + 14, false, 0.88)
-				# Each pose drives a wider ring out from Hans, escalating to a
-				# full-screen wave on the final Most Muscular. The gold pillar that
-				# used to fire at the opponent is gone: the force comes from him.
-				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), ult_air,
-					720.0 if is_end else (300.0 + float(i) * 90.0), 0.48, 1.0, 15.0 if is_end else 9.0)
-				CombatVfx.spawn_air_scythes(effects, attacker.sim_pos + Vector2(0, -110), ult_air,
-					12 if is_end else 6, 550.0 if is_end else (260.0 + float(i) * 72.0), 0.44, 1.0)
+				_spawn_visual("res://assets/sprites/fx/dev_hans_olympia_pillar_frames.tres",
+					Vector2(px, Balance.FLOOR_Y - 148.0), 1, 2.10 if is_end else 1.48, 22, false, 1.0, dly)
 				_spawn_travel(attacker, "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres",
 					Vector2(px, Balance.FLOOR_Y - 104.0), Vector2.ZERO,
 					Vector2(400, 290) if is_end else Vector2(230, 225),
@@ -2167,7 +2134,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
 						"scale": 3.10 if is_end else 2.15, "delay_frames": dly, "life_frames": 24,
 						"knockdown": is_end, "hitstun": 28, "tint": Color.WHITE,
-						"trail_color": Color(0.82, 0.92, 1.0), "impact_shatter": true})
+						"trail_color": Color(1.0, 0.84, 0.24), "impact_shatter": true})
 
 		&"dev_kei":
 			attacker.hitbox.deactivate()
@@ -2420,6 +2387,21 @@ func _spawn_sky_strike(attacker: Fighter, bolt_path: String, tele_path: String, 
 	projectiles.append(p)
 
 
+func _on_grapple_impact(attacker: Fighter, _defender: Fighter, kind: StringName, pos: Vector2, color: Color) -> void:
+	var fx_path := "res://assets/sprites/fx/grapple_slam_fx_frames.tres" if kind == &"slam" else "res://assets/sprites/fx/grapple_clinch_fx_frames.tres"
+	var sc := 2.25 if kind == &"slam" else 1.75
+	var dur := 16 if kind == &"slam" else 12
+	_spawn_visual(fx_path, pos, attacker.facing if attacker != null else 1, sc, dur, true)
+	if not projectiles.is_empty():
+		(projectiles.back() as Node2D).modulate = color.lerp(Color.WHITE, 0.35)
+	if kind == &"slam":
+		camera_rig.add_shake(0.54)
+		camera_rig.punch_zoom(0.09)
+		hitstop_frames = maxi(hitstop_frames, 4)
+	else:
+		camera_rig.add_shake(0.24)
+
+
 func _spawn_visual(fx_path: String, pos: Vector2, dir: int, scale_val: float, life: int, additive: bool = true, alpha: float = 1.0, delay_frames: int = 0) -> void:
 	var p := PROJECTILE_SCRIPT.new() as Projectile
 	p.setup_visual(fx_path, pos, dir, scale_val, life, additive)
@@ -2627,8 +2609,12 @@ func _apply_combat_outcome(attacker: Fighter, defender: Fighter, outcome: String
 	match outcome:
 		&"grab":
 			attacker.start_seize_lock(defender)
-			hitstop_frames = maxi(hitstop_frames, 4)
-			camera_rig.add_shake(0.22)
+			var gcol: Color = attacker.data.accent_color if attacker.data != null else Color(1.0, 0.85, 0.35)
+			var gmid := (attacker.sim_pos + defender.sim_pos) * 0.5 + Vector2(0.0, -96.0)
+			_on_grapple_impact(attacker, defender, &"clinch", gmid, gcol)
+			hitstop_frames = maxi(hitstop_frames, 5)
+			camera_rig.add_shake(0.28)
+			camera_rig.punch_zoom(0.07)
 		&"parry":
 			defender.receive_parry_success(attacker)
 			attacker.receive_parry_stagger(defender)

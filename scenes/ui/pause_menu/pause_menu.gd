@@ -88,7 +88,7 @@ const CHAMPION_MOVES := {
 		"style": "THE WHITE DEATH  •  M/28-30 SNIPER RIFLE",
 		"ground": ["MOSIN SNIPER SHOT", "PROJ", "High-velocity rifle shot — deals up to +28% bonus damage at long range!"],
 		"forward": ["SNOW-STEP VAULT", "EVADE", "Acrobatic forward snow-vault that repositions while firing."],
-		"back": ["WHITE DEATH DISENGAGE", "PROJ", "Back-leaping rifle shot that opens sniper range instantly."],
+		"back": ["SUOMI SMG DISENGAGE", "EVADE", "0 Ammo cost! Back-dashes while spraying a close-range 4-hit Suomi SMG burst to peel rushdown. (Press ↓+Block to manual reload rifle.)"],
 		"air": ["AERIAL SNAP SHOT", "AIR", "Mid-air downward rifle burst with recoil hover control."],
 		"low": ["PRONE SNOW SHOT", "LOW", "Low-angled rifle shot that tags ankles and stops advancing rushes."],
 		"crush": ["RIFLE BUTT CRUSH", "CRUSH", "Heavy close-quarters stock slam that shatters guards."],
@@ -865,6 +865,45 @@ func _populate_command_list() -> void:
 			"badge": String(info[1]),
 			"desc": String(info[2]),
 		})
+
+	var g_info: Array = Balance.CHAMPION_GRABS.get(w.id, ["SIGNATURE GRAB", "Unblockable close-range command grab."])
+	_move_entries.append({"section": "COMMAND GRABS  (5 DIRECTIONAL GRAPPLES • UNBLOCKABLE)"})
+	_move_entries.append({
+		"name": String(g_info[0]),
+		"keys": [k_l, k_s],
+		"badge": "THROW",
+		"desc": String(g_info[1]),
+	})
+	_move_entries.append({
+		"name": "ADVANCING RUSH GRAB",
+		"keys": ["→", k_l, k_s],
+		"badge": "ARMOR" if w.id in Balance.TRUE_GRAPPLERS else "THROW",
+		"desc": "Lunging command grab to catch blockers from mid-close range (Super Armor for True Grapplers).",
+	})
+	_move_entries.append({
+		"name": "CORNER SIDE-SWITCH THROW",
+		"keys": ["←", k_l, k_s],
+		"badge": "THROW",
+		"desc": "Unblockable reversal throw that flips the opponent behind you to escape corner traps.",
+	})
+	_move_entries.append({
+		"name": "GROUND-BOUNCE SLAM",
+		"keys": ["↓", k_l, k_s],
+		"badge": "LAUNCH",
+		"desc": "Catches crouching blockers and slams them into a high ground-bounce for combo follow-ups.",
+	})
+	_move_entries.append({
+		"name": "SKY-SNATCH AIR THROW",
+		"keys": ["AIR", k_l, k_s],
+		"badge": "AIR",
+		"desc": "Snatches airborne opponents out of the sky to punish jump-ins and air-combo spammers.",
+	})
+	_move_entries.append({
+		"name": "COMBO BURST / AIR ESCAPE",
+		"keys": [k_s, k_b],
+		"badge": "DEF",
+		"desc": "Costs 50% Super Meter while in hitstun/juggled. Blows the attacker away and resets neutral! (Or press Jump/Block after 4+ air hits to Air-Tech free.)",
+	})
 
 	_move_entries.append({"section": "UNIQUE NORMALS & LAUNCHERS"})
 	var c_info: Array = kit["crush"]

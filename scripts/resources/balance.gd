@@ -70,7 +70,7 @@ const BLOCKSTUN_SKILL := 17
 const BLOCKSTUN_ULTIMATE := 22
 
 # Air-juggle & Wall-Bounce physics (silky synchronized DBFZ / Tekken air-combos!)
-const AIR_JUGGLE_POP := Vector2(115.0, -540.0)
+const AIR_JUGGLE_POP := Vector2(105.0, -640.0)
 const WALL_BOUNCE_VEL := Vector2(265.0, -780.0)
 
 # Input cancels, anti-spam punish, landing recovery, parry & seize
@@ -226,12 +226,52 @@ const ATTACKS := {
 	},
 	# --- Seize / Tactical Arts (WASD + H — all 5 directions!) ---
 	&"seize": {
-		"base_damage": 20.0, "startup": 7, "active": 5, "recovery": 16,
-		"height": &"grab", "hitstun": 0, "reach_scale": 1.16,
+		"base_damage": 19.0, "startup": 6, "active": 5, "recovery": 15,
+		"height": &"grab", "hitstun": 0, "reach_scale": 1.22,
 		"knockdown": true, "parriable": false, "is_grab": true,
 		"meter_gain": METER_GAIN_SEIZE, "category": &"normal",
 		"cancel_tier": 0, "hitstop": HITSTOP_HEAVY,
 		"lunge_speed": 185.0, "anim": &"seize", "move_cooldown": 14,
+	},
+	&"grab_ground": {
+		"base_damage": 22.0, "startup": 8, "active": 5, "recovery": 20,
+		"height": &"grab", "hitstun": 0, "reach_scale": 1.24,
+		"knockdown": true, "parriable": false, "is_grab": true, "is_command_grab": true,
+		"meter_gain": METER_GAIN_SEIZE + 2.0, "category": &"skill",
+		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY,
+		"lunge_speed": 210.0, "anim": &"seize", "move_cooldown": 36,
+	},
+	&"grab_forward": {
+		"base_damage": 23.0, "startup": 12, "active": 6, "recovery": 22,
+		"height": &"grab", "hitstun": 0, "reach_scale": 1.38,
+		"knockdown": true, "parriable": false, "is_grab": true, "is_command_grab": true,
+		"meter_gain": METER_GAIN_SEIZE + 2.0, "category": &"skill",
+		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY + 1,
+		"lunge_speed": 430.0, "anim": &"forward_seize", "move_cooldown": 45,
+	},
+	&"grab_back": {
+		"base_damage": 18.0, "startup": 7, "active": 5, "recovery": 18,
+		"height": &"grab", "hitstun": 0, "reach_scale": 1.22,
+		"knockdown": true, "parriable": false, "is_grab": true, "is_command_grab": true,
+		"meter_gain": METER_GAIN_SEIZE, "category": &"skill",
+		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY,
+		"lunge_speed": 140.0, "anim": &"back_seize", "move_cooldown": 36,
+	},
+	&"grab_low": {
+		"base_damage": 17.0, "startup": 9, "active": 5, "recovery": 20,
+		"height": &"grab", "hitstun": 38, "reach_scale": 1.28,
+		"knockdown": false, "launcher": true, "parriable": false, "is_grab": true, "is_command_grab": true,
+		"meter_gain": METER_GAIN_SEIZE, "category": &"skill",
+		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY,
+		"lunge_speed": 220.0, "anim": &"crouch_seize", "move_cooldown": 42,
+	},
+	&"grab_air": {
+		"base_damage": 20.0, "startup": 6, "active": 7, "recovery": 16,
+		"height": &"grab", "hitstun": 0, "reach_scale": 1.36,
+		"knockdown": true, "parriable": false, "is_grab": true, "is_command_grab": true,
+		"meter_gain": METER_GAIN_SEIZE + 2.0, "category": &"skill",
+		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY,
+		"lunge_speed": 260.0, "landing_lag": 8, "anim": &"jump_seize", "move_cooldown": 30,
 	},
 	&"forward_seize": {
 		"base_damage": 16.0, "startup": 15, "active": 6, "recovery": 18,
@@ -382,12 +422,12 @@ const CHAMPION_KITS := {
 	&"leonidas": {
 		"skill_ground_lunge": 460.0, "skill_forward_lunge": 540.0, "skill_back_lunge": -320.0,
 		"skill_air_dive": 560.0, "skill_low_lunge": 220.0,
-		"forward_heavy_armor": true, "reach_bonus": 8.0,
+		"forward_heavy_armor": true, "reach_bonus": 30.0,
 	},
 	&"julius_caesar": {
 		"skill_ground_lunge": 290.0, "skill_forward_lunge": 460.0, "skill_back_lunge": -420.0,
 		"skill_air_dive": 500.0, "skill_low_lunge": 140.0,
-		"reach_bonus": 6.0,
+		"reach_bonus": 12.0,
 	},
 	&"ragnar": {
 		"skill_ground_lunge": 120.0, "skill_forward_lunge": 500.0, "skill_back_lunge": -420.0,
@@ -397,7 +437,7 @@ const CHAMPION_KITS := {
 	&"musashi": {
 		"skill_ground_lunge": 320.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -520.0,
 		"skill_air_dive": 460.0, "skill_low_lunge": 260.0,
-		"timing_bonus": 0.94, "reach_bonus": 6.0,
+		"reach_bonus": 12.0,
 	},
 	&"lapu_lapu": {
 		"skill_ground_lunge": 280.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -480.0,
@@ -438,12 +478,12 @@ const CHAMPION_KITS := {
 	&"magellan": {
 		"skill_ground_lunge": 240.0, "skill_forward_lunge": 540.0, "skill_back_lunge": -500.0,
 		"skill_air_dive": 480.0, "skill_low_lunge": 180.0,
-		"reach_bonus": 10.0,
+		"reach_bonus": 14.0,
 	},
 	&"genghis_khan": {
 		"skill_ground_lunge": 360.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -460.0,
 		"skill_air_dive": 540.0, "skill_low_lunge": 240.0,
-		"forward_heavy_armor": true, "timing_bonus": 0.96, "damage_bonus": 1.04,
+		"forward_heavy_armor": true, "reach_bonus": 14.0,
 	},
 	&"sun_tzu": {
 		"skill_ground_lunge": 220.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -540.0,
@@ -453,17 +493,17 @@ const CHAMPION_KITS := {
 	&"jack_the_ripper": {
 		"skill_ground_lunge": 480.0, "skill_forward_lunge": 660.0, "skill_back_lunge": -580.0,
 		"skill_air_dive": 580.0, "skill_low_lunge": 320.0,
-		"timing_bonus": 0.90,
+		"timing_bonus": 0.98, "reach_bonus": 0.0,
 	},
 	&"joan_of_arc": {
 		"skill_ground_lunge": 340.0, "skill_forward_lunge": 560.0, "skill_back_lunge": -420.0,
 		"skill_air_dive": 540.0, "skill_low_lunge": 220.0,
-		"forward_heavy_armor": true, "reach_bonus": 10.0,
+		"forward_heavy_armor": true, "reach_bonus": 14.0,
 	},
 	&"poseidon": {
 		"skill_ground_lunge": 260.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -480.0,
 		"skill_air_dive": 580.0, "skill_low_lunge": 200.0,
-		"forward_heavy_armor": true, "damage_bonus": 1.06, "reach_bonus": 12.0,
+		"forward_heavy_armor": true, "reach_bonus": 26.0,
 	},
 }
 
@@ -596,3 +636,33 @@ static func simo_distance_multiplier(dist: float) -> float:
 	if dist >= 220.0:
 		return 1.00
 	return 0.80
+
+
+const AIR_TECH_MIN_HITS := 4
+const TRUE_GRAPPLERS := [&"ragnar", &"dev_hans", &"nai_khanom_tom", &"thor", &"genghis_khan", &"poseidon"]
+
+const CHAMPION_GRABS := {
+	&"leonidas":        ["SPARTAN KICK-THROW", "Shield-hook clinch into a full-screen wall-splat kick!"],
+	&"julius_caesar":   ["IMPERIAL SUBJUGATION", "Collar toss into a Legionary pop-up for combo follow-up!"],
+	&"ragnar":          ["VIKING SPINEBREAKER", "Heavy armored bearhug into a high-damage ground-bounce slam!"],
+	&"musashi":         ["HILT-LOCK REVERSAL", "Wrist-lock side-switch + pommel stun to escape corners!"],
+	&"lapu_lapu":       ["MACTAN TIDE-FLIP", "Agile hip-throw launching the foe into aerial juggles!"],
+	&"crazy_horse":     ["PLAINS SPIRIT SLAM", "Lunging tackle grab into a spirit-wind ground bounce!"],
+	&"simo_hayha":      ["RIFLE-BUTT DISENGAGE", "Point-blank stock check kicking foe far back (+12% meter)!"],
+	&"nai_khanom_tom":  ["MUAY THAI PLUM CLINCH", "Devastating clinch knee barrage into hard elbow knockdown!"],
+	&"zeus":            ["OLYMPIAN CHOKE-BOLT", "One-handed throat lift + point-blank golden sky-bolt slam!"],
+	&"thor":            ["MJOLNIR PRESS SLAM", "Overhead press slamming the foe into a thunder shockwave!"],
+	&"susanoo":         ["TEMPEST VORTEX TOSS", "Storm suction grab launching the foe skyward for juggles!"],
+	&"anubis":          ["WEIGHING OF THE HEART", "Spectral choke that steals 15% Super Meter & heals Anubis!"],
+	&"magellan":        ["POINT-BLANK BROADSIDE", "Collar grab + chest-level flintlock blast sending foes flying!"],
+	&"genghis_khan":    ["STEPPE DRAG-SLAM", "Armored snatch dragging the foe into a fiery ground slam!"],
+	&"sun_tzu":         ["ART OF REDIRECTION", "Soft-hand side-switch throw leaving the foe crumpled in stun!"],
+	&"jack_the_ripper": ["WHITECHAPEL BACKSTAB", "Shadow-blink behind the foe into a crimson twin-dagger carve!"],
+	&"joan_of_arc":     ["SANCTIFIED THROW", "Gauntlet clinch into a radiant toss granting +15% Super Meter!"],
+	&"poseidon":        ["ABYSSAL UNDERTOW", "Tidal pull slamming the foe onto a launching ocean geyser!"],
+	&"dev_king":        ["CLINCH UPPERCUT", "Boxing tie-up into a body hook + launching chin uppercut!"],
+	&"dev_kharl":       ["SMASH SERVE TOSS", "Tosses the foe upward and spikes them into a ground bounce!"],
+	&"dev_jenny":       ["NET-CLIP VAULT", "Agile hurricanrana side-switch popping foes for air chases!"],
+	&"dev_hans":        ["MR. OLYMPIA PRESS", "Overhead flex press slam +1 Pump stack & golden shockwave!"],
+	&"dev_kei":         ["VOID COLLAR SLAM", "Dark-energy slam straight into the arena floor!"],
+}
