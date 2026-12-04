@@ -69,6 +69,8 @@ var _title_label: Label
 var _mode_label: Label
 var _vs_label: Label
 var _hint_label: Label
+var _controls_btn: Button
+var _controls_open := false
 var _mortal_grid: GridContainer
 var _gods_grid: GridContainer
 var _gods_header: Label
@@ -141,21 +143,36 @@ func _on_dual_keyboard_changed(_active: bool) -> void:
 
 
 func _build_header_and_vs() -> void:
+	var top_bar := Control.new()
+	top_bar.offset_left = 0.0
+	top_bar.offset_right = 1280.0
+	top_bar.offset_top = 0.0
+	top_bar.offset_bottom = 64.0
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.draw.connect(func():
+		top_bar.draw_rect(Rect2(0.0, 0.0, 1280.0, 62.0), Color(0.025, 0.025, 0.035, 0.88))
+		top_bar.draw_rect(Rect2(24.0, 14.0, 5.0, 34.0), Color(0.94, 0.76, 0.28, 1.0))
+		top_bar.draw_line(Vector2(0.0, 62.0), Vector2(1280.0, 62.0), Color(1.0, 1.0, 1.0, 0.14), 1.2)
+	)
+	add_child(top_bar)
+
 	_title_label = Label.new()
-	_title_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_title_label.offset_left = 38.0
+	_title_label.offset_right = 560.0
 	_title_label.offset_top = 10.0
-	_title_label.offset_bottom = 52.0
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.text = "CHOOSE YOUR CHAMPION"
-	HudElements.apply_aaa_style(_title_label, HudElements.kinetic_display(), 36, 9, Vector2(3, 4))
-	HudElements.apply_metallic_sheen(_title_label, Color(1.0, 0.99, 0.86), Color(1.0, 0.80, 0.26), Color(0.76, 0.42, 0.10), 1.35, 0.58, 0.0, 42.0)
+	_title_label.offset_bottom = 44.0
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_title_label.text = "CHARACTER SELECT"
+	HudElements.apply_aaa_style(_title_label, HudElements.kinetic_display(), 26, 2, Vector2(2, 2))
+	_title_label.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
 	add_child(_title_label)
 
 	_mode_label = Label.new()
-	_mode_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_mode_label.offset_top = 50.0
-	_mode_label.offset_bottom = 70.0
-	_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mode_label.offset_left = 40.0
+	_mode_label.offset_right = 900.0
+	_mode_label.offset_top = 40.0
+	_mode_label.offset_bottom = 58.0
+	_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	match GameState.mode:
 		GameState.ARCADE:
 			_mode_label.text = "ARCADE GAUNTLET  •  FIRST TO 3 ROUNDS"
@@ -182,8 +199,8 @@ func _build_header_and_vs() -> void:
 	_vs_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_vs_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_vs_label.text = "VS"
-	HudElements.apply_aaa_style(_vs_label, HudElements.kinetic_display(), 68, 12, Vector2(4, 5))
-	HudElements.apply_metallic_sheen(_vs_label, Color(1.0, 0.99, 0.85), Color(1.0, 0.72, 0.22), Color(0.78, 0.22, 0.10), 2.1, 0.72, 0.06, 72.0)
+	HudElements.apply_aaa_style(_vs_label, HudElements.kinetic_display(), 64, 3, Vector2(3, 4))
+	_vs_label.add_theme_color_override("font_color", Color(0.96, 0.86, 0.56))
 	add_child(_vs_label)
 
 
@@ -205,14 +222,14 @@ func _build_hero_showcases() -> void:
 			bust.offset_right = 1316.0
 		bust.offset_top = 48.0
 		bust.offset_bottom = 448.0
-		bust.modulate = Color(1.0, 1.0, 1.0, 0.36)
+		bust.modulate = Color(1.0, 1.0, 1.0, 0.48)
 		add_child(bust)
 		_hero_busts.append(bust)
 
 		# 2. Live animated 2.65x pixel-art fighter standing on glowing bronze pedestal (feet at y = 399!)
 		var spr := AnimatedSprite2D.new()
 		spr.position = Vector2(212.0 if not is_p2 else 1068.0, 240.0)
-		spr.scale = Vector2(2.65, 2.65)
+		spr.scale = Vector2(2.90, 2.90)
 		spr.flip_h = is_p2
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(spr)
@@ -514,7 +531,7 @@ func _build_stage_overlay() -> void:
 	hdr.offset_bottom = 76.0
 	hdr.text = "SELECT STAGE"
 	HudElements.apply_aaa_style(hdr, HudElements.kinetic_display(), 38, 10, Vector2(3, 4))
-	HudElements.apply_metallic_sheen(hdr, Color(1.0, 0.99, 0.88), Color(1.0, 0.80, 0.28), Color(0.78, 0.42, 0.10), 1.6, 0.58, 0.0, 42.0)
+	hdr.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
 	_stage_overlay.add_child(hdr)
 
 	# Floating Top-Right Matchup Strip (compact, zero bulky bar!)
@@ -540,27 +557,27 @@ func _build_stage_overlay() -> void:
 	_stage_counter_lbl = Label.new()
 	_stage_counter_lbl.offset_left = 48.0
 	_stage_counter_lbl.offset_right = 400.0
-	_stage_counter_lbl.offset_top = 318.0
-	_stage_counter_lbl.offset_bottom = 342.0
+	_stage_counter_lbl.offset_top = 390.0
+	_stage_counter_lbl.offset_bottom = 412.0
 	HudElements.apply_aaa_style(_stage_counter_lbl, HudElements.studio_caps(), 12, 4, Vector2(1, 1))
-	_stage_counter_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.36))
+	_stage_counter_lbl.add_theme_color_override("font_color", Color(0.94, 0.78, 0.34))
 	_stage_overlay.add_child(_stage_counter_lbl)
 
 	_stage_name_lbl = Label.new()
 	_stage_name_lbl.offset_left = 44.0
 	_stage_name_lbl.offset_right = 1220.0
-	_stage_name_lbl.offset_top = 342.0
-	_stage_name_lbl.offset_bottom = 416.0
+	_stage_name_lbl.offset_top = 412.0
+	_stage_name_lbl.offset_bottom = 478.0
 	_stage_name_lbl.clip_text = true
 	HudElements.apply_aaa_style(_stage_name_lbl, HudElements.kinetic_display(), 62, 13, Vector2(4, 5))
-	HudElements.apply_metallic_sheen(_stage_name_lbl, Color(1.0, 0.99, 0.92), Color(1.0, 0.84, 0.36), Color(0.80, 0.44, 0.12), 1.8, 0.62, 0.0, 66.0)
+	_stage_name_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
 	_stage_overlay.add_child(_stage_name_lbl)
 
 	_stage_meta_lbl = Label.new()
 	_stage_meta_lbl.offset_left = 48.0
 	_stage_meta_lbl.offset_right = 960.0
-	_stage_meta_lbl.offset_top = 418.0
-	_stage_meta_lbl.offset_bottom = 444.0
+	_stage_meta_lbl.offset_top = 478.0
+	_stage_meta_lbl.offset_bottom = 502.0
 	HudElements.apply_aaa_style(_stage_meta_lbl, HudElements.studio_caps(), 13, 5, Vector2(2, 2))
 	_stage_meta_lbl.add_theme_color_override("font_color", Color(0.90, 0.88, 0.82))
 	_stage_overlay.add_child(_stage_meta_lbl)
@@ -568,8 +585,8 @@ func _build_stage_overlay() -> void:
 	var turf_row := HBoxContainer.new()
 	turf_row.offset_left = 48.0
 	turf_row.offset_right = 1040.0
-	turf_row.offset_top = 448.0
-	turf_row.offset_bottom = 478.0
+	turf_row.offset_top = 504.0
+	turf_row.offset_bottom = 532.0
 	turf_row.add_theme_constant_override("separation", 8)
 	_stage_overlay.add_child(turf_row)
 
@@ -588,11 +605,11 @@ func _build_stage_overlay() -> void:
 
 	# 5-Slot Depth Perspective Stage Showcase Carousel along the bottom deck
 	var slot_specs := [
-		{"cx": 154.0, "cy": 584.0, "w": 176.0, "h": 84.0, "a": 0.44, "z": 1, "active": false},
-		{"cx": 368.0, "cy": 576.0, "w": 224.0, "h": 106.0, "a": 0.76, "z": 2, "active": false},
-		{"cx": 640.0, "cy": 564.0, "w": 308.0, "h": 140.0, "a": 1.00, "z": 5, "active": true},
-		{"cx": 912.0, "cy": 576.0, "w": 224.0, "h": 106.0, "a": 0.76, "z": 2, "active": false},
-		{"cx": 1126.0, "cy": 584.0, "w": 176.0, "h": 84.0, "a": 0.44, "z": 1, "active": false},
+		{"cx": 164.0, "cy": 616.0, "w": 196.0, "h": 92.0, "a": 0.52, "z": 1, "active": false},
+		{"cx": 384.0, "cy": 616.0, "w": 212.0, "h": 98.0, "a": 0.80, "z": 2, "active": false},
+		{"cx": 640.0, "cy": 608.0, "w": 268.0, "h": 116.0, "a": 1.00, "z": 5, "active": true},
+		{"cx": 896.0, "cy": 616.0, "w": 212.0, "h": 98.0, "a": 0.80, "z": 2, "active": false},
+		{"cx": 1116.0, "cy": 616.0, "w": 196.0, "h": 92.0, "a": 0.52, "z": 1, "active": false},
 	]
 	for s_idx in slot_specs.size():
 		var sp: Dictionary = slot_specs[s_idx]
@@ -610,7 +627,7 @@ func _build_stage_overlay() -> void:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.025, 0.025, 0.04, 1.0)
 		sb.set_border_width_all(3 if is_mid else 2)
-		sb.border_color = Color(1.0, 0.84, 0.30, 1.0) if is_mid else Color(0.45, 0.40, 0.34, 0.72)
+		sb.border_color = Color(0.96, 0.78, 0.28, 1.0) if is_mid else Color(1.0, 1.0, 1.0, 0.24)
 		if is_mid:
 			sb.shadow_color = Color(0.0, 0.0, 0.0, 0.85)
 			sb.shadow_size = 20
@@ -711,6 +728,58 @@ func _build_footer() -> void:
 	_hint_label.add_theme_color_override("font_color", Color(0.78, 0.75, 0.68))
 	add_child(_hint_label)
 
+	_controls_btn = Button.new()
+	_controls_btn.text = ""
+	_controls_btn.flat = true
+	_controls_btn.offset_left = 1028.0
+	_controls_btn.offset_right = 1254.0
+	_controls_btn.offset_top = 16.0
+	_controls_btn.offset_bottom = 48.0
+	var c_empty := StyleBoxEmpty.new()
+	_controls_btn.add_theme_stylebox_override("normal", c_empty)
+	_controls_btn.add_theme_stylebox_override("hover", c_empty)
+	_controls_btn.add_theme_stylebox_override("pressed", c_empty)
+	_controls_btn.add_theme_stylebox_override("focus", c_empty)
+	var c_bg := Control.new()
+	c_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c_bg.draw.connect(func():
+		var bw := c_bg.size.x
+		var bh := c_bg.size.y
+		var s := 0.0
+		var poly := PackedVector2Array([Vector2(s, 0.0), Vector2(bw, 0.0), Vector2(bw - s, bh), Vector2(0.0, bh)])
+		c_bg.draw_colored_polygon(poly, Color(0.05, 0.07, 0.12, 0.94))
+		c_bg.draw_colored_polygon(PackedVector2Array([Vector2(s, 0.0), Vector2(s + 4.0, 0.0), Vector2(4.0, bh), Vector2(0.0, bh)]), Color(0.32, 0.84, 1.0, 0.95))
+		c_bg.draw_line(Vector2(s, 1.0), Vector2(bw, 1.0), Color(0.32, 0.84, 1.0, 0.72), 1.4, true)
+		c_bg.draw_line(Vector2(0.0, bh - 1.0), Vector2(bw - s, bh - 1.0), Color(0.32, 0.84, 1.0, 0.35), 1.2, true)
+	)
+	_controls_btn.add_child(c_bg)
+	var c_lbl := Label.new()
+	c_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	c_lbl.text = "CONTROLS & PADS [F1]"
+	HudElements.apply_aaa_style(c_lbl, HudElements.studio_caps(), 11, 3, Vector2(1, 1))
+	c_lbl.add_theme_color_override("font_color", Color(0.88, 0.96, 1.0))
+	c_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_controls_btn.add_child(c_lbl)
+	_controls_btn.pressed.connect(_open_controls_menu)
+	add_child(_controls_btn)
+
+
+func _open_controls_menu() -> void:
+	if _controls_open or _starting:
+		return
+	_controls_open = true
+	_controls_btn.disabled = true
+	AudioManager.play_sfx(&"ui_confirm")
+	var cm := ControlsMenu.new()
+	add_child(cm)
+	cm.closed.connect(func():
+		_controls_open = false
+		_controls_btn.disabled = false
+	)
+
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -743,7 +812,13 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _controls_open:
+		return
 	if not (event.is_pressed() and not event.is_echo()):
+		return
+	if event is InputEventKey and (event as InputEventKey).keycode == KEY_F1:
+		_open_controls_menu()
+		get_viewport().set_input_as_handled()
 		return
 	if _starting and not _picking_stage:
 		if event is InputEventKey:
@@ -782,10 +857,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_player_input(1, event, false)
 
 
+func _is_deselect_pressed(i: int, event: InputEvent, allow_ui_keys: bool) -> bool:
+	var p_num := 1 if (GameState.is_training() and i == 1) else (i + 1)
+	var prefix := "p%d_" % p_num
+	if event.is_action_pressed(prefix + "block") or event.is_action_pressed(prefix + "seize") or event.is_action_pressed(prefix + "ultimate"):
+		return true
+	if GameState.joy_event_matches_action(p_num, event, &"seize"):
+		return true
+	if allow_ui_keys and event.is_action_pressed(&"menu_back"):
+		return true
+	return false
+
+
 func _handle_player_input(i: int, event: InputEvent, allow_ui_keys: bool) -> void:
-	var prefix := "p1_" if (GameState.is_training() and i == 1) else ("p%d_" % (i + 1))
+	var p_num := 1 if (GameState.is_training() and i == 1) else (i + 1)
+	var prefix := "p%d_" % p_num
 	if _locked[i]:
-		if event.is_action_pressed(prefix + "block") or (allow_ui_keys and event.is_action_pressed(&"menu_back")):
+		if _is_deselect_pressed(i, event, allow_ui_keys):
 			_locked[i] = false
 			if GameState.is_tag_team() and not (_tag_draft[i] as Array).is_empty():
 				(_tag_draft[i] as Array).pop_back()
@@ -793,25 +881,27 @@ func _handle_player_input(i: int, event: InputEvent, allow_ui_keys: bool) -> voi
 			_refresh(false)
 		return
 	if GameState.is_tag_team() and not (_tag_draft[i] as Array).is_empty():
-		if event.is_action_pressed(prefix + "block"):
+		if _is_deselect_pressed(i, event, allow_ui_keys):
 			(_tag_draft[i] as Array).pop_back()
 			AudioManager.play_sfx(&"ui_back")
 			_refresh(false)
 			return
-	if GameState.is_training() and i == 1 and (event.is_action_pressed(&"p1_block") or event.is_action_pressed(&"menu_back")):
+	if GameState.is_training() and i == 1 and _is_deselect_pressed(1, event, true):
 		_locked[0] = false
 		AudioManager.play_sfx(&"ui_back")
 		_refresh(false)
 		return
-	if _pressed(event, prefix + "left", allow_ui_keys, &"ui_left"):
+	if _pressed(event, prefix + "left", allow_ui_keys, &"ui_left") or GameState.joy_event_matches_action(p_num, event, &"left"):
 		_move_step(i, -1)
-	elif _pressed(event, prefix + "right", allow_ui_keys, &"ui_right"):
+	elif _pressed(event, prefix + "right", allow_ui_keys, &"ui_right") or GameState.joy_event_matches_action(p_num, event, &"right"):
 		_move_step(i, 1)
-	elif _pressed(event, prefix + "jump", allow_ui_keys, &"ui_up"):
+	elif _pressed(event, prefix + "jump", allow_ui_keys, &"ui_up") or GameState.joy_event_matches_action(p_num, event, &"jump"):
 		_move_step(i, -COLUMNS)
-	elif _pressed(event, prefix + "crouch", allow_ui_keys, &"ui_down"):
+	elif _pressed(event, prefix + "crouch", allow_ui_keys, &"ui_down") or GameState.joy_event_matches_action(p_num, event, &"crouch"):
 		_move_step(i, COLUMNS)
 	elif event.is_action_pressed(prefix + "light") or event.is_action_pressed(prefix + "heavy") \
+			or GameState.joy_event_matches_action(p_num, event, &"light") \
+			or GameState.joy_event_matches_action(p_num, event, &"heavy") \
 			or (allow_ui_keys and event.is_action_pressed(&"ui_accept")):
 		_lock(i)
 
@@ -1022,7 +1112,7 @@ func _handle_stage_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"p1_crouch") or event.is_action_pressed(&"p2_crouch") or event.is_action_pressed(&"ui_down"):
 		_stage_index = (_stage_index + STAGE_COLS) % count
 		moved = true
-	elif event.is_action_pressed(&"p1_block") or event.is_action_pressed(&"p2_block") or event.is_action_pressed(&"menu_back"):
+	elif event.is_action_pressed(&"p1_block") or event.is_action_pressed(&"p2_block") or event.is_action_pressed(&"p1_seize") or event.is_action_pressed(&"p2_seize") or event.is_action_pressed(&"menu_back") or GameState.joy_event_matches_action(1, event, &"seize") or GameState.joy_event_matches_action(2, event, &"seize"):
 		_picking_stage = false
 		_locked = [false, false]
 		if GameState.is_tag_team():
@@ -1231,10 +1321,8 @@ func _update_stage_preview(immediate: bool = false) -> void:
 
 	_stage_p1_thumb.texture = w1.cutin_texture
 	_stage_p2_thumb.texture = w2.cutin_texture
-	if GameState.is_tag_team():
-		_stage_matchup_lbl.text = "TEAM %s   VS   TEAM %s" % [w1.display_name.to_upper(), w2.display_name.to_upper()]
-	else:
-		_stage_matchup_lbl.text = "%s   VS   %s" % [w1.display_name.to_upper(), w2.display_name.to_upper()]
+	var mu_txt := ("TEAM %s   VS   TEAM %s" % [w1.display_name.to_upper(), w2.display_name.to_upper()]) if GameState.is_tag_team() else ("%s   VS   %s" % [w1.display_name.to_upper(), w2.display_name.to_upper()])
+	HudElements.fit_label_text(_stage_matchup_lbl, mu_txt, 520.0, 16, 11)
 
 	_stage_counter_lbl.text = "STAGE   %02d / %02d" % [_stage_index + 1, total]
 	_stage_name_lbl.text = GameState.stage_name(stage_id).to_upper()
@@ -1378,9 +1466,9 @@ class SelectBackdrop extends Control:
 		]))
 
 		var c := Vector2(w * 0.5, 224.0)
-		draw_arc(c, 168.0, 0.0, TAU, 56, Color(0.92, 0.72, 0.28, 0.11), 2.0, true)
-		draw_arc(c, 134.0, _time * 0.35, _time * 0.35 + PI * 1.45, 44, Color(0.96, 0.78, 0.34, 0.17), 2.5, true)
-		draw_arc(c, 102.0, -_time * 0.55, -_time * 0.55 + PI * 1.15, 36, Color(0.92, 0.72, 0.28, 0.15), 1.8, true)
+		pass # clean studio backdrop
+		pass
+		pass
 		for s in 8:
 			var ang := _time * 0.18 + float(s) * TAU / 8.0
 			var d := Vector2(cos(ang), sin(ang))

@@ -8,6 +8,7 @@ signal match_started(stage: StringName, p1: WarriorData, opponent: WarriorData)
 signal run_completed(score: int)
 signal game_over
 signal dual_keyboard_changed(active: bool)
+signal controls_changed
 
 const DUAL_KB_PORT := 47291
 const DUAL_KB_TIMEOUT := 1.5
@@ -118,6 +119,33 @@ const CHAMPION_HOME_STAGE := {
 	&"anubis": &"duat_temple",
 }
 const PROGRESS_SAVE_PATH := "user://gunarok_progress.cfg"
+const CONTROLS_SAVE_PATH := "user://controls.cfg"
+const CONTROL_ACTIONS := [
+	&"left", &"right", &"jump", &"crouch",
+	&"light", &"heavy", &"seize", &"ultimate",
+	&"tag", &"skill_macro", &"burst_macro",
+]
+const DEFAULT_KB_BINDS := {
+	1: {
+		&"left": KEY_A, &"right": KEY_D, &"jump": KEY_W, &"crouch": KEY_S,
+		&"light": KEY_U, &"heavy": KEY_I, &"seize": KEY_O, &"ultimate": KEY_P,
+		&"tag": KEY_Q, &"skill_macro": KEY_J, &"burst_macro": KEY_SPACE,
+	},
+	2: {
+		&"left": KEY_LEFT, &"right": KEY_RIGHT, &"jump": KEY_UP, &"crouch": KEY_DOWN,
+		&"light": KEY_K, &"heavy": KEY_L, &"seize": KEY_SEMICOLON, &"ultimate": KEY_ENTER,
+		&"tag": KEY_BACKSLASH, &"skill_macro": KEY_APOSTROPHE, &"burst_macro": KEY_SLASH,
+	},
+}
+const DEFAULT_JOY_BINDS := {
+	&"left": "btn:13", &"right": "btn:14", &"jump": "btn:11", &"crouch": "btn:12",
+	&"light": "btn:2", &"heavy": "btn:3", &"seize": "btn:1", &"ultimate": "axis:5+",
+	&"tag": "btn:9", &"skill_macro": "btn:10", &"burst_macro": "axis:4+",
+}
+var joy_assignments := [-1, -1] # -1 = Auto, -2 = Keyboard Only, >=0 = Joypad device id
+var kb_binds: Dictionary = {1: {}, 2: {}}
+var joy_binds: Dictionary = {1: {}, 2: {}}
+
 
 var mode := ARCADE
 var roster: Array[WarriorData] = []
@@ -170,8 +198,10 @@ func _ready() -> void:
 	zeus = load(ZEUS_PATH) as WarriorData
 	for step in LADDER:
 		_tiers.append(load(step["tier"]) as CpuTier)
+	_load_controls()
 	_load_progress()
 	_init_dual_keyboard_bridge()
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 
 
 func _exit_tree() -> void:
@@ -300,34 +330,236 @@ func _save_progress() -> void:
 	cfg.save(PROGRESS_SAVE_PATH)
 
 
-## Enforces WASD + U I O P + 0 (Ultimate) for P1 keyboard controls at startup.
+## Enforces default keyboard + controller bindings and loads user://controls.cfg.
 func _apply_default_keybinds() -> void:
-	var p1_map := {
-		&"p1_left": [KEY_A],
-		&"p1_right": [KEY_D],
-		&"p1_jump": [KEY_W],
-		&"p1_crouch": [KEY_S],
-		&"p1_light": [KEY_U],
-		&"p1_heavy": [KEY_I],
-		&"p1_seize": [KEY_O],
-		&"p1_block": [],
-		&"p1_ultimate": [KEY_P],
-	}
-	for action: StringName in p1_map:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-		# Keep joypad events, replace keyboard events with WASD + UIOP + 0
-		var to_remove: Array[InputEvent] = []
-		for ev in InputMap.action_get_events(action):
-			if ev is InputEventKey:
-				to_remove.append(ev)
-		for ev in to_remove:
-			InputMap.action_erase_event(action, ev)
-		for kc in (p1_map[action] as Array):
-			var kev := InputEventKey.new()
-			kev.physical_keycode = kc
-			kev.keycode = kc
-			InputMap.action_add_event(action, kev)
+	for p_idx in [1, 2]:
+		var def_kb: Dictionary = DEFAULT_KB_BINDS[p_idx]
+		kb_binds[p_idx] = def_kb.duplicate()
+		joy_binds[p_idx] = DEFAULT_JOY_BINDS.duplicate()
+	_sync_keyboard_input_map()
+
+
+func _sync_keyboard_input_map() -> void:
+	for p_idx in [1, 2]:
+		var prefix := "p%d_" % p_idx
+		var p_map: Dictionary = kb_binds.get(p_idx, {})
+		for suffix in CONTROL_ACTIONS:
+			var action := StringName(prefix + String(suffix))
+			if not InputMap.has_action(action):
+				InputMap.add_action(action)
+			var to_remove: Array[InputEvent] = []
+			for ev in InputMap.action_get_events(action):
+				if ev is InputEventKey:
+					to_remove.append(ev)
+			for ev in to_remove:
+				InputMap.action_erase_event(action, ev)
+			var kc := int(p_map.get(suffix, 0))
+			if kc > 0:
+				var kev := InputEventKey.new()
+				kev.physical_keycode = kc
+				kev.keycode = kc
+				InputMap.action_add_event(action, kev)
+	# Keep pause mapped to ESC + Start button on any pad
+	if InputMap.has_action(&"pause"):
+		var has_start := false
+		for ev in InputMap.action_get_events(&"pause"):
+			if ev is InputEventJoypadButton and (ev as InputEventJoypadButton).button_index == JOY_BUTTON_START:
+				has_start = true
+				break
+		if not has_start:
+			var jb := InputEventJoypadButton.new()
+			jb.button_index = JOY_BUTTON_START
+			InputMap.action_add_event(&"pause", jb)
+
+
+func _on_joy_connection_changed(_device: int, _connected: bool) -> void:
+	controls_changed.emit()
+
+
+func joy_device_for_player(player_index: int) -> int:
+	var pads := Input.get_connected_joypads()
+	var pref: int = joy_assignments[clampi(player_index - 1, 0, 1)]
+	if pref == -2:
+		return -1
+	if pref >= 0:
+		return pref if pads.has(pref) else -1
+	if pads.is_empty():
+		return -1
+	if player_index == 1:
+		var p2_pref: int = joy_assignments[1]
+		for d in pads:
+			if d != p2_pref:
+				return d
+		return -1
+	# Player 2 Auto: use second pad if >=2 connected (or if P1 is Keyboard-Only, use first pad!)
+	var p1_dev := joy_device_for_player(1)
+	for d in pads:
+		if d != p1_dev:
+			return d
+	return -1
+
+
+func is_joy_action_pressed(player_index: int, dev: int, suffix: StringName) -> bool:
+	if dev < 0:
+		return false
+	var p_joy: Dictionary = joy_binds.get(player_index, DEFAULT_JOY_BINDS)
+	var code := String(p_joy.get(suffix, ""))
+	if code.is_empty():
+		return false
+	if code.begins_with("btn:"):
+		var b_idx := int(code.substr(4))
+		return Input.is_joy_button_pressed(dev, b_idx)
+	if code.begins_with("axis:"):
+		var body := code.substr(5)
+		var sign_pos := body.ends_with("+")
+		var ax_idx := int(body.substr(0, body.length() - 1))
+		var val := Input.get_joy_axis(dev, ax_idx)
+		return (val >= 0.45) if sign_pos else (val <= -0.45)
+	return false
+
+
+func joy_event_matches_action(player_index: int, event: InputEvent, suffix: StringName) -> bool:
+	var dev := joy_device_for_player(player_index)
+	if dev < 0 or event.device != dev:
+		return false
+	var p_joy: Dictionary = joy_binds.get(player_index, DEFAULT_JOY_BINDS)
+	var code := String(p_joy.get(suffix, ""))
+	if code.is_empty():
+		return false
+	if event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed:
+		return code == ("btn:%d" % (event as InputEventJoypadButton).button_index)
+	if event is InputEventJoypadMotion:
+		var jm := event as InputEventJoypadMotion
+		if absf(jm.axis_value) >= 0.55:
+			var s := "+" if jm.axis_value > 0.0 else "-"
+			return code == ("axis:%d%s" % [jm.axis, s])
+	return false
+
+
+func set_joy_assignment(player_index: int, device_pref: int) -> void:
+	joy_assignments[clampi(player_index - 1, 0, 1)] = device_pref
+	_save_controls()
+	controls_changed.emit()
+
+
+func rebind_keyboard(player_index: int, suffix: StringName, keycode: int) -> void:
+	var p_map: Dictionary = kb_binds.get(player_index, {})
+	for other_suf in p_map.keys():
+		if other_suf != suffix and int(p_map[other_suf]) == keycode:
+			p_map[other_suf] = int(p_map.get(suffix, 0))
+	p_map[suffix] = keycode
+	kb_binds[player_index] = p_map
+	_sync_keyboard_input_map()
+	_save_controls()
+	controls_changed.emit()
+
+
+func rebind_joypad(player_index: int, suffix: StringName, code: String) -> void:
+	var p_map: Dictionary = joy_binds.get(player_index, DEFAULT_JOY_BINDS.duplicate())
+	for other_suf in p_map.keys():
+		if other_suf != suffix and String(p_map[other_suf]) == code:
+			p_map[other_suf] = String(p_map.get(suffix, ""))
+	p_map[suffix] = code
+	joy_binds[player_index] = p_map
+	_save_controls()
+	controls_changed.emit()
+
+
+func reset_controls_to_defaults() -> void:
+	joy_assignments = [-1, -1]
+	_apply_default_keybinds()
+	_save_controls()
+	controls_changed.emit()
+
+
+func get_action_key_label(player_index: int, suffix: StringName) -> String:
+	var kc := int((kb_binds.get(player_index, {}) as Dictionary).get(suffix, 0))
+	if kc <= 0:
+		return "---"
+	match kc:
+		KEY_SEMICOLON: return ";"
+		KEY_APOSTROPHE: return "'"
+		KEY_BACKSLASH: return "\\"
+		KEY_SLASH: return "/"
+		KEY_ENTER, KEY_KP_ENTER: return "ENTER"
+		KEY_SPACE: return "SPACE"
+		KEY_LEFT: return "LEFT"
+		KEY_RIGHT: return "RIGHT"
+		KEY_UP: return "UP"
+		KEY_DOWN: return "DOWN"
+		_: return OS.get_keycode_string(kc).to_upper()
+
+
+func get_action_joy_label(player_index: int, suffix: StringName) -> String:
+	var code := String((joy_binds.get(player_index, {}) as Dictionary).get(suffix, ""))
+	if code.is_empty():
+		return "---"
+	if code.begins_with("btn:"):
+		var b := int(code.substr(4))
+		match b:
+			JOY_BUTTON_A: return "A / CROSS"
+			JOY_BUTTON_B: return "B / CIRCLE"
+			JOY_BUTTON_X: return "X / SQUARE"
+			JOY_BUTTON_Y: return "Y / TRIANGLE"
+			JOY_BUTTON_LEFT_SHOULDER: return "LB / L1"
+			JOY_BUTTON_RIGHT_SHOULDER: return "RB / R1"
+			JOY_BUTTON_DPAD_UP: return "D-UP"
+			JOY_BUTTON_DPAD_DOWN: return "D-DOWN"
+			JOY_BUTTON_DPAD_LEFT: return "D-LEFT"
+			JOY_BUTTON_DPAD_RIGHT: return "D-RIGHT"
+			JOY_BUTTON_BACK: return "SELECT"
+			JOY_BUTTON_START: return "START"
+			_: return "BTN %d" % b
+	if code == "axis:4+": return "LT / L2"
+	if code == "axis:5+": return "RT / R2"
+	return code.to_upper()
+
+
+func joy_assignment_label(player_index: int) -> String:
+	var pref: int = joy_assignments[clampi(player_index - 1, 0, 1)]
+	if pref == -2:
+		return "KEYBOARD ONLY"
+	var active := joy_device_for_player(player_index)
+	if pref == -1:
+		if active >= 0:
+			var jn := Input.get_joy_name(active).strip_edges()
+			return "AUTO (PAD %d: %s)" % [active + 1, jn.left(18)]
+		return "AUTO (KEYBOARD)"
+	if active >= 0:
+		return "PAD %d (%s)" % [pref + 1, Input.get_joy_name(pref).left(18)]
+	return "PAD %d (DISCONNECTED)" % (pref + 1)
+
+
+func _load_controls() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(CONTROLS_SAVE_PATH) != OK:
+		return
+	joy_assignments[0] = int(cfg.get_value("devices", "p1_joy", -1))
+	joy_assignments[1] = int(cfg.get_value("devices", "p2_joy", -1))
+	for p_idx in [1, 2]:
+		var sec_kb := "p%d_kb" % p_idx
+		var sec_joy := "p%d_joy" % p_idx
+		for suffix in CONTROL_ACTIONS:
+			var sk := String(suffix)
+			if cfg.has_section_key(sec_kb, sk):
+				kb_binds[p_idx][suffix] = int(cfg.get_value(sec_kb, sk, 0))
+			if cfg.has_section_key(sec_joy, sk):
+				joy_binds[p_idx][suffix] = String(cfg.get_value(sec_joy, sk, ""))
+	_sync_keyboard_input_map()
+
+
+func _save_controls() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("devices", "p1_joy", joy_assignments[0])
+	cfg.set_value("devices", "p2_joy", joy_assignments[1])
+	for p_idx in [1, 2]:
+		var sec_kb := "p%d_kb" % p_idx
+		var sec_joy := "p%d_joy" % p_idx
+		for suffix in CONTROL_ACTIONS:
+			var sk := String(suffix)
+			cfg.set_value(sec_kb, sk, int((kb_binds[p_idx] as Dictionary).get(suffix, 0)))
+			cfg.set_value(sec_joy, sk, String((joy_binds[p_idx] as Dictionary).get(suffix, "")))
+	cfg.save(CONTROLS_SAVE_PATH)
 
 
 func is_warrior_unlocked(warrior: WarriorData) -> bool:

@@ -241,7 +241,7 @@ class TransitionOverlay extends CanvasLayer:
 		_vs_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_vs_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		HudElements.apply_aaa_style(_vs_label, HudElements.kinetic_display(), 110, 16, Vector2(5, 7))
-		HudElements.apply_metallic_sheen(_vs_label, Color(1.0, 0.99, 0.86), Color(1.0, 0.56, 0.16), Color(0.76, 0.12, 0.08), 2.8, 0.85, 0.06, 114.0)
+		_vs_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.58))
 		_vs_root.add_child(_vs_label)
 
 		# Lower-left P1 identity
@@ -251,7 +251,7 @@ class TransitionOverlay extends CanvasLayer:
 		_p1_name.offset_top = 566.0
 		_p1_name.offset_bottom = 626.0
 		HudElements.apply_aaa_style(_p1_name, HudElements.kinetic_display(), 46, 11, Vector2(3, 4))
-		HudElements.apply_metallic_sheen(_p1_name, Color(1.0, 0.99, 0.90), Color(1.0, 0.84, 0.34), Color(0.78, 0.44, 0.12), 1.8, 0.60, 0.0, 50.0)
+		_p1_name.add_theme_color_override("font_color", Color(0.98, 0.98, 0.96))
 		_vs_root.add_child(_p1_name)
 
 		_p1_origin = Label.new()
@@ -271,7 +271,7 @@ class TransitionOverlay extends CanvasLayer:
 		_p2_name.offset_bottom = 626.0
 		_p2_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		HudElements.apply_aaa_style(_p2_name, HudElements.kinetic_display(), 46, 11, Vector2(3, 4))
-		HudElements.apply_metallic_sheen(_p2_name, Color(1.0, 0.99, 0.90), Color(1.0, 0.84, 0.34), Color(0.78, 0.44, 0.12), 1.8, 0.60, 0.0, 50.0)
+		_p2_name.add_theme_color_override("font_color", Color(0.98, 0.98, 0.96))
 		_vs_root.add_child(_p2_name)
 
 		_p2_origin = Label.new()
@@ -343,12 +343,12 @@ class TransitionOverlay extends CanvasLayer:
 
 		if p1 != null:
 			_p1_bust.texture = p1.cutin_texture
-			_p1_name.text = p1.display_name.to_upper()
+			HudElements.fit_label_text(_p1_name, p1.display_name.to_upper(), 510.0, 46, 24)
 			_p1_origin.text = "%s   •   %s" % [p1.homeland.to_upper(), p1.special_name.to_upper()]
 			_vs_fx.p1_color = p1.accent_color
 		if opp != null:
 			_p2_bust.texture = opp.cutin_texture
-			_p2_name.text = opp.display_name.to_upper()
+			HudElements.fit_label_text(_p2_name, opp.display_name.to_upper(), 510.0, 46, 24)
 			_p2_origin.text = "%s   •   %s" % [opp.homeland.to_upper(), opp.special_name.to_upper()]
 			_vs_fx.p2_color = opp.accent_color
 

@@ -107,6 +107,19 @@ var _simo_ammo_labels: Array = []
 @onready var intro_title: Label = $Root/IntroCard/IntroTitle
 @onready var intro_name: Label = $Root/IntroCard/IntroName
 @onready var intro_origin: Label = $Root/IntroCard/IntroOrigin
+var _intro_p1_lbl: Label
+var _intro_vs_lbl: Label
+var _intro_p2_lbl: Label
+var _intro_p1_port: TextureRect
+var _intro_p2_port: TextureRect
+var _intro_p1_sub: Label
+var _intro_p2_sub: Label
+var _impact_fx: ImpactCalloutFX
+var _announcer_echo: Label
+var _announcer_img: TextureRect
+var _callout_tex_ready: Texture2D
+var _callout_tex_fight: Texture2D
+var _callout_tex_ko: Texture2D
 
 
 func _ready() -> void:
@@ -120,6 +133,83 @@ func _ready() -> void:
 	root.add_child(_hud_chrome)
 	root.move_child(_hud_chrome, 0)
 	intro_card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	intro_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	intro_card.offset_left = 0.0
+	intro_card.offset_top = 0.0
+	intro_card.offset_right = 1280.0
+	intro_card.offset_bottom = 720.0
+	intro_card.z_index = 25
+
+	# Subtle transparent lower-third vignette (NO bulky banner covering the fighters!)
+	var intro_chrome := IntroBannerChrome.new()
+	intro_chrome.name = "IntroBannerChrome"
+	intro_chrome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	intro_chrome.offset_right = 1280.0
+	intro_chrome.offset_bottom = 720.0
+	intro_chrome.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intro_card.add_child(intro_chrome)
+	intro_card.move_child(intro_chrome, 0)
+
+	# Cleanly aligned P1  VS  P2 lower-third typography directly over live arena
+	_intro_p1_lbl = Label.new()
+	_intro_p1_lbl.offset_left = 48.0
+	_intro_p1_lbl.offset_right = 576.0
+	_intro_p1_lbl.offset_top = 564.0
+	_intro_p1_lbl.offset_bottom = 626.0
+	_intro_p1_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_intro_p1_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	HudElements.apply_aaa_style(_intro_p1_lbl, HudElements.kinetic_display(), 44, 3, Vector2(2, 3))
+	_intro_p1_lbl.add_theme_color_override("font_color", Color(0.98, 0.98, 0.96))
+	intro_card.add_child(_intro_p1_lbl)
+
+	_intro_vs_lbl = Label.new()
+	_intro_vs_lbl.offset_left = 588.0
+	_intro_vs_lbl.offset_right = 692.0
+	_intro_vs_lbl.offset_top = 564.0
+	_intro_vs_lbl.offset_bottom = 626.0
+	_intro_vs_lbl.pivot_offset = Vector2(52.0, 31.0)
+	_intro_vs_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_intro_vs_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_intro_vs_lbl.text = "VS"
+	HudElements.apply_aaa_style(_intro_vs_lbl, HudElements.kinetic_display(), 36, 3, Vector2(2, 3))
+	_intro_vs_lbl.add_theme_color_override("font_color", Color(0.96, 0.78, 0.30))
+	intro_card.add_child(_intro_vs_lbl)
+
+	_intro_p2_lbl = Label.new()
+	_intro_p2_lbl.offset_left = 704.0
+	_intro_p2_lbl.offset_right = 1232.0
+	_intro_p2_lbl.offset_top = 564.0
+	_intro_p2_lbl.offset_bottom = 626.0
+	_intro_p2_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_intro_p2_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	HudElements.apply_aaa_style(_intro_p2_lbl, HudElements.kinetic_display(), 44, 3, Vector2(2, 3))
+	_intro_p2_lbl.add_theme_color_override("font_color", Color(0.98, 0.98, 0.96))
+	intro_card.add_child(_intro_p2_lbl)
+
+	_impact_fx = ImpactCalloutFX.new()
+	_impact_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_impact_fx.offset_right = 1280.0
+	_impact_fx.offset_bottom = 720.0
+	_impact_fx.visible = false
+	_impact_fx.z_index = 18
+	_impact_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_impact_fx)
+
+	_announcer_echo = Label.new()
+	_announcer_echo.offset_left = 0.0
+	_announcer_echo.offset_right = 1280.0
+	_announcer_echo.offset_top = 240.0
+	_announcer_echo.offset_bottom = 420.0
+	_announcer_echo.pivot_offset = Vector2(640.0, 90.0)
+	_announcer_echo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_announcer_echo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_announcer_echo.visible = false
+	_announcer_echo.z_index = 19
+	_announcer_echo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	HudElements.apply_aaa_style(_announcer_echo, HudElements.kinetic_display(), 110, 0, Vector2.ZERO)
+	root.add_child(_announcer_echo)
+	announcer.z_index = 20
+	sub_announcer.z_index = 20
 	_apply_aaa_battle_typography()
 	_build_callout_label()
 	for i in 2:
@@ -222,8 +312,8 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	_sync_chrome_state()
 	_set_portrait_medallion(0, p1)
 	_set_portrait_medallion(1, opponent)
-	(name_labels[0] as Label).text = p1.display_name.to_upper()
-	(name_labels[1] as Label).text = opponent.display_name.to_upper()
+	HudElements.fit_label_text(name_labels[0] as Label, p1.display_name.to_upper(), 256.0, 21, 13)
+	HudElements.fit_label_text(name_labels[1] as Label, opponent.display_name.to_upper(), 256.0, 21, 13)
 	info_label.text = GameState.match_label()
 	_ensure_training_and_tag_hud()
 	_ensure_simo_ammo_hud()
@@ -454,7 +544,7 @@ func on_tag_switched(side: int, incoming: WarriorData, team: Array, team_hp: Arr
 	_hp_mats[side].set_shader_parameter(&"fill_ratio", ratio)
 	_sync_health_trail_immediate(side, cur_hp)
 	_set_portrait_medallion(side, incoming)
-	(name_labels[side] as Label).text = incoming.display_name.to_upper()
+	HudElements.fit_label_text(name_labels[side] as Label, incoming.display_name.to_upper(), 256.0, 21, 13)
 	_refresh_home_turf(side, _stage_id_cached, incoming)
 	sync_tag_team(side, team, team_hp, active_idx, max_hp)
 	if show_callout:
@@ -494,15 +584,31 @@ func _show_intro(p1: WarriorData, opponent: WarriorData) -> void:
 		intro_title.text = GameState.stage_name(GameState.current_stage()).to_upper()
 		intro_name.text = "%s  VS  %s" % [p1.display_name.to_upper(), opponent.display_name.to_upper()]
 		intro_origin.text = ""
+	var ich := intro_card.get_node_or_null("IntroBannerChrome") as IntroBannerChrome
+	if ich != null:
+		ich.set_accents(p1.accent_color, opponent.accent_color)
+	intro_name.visible = false
+	intro_title.offset_left = 48.0
+	intro_title.offset_right = 1232.0
+	intro_title.offset_top = 538.0
+	intro_title.offset_bottom = 562.0
+	intro_origin.offset_left = 48.0
+	intro_origin.offset_right = 1232.0
+	intro_origin.offset_top = 628.0
+	intro_origin.offset_bottom = 652.0
+	_intro_p1_lbl.visible = true
+	_intro_vs_lbl.visible = true
+	_intro_p2_lbl.visible = true
+	HudElements.fit_label_text(_intro_p1_lbl, p1.display_name.to_upper(), 510.0, 44, 22)
+	HudElements.fit_label_text(_intro_p2_lbl, opponent.display_name.to_upper(), 510.0, 44, 22)
+	HudElements.fit_label_text(intro_title, intro_title.text, 1080.0, 14, 11)
+	HudElements.fit_label_text(intro_origin, intro_origin.text, 1080.0, 12, 10)
 	intro_card.visible = true
 	intro_card.modulate.a = 0.0
-	intro_card.scale = Vector2(1.06, 1.06)
-	intro_card.pivot_offset = Vector2(640.0, 72.0)
 	var tween := create_tween()
 	tween.tween_property(intro_card, "modulate:a", 1.0, 0.16)
-	tween.parallel().tween_property(intro_card, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	tween.tween_interval(Balance.INTRO_CARD_TIME - 0.42)
-	tween.tween_property(intro_card, "modulate:a", 0.0, 0.20)
+	tween.tween_interval(maxf(0.4, Balance.INTRO_CARD_TIME - 0.36))
+	tween.tween_property(intro_card, "modulate:a", 0.0, 0.18)
 	tween.tween_callback(intro_card.hide)
 	AudioManager.play_sfx(&"intro")
 
@@ -511,9 +617,11 @@ func _on_round_started(round_no: int) -> void:
 	_reset_timer_label()
 	for plate in _combo_plates:
 		(plate as Control).visible = false
-	_announce("ROUND %d" % round_no, "", 0.85, &"round")
-	await _wait(0.85)
-	_announce("FIGHT!", "", 0.75, &"fight")
+	_announce("ROUND %d" % round_no, "GET READY FOR THE NEXT BATTLE", 0.65, &"round")
+	await _wait(0.62)
+	_announce("READY", "", 0.44, &"ui_move")
+	await _wait(0.42)
+	_announce("FIGHT!", "", 0.72, &"fight")
 
 
 func _sync_chrome_state() -> void:
@@ -1085,40 +1193,53 @@ func _announce(text: String, sub_text: String, duration: float, sound: StringNam
 	var serial := _announce_serial
 	if _callout_label != null:
 		_callout_label.visible = false
-	var is_accent_crimson := (text == "FIGHT!" or text == "K.O." or text == "DOUBLE K.O.")
+	var is_accent_ember := (text == "FIGHT!" or text == "K.O." or text == "DOUBLE K.O.")
+	if _impact_fx != null:
+		_impact_fx.trigger(is_accent_ember, sub_text != "")
+
+	announcer.material = null
 	announcer.text = text
-	if _announcer_mat != null:
-		if is_accent_crimson:
-			_announcer_mat.set_shader_parameter(&"top_color", Color(1.0, 0.96, 0.72))
-			_announcer_mat.set_shader_parameter(&"mid_color", Color(1.0, 0.42, 0.18))
-			_announcer_mat.set_shader_parameter(&"bot_color", Color(0.72, 0.10, 0.08))
-		else:
-			_announcer_mat.set_shader_parameter(&"top_color", Color(1.0, 0.99, 0.86))
-			_announcer_mat.set_shader_parameter(&"mid_color", Color(1.0, 0.80, 0.26))
-			_announcer_mat.set_shader_parameter(&"bot_color", Color(0.80, 0.42, 0.10))
+	HudElements.apply_aaa_style(announcer, HudElements.kinetic_display(), 112 if is_accent_ember else 84, 4, Vector2(4, 6))
+	announcer.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34) if is_accent_ember else Color(0.98, 0.98, 0.96))
 	announcer.visible = true
 	announcer.modulate.a = 1.0
-	announcer.scale = Vector2(1.48, 0.82)
+	announcer.scale = Vector2(1.55, 0.78) if is_accent_ember else Vector2(1.25, 0.90)
 	var tween := create_tween()
-	tween.tween_property(announcer, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(announcer, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	if _announcer_echo != null:
+		_announcer_echo.text = text
+		_announcer_echo.add_theme_color_override("font_color", Color(0.96, 0.72, 0.24, 0.45))
+		_announcer_echo.visible = true
+		_announcer_echo.modulate.a = 0.55
+		_announcer_echo.scale = Vector2(1.04, 1.04)
+		tween.parallel().tween_property(_announcer_echo, "scale", Vector2(1.38, 1.24), 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		tween.parallel().tween_property(_announcer_echo, "modulate:a", 0.0, 0.20)
+
 	sub_announcer.text = sub_text
-	sub_announcer.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
+	HudElements.apply_aaa_style(sub_announcer, HudElements.studio_caps(), 15, 2, Vector2(1, 2))
+	sub_announcer.add_theme_color_override("font_color", Color(0.96, 0.94, 0.86))
 	sub_announcer.visible = sub_text != ""
 	sub_announcer.modulate.a = 1.0
-	AudioManager.play_round_end_sound(sound)  # &"ko" = Street Fighter / Tekken style K.O. hit + announcer shout
+	AudioManager.play_round_end_sound(sound)
 	await _wait(maxf(0.15, duration - 0.16))
 	if serial == _announce_serial:
 		var out_tw := create_tween()
-		out_tw.tween_property(announcer, "modulate:a", 0.0, 0.14)
+		out_tw.tween_property(announcer, "modulate:a", 0.0, 0.12)
+		if _impact_fx != null:
+			out_tw.parallel().tween_property(_impact_fx, "modulate:a", 0.0, 0.12)
 		if sub_announcer.visible:
-			out_tw.parallel().tween_property(sub_announcer, "modulate:a", 0.0, 0.14)
-		await _wait(0.16)
+			out_tw.parallel().tween_property(sub_announcer, "modulate:a", 0.0, 0.12)
+		await _wait(0.14)
 	if serial == _announce_serial:
 		announcer.visible = false
 		announcer.modulate.a = 1.0
 		sub_announcer.visible = false
 		sub_announcer.modulate.a = 1.0
-
+		if _announcer_echo != null:
+			_announcer_echo.visible = false
+		if _impact_fx != null:
+			_impact_fx.visible = false
+			_impact_fx.modulate.a = 1.0
 
 func _build_callout_label() -> void:
 	# Pure text-only top-center combat callout (COUNTER!, PARRY!, GUARD CRUSH!) — zero box/pill clutter!
@@ -1602,3 +1723,47 @@ func _wait(seconds: float) -> void:
 	timer.start(seconds)
 	await timer.timeout
 	timer.queue_free()
+
+
+class IntroBannerChrome extends Control:
+	var left_col := Color(0.32, 0.84, 1.0)
+	var right_col := Color(0.95, 0.56, 0.22)
+
+	func set_accents(p1_c: Color, p2_c: Color) -> void:
+		left_col = p1_c
+		right_col = p2_c
+		queue_redraw()
+
+	func _draw() -> void:
+		# Clean subtle lower-third dark gradient behind text only (ZERO bulky box/banner!)
+		var w := maxf(size.x, 1280.0)
+		draw_rect(Rect2(0.0, 532.0, w, 128.0), Color(0.02, 0.022, 0.03, 0.55))
+		draw_line(Vector2(220.0, 532.0), Vector2(w - 220.0, 532.0), Color(0.94, 0.76, 0.28, 0.55), 1.2)
+		draw_line(Vector2(220.0, 660.0), Vector2(w - 220.0, 660.0), Color(1.0, 1.0, 1.0, 0.16), 1.0)
+
+
+class ImpactCalloutFX extends Control:
+	var is_ember := false
+	var has_sub := false
+	var _progress := 0.0
+
+	func trigger(ember: bool, show_sub: bool) -> void:
+		is_ember = ember
+		has_sub = show_sub
+		_progress = 0.0
+		visible = true
+		modulate.a = 1.0
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if visible:
+			_progress = minf(1.0, _progress + delta * 7.5)
+			queue_redraw()
+
+	func _draw() -> void:
+		# Clean subtle horizontal flash rule behind pure arcade callout text (NO bulky banner!)
+		var w := maxf(size.x, 1280.0)
+		var cy := 330.0
+		var half_w := (w * 0.42) * ease(_progress, 0.25)
+		var col := Color(0.96, 0.76, 0.26, 0.75) if is_ember else Color(1.0, 1.0, 1.0, 0.45)
+		draw_line(Vector2(w * 0.5 - half_w, cy + 54.0), Vector2(w * 0.5 + half_w, cy + 54.0), col, 2.0)

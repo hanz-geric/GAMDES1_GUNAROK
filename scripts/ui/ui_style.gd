@@ -101,18 +101,35 @@ static func _style_aaa_button(button: Button, font_size: int = 20) -> void:
 	# matching the exact visual craft of arcade_button_pixel.png!
 	_ensure_button_textures()
 	button.add_theme_font_size_override("font_size", font_size)
-	button.add_theme_color_override("font_color", Color(0.95, 0.93, 0.88))
-	button.add_theme_color_override("font_hover_color", Color(1.0, 0.94, 0.66))
-	button.add_theme_color_override("font_focus_color", Color(1.0, 0.94, 0.66))
+	button.add_theme_font_override("font", HudElements.kinetic_name())
+	button.add_theme_color_override("font_color", Color(0.96, 0.97, 0.99))
+	button.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0))
+	button.add_theme_color_override("font_focus_color", Color(1.0, 1.0, 1.0))
 	button.add_theme_color_override("font_pressed_color", Color(0.98, 0.80, 0.34))
 	button.add_theme_color_override("font_disabled_color", Color(0.48, 0.48, 0.52))
 	button.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.05, 1.0))
 	button.add_theme_constant_override("outline_size", 5)
 
-	var normal := _make_ninepatch(_btn_tex_normal, 56, 56, 12, 12, 34, 34, 8, 8)
-	var hover := _make_ninepatch(_btn_tex_hover, 56, 56, 12, 12, 34, 34, 8, 8)
-	var pressed := _make_ninepatch(_btn_tex_pressed, 56, 56, 12, 12, 34, 34, 10, 6)
-	var disabled := _make_ninepatch(_btn_tex_disabled, 56, 56, 12, 12, 34, 34, 8, 8)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.07, 0.075, 0.10, 0.94)
+	normal.set_border_width_all(2)
+	normal.border_color = Color(0.58, 0.50, 0.34, 0.85)
+	normal.content_margin_left = 22.0; normal.content_margin_right = 22.0; normal.content_margin_top = 10.0; normal.content_margin_bottom = 10.0
+	var hover := StyleBoxFlat.new()
+	hover.bg_color = Color(0.14, 0.13, 0.12, 0.98)
+	hover.set_border_width_all(2)
+	hover.border_color = Color(0.96, 0.78, 0.30, 1.0)
+	hover.content_margin_left = 22.0; hover.content_margin_right = 22.0; hover.content_margin_top = 10.0; hover.content_margin_bottom = 10.0
+	var pressed := StyleBoxFlat.new()
+	pressed.bg_color = Color(0.20, 0.17, 0.12, 0.98)
+	pressed.set_border_width_all(2)
+	pressed.border_color = Color(1.0, 0.90, 0.48, 1.0)
+	pressed.content_margin_left = 22.0; pressed.content_margin_right = 22.0; pressed.content_margin_top = 12.0; pressed.content_margin_bottom = 8.0
+	var disabled := StyleBoxFlat.new()
+	disabled.bg_color = Color(0.05, 0.05, 0.07, 0.70)
+	disabled.set_border_width_all(1)
+	disabled.border_color = Color(0.30, 0.30, 0.35, 0.50)
+	disabled.content_margin_left = 22.0; disabled.content_margin_right = 22.0; disabled.content_margin_top = 10.0; disabled.content_margin_bottom = 10.0
 
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)

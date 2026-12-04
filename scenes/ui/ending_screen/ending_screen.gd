@@ -26,9 +26,14 @@ func _ready() -> void:
 	rail_l.offset_right = 460.0
 	rail_l.offset_bottom = 30.0
 	rail_l.text = "GUNAROK   //   CHAMPION ASCENSION"
-	rail_l.add_theme_font_size_override("font_size", 11)
-	rail_l.add_theme_color_override("font_color", Color(0.84, 0.70, 0.36, 0.78))
+	HudElements.apply_aaa_style(rail_l, HudElements.studio_caps(), 11, 3, Vector2(1, 1))
+	rail_l.add_theme_color_override("font_color", Color(0.86, 0.72, 0.38, 0.82))
 	add_child(rail_l)
+
+	HudElements.apply_aaa_style(title_label, HudElements.kinetic_display(), 38, 6, Vector2(3, 4))
+	HudElements.apply_aaa_style(line_label, HudElements.studio_caps(), 14, 3, Vector2(1, 1))
+	HudElements.apply_aaa_style(god_unlock_text, HudElements.kinetic_name(), 14, 4, Vector2(1, 2))
+	HudElements.apply_aaa_style(score_label, HudElements.kinetic_name(), 20, 4, Vector2(2, 2))
 
 	var champion: WarriorData = GameState.picks[0]
 	var defeated_god: WarriorData = GameState.last_result.get("defeated_god")

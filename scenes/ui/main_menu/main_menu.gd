@@ -26,6 +26,7 @@ const MODE_DESCS := [
 	"4 MYTHIC GODS BACK-TO-BACK  •  ANUBIS, SUSANOO, THOR, ZEUS",
 	"ONE CONTINUOUS LIFE  •  DEFEAT AS MANY CHALLENGERS AS YOU CAN",
 	"INFINITE HP & METER  •  CUSTOM DUMMY & COMBO LAB",
+	"REMAP P1 & P2 KEYBINDS, CONTROLLERS & FIGHTSTICKS",
 	"RETURN TO DESKTOP",
 ]
 
@@ -76,6 +77,7 @@ var _default_footer := ""
 @onready var god_rush_button: Button = $Buttons/GodRushButton
 @onready var survival_button: Button = $Buttons/SurvivalButton
 @onready var training_button: Button = $Buttons/TrainingButton
+@onready var controls_button: Button = $Buttons/ControlsButton
 @onready var quit_button: Button = $Buttons/QuitButton
 @onready var footer_lbl: Label = $Footer
 
@@ -88,7 +90,8 @@ func _ready() -> void:
 	_setup_tekken_menu_blades()
 	_play_intro_sweep()
 	GameState.dual_keyboard_changed.connect(_on_dual_keyboard_changed)
-	_on_dual_keyboard_changed(GameState.is_dual_keyboard_active())
+	GameState.controls_changed.connect(_refresh_footer_status)
+	_refresh_footer_status()
 	arcade_button.grab_focus.call_deferred()
 	_enable_sounds.call_deferred()
 
@@ -96,14 +99,23 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if GameState.dual_keyboard_changed.is_connected(_on_dual_keyboard_changed):
 		GameState.dual_keyboard_changed.disconnect(_on_dual_keyboard_changed)
+	if GameState.controls_changed.is_connected(_refresh_footer_status):
+		GameState.controls_changed.disconnect(_refresh_footer_status)
 
 
-func _on_dual_keyboard_changed(active: bool) -> void:
+func _on_dual_keyboard_changed(_active: bool) -> void:
+	_refresh_footer_status()
+
+
+func _refresh_footer_status() -> void:
+	var pads := Input.get_connected_joypads()
+	var pad_str := "   •   PADS: %d CONNECTED" % pads.size() if not pads.is_empty() else ""
+	var active := GameState.is_dual_keyboard_active()
 	if active:
 		footer_lbl.text = "DUAL KEYBOARD ACTIVE   •   BOTH P1 & P2: WASD + U I O P 0   •   Q/E TAG"
 		footer_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42, 0.96))
 	else:
-		footer_lbl.text = _default_footer
+		footer_lbl.text = _default_footer + pad_str
 		footer_lbl.add_theme_color_override("font_color", Color(0.76, 0.74, 0.70, 0.78))
 
 
@@ -163,28 +175,38 @@ func _setup_editorial_typography() -> void:
 	_desc_label.clip_text = true
 	_desc_label.text = MODE_DESCS[0]
 	HudElements.apply_aaa_style(_desc_label, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
-	_desc_label.add_theme_color_override("font_color", Color(0.95, 0.84, 0.52, 0.90))
+	_desc_label.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98, 0.90))
 	add_child(_desc_label)
 
-	# Whisper-clean bottom-right stage title watermark (pure text, zero box/progress bar!)
+	# Clean pure editorial stage title on bottom-right (zero box!)
+	var stage_kicker := Label.new()
+	stage_kicker.offset_left = 860.0
+	stage_kicker.offset_right = 1236.0
+	stage_kicker.offset_top = 630.0
+	stage_kicker.offset_bottom = 648.0
+	stage_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	stage_kicker.text = "STAGE PREVIEW  [LEFT / RIGHT]"
+	HudElements.apply_aaa_style(stage_kicker, HudElements.studio_caps(), 10, 2, Vector2(1, 1))
+	stage_kicker.add_theme_color_override("font_color", Color(0.86, 0.74, 0.44, 0.88))
+	add_child(stage_kicker)
+
 	_map_label = Label.new()
-	_map_label.offset_left = 880.0
+	_map_label.offset_left = 860.0
 	_map_label.offset_right = 1236.0
-	_map_label.offset_top = 672.0
-	_map_label.offset_bottom = 702.0
+	_map_label.offset_top = 648.0
+	_map_label.offset_bottom = 682.0
 	_map_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_map_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_map_label.text = STAGE_CYCLE[0]["name"]
-	HudElements.apply_aaa_style(_map_label, HudElements.studio_caps(), 13, 4, Vector2(1, 1))
-	_map_label.add_theme_color_override("font_color", Color(0.90, 0.86, 0.76, 0.72))
+	HudElements.apply_aaa_style(_map_label, HudElements.kinetic_name(), 22, 2, Vector2(2, 2))
+	_map_label.add_theme_color_override("font_color", Color(0.98, 0.96, 0.90, 0.96))
 	add_child(_map_label)
 
-
 func _setup_tekken_menu_blades() -> void:
-	_buttons = [arcade_button, versus_button, tag_button, god_rush_button, survival_button, training_button, quit_button]
+	_buttons = [arcade_button, versus_button, tag_button, god_rush_button, survival_button, training_button, controls_button, quit_button]
 	var titles: Array[String] = [
 		"ARCADE", "2-PLAYER VERSUS", "3V3 TAG BATTLE",
-		"GOD RUSH", "ENDLESS SURVIVAL", "TRAINING LAB", "QUIT",
+		"GOD RUSH", "ENDLESS SURVIVAL", "TRAINING LAB", "CONTROLS & PADS", "QUIT",
 	]
 	var empty_sb := StyleBoxEmpty.new()
 
@@ -192,7 +214,7 @@ func _setup_tekken_menu_blades() -> void:
 		var btn: Button = _buttons[i]
 		btn.text = ""
 		btn.flat = true
-		btn.custom_minimum_size = Vector2(430.0, 44.0)
+		btn.custom_minimum_size = Vector2(430.0, 40.0)
 		btn.clip_contents = false
 		btn.add_theme_stylebox_override("normal", empty_sb)
 		btn.add_theme_stylebox_override("hover", empty_sb)
@@ -214,6 +236,7 @@ func _setup_tekken_menu_blades() -> void:
 	god_rush_button.pressed.connect(_confirm_mode.bind(GameState.GOD_RUSH))
 	survival_button.pressed.connect(_confirm_mode.bind(GameState.SURVIVAL))
 	training_button.pressed.connect(_confirm_mode.bind(GameState.TRAINING))
+	controls_button.pressed.connect(_on_controls_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 
 
@@ -340,6 +363,23 @@ func _on_versus_pressed() -> void:
 	_confirm_mode(GameState.VERSUS)
 
 
+func _on_controls_pressed() -> void:
+	if _locked:
+		return
+	_locked = true
+	for b in _buttons:
+		b.disabled = true
+	AudioManager.play_sfx(&"ui_confirm")
+	var cm := ControlsMenu.new()
+	add_child(cm)
+	cm.closed.connect(func():
+		for b in _buttons:
+			b.disabled = false
+		_locked = false
+		controls_button.grab_focus.call_deferred()
+	)
+
+
 func _on_quit_pressed() -> void:
 	if _locked:
 		return
@@ -353,7 +393,6 @@ class MenuBlade extends Control:
 	var is_quit := false
 	var focused := false
 	var _flash := 0.0
-	var _time := 0.0
 	var _lbl: Label
 	var _slide_tw: Tween
 
@@ -365,15 +404,13 @@ class MenuBlade extends Control:
 	func _ready() -> void:
 		_lbl = Label.new()
 		_lbl.offset_left = 22.0
-		_lbl.offset_right = 404.0
+		_lbl.offset_right = 410.0
 		_lbl.offset_top = 0.0
-		_lbl.offset_bottom = 44.0
+		_lbl.offset_bottom = 42.0
 		_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_lbl.clip_text = true
-		_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_lbl.text = title_text
-		HudElements.apply_aaa_style(_lbl, HudElements.kinetic_display(), 21, 5, Vector2(2, 2))
-		_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.80))
+		HudElements.apply_aaa_style(_lbl, HudElements.kinetic_name(), 25, 2, Vector2(2, 3))
+		_lbl.add_theme_color_override("font_color", Color(0.84, 0.85, 0.88, 0.78))
 		add_child(_lbl)
 
 	func set_focused(is_on: bool) -> void:
@@ -381,57 +418,32 @@ class MenuBlade extends Control:
 		if _slide_tw != null:
 			_slide_tw.kill()
 		_slide_tw = create_tween()
-		_slide_tw.tween_property(self, "position:x", 18.0 if is_on else 0.0, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_slide_tw.tween_property(self, "position:x", 14.0 if is_on else 0.0, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_lbl.material = null
 		if is_on:
-			_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82))
-			HudElements.apply_metallic_sheen(_lbl, Color(1.0, 0.99, 0.88), Color(1.0, 0.82, 0.30), Color(0.82, 0.44, 0.12), 1.8, 0.56, 0.0, 32.0)
+			_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.78) if is_quit else Color(1.0, 0.94, 0.72))
 		else:
-			_lbl.material = null
-			_lbl.add_theme_color_override("font_color", Color(0.76, 0.74, 0.72, 0.86))
+			_lbl.add_theme_color_override("font_color", Color(0.82, 0.84, 0.88, 0.74))
 		queue_redraw()
 
 	func trigger_confirm_flash() -> void:
 		_flash = 1.0
 
 	func _process(delta: float) -> void:
-		_time += delta
 		if _flash > 0.0:
 			_flash = maxf(0.0, _flash - delta * 5.0)
 			queue_redraw()
-		elif focused:
-			queue_redraw()
 
 	func _draw() -> void:
-		var w := size.x
+		if not focused:
+			return
+		var w := 360.0
 		var h := size.y
-		var slant := 18.0
-		var poly := PackedVector2Array([
-			Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w - slant, h), Vector2(0.0, h),
-		])
-		if focused:
-			var accent := Color(0.86, 0.24, 0.18) if is_quit else Color(0.96, 0.74, 0.22)
-			var bg_l := Color(0.11, 0.085, 0.075, 0.92).lerp(Color(1.0, 0.95, 0.80, 0.95), _flash * 0.75)
-			var bg_r := Color(0.04, 0.04, 0.06, 0.42)
-			draw_polygon(poly, PackedColorArray([bg_l, bg_r, bg_r, bg_l]))
-			# Razor-sharp slanted left accent blade
-			var bar := PackedVector2Array([
-				Vector2(0.0, 0.0), Vector2(7.0, 0.0), Vector2(5.0, h), Vector2(0.0, h),
-			])
-			draw_colored_polygon(bar, accent.lerp(Color.WHITE, _flash * 0.8))
-			# Subtle traveling light sweep along top hairline only
-			var sweep := fmod(_time * 0.75, 1.5) - 0.25
-			var x1 := clampf(sweep - 0.18, 0.0, 1.0) * w
-			var x2 := clampf(sweep + 0.18, 0.0, 1.0) * w
-			draw_line(Vector2(0.0, 1.0), Vector2(w, 1.0), Color(accent.r, accent.g, accent.b, 0.55), 1.6)
-			if x2 > x1:
-				draw_line(Vector2(x1, 1.0), Vector2(x2, 1.0), Color(1.0, 0.98, 0.88, 0.90), 2.0)
-			draw_line(Vector2(0.0, h - 1.0), Vector2(w - slant, h - 1.0), Color(accent.r, accent.g, accent.b, 0.26), 1.2)
-		else:
-			draw_polygon(poly, PackedColorArray([
-				Color(0.03, 0.03, 0.045, 0.62), Color(0.03, 0.03, 0.045, 0.10),
-				Color(0.03, 0.03, 0.045, 0.10), Color(0.03, 0.03, 0.045, 0.62),
-			]))
-			draw_line(Vector2(0.0, 0.0), Vector2(0.0, h), Color(0.55, 0.48, 0.36, 0.42), 2.5)
+		var accent := Color(0.92, 0.34, 0.24, 1.0) if is_quit else Color(0.94, 0.76, 0.28, 1.0)
+		# Clean flat subtle dark-iron backing + sharp vertical accent marker + crisp bottom rule
+		draw_rect(Rect2(0.0, 2.0, w, h - 4.0), Color(0.05, 0.055, 0.075, 0.84).lerp(Color(1.0, 0.95, 0.80, 0.85), _flash * 0.6))
+		draw_rect(Rect2(0.0, 2.0, 4.0, h - 4.0), accent)
+		draw_line(Vector2(0.0, h - 2.0), Vector2(w, h - 2.0), Color(accent.r, accent.g, accent.b, 0.65), 1.5)
 
 
 class EditorialScrim extends Control:

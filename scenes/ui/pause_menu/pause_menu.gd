@@ -356,22 +356,18 @@ func _build_main_pause_view() -> void:
 	_main_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(_main_view)
 
-	# Clean Tekken 8 left editorial rail (leaves paused arena breathing cleanly on the right!)
-	var rail := ColorRect.new()
-	rail.offset_left = 0.0
-	rail.offset_right = 540.0
-	rail.offset_top = 0.0
-	rail.offset_bottom = 720.0
-	rail.color = Color(0.025, 0.026, 0.040, 0.92)
+	# Slanted Tekken 8 left editorial rail with double burnished-gold slash boundary
+	var rail := Control.new()
+	rail.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rail.draw.connect(func():
+		var h := maxf(rail.size.y, 720.0)
+		var poly := PackedVector2Array([Vector2(0.0, 0.0), Vector2(520.0, 0.0), Vector2(520.0, h), Vector2(0.0, h)])
+		rail.draw_colored_polygon(poly, Color(0.024, 0.027, 0.044, 0.94))
+		rail.draw_line(Vector2(520.0, 0.0), Vector2(520.0, h), Color(0.92, 0.72, 0.24, 0.88), 2.5, true)
+		rail.draw_line(Vector2(524.0, 0.0), Vector2(524.0, h), Color(1.0, 1.0, 1.0, 0.20), 1.4, true)
+	)
 	_main_view.add_child(rail)
-
-	var edge := ColorRect.new()
-	edge.offset_left = 540.0
-	edge.offset_right = 543.0
-	edge.offset_top = 0.0
-	edge.offset_bottom = 720.0
-	edge.color = Color(0.92, 0.72, 0.26, 0.72)
-	_main_view.add_child(edge)
 
 	var title := Label.new()
 	title.offset_left = 52.0
@@ -380,7 +376,7 @@ func _build_main_pause_view() -> void:
 	title.offset_bottom = 138.0
 	title.text = "PAUSED"
 	HudElements.apply_aaa_style(title, HudElements.kinetic_display(), 54, 11, Vector2(3, 4))
-	HudElements.apply_metallic_sheen(title, Color(1.0, 0.99, 0.88), Color(1.0, 0.80, 0.26), Color(0.80, 0.42, 0.10), 1.6, 0.62, 0.0, 58.0)
+	title.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
 	_main_view.add_child(title)
 
 	# Live face-off strip (P1 vs Opponent portraits + stage)
@@ -423,22 +419,23 @@ func _build_main_pause_view() -> void:
 	var items := [
 		["RESUME FIGHT", "RETURN TO THE BATTLEFIELD", false],
 		["COMMAND LIST", "MOVE LIST FOR BOTH FIGHTERS", false],
+		["CONTROLS", "KEYBINDS & CONTROLLER SETUP", false],
 		["RESTART MATCH", "RESET ROUNDS & METER", false],
 		["MAIN MENU", "LEAVE MATCH & RETURN TO TITLE", true],
 	]
-	var y := 268.0
+	var y := 248.0
 	for i in items.size():
 		var item: Array = items[i]
 		var blade := PauseBlade.new(String(item[0]), String(item[1]), bool(item[2]))
 		blade.offset_left = 52.0
 		blade.offset_right = 490.0
 		blade.offset_top = y
-		blade.offset_bottom = y + 66.0
+		blade.offset_bottom = y + 60.0
 		blade.gui_input.connect(_on_blade_gui_input.bind(i))
 		blade.mouse_entered.connect(_set_main_cursor.bind(i, true))
 		_main_view.add_child(blade)
 		_main_blades.append(blade)
-		y += 80.0
+		y += 70.0
 
 	var hint := Label.new()
 	hint.offset_left = 52.0
@@ -768,6 +765,16 @@ func close() -> void:
 	visible = false
 
 
+func _open_controls_menu() -> void:
+	AudioManager.play_sfx(&"ui_confirm")
+	_main_view.visible = false
+	var cm := ControlsMenu.new()
+	root.add_child(cm)
+	cm.closed.connect(func():
+		_main_view.visible = true
+	)
+
+
 func _open_command_list() -> void:
 	_in_movelist = true
 	_active_tab = 0
@@ -818,12 +825,13 @@ func _populate_command_list() -> void:
 	_cl_passive_name.text = "PASSIVE  •  %s" % String(passive["name"])
 	_cl_passive_desc.text = String(passive["desc"])
 
-	# Button symbols tailored to P1 (WASD + U/I/O/P/0) or P2 Versus (Arrows + K/L/;/'/ENT)
-	var k_l := "K" if use_p2_keys else "U"
-	var k_h := "L" if use_p2_keys else "I"
-	var k_s := ";" if use_p2_keys else "O"
-	var k_b := "'" if use_p2_keys else "P"
-	var k_u := "ENTER" if use_p2_keys else "P"
+	# Dynamic button symbols pulled from user's live remapped GameState bindings
+	var p_num := 2 if use_p2_keys else 1
+	var k_l := GameState.get_action_key_label(p_num, &"light")
+	var k_h := GameState.get_action_key_label(p_num, &"heavy")
+	var k_s := GameState.get_action_key_label(p_num, &"seize")
+	var k_b := GameState.get_action_key_label(p_num, &"ultimate")
+	var k_u := GameState.get_action_key_label(p_num, &"ultimate")
 
 	# Build categorized Tekken 8 Move List for THIS champion!
 	_move_entries.clear()
@@ -909,7 +917,7 @@ func _populate_command_list() -> void:
 	_move_entries.append({"name": "GUARD / JUST-GUARD PARRY", "keys": ["←"], "badge": "DEF", "desc": "Hold Back (or Down-Back for lows) to block. Tap Back right before impact (7f window) for a Just-Guard Perfect Parry!"})
 	_move_entries.append({"name": "RUSH CANCEL / DASH", "keys": ["→", "→"], "badge": "EVADE", "desc": "Double-tap to Dash. Double-tap Forward on hit (25% Meter) for a Drive-Rush combo extension!"})
 	if GameState.is_tag_team():
-		var k_tag := "\\" if use_p2_keys else "Q"
+		var k_tag := GameState.get_action_key_label(p_num, &"tag")
 		_move_entries.append({"name": "TAG TEAM SWITCH", "keys": [k_tag], "badge": "EVADE", "desc": "Tekken Tag switch! Calls in your next alive teammate mid-match while preserving each warrior's exact HP!"})
 
 	# Rebuild UI rows cleanly
@@ -964,9 +972,9 @@ func _set_main_cursor(idx: int, play_sfx: bool = true) -> void:
 
 
 func _refresh_training_blade() -> void:
-	if _main_blades.size() < 3:
+	if _main_blades.size() < 4:
 		return
-	var b := _main_blades[2]
+	var b := _main_blades[3]
 	if GameState.is_training():
 		var names := ["STAND", "BLOCK ALL", "AUTO JUMP", "CPU FIGHT"]
 		var d_name: String = names[clampi(GameState.training_dummy_mode, 0, names.size() - 1)]
@@ -982,6 +990,8 @@ func _activate_main_item(idx: int) -> void:
 		1:
 			_open_command_list()
 		2:
+			_open_controls_menu()
+		3:
 			if GameState.is_training():
 				GameState.training_dummy_mode = (GameState.training_dummy_mode + 1) % 4
 				AudioManager.play_sfx(&"ui_confirm")
@@ -991,7 +1001,7 @@ func _activate_main_item(idx: int) -> void:
 					hud_node.call(&"refresh_training_banner")
 			else:
 				_on_restart_pressed()
-		3:
+		4:
 			_on_menu_pressed()
 
 
@@ -1113,8 +1123,8 @@ class PauseBlade extends Control:
 		_title_lbl = Label.new()
 		_title_lbl.offset_left = 20.0
 		_title_lbl.offset_right = 408.0
-		_title_lbl.offset_top = 7.0
-		_title_lbl.offset_bottom = 41.0
+		_title_lbl.offset_top = 5.0
+		_title_lbl.offset_bottom = 36.0
 		_title_lbl.clip_text = true
 		_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_title_lbl.text = title_text
@@ -1125,8 +1135,8 @@ class PauseBlade extends Control:
 		_sub_lbl = Label.new()
 		_sub_lbl.offset_left = 22.0
 		_sub_lbl.offset_right = 406.0
-		_sub_lbl.offset_top = 42.0
-		_sub_lbl.offset_bottom = 60.0
+		_sub_lbl.offset_top = 36.0
+		_sub_lbl.offset_bottom = 55.0
 		_sub_lbl.clip_text = true
 		_sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_sub_lbl.text = sub_text
@@ -1151,14 +1161,13 @@ class PauseBlade extends Control:
 		_slide_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		_slide_tw.tween_property(self, "offset_left", 68.0 if is_on else 52.0, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		_slide_tw.parallel().tween_property(self, "offset_right", 506.0 if is_on else 490.0, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_title_lbl.material = null
 		if is_on:
-			_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82))
-			HudElements.apply_metallic_sheen(_title_lbl, Color(1.0, 0.99, 0.88), Color(1.0, 0.82, 0.30), Color(0.82, 0.44, 0.12), 1.8, 0.55, 0.0, 28.0)
-			_sub_lbl.add_theme_color_override("font_color", Color(0.95, 0.84, 0.50))
+			_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.82) if is_danger else Color(1.0, 0.98, 0.92))
+			_sub_lbl.add_theme_color_override("font_color", Color(0.92, 0.62, 0.56) if is_danger else Color(0.94, 0.78, 0.36))
 		else:
-			_title_lbl.material = null
-			_title_lbl.add_theme_color_override("font_color", Color(0.76, 0.75, 0.74))
-			_sub_lbl.add_theme_color_override("font_color", Color(0.56, 0.55, 0.56))
+			_title_lbl.add_theme_color_override("font_color", Color(0.84, 0.86, 0.90))
+			_sub_lbl.add_theme_color_override("font_color", Color(0.56, 0.58, 0.64))
 		queue_redraw()
 
 	func _process(delta: float) -> void:
@@ -1167,24 +1176,15 @@ class PauseBlade extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
+		if not focused:
+			return
 		var w := size.x
 		var h := size.y
-		var slant := 16.0
+		var slant := 0.0
 		var poly := PackedVector2Array([Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w - slant, h), Vector2(0.0, h)])
-		if focused:
-			var accent := Color(0.88, 0.24, 0.18) if is_danger else Color(0.96, 0.76, 0.24)
-			draw_polygon(poly, PackedColorArray([
-				Color(0.11, 0.095, 0.085, 0.94), Color(0.05, 0.05, 0.07, 0.45),
-				Color(0.05, 0.05, 0.07, 0.45), Color(0.11, 0.095, 0.085, 0.94),
-			]))
-			draw_colored_polygon(PackedVector2Array([Vector2(0.0, 0.0), Vector2(6.0, 0.0), Vector2(4.0, h), Vector2(0.0, h)]), accent)
-			draw_line(Vector2(0.0, 1.0), Vector2(w, 1.0), Color(accent.r, accent.g, accent.b, 0.55), 1.4)
-		else:
-			draw_polygon(poly, PackedColorArray([
-				Color(0.045, 0.046, 0.065, 0.62), Color(0.035, 0.036, 0.050, 0.16),
-				Color(0.035, 0.036, 0.050, 0.16), Color(0.045, 0.046, 0.065, 0.62),
-			]))
-			draw_line(Vector2(0.0, 0.0), Vector2(0.0, h), Color(0.45, 0.40, 0.34, 0.45), 2.0)
+		draw_colored_polygon(poly, Color(0.22, 0.09, 0.09, 0.96) if is_danger else Color(0.13, 0.12, 0.15, 0.95))
+		var notch := Color(0.92, 0.32, 0.22, 1.0) if is_danger else Color(0.96, 0.76, 0.26, 1.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(0.0, 0.0), Vector2(6.0, 0.0), Vector2(4.0, h), Vector2(0.0, h)]), notch)
 
 
 class MoveRow extends Control:

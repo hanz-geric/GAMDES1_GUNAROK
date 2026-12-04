@@ -117,8 +117,23 @@ func _ready() -> void:
 	rank_panel.move_child(_grade_crest, 0)
 
 	# Bespoke chamfered forged-steel & metallic-gold editorial plates (matching arcade_button_pixel.png!)
-	quote_box.add_theme_stylebox_override("panel", UiStyle.make_plate_stylebox(Color(0.88, 0.66, 0.24), 0.92, 22.0, 12.0))
-	next_rival_panel.add_theme_stylebox_override("panel", UiStyle.make_plate_stylebox(Color(0.76, 0.58, 0.26), 0.94, 16.0, 8.0))
+	var q_sb := StyleBoxFlat.new()
+	q_sb.bg_color = Color(0.06, 0.065, 0.09, 0.52)
+	q_sb.border_width_left = 3
+	q_sb.border_color = Color(0.92, 0.74, 0.28, 0.92)
+	q_sb.content_margin_left = 18.0
+	q_sb.content_margin_right = 14.0
+	q_sb.content_margin_top = 10.0
+	q_sb.content_margin_bottom = 10.0
+	quote_box.add_theme_stylebox_override("panel", q_sb)
+	var nr_sb := StyleBoxFlat.new()
+	nr_sb.bg_color = Color(0.05, 0.055, 0.075, 0.72)
+	nr_sb.border_width_top = 1
+	nr_sb.border_width_bottom = 1
+	nr_sb.border_color = Color(0.92, 0.74, 0.28, 0.42)
+	nr_sb.content_margin_left = 14.0
+	nr_sb.content_margin_right = 14.0
+	next_rival_panel.add_theme_stylebox_override("panel", nr_sb)
 
 	# Subtle AAA cinema rail watermark on the top letterbox bar
 	var rail_l := Label.new()
@@ -127,9 +142,19 @@ func _ready() -> void:
 	rail_l.offset_right = 420.0
 	rail_l.offset_bottom = 30.0
 	rail_l.text = "GUNAROK   //   BATTLE RECORD"
-	rail_l.add_theme_font_size_override("font_size", 11)
-	rail_l.add_theme_color_override("font_color", Color(0.72, 0.62, 0.42, 0.72))
+	HudElements.apply_aaa_style(rail_l, HudElements.studio_caps(), 11, 3, Vector2(1, 1))
+	rail_l.add_theme_color_override("font_color", Color(0.78, 0.68, 0.46, 0.80))
 	add_child(rail_l)
+
+	HudElements.apply_aaa_style(mode_tag, HudElements.studio_caps(), 12, 3, Vector2(1, 1))
+	HudElements.apply_aaa_style(title_label, HudElements.kinetic_display(), 44, 7, Vector2(3, 4))
+	HudElements.apply_aaa_style(rank_badge, HudElements.kinetic_display(), 38, 6, Vector2(2, 2))
+	HudElements.apply_aaa_style(hero_name, HudElements.kinetic_name(), 26, 5, Vector2(2, 2))
+	HudElements.apply_aaa_style(hero_origin, HudElements.studio_caps(), 12, 3, Vector2(1, 1))
+	HudElements.apply_aaa_style(hero_quote, HudElements.studio_caps(), 13, 3, Vector2(1, 1))
+	HudElements.apply_aaa_style(subtitle_label, HudElements.kinetic_name(), 16, 4, Vector2(1, 2))
+	HudElements.apply_aaa_style(detail_label, HudElements.studio_caps(), 12, 3, Vector2(1, 1))
+	HudElements.apply_aaa_style(next_info, HudElements.studio_caps(), 12, 3, Vector2(1, 1))
 
 	for button: Button in [primary_button, secondary_button]:
 		UiStyle.style_button(button, 18)

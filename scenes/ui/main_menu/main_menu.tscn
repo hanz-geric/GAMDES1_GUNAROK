@@ -51,10 +51,10 @@ vertical_alignment = 1
 [node name="Buttons" type="VBoxContainer" parent="." unique_id=71133764]
 layout_mode = 0
 offset_left = 68.0
-offset_top = 272.0
+offset_top = 264.0
 offset_right = 498.0
-offset_bottom = 626.0
-theme_override_constants/separation = 7
+offset_bottom = 656.0
+theme_override_constants/separation = 5
 
 [node name="ArcadeButton" type="Button" parent="Buttons" unique_id=1076627905]
 custom_minimum_size = Vector2(430, 44)
@@ -85,6 +85,11 @@ text = "ENDLESS SURVIVAL"
 custom_minimum_size = Vector2(430, 44)
 layout_mode = 2
 text = "TRAINING LAB"
+
+[node name="ControlsButton" type="Button" parent="Buttons"]
+custom_minimum_size = Vector2(430, 42)
+layout_mode = 2
+text = "CONTROLS & PADS"
 
 [node name="QuitButton" type="Button" parent="Buttons" unique_id=243314441]
 custom_minimum_size = Vector2(430, 44)

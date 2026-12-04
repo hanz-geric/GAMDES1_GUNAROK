@@ -38,17 +38,38 @@ void fragment() {
 }
 """
 
-static var _base_font: Font
+static var _font_display_res: Font
+static var _font_name_res: Font
+static var _font_caps_res: Font
 static var _text_shader: Shader
 static var _display_font: FontVariation
 static var _name_font: FontVariation
 static var _caps_font: FontVariation
 
 
-static func _get_base_font() -> Font:
-	if _base_font == null:
-		_base_font = load("res://assets/fonts/DejaVuSansCondensed-Bold.ttf") as Font
-	return _base_font
+static func _load_font_or_fallback(path: String) -> Font:
+	var f := load(path) as Font
+	if f == null:
+		f = load("res://assets/fonts/DejaVuSansCondensed-Bold.ttf") as Font
+	return f
+
+
+static func _get_display_font() -> Font:
+	if _font_display_res == null:
+		_font_display_res = _load_font_or_fallback("res://assets/fonts/NimbusSansNarrow-BoldOblique.otf")
+	return _font_display_res
+
+
+static func _get_name_font() -> Font:
+	if _font_name_res == null:
+		_font_name_res = _load_font_or_fallback("res://assets/fonts/NimbusSansNarrow-Bold.otf")
+	return _font_name_res
+
+
+static func _get_caps_font() -> Font:
+	if _font_caps_res == null:
+		_font_caps_res = _load_font_or_fallback("res://assets/fonts/URWGothic-Demi.otf")
+	return _font_caps_res
 
 
 static func _get_text_shader() -> Shader:
@@ -61,19 +82,15 @@ static func _get_text_shader() -> Shader:
 static func kinetic_display() -> FontVariation:
 	if _display_font == null:
 		_display_font = FontVariation.new()
-		_display_font.base_font = _get_base_font()
-		_display_font.variation_embolden = 0.24
-		_display_font.variation_transform = Transform2D(Vector2(1.0, 0.0), Vector2(-0.16, 1.0), Vector2.ZERO)
-		_display_font.spacing_glyph = 2
+		_display_font.base_font = _get_display_font()
+		_display_font.spacing_glyph = 1
 	return _display_font
 
 
 static func kinetic_name() -> FontVariation:
 	if _name_font == null:
 		_name_font = FontVariation.new()
-		_name_font.base_font = _get_base_font()
-		_name_font.variation_embolden = 0.14
-		_name_font.variation_transform = Transform2D(Vector2(1.0, 0.0), Vector2(-0.11, 1.0), Vector2.ZERO)
+		_name_font.base_font = _get_name_font()
 		_name_font.spacing_glyph = 1
 	return _name_font
 
@@ -81,8 +98,7 @@ static func kinetic_name() -> FontVariation:
 static func studio_caps() -> FontVariation:
 	if _caps_font == null:
 		_caps_font = FontVariation.new()
-		_caps_font.base_font = _get_base_font()
-		_caps_font.variation_embolden = 0.08
+		_caps_font.base_font = _get_caps_font()
 		_caps_font.spacing_glyph = 1
 	return _caps_font
 
@@ -91,17 +107,19 @@ static func apply_aaa_style(
 	label: Label,
 	font_var: FontVariation,
 	size_px: int,
-	outline_px: int = 8,
-	shadow_off: Vector2 = Vector2(3.0, 4.0)
+	outline_px: int = 4,
+	shadow_off: Vector2 = Vector2(2.0, 3.0)
 ) -> void:
+	# Crisp Tekken 8 editorial typography: razor 2-3px ink keyline + hard shadow, zero bubbly outlines
+	var clean_outline := mini(outline_px, maxi(1, int(round(float(size_px) * 0.07))))
 	label.add_theme_font_override("font", font_var)
 	label.add_theme_font_size_override("font_size", size_px)
-	label.add_theme_color_override("font_outline_color", Color(0.025, 0.02, 0.04, 1.0))
-	label.add_theme_constant_override("outline_size", outline_px)
-	label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.78))
-	label.add_theme_constant_override("shadow_offset_x", int(shadow_off.x))
-	label.add_theme_constant_override("shadow_offset_y", int(shadow_off.y))
-	label.add_theme_constant_override("shadow_outline_size", maxi(2, outline_px / 2))
+	label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.96))
+	label.add_theme_constant_override("outline_size", clean_outline)
+	label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	label.add_theme_constant_override("shadow_offset_x", clampi(int(shadow_off.x), -3, 3))
+	label.add_theme_constant_override("shadow_offset_y", clampi(int(shadow_off.y), -3, 4))
+	label.add_theme_constant_override("shadow_outline_size", 1)
 
 
 ## Shrinks a label's font (from base_size down to min_size) until `text` fits max_width, so long names such as
@@ -129,9 +147,10 @@ static func apply_metallic_sheen(
 ) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = _get_text_shader()
-	mat.set_shader_parameter(&"top_color", top_col)
-	mat.set_shader_parameter(&"mid_color", mid_col)
-	mat.set_shader_parameter(&"bot_color", bot_col)
+	var is_red := (mid_col.r > 0.85 and mid_col.g < 0.55)
+	mat.set_shader_parameter(&"top_color", Color(1.0, 0.98, 0.98) if is_red else Color(0.99, 0.99, 1.0))
+	mat.set_shader_parameter(&"mid_color", Color(0.94, 0.16, 0.28) if is_red else Color(0.92, 0.94, 0.98))
+	mat.set_shader_parameter(&"bot_color", Color(0.68, 0.06, 0.14) if is_red else Color(0.74, 0.78, 0.86))
 	mat.set_shader_parameter(&"sheen_speed", speed)
 	mat.set_shader_parameter(&"sheen_strength", strength)
 	mat.set_shader_parameter(&"pulse_amount", pulse)
