@@ -2320,7 +2320,7 @@ func _start_attack(attack: StringName) -> void:
 	_dash_carry_vx = 0.0
 	var kit: Dictionary = Balance.CHAMPION_KITS.get(data.id, {})
 	var is_heavy_grappler_cmd := (data != null and data.id in _HEAVY_GRAPPLERS and attack in [&"grab_ground", &"grab_forward", &"grab_low", &"grab_back"])
-	var is_part3a_armor_skill := (data != null and attack == &"skill_forward" and data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"poseidon"])
+	var is_part3a_armor_skill := (data != null and attack == &"skill_forward" and data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"poseidon", &"thor"])
 	armor_active = ((attack == &"forward_heavy" or attack == &"skill_forward") and bool(kit.get("forward_heavy_armor", false))) or is_part3a_armor_skill or is_heavy_grappler_cmd or (attack == &"grab_forward" and data != null and data.id in Balance.TRUE_GRAPPLERS)
 	hans_armor_hits = (2 if (data != null and data.id == &"dev_hans" and is_heavy_grappler_cmd and hans_pump_stacks >= 3) else (1 if armor_active else 0))
 	_counter_stance_frames = 0
@@ -2392,9 +2392,8 @@ func _start_attack(attack: StringName) -> void:
 		elif data.id == &"poseidon":
 			evade_invuln_frames = maxi(evade_invuln_frames, 10)
 			sim_vel.x = -float(facing) * 380.0
-	if data != null and data.id in [&"crazy_horse", &"jack_the_ripper"] and attack == &"skill_forward":
-		# Cross-Up Dash / Shadow-Blink: brief phase-through invuln during startup!
-		evade_invuln_frames = maxi(evade_invuln_frames, 10)
+	if data != null and data.id in [&"crazy_horse", &"jack_the_ripper", &"zeus"] and attack == &"skill_forward":
+		evade_invuln_frames = maxi(evade_invuln_frames, 10 if data.id != &"zeus" else 8)
 	# Simo Sniper Evasions: Frost Decoy Roll (F+H) & Arctic Backflip (Back+H) gain extra evade frames & crisp space!
 	if data.id == &"simo_hayha" and attack == &"feint_step":
 		evade_invuln_frames = maxi(evade_invuln_frames, 14)
@@ -2874,11 +2873,11 @@ func _process_attack(bits: int, pressed: int) -> void:
 					lunge = 0.0
 				elif attack_name == &"skill_forward":
 					lunge = 360.0
-			if data != null and data.id in [&"leonidas", &"julius_caesar", &"ragnar", &"musashi", &"lapu_lapu", &"crazy_horse", &"nai_khanom_tom", &"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon"]:
+			if data != null and data.id in [&"leonidas", &"julius_caesar", &"ragnar", &"musashi", &"lapu_lapu", &"crazy_horse", &"nai_khanom_tom", &"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon", &"zeus", &"thor", &"susanoo", &"anubis"]:
 				if attack_name == &"skill_ground":
 					lunge = 35.0 # Crisp grounded signature skill (clearly distinct from D+U+I forward rush!)
 				elif attack_name == &"skill_forward":
-					lunge = 820.0 if data.id in [&"musashi", &"crazy_horse", &"jack_the_ripper"] else (690.0 if data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"lapu_lapu", &"genghis_khan", &"joan_of_arc", &"poseidon"] else 660.0)
+					lunge = 800.0 if data.id in [&"musashi", &"crazy_horse", &"jack_the_ripper", &"zeus"] else (690.0 if data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"lapu_lapu", &"genghis_khan", &"joan_of_arc", &"poseidon", &"thor", &"susanoo"] else 660.0)
 			elif attack_name == &"skill_back" and kit.has("skill_back_lunge"):
 				lunge = float(kit["skill_back_lunge"])
 			elif attack_name == &"skill_low" and kit.has("skill_low_lunge"):
@@ -3371,19 +3370,19 @@ func _reduce_skill_cooldowns(frames: int) -> void:
 func _is_part3a_guard_crush(atk: Fighter, move: StringName) -> bool:
 	if atk == null or atk.data == null:
 		return false
-	return (atk.data.id in [&"julius_caesar", &"sun_tzu", &"poseidon"] and move == &"skill_forward") or (atk.data.id == &"ragnar" and move == &"skill_ground")
+	return (atk.data.id in [&"julius_caesar", &"sun_tzu", &"poseidon", &"thor", &"anubis"] and move == &"skill_forward") or (atk.data.id == &"ragnar" and move == &"skill_ground")
 
 
 func _is_part3a_wall_bounce(atk: Fighter, move: StringName) -> bool:
 	if atk == null or atk.data == null:
 		return false
-	return move == &"skill_forward" and atk.data.id in [&"leonidas", &"musashi", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc"]
+	return move == &"skill_forward" and atk.data.id in [&"leonidas", &"musashi", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"zeus", &"susanoo"]
 
 
 func _is_part3a_ground_bounce(atk: Fighter, move: StringName) -> bool:
 	if atk == null or atk.data == null:
 		return false
-	return move == &"skill_air" and atk.data.id in [&"julius_caesar", &"ragnar", &"crazy_horse", &"sun_tzu", &"joan_of_arc", &"poseidon"]
+	return move == &"skill_air" and atk.data.id in [&"julius_caesar", &"ragnar", &"crazy_horse", &"sun_tzu", &"joan_of_arc", &"poseidon", &"zeus", &"thor", &"susanoo"]
 
 
 func can_reflect_projectile() -> bool:
@@ -3611,7 +3610,7 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 			_play_hit(&"hit_guard_crush", 0.96, 1.0)
 			_play_hurt_voice(true)
 			if attacker.data.id == &"thor":
-				attacker.heal_hp(4.0, "STORMFORGED!")
+				attacker.heal_hp(5.0, "STORMFORGED!")
 			guard_crushed.emit()
 		else:
 			_play_hit(&"shield_block" if data.id in SHIELD_CHAMPIONS else &"block", 1.0, -1.0)
@@ -3697,7 +3696,7 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 			_play_hit(&"wall_bounce", 0.96, 0.8)
 			_play_hurt_voice(true)
 			if attacker.data.id == &"thor":
-				attacker.heal_hp(4.0, "STORMFORGED!")
+				attacker.heal_hp(5.0, "STORMFORGED!")
 			wall_bounced.emit(self, attacker)
 		elif health > 0.0 and _is_part3a_ground_bounce(attacker, move_name):
 			_stun_frames = 42
@@ -4099,7 +4098,7 @@ func on_passive_hit_landed(move_name: StringName, dealt_damage: float, _combo_nu
 				_tempest_frames = 90
 		&"anubis":
 			if is_ult or Balance.SKILL_COOLDOWNS.has(move_name):
-				var drain := clampf(dealt_damage * 0.14, 1.0, 12.0)
+				var drain := clampf(dealt_damage * 0.16, 1.0, 14.0)
 				heal_hp(drain, "SOUL SIPHON!")
 		&"magellan":
 			if move_name == &"skill_back":

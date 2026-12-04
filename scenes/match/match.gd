@@ -861,7 +861,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			attacker.hans_armor_hits = 1
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres",
 				attacker.sim_pos + Vector2(0, -104), Vector2.ZERO, Vector2(280, 220), 16.0 * pump_mult, move_name,
-				{"scale": 2.25, "additive": false, "life_frames": 22, "knockdown": true,
+				{"scale": 2.25, "additive": false, "life_frames": 22, "wall_bounce": true, "knockdown": false,
 					"tint": Color.WHITE, "trail_color": Color(1.0, 0.84, 0.24), "impact_shatter": true})
 			_spawn_visual("res://assets/sprites/fx/dev_hans_olympia_pillar_frames.tres", Vector2(attacker.sim_pos.x, Balance.FLOOR_Y - 128.0), 1, 1.35, 22, false, 0.88)
 			AudioManager.play_sfx(&"sfx_thor_mjolnir", -1.0, 1.12)
@@ -871,7 +871,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_visual("res://assets/sprites/fx/dev_hans_olympia_pillar_frames.tres", Vector2(tx, Balance.FLOOR_Y - 140.0), 1, 1.48, 22, false, 0.96, 12)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres",
 				Vector2(tx, Balance.FLOOR_Y - 104.0), Vector2.ZERO, Vector2(210, 240), 18.0 * pump_mult, move_name,
-				{"scale": 2.15, "additive": false, "delay_frames": 14, "life_frames": 22, "knockdown": true,
+				{"scale": 2.15, "additive": false, "delay_frames": 14, "life_frames": 22, "ground_bounce_air": true, "otg": true, "knockdown": true,
 					"tint": Color.WHITE, "trail_color": Color(1.0, 0.84, 0.24), "impact_shatter": true})
 			AudioManager.play_sfx(&"sfx_thor_mjolnir", -1.2, 1.08)
 		elif move_name == &"skill_low":
@@ -879,7 +879,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_visual("res://assets/sprites/fx/dev_hans_olympia_pillar_frames.tres", Vector2(tx, Balance.FLOOR_Y - 120.0), 1, 1.32, 20, false, 0.92, 10)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres",
 				Vector2(tx, Balance.FLOOR_Y - 38.0), Vector2.ZERO, Vector2(200, 120), 17.0 * pump_mult, move_name,
-				{"scale": 1.95, "additive": false, "delay_frames": 12, "life_frames": 20, "height": &"low", "knockdown": true,
+				{"scale": 1.95, "additive": false, "delay_frames": 12, "life_frames": 20, "height": &"low", "otg": true, "knockdown": true,
 					"tint": Color.WHITE, "trail_color": Color(1.0, 0.84, 0.24), "impact_shatter": true})
 			AudioManager.play_sfx(&"sfx_thor_mjolnir", -0.8, 0.94)
 		else:
@@ -890,7 +890,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				Vector2(tx, ty), Vector2.ZERO, Vector2(215, 220) if is_mm else Vector2(190, 200),
 				(24.0 if is_mm else 18.0) * pump_mult, move_name,
 				{"scale": 2.25 if is_mm else 1.95, "additive": false, "delay_frames": 14, "life_frames": 22,
-					"launcher": is_mm, "launch_vel": Vector2(dir * 120.0, -900.0), "knockdown": false, "hitstun": 24,
+					"launcher": is_mm, "launch_vel": Vector2(dir * 120.0, -900.0), "guard_crush": is_mm, "knockdown": false, "hitstun": 26,
 					"tint": Color.WHITE, "trail_color": Color(1.0, 0.84, 0.24), "impact_shatter": is_mm})
 			AudioManager.play_sfx(&"sfx_thor_mjolnir", -1.2, 1.02 if is_mm else 1.16)
 		return
@@ -904,16 +904,18 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					"trail_type": &"fire", "trail_color": Color(1.0, 0.38, 0.12)})
 			AudioManager.play_sfx(&"hit_light", 1.5, 1.52)
 		elif move_name == &"skill_forward":
+			attacker.sim_vel.x = dir * 380.0
 			CombatVfx.spawn_radial_burst(effects, hand_pos, Color(1.0, 0.45, 0.12), 12, 360.0, 0.18)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_kharl_pingpong_ball_frames.tres",
 				hand_pos, Vector2(dir * 1120.0 * spin_mult, 0.0), Vector2(96, 78), 11.0, move_name,
 				{"scale": 0.98, "additive": false, "life_frames": 58, "homing_strength": 6.5, "triggers_kharl_chain": true,
-					"knockdown": false, "hitstun": 30, "tint": Color.WHITE,
+					"knockdown": false, "hitstun": 32, "tint": Color.WHITE,
 					"trail_type": &"fire", "trail_color": Color(1.0, 0.42, 0.12)})
 			AudioManager.play_sfx(&"hit_light", 1.8, 1.60)
 		elif move_name == &"skill_back":
 			attacker.sim_vel = Vector2(-dir * 460.0, -180.0)
 			attacker.grounded = false
+			attacker.evade_invuln_frames = maxi(attacker.evade_invuln_frames, 10)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_kharl_pingpong_ball_frames.tres",
 				hand_pos, Vector2(dir * 520.0, -560.0), Vector2(92, 84), 15.0, move_name,
 				{"scale": 0.92, "additive": false, "gravity": 1240.0, "life_frames": 74,
@@ -924,14 +926,14 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			var kvel := _aimed_air_vel(attacker, hand_pos, 1080.0 * spin_mult, 360.0)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_kharl_pingpong_ball_frames.tres",
 				hand_pos, kvel, Vector2(88, 74), 15.5, move_name,
-				{"scale": 0.92, "additive": false, "floor_bounces": 1, "homing_strength": 4.8, "life_frames": 74,
+				{"scale": 0.92, "additive": false, "floor_bounces": 1, "ground_bounce_air": true, "homing_strength": 4.8, "life_frames": 74,
 					"tint": Color.WHITE, "trail_type": &"fire", "trail_color": Color(1.0, 0.42, 0.12)})
 			AudioManager.play_sfx(&"hit_light", 1.5, 1.48)
 		elif move_name == &"skill_low":
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_kharl_pingpong_ball_frames.tres",
 				Vector2(attacker.sim_pos.x + dir * 48.0, Balance.FLOOR_Y - 26.0), Vector2(dir * 960.0 * spin_mult, 0.0),
 				Vector2(92, 54), 14.5, move_name,
-				{"scale": 0.88, "additive": false, "height": &"low", "knockdown": true, "life_frames": 62,
+				{"scale": 0.88, "additive": false, "height": &"low", "otg": true, "knockdown": true, "life_frames": 62,
 					"tint": Color.WHITE, "trail_type": &"fire", "trail_color": Color(1.0, 0.36, 0.10)})
 			AudioManager.play_sfx(&"hit_light", 1.5, 1.28)
 		return
@@ -947,17 +949,19 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					"tint": Color.WHITE, "trail_type": &"frost", "trail_color": Color(0.22, 0.85, 1.0)})
 			AudioManager.play_sfx(&"whoosh_special", 1.2, 1.42)
 		elif move_name == &"skill_forward":
-			attacker.sim_vel = Vector2(dir * 580.0, -320.0)
+			attacker.sim_vel = Vector2(dir * 600.0, -310.0)
 			attacker.grounded = false
+			attacker.hans_armor_hits = maxi(attacker.hans_armor_hits, 1)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres",
 				Vector2(attacker.sim_pos.x + dir * 110.0, Balance.FLOOR_Y - 52.0), Vector2(dir * 320.0, 0.0),
 				Vector2(155, 130), 19.0, move_name,
-				{"scale": 1.80, "additive": false, "delay_frames": 6, "life_frames": 22, "knockdown": true,
+				{"scale": 1.80, "additive": false, "delay_frames": 6, "life_frames": 22, "guard_crush": true, "knockdown": true,
 					"tint": Color.WHITE, "trail_type": &"frost", "trail_color": Color(0.22, 0.85, 1.0), "impact_shatter": true})
 			AudioManager.play_sfx(&"whoosh_special", 1.5, 1.28)
 		elif move_name == &"skill_back":
 			attacker.sim_vel = Vector2(-dir * 480.0, -290.0)
 			attacker.grounded = false
+			attacker.evade_invuln_frames = maxi(attacker.evade_invuln_frames, 10)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_jenny_shuttlecock_frames.tres",
 				hand_pos + Vector2(dir * 24.0, -18.0), Vector2(dir * 28.0, 0.0), Vector2(96, 86), 15.0, move_name,
 				{"scale": 1.25, "additive": false, "life_frames": 150, "hitstun": 26, "knockdown": false,
@@ -968,14 +972,14 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_jenny_shuttlecock_frames.tres",
 				hand_pos, jvel, Vector2(100, 68), 18.5 * alt_mult, move_name,
 				{"scale": 1.38 * alt_sc, "additive": false, "rotation_deg": 28.0 * dir, "life_frames": 62, "homing_strength": 6.8,
-					"knockdown": true, "tint": Color.WHITE, "trail_type": &"frost",
+					"ground_bounce_air": true, "knockdown": true, "tint": Color.WHITE, "trail_type": &"frost",
 					"trail_color": Color(0.22, 0.85, 1.0), "impact_shatter": true})
 			AudioManager.play_sfx(&"whoosh_special", 1.8, 1.48)
 		elif move_name == &"skill_low":
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres",
 				attacker.sim_pos + Vector2(dir * 78.0, -76.0), Vector2(dir * 120.0, -180.0),
 				Vector2(140, 150), 16.0, move_name,
-				{"scale": 1.65, "additive": false, "life_frames": 18, "launcher": true,
+				{"scale": 1.65, "additive": false, "life_frames": 18, "launcher": true, "otg": true,
 					"launch_vel": Vector2(dir * 115.0, -960.0), "tint": Color.WHITE,
 					"trail_type": &"frost", "trail_color": Color(0.22, 0.85, 1.0)})
 			AudioManager.play_sfx(&"whoosh_special", 1.0, 1.50)
@@ -1069,12 +1073,14 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			AudioManager.play_sfx(&"hit_heavy", 1.6, 1.15)
 		elif move_name == &"skill_back":
 			attacker.sim_vel.x = -dir * 440.0
-			attacker.evade_invuln_frames = maxi(attacker.evade_invuln_frames, 10)
+			attacker.evade_invuln_frames = maxi(attacker.evade_invuln_frames, 12)
+			attacker._reduce_skill_cooldowns(30)
+			attacker.gain_meter(5.0)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_king_glove_burst_frames.tres",
 				hand_pos + Vector2(dir * 42.0, 0.0), Vector2(dir * 520.0, 0.0),
 				Vector2(155, 115), 18.0, move_name,
 				{"scale": 1.38, "additive": false, "follow_owner_on_delay": true, "spawn_offset": Vector2(64.0, -106.0),
-					"delay_frames": 7, "life_frames": 14, "knockdown": false, "hitstun": 26,
+					"delay_frames": 7, "life_frames": 14, "knockdown": false, "hitstun": 28,
 					"tint": Color.WHITE, "trail_color": Color(0.90, 0.18, 0.18)})
 			AudioManager.play_sfx(&"whoosh_special", 1.2, 1.32)
 		elif move_name == &"skill_air":
@@ -1090,7 +1096,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_king_glove_burst_frames.tres",
 				attacker.sim_pos + Vector2(dir * 66.0, -64.0), Vector2(dir * 160.0, 0.0),
 				Vector2(138, 105), 17.0, move_name,
-				{"scale": 1.32, "additive": false, "life_frames": 12, "height": &"low",
+				{"scale": 1.32, "additive": false, "life_frames": 12, "height": &"low", "otg": true,
 					"knockdown": false, "hitstun": 36, "tint": Color.WHITE,
 					"trail_color": Color(0.90, 0.18, 0.18), "impact_shatter": true})
 			AudioManager.play_sfx(&"hit_heavy", 1.8, 0.90)
@@ -1316,19 +1322,18 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_visual("res://assets/sprites/fx/musashi_slash_frames.tres", hand_pos + Vector2(dir * 45, 0), attacker.facing, 1.7, 18)
 				_spawn_visual("res://assets/sprites/fx/musashi_water_counter_fx_frames.tres", hand_pos + Vector2(dir * 38, -4), attacker.facing, 1.35, 14)
 			&"thor":
-				CombatVfx.spawn_lightning_arc(effects, attacker.sim_pos + Vector2(-dir * 80, -100), hand_pos + Vector2(dir * 65, 0), Color(0.35, 0.90, 1.0), 0.26, 9.0, 3)
-				_spawn_visual("res://assets/sprites/fx/thor_shockwave_frames.tres", floor_front, attacker.facing, 1.85, 22, true)
+				# Armored Storm Charge: 1-Hit Super Armor electric-blue Mjolnir surge + Guard-Crush!
+				CombatVfx.spawn_lightning_arc(effects, attacker.sim_pos + Vector2(-dir * 80, -100), hand_pos + Vector2(dir * 65, 0), Color(0.28, 0.86, 1.0), 0.26, 9.0, 3)
+				_spawn_visual("res://assets/sprites/fx/thor_ragnarok_tempest_fx_frames.tres", hand_pos + Vector2(dir * 28.0, 0.0), attacker.facing, 1.62, 18)
 				AudioManager.play_sfx(&"thunder", -2.0)
 			&"susanoo":
-				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.30, 0.84, 1.0), 130.0, -1.45, 1.35, 22.0, 0.24)
-				_spawn_travel(attacker, "res://assets/sprites/fx/susanoo_sword_wave_frames.tres",
-					hand_pos, Vector2(dir * 760.0, 0.0), Vector2(106, 128), 14.0, &"skill_forward",
-					{"scale": 1.65, "additive": true, "life_frames": 52, "trail_type": &"slash", "trail_color": Color(0.30, 0.84, 1.0)})
+				# Advancing Storm Slash: surging storm-cyan dragon slash + Wall-Bounce!
+				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.30, 0.84, 1.0), 134.0, -1.45, 1.35, 22.0, 0.24)
+				_spawn_visual("res://assets/sprites/fx/susanoo_orochi_tempest_fx_frames.tres", hand_pos + Vector2(dir * 32.0, 0.0), attacker.facing, 1.60, 16)
 			&"anubis":
-				CombatVfx.spawn_shockwave_ring(effects, hand_pos, Color(0.78, 0.36, 1.0), 150.0, 0.26, 1.0, 10.0)
-				_spawn_travel(attacker, "res://assets/sprites/fx/anubis_spirit_hand_frames.tres",
-					hand_pos, Vector2(dir * 660.0, 0.0), Vector2(104, 108), 14.0, &"skill_forward",
-					{"scale": 1.65, "additive": true, "life_frames": 54, "trail_type": &"fire", "trail_color": Color(0.78, 0.36, 1.0)})
+				# Advancing Duat Claw: spectral amethyst-gold Guard-Crush soul-claw surge!
+				CombatVfx.spawn_shockwave_ring(effects, hand_pos, Color(0.78, 0.36, 1.0), 145.0, 0.24, 1.0, 10.0)
+				_spawn_visual("res://assets/sprites/fx/anubis_duat_judgment_fx_frames.tres", hand_pos + Vector2(dir * 32.0, -12.0), attacker.facing, 1.52, 18)
 			_:
 				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 30, 0), attacker.data.accent_color, 145.0, 0.26, 1.0, 10.0)
 				CombatVfx.spawn_radial_burst(effects, hand_pos + Vector2(dir * 30, 0), attacker.data.accent_color, 16, 440.0, 0.26)
@@ -1402,9 +1407,11 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					hand_pos, Vector2(dir * 740.0, 0.0), Vector2(100, 122), 13.0, &"skill_back",
 					{"scale": 1.65, "additive": true, "life_frames": 60, "trail_type": &"slash", "trail_color": Color(0.30, 0.84, 1.0)})
 			&"anubis":
+				# Scale Glyph Trap: plants a lingering 2.2s stationary Golden Scale Trap on the floor!
+				var ax_t := clampf(attacker.sim_pos.x + dir * 96.0, 72.0, stage.arena_width - 72.0)
 				_spawn_travel(attacker, "res://assets/sprites/fx/anubis_scale_glyph_frames.tres",
-					attacker.sim_pos + Vector2(dir * 48.0, -96.0), Vector2(dir * 260.0, 0.0), Vector2(114, 114), 13.0, &"skill_back",
-					{"scale": 1.75, "additive": true, "life_frames": 44, "trail_type": &"fire", "trail_color": Color(0.84, 0.44, 1.0)})
+					Vector2(ax_t, Balance.FLOOR_Y - 82.0), Vector2.ZERO, Vector2(118, 124), 13.5, &"skill_back",
+					{"scale": 1.58, "additive": true, "life_frames": 132, "hitstun": 24, "trail_type": &"fire", "trail_color": Color(0.84, 0.44, 1.0)})
 			_:
 				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, attacker.data.accent_color, 110.0, 1.25, -1.35, 18.0, 0.22)
 				CombatVfx.spawn_shockwave_ring(effects, hand_pos, attacker.data.accent_color, 130.0, 0.24, 1.0, 8.0)
@@ -1492,10 +1499,16 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	if move_name == &"skill_air":
 		match id:
 			&"zeus":
-				_spawn_visual("res://assets/sprites/fx/zeus_lightning_burst_frames.tres", attacker.sim_pos + Vector2(0, -85), attacker.facing, 2.0, 22)
-				CombatVfx.spawn_lightning_arc(effects, attacker.sim_pos + Vector2(0, -120), Vector2(attacker.sim_pos.x + dir * 75.0, Balance.FLOOR_Y), Color(1.0, 0.94, 0.35), 0.26, 8.0, 3)
-				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -80), Color(1.0, 0.94, 0.38), 155.0, 0.28, 1.0, 9.0)
+				_spawn_visual("res://assets/sprites/fx/zeus_olympus_storm_fx_frames.tres", attacker.sim_pos + Vector2(dir * 24, -84), attacker.facing, 1.65, 18)
+				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -80), Color(1.0, 0.94, 0.38), 148.0, 0.24, 1.0, 9.0)
 				AudioManager.play_sfx(&"thunder", -2.0)
+			&"thor":
+				_spawn_visual("res://assets/sprites/fx/thor_ragnarok_tempest_fx_frames.tres", attacker.sim_pos + Vector2(dir * 26, -74), attacker.facing, 1.62, 18)
+				AudioManager.play_sfx(&"thunder", -2.5)
+			&"susanoo":
+				_spawn_visual("res://assets/sprites/fx/susanoo_orochi_tempest_fx_frames.tres", attacker.sim_pos + Vector2(dir * 30, -76), attacker.facing, 1.60, 18)
+			&"anubis":
+				_spawn_visual("res://assets/sprites/fx/anubis_duat_judgment_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28, -68), attacker.facing, 1.52, 18)
 			&"simo_hayha":
 				var muzzle := attacker.sim_pos + Vector2(dir * 75.0, -90.0)
 				# Recoil hover control + smart-aimed high-velocity sniper round that hits close OR full-screen!
@@ -1587,11 +1600,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_visual("res://assets/sprites/fx/tom_slip_counter_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 68.0, Balance.FLOOR_Y - 56.0), attacker.facing, 1.48, 16)
 				CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 10)
 			&"thor":
-				CombatVfx.spawn_ground_shatter(effects, floor_front, Color(0.35, 0.90, 1.0), 1.25)
-				_spawn_travel(attacker, "res://assets/sprites/fx/thor_shockwave_frames.tres",
-					Vector2(attacker.sim_pos.x + dir * 78.0, Balance.FLOOR_Y - 38.0),
-					Vector2(dir * 340.0, 0.0), Vector2(162, 90), 15.0, &"skill_low",
-					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(125.0, -980.0), "scale": 1.95, "additive": true, "life_frames": 36, "trail_type": &"lightning", "trail_color": Color(0.35, 0.90, 1.0)})
+				# Thunder Quake: stationary electric-blue floor thunder eruption launcher!
+				var thx := clampf(attacker.sim_pos.x + dir * 108.0, 72.0, stage.arena_width - 72.0)
+				CombatVfx.spawn_ground_shatter(effects, Vector2(thx, Balance.FLOOR_Y), Color(0.28, 0.86, 1.0), 1.25)
+				_spawn_travel(attacker, "res://assets/sprites/fx/thor_ragnarok_tempest_fx_frames.tres",
+					Vector2(thx, Balance.FLOOR_Y - 82.0), Vector2.ZERO, Vector2(164, 124), 15.0, &"skill_low",
+					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(125.0, -980.0), "scale": 1.58, "additive": true, "life_frames": 24, "trail_type": &"lightning", "trail_color": Color(0.28, 0.86, 1.0)})
 				AudioManager.play_sfx(&"thunder", -3.0)
 			&"susanoo":
 				# Low Sea-Serpent Wave lifting foes cleanly into Kusanagi air-juggles!
@@ -1600,11 +1614,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					Vector2(dir * 660.0, 0.0), Vector2(128, 84), 14.5, &"skill_low",
 					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(120.0, -940.0), "scale": 1.75, "additive": true, "life_frames": 66, "trail_type": &"slash", "trail_color": Color(0.28, 0.82, 1.0)})
 			&"anubis":
-				# Sands of Duat low spirit hand lifting foes skyward!
-				_spawn_travel(attacker, "res://assets/sprites/fx/anubis_spirit_hand_frames.tres",
-					Vector2(attacker.sim_pos.x + dir * 60.0, Balance.FLOOR_Y - 44.0),
-					Vector2(dir * 580.0, 0.0), Vector2(120, 82), 14.0, &"skill_low",
-					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(95.0, -940.0), "scale": 1.65, "additive": true, "life_frames": 62, "trail_type": &"fire", "trail_color": Color(0.78, 0.36, 1.0)})
+				# Sands of Duat Lift: stationary amethyst-gold underworld soul-flame eruption!
+				var anx := clampf(attacker.sim_pos.x + dir * 108.0, 72.0, stage.arena_width - 72.0)
+				CombatVfx.spawn_ground_shatter(effects, Vector2(anx, Balance.FLOOR_Y), Color(0.78, 0.36, 1.0), 1.15)
+				_spawn_travel(attacker, "res://assets/sprites/fx/anubis_duat_judgment_fx_frames.tres",
+					Vector2(anx, Balance.FLOOR_Y - 96.0), Vector2.ZERO, Vector2(150, 134), 14.5, &"skill_low",
+					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(95.0, -940.0), "scale": 1.52, "additive": false, "life_frames": 24, "trail_type": &"fire", "trail_color": Color(0.78, 0.36, 1.0)})
 			&"crazy_horse":
 				# Earth-Shaker Uppercut: stationary floor-anchored prairie wind launcher!
 				var ch_x := clampf(attacker.sim_pos.x + dir * 92.0, 72.0, stage.arena_width - 72.0)
@@ -1631,23 +1646,28 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	_play_champion_power_sfx(id, true)
 	match id:
 		&"zeus":
-			# THUNDERBOLT OF OLYMPUS (Projectile/Sky Type):
-			# Zeus levitates in a golden storm -> 3 colossal Sky-to-Earth Thunderbolts + Energy Pillars!
+			# THUNDERBOLT OF OLYMPUS (Mythic God): Levitates in pure gold lightning -> 3 Golden Olympian Storm Strikes!
 			attacker.hitbox.deactivate()
 			attacker.sim_vel.y = -240.0
 			attacker.grounded = false
+			var z_col := Color(1.0, 0.90, 0.28)
 			var tx := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 260.0)
 			var pts := [
 				clampf(tx, 95.0, stage.arena_width - 95.0),
-				clampf(tx + dir * 78.0, 95.0, stage.arena_width - 95.0),
-				clampf(tx - dir * 52.0, 95.0, stage.arena_width - 95.0),
+				clampf(tx + dir * 74.0, 95.0, stage.arena_width - 95.0),
+				clampf(tx - dir * 48.0, 95.0, stage.arena_width - 95.0),
 			]
 			for i in 3:
-				_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
-					"res://assets/sprites/fx/zeus_ground_electricity_frames.tres",
-					pts[i], 18.0 if i < 2 else 24.0, 5 + i * 9, i == 2)
-			_spawn_visual("res://assets/sprites/fx/zeus_lightning_burst_frames.tres",
-				attacker.sim_pos + Vector2(0, -115), attacker.facing, 2.3, 28)
+				var is_fin := (i == 2)
+				_spawn_travel(attacker, "res://assets/sprites/fx/zeus_olympus_storm_fx_frames.tres",
+					Vector2(pts[i], Balance.FLOOR_Y - 124.0), Vector2.ZERO, Vector2(180, 230),
+					24.0 if is_fin else 16.0, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+						"scale": 2.25 if is_fin else 1.88, "delay_frames": 5 + i * 9, "life_frames": 24,
+						"knockdown": is_fin, "hitstun": 30, "trail_type": &"lightning", "trail_color": z_col,
+						"impact_shatter": is_fin})
+			_spawn_visual("res://assets/sprites/fx/zeus_olympus_storm_fx_frames.tres",
+				attacker.sim_pos + Vector2(0, -112), attacker.facing, 1.85, 22)
 
 		&"simo_hayha":
 			# WHITE DEATH (Projectile Type):
@@ -1785,67 +1805,73 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 						"launch_slash": true, "launch_pillar": is_finisher, "impact_shatter": is_finisher})
 
 		&"thor":
-			# RAGNAROK MJOLNIR (God Boss — Storm Hammers + Tracking Sky Bolt + Earth Shatter!):
+			# RAGNAROK MJOLNIR TEMPEST (Mythic God — Strictly Electric Blue! Zero Zeus Bolt reuse!):
 			attacker.hitbox.deactivate()
-			for i in 3:
+			var t_col := Color(0.24, 0.84, 1.0)
+			for i in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/thor_hammer_spin_frames.tres",
-					attacker.sim_pos + Vector2(dir * 30.0, -118.0 + float(i) * 20.0), Vector2(dir * (760.0 + float(i) * 65.0), 60.0),
-					Vector2(118, 118), 11.0, &"ultimate",
+					attacker.sim_pos + Vector2(dir * 32.0, -112.0 + float(i) * 24.0), Vector2(dir * (820.0 + float(i) * 80.0), 0.0),
+					Vector2(128, 128), 13.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
-						"follow_owner_on_delay": true, "spawn_offset": Vector2(32.0, -108.0 + float(i) * 18.0),
-						"scale": 1.65, "delay_frames": i * 5, "life_frames": 82, "knockdown": false, "hitstun": 28,
-						"trail_type": &"lightning", "trail_color": Color(0.42, 0.88, 1.0)})
-			var tx := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0)
-			_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
-				"res://assets/sprites/fx/zeus_ground_electricity_frames.tres", clampf(tx, 95.0, stage.arena_width - 95.0), 13.0, 12, false)
-			_spawn_travel(attacker, "res://assets/sprites/fx/thor_shockwave_frames.tres",
-				Vector2(attacker.sim_pos.x + dir * 56.0, Balance.FLOOR_Y - 68.0),
-				Vector2(dir * 340.0, 0.0), Vector2(240, 172), 18.0, &"ultimate",
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(34.0, -112.0 + float(i) * 24.0),
+						"scale": 1.65, "delay_frames": i * 6, "life_frames": 74, "knockdown": false, "hitstun": 28,
+						"trail_type": &"lightning", "trail_color": t_col})
+			var tx_t := clampf(attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0), 95.0, stage.arena_width - 95.0)
+			_spawn_travel(attacker, "res://assets/sprites/fx/thor_bifrost_pillar_fx_frames.tres",
+				Vector2(tx_t, Balance.FLOOR_Y - 122.0), Vector2.ZERO, Vector2(180, 220), 15.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-					"follow_owner_on_delay": true, "floor_locked": true, "spawn_offset": Vector2(56.0, -68.0),
-					"scale": 2.4, "delay_frames": 18, "life_frames": 38, "knockdown": true,
-					"trail_type": &"lightning", "trail_color": Color(0.42, 0.88, 1.0), "launch_pillar": true, "impact_shatter": true})
+					"scale": 1.95, "delay_frames": 12, "life_frames": 24, "knockdown": false, "hitstun": 28,
+					"trail_type": &"lightning", "trail_color": t_col})
+			_spawn_travel(attacker, "res://assets/sprites/fx/thor_ragnarok_tempest_fx_frames.tres",
+				Vector2(tx_t, Balance.FLOOR_Y - 108.0), Vector2.ZERO, Vector2(215, 195), 24.0, &"ultimate",
+				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
+					"scale": 2.25, "delay_frames": 20, "life_frames": 26, "knockdown": true, "hitstun": 30,
+					"trail_type": &"lightning", "trail_color": t_col, "impact_shatter": true})
 
 		&"susanoo":
-			# OROCHI TEMPEST (God Boss — Storm Flash Dash + 3 Serpent Waves + 2 Sword Waves!):
+			# OROCHI TEMPEST (Mythic God — 5 Surging Storm-Dragon Waves!):
 			attacker.hitbox.deactivate()
+			var su_col := Color(0.30, 0.84, 1.0)
 			for i in 3:
-				var sy := -76.0 - float(i % 2) * 34.0
+				var sy := -76.0 - float(i % 2) * 32.0
 				_spawn_travel(attacker, "res://assets/sprites/fx/susanoo_serpent_wave_frames.tres",
-					attacker.sim_pos + Vector2(dir * 32.0, sy),
-					Vector2(dir * (760.0 + float(i) * 60.0), 0.0), Vector2(150, 138), 10.5, &"ultimate",
+					attacker.sim_pos + Vector2(dir * 34.0, sy),
+					Vector2(dir * (780.0 + float(i) * 65.0), 0.0), Vector2(150, 138), 10.5, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
 						"follow_owner_on_delay": true, "spawn_offset": Vector2(34.0, sy),
-						"scale": 2.05, "delay_frames": i * 6, "life_frames": 86, "knockdown": false, "hitstun": 28,
-						"trail_type": &"slash", "trail_color": Color(0.36, 0.82, 1.0), "launch_slash": true})
+						"scale": 1.85, "delay_frames": i * 6, "life_frames": 76, "knockdown": false, "hitstun": 28,
+						"trail_type": &"slash", "trail_color": su_col})
 			for j in 2:
 				var is_end := (j == 1)
-				_spawn_travel(attacker, "res://assets/sprites/fx/susanoo_sword_wave_frames.tres",
-					attacker.sim_pos + Vector2(dir * 36.0, -104.0),
-					Vector2(dir * 860.0, 0.0), Vector2(156, 168), 13.5 if not is_end else 17.0, &"ultimate",
+				_spawn_travel(attacker, "res://assets/sprites/fx/susanoo_orochi_tempest_fx_frames.tres",
+					attacker.sim_pos + Vector2(dir * 38.0, -104.0),
+					Vector2(dir * 880.0, 0.0), Vector2(175, 170), 14.0 if not is_end else 22.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-						"follow_owner_on_delay": true, "spawn_offset": Vector2(36.0, -104.0),
-						"scale": 2.45 if is_end else 2.05, "delay_frames": 18 + j * 6, "life_frames": 76,
-						"knockdown": is_end, "hitstun": 28, "trail_type": &"slash", "trail_color": Color(0.45, 0.72, 1.0),
-						"launch_slash": true, "launch_pillar": is_end, "impact_shatter": is_end})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(38.0, -104.0),
+						"scale": 2.20 if is_end else 1.88, "delay_frames": 18 + j * 7, "life_frames": 68,
+						"knockdown": is_end, "hitstun": 30, "trail_type": &"slash", "trail_color": su_col,
+						"impact_shatter": is_end})
 
 		&"anubis":
-			# SCALES OF MA'AT (God Boss — Spectral Spirit Hands sweeping cleanly from point-blank!):
+			# JUDGMENT OF DUAT (Mythic God — Scales of Ma'at + Spectral Hands + Underworld Ankh Soul Pillar!):
 			attacker.hitbox.deactivate()
-			var tx := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0)
+			var an_col := Color(0.76, 0.36, 0.98)
+			var tx_a := clampf(attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0), 95.0, stage.arena_width - 95.0)
 			_spawn_visual("res://assets/sprites/fx/anubis_scale_glyph_frames.tres",
-				Vector2(clampf(tx, 95.0, stage.arena_width - 95.0), Balance.FLOOR_Y - 220.0), attacker.facing, 2.2, 46, true)
-			for i in 3:
-				var is_end := (i == 2)
-				var sy := -96.0 + float(i % 2) * 22.0 - 10.0
+				Vector2(tx_a, Balance.FLOOR_Y - 210.0), attacker.facing, 1.95, 40, true)
+			for i in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/anubis_spirit_hand_frames.tres",
-					attacker.sim_pos + Vector2(dir * 32.0, sy),
-					Vector2(dir * (700.0 + float(i) * 75.0), 0.0), Vector2(152, 156), 17.5 if not is_end else 25.0, &"ultimate",
+					attacker.sim_pos + Vector2(dir * 34.0, -96.0 + float(i) * 18.0),
+					Vector2(dir * (740.0 + float(i) * 70.0), 0.0), Vector2(152, 148), 14.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
-						"follow_owner_on_delay": true, "spawn_offset": Vector2(34.0, sy),
-						"scale": 2.35 if is_end else 1.95, "delay_frames": 4 + i * 7, "life_frames": 84,
-						"knockdown": is_end, "hitstun": 28, "trail_type": &"fire", "trail_color": Color(0.76, 0.38, 0.96),
-						"launch_pillar": is_end, "impact_shatter": is_end})
+						"follow_owner_on_delay": true, "spawn_offset": Vector2(34.0, -96.0 + float(i) * 18.0),
+						"scale": 1.85, "delay_frames": 4 + i * 7, "life_frames": 74, "knockdown": false, "hitstun": 28,
+						"trail_type": &"fire", "trail_color": an_col})
+			_spawn_travel(attacker, "res://assets/sprites/fx/anubis_duat_judgment_fx_frames.tres",
+				Vector2(tx_a, Balance.FLOOR_Y - 122.0), Vector2.ZERO, Vector2(195, 220), 25.0, &"ultimate",
+				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
+					"scale": 2.15, "delay_frames": 18, "life_frames": 28, "knockdown": true, "hitstun": 30,
+					"trail_type": &"fire", "trail_color": an_col, "impact_shatter": true})
 
 		&"crazy_horse":
 			# WARRIOR'S CHARGE (Plains Spirit Mustang Sprint -> Soaring War-Club Uppercut -> Meteor Slam!):
@@ -2004,7 +2030,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": false,
 						"follow_owner_on_delay": true, "spawn_offset": Vector2(58.0, sy),
 						"scale": 1.38 if not is_end else 1.85, "delay_frames": i * 3, "life_frames": 24 if is_end else 14,
-						"knockdown": is_end, "hitstun": 28, "tint": Color.WHITE,
+						"wall_bounce": is_end, "knockdown": is_end, "hitstun": 28, "tint": Color.WHITE,
 						"trail_type": &"fire", "trail_color": Color(0.90, 0.18, 0.18), "impact_shatter": is_end})
 
 		&"dev_kharl":
@@ -2021,7 +2047,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					5.5 if not is_end else 22.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
 						"scale": 0.95 if not is_end else 1.55, "delay_frames": i * 3, "life_frames": 68,
-						"knockdown": is_end, "hitstun": 28, "tint": Color.WHITE,
+						"wall_bounce": is_end, "knockdown": is_end, "hitstun": 28, "tint": Color.WHITE,
 						"trail_type": &"fire", "trail_color": Color(1.0, 0.38, 0.10), "impact_shatter": is_end})
 
 		&"dev_jenny":
@@ -2071,7 +2097,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					32.0 if is_end else 14.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
 						"scale": 3.10 if is_end else 2.15, "delay_frames": dly, "life_frames": 24,
-						"knockdown": is_end, "hitstun": 28, "tint": Color.WHITE,
+						"guard_crush": is_end, "knockdown": is_end, "hitstun": 30, "tint": Color.WHITE,
 						"trail_color": Color(1.0, 0.84, 0.24), "impact_shatter": true})
 
 		&"dev_kei":
