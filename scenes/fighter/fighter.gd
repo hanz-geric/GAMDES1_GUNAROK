@@ -1946,13 +1946,15 @@ func _process_seize_throw(sim_frame: int) -> void:
 		opponent.receive_seize_throw_damage(self, dmg, mgain, sim_frame)
 		if opponent.health > 0.0:
 			var is_ext := _is_grab_combo_extender(cid, g_move)
+			var _did_combo_setup := false
 			if is_low:
 				if is_ext:
-					# Heavy Grappler Signature Combo Extender: Earthshaker Ground-Bounce Launch!
-					opponent.sim_vel = Vector2(away * 135.0, -860.0)
+					# Heavy Grappler Signature Combo Extender: tighter front Earthshaker Ground-Bounce Launch!
+					opponent.sim_vel = Vector2(away * 102.0, -840.0)
 					opponent.grounded = false
-					opponent._stun_frames = 42
+					opponent._stun_frames = 50
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
+					_did_combo_setup = true
 				else:
 					# Utility Low Sweep Ender: crisp hard knockdown!
 					opponent.sim_vel = Vector2(away * 340.0, -240.0)
@@ -1962,11 +1964,12 @@ func _process_seize_throw(sim_frame: int) -> void:
 				_face_opponent()
 				var new_away := 1.0 if opponent.sim_pos.x >= sim_pos.x else -1.0
 				if is_ext:
-					# Tactical Trickster Signature Combo Extender: Side-Switch Crumple Stun!
-					opponent.sim_vel = Vector2(new_away * 95.0, 0.0)
+					# Tactical Trickster Signature Combo Extender: tight Side-Switch Crumple Stun!
+					opponent.sim_vel = Vector2(new_away * 72.0, 0.0)
 					opponent.grounded = true
-					opponent._stun_frames = 38
+					opponent._stun_frames = 46
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
+					_did_combo_setup = true
 				else:
 					# Utility Corner-Escape Side-Switch Ender: clean knockdown behind you!
 					opponent.sim_vel = Vector2(new_away * 380.0, -260.0)
@@ -1990,37 +1993,40 @@ func _process_seize_throw(sim_frame: int) -> void:
 				if is_ext:
 					# Air-Combo Specialist Signature Extender: tight front juggle pop + matched attacker air-hop!
 					sim_pos.y = minf(sim_pos.y, Balance.FLOOR_Y - 96.0)
-					opponent.sim_pos.x = clampf(sim_pos.x + fdir * 92.0, opponent._min_x(), opponent._max_x())
+					opponent.sim_pos.x = clampf(sim_pos.x + fdir * 86.0, opponent._min_x(), opponent._max_x())
 					opponent.sim_pos.y = minf(sim_pos.y - 18.0, Balance.FLOOR_Y - 138.0)
-					sim_vel = Vector2(float(facing) * 145.0, -545.0)
+					sim_vel = Vector2(float(facing) * 140.0, -560.0)
 					grounded = false
 					air_jumps_left = maxi(1, air_jumps_left)
-					opponent.sim_vel = Vector2(away * 108.0, -615.0)
+					opponent.sim_vel = Vector2(away * 86.0, -635.0)
 					opponent.grounded = false
 					opponent.air_juggle_hits = maxi(0, opponent.air_juggle_hits - 1)
-					opponent._stun_frames = 46
+					opponent._stun_frames = 52
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
+					_did_combo_setup = true
 				else:
 					# Meteor Sky-Drive Ender: hard floor knockdown!
 					opponent.sim_vel = Vector2(away * 420.0, -240.0)
 					opponent.grounded = false
 			elif is_fwd:
 				if is_ext or opponent.sim_pos.x <= opponent._min_x() + 190.0 or opponent.sim_pos.x >= opponent._max_x() - 190.0:
-					# Rushdown/Vanguard Signature Extender (or Corner Wall-Bounce): bounces foe back for combo!
-					opponent.sim_vel = Vector2(-away * Balance.WALL_BOUNCE_VEL.x * 0.72, -740.0)
+					# Rushdown/Vanguard Signature Extender (or Corner Wall-Bounce): crisp front bounce for combo!
+					opponent.sim_vel = Vector2(-away * Balance.WALL_BOUNCE_VEL.x * 0.62, -760.0)
 					opponent.grounded = false
-					opponent._stun_frames = 38
+					opponent._stun_frames = 48
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
+					_did_combo_setup = true
 				else:
 					# Utility Screen-Carry Ender!
 					opponent.sim_vel = Vector2(away * 820.0, -390.0)
 					opponent.grounded = false
 			elif g_move == &"grab_ground":
 				if cid in [&"ragnar", &"julius_caesar", &"lapu_lapu", &"crazy_horse", &"susanoo", &"poseidon", &"dev_king", &"dev_kharl", &"dev_jenny"]:
-					opponent.sim_vel = Vector2(away * 135.0, -820.0)
+					opponent.sim_vel = Vector2(away * 100.0, -830.0)
 					opponent.grounded = false
-					opponent._stun_frames = 40
+					opponent._stun_frames = 48
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
+					_did_combo_setup = true
 				else:
 					match cid:
 						&"leonidas", &"magellan", &"simo_hayha":
@@ -2035,14 +2041,32 @@ func _process_seize_throw(sim_frame: int) -> void:
 							opponent.meter_changed.emit(opponent, opponent.meter)
 							add_meter(stolen + 6.0)
 							heal_hp(8.0, "SOUL DRAIN!")
+							opponent.sim_vel = Vector2(away * 68.0, 0.0)
+							opponent._stun_frames = 44
+							opponent.state_machine.force(StateMachine.State.HITSTUN)
+							_did_combo_setup = true
 						&"joan_of_arc":
 							add_meter(15.0)
+							opponent.sim_vel = Vector2(away * 68.0, 0.0)
+							opponent._stun_frames = 44
+							opponent.state_machine.force(StateMachine.State.HITSTUN)
+							_did_combo_setup = true
 						&"dev_hans":
 							hans_pump_stacks = mini(5, hans_pump_stacks + 1)
 							hans_pump_decay = 300
-						&"musashi", &"sun_tzu":
-							opponent._stun_frames = 38
+							opponent.sim_vel = Vector2(away * 68.0, 0.0)
+							opponent._stun_frames = 44
 							opponent.state_machine.force(StateMachine.State.HITSTUN)
+							_did_combo_setup = true
+						&"musashi", &"sun_tzu":
+							opponent.sim_vel = Vector2(away * 68.0, 0.0)
+							opponent._stun_frames = 46
+							opponent.state_machine.force(StateMachine.State.HITSTUN)
+							_did_combo_setup = true
+			if _did_combo_setup:
+				# Balanced proration guardrail: post-grapple combos are easy to confirm without becoming ToDs
+				opponent.combo_taken = maxi(opponent.combo_taken, 2)
+				opponent.air_juggle_hits = maxi(opponent.air_juggle_hits, 1)
 		state_machine.change(StateMachine.State.JUMP if not grounded else StateMachine.State.IDLE)
 		_face_opponent()
 
@@ -2346,13 +2370,13 @@ func _start_attack(attack: StringName) -> void:
 			_flash_visual(Color(0.84, 0.92, 1.0))
 			move_executed.emit(self, "WATER STANCE!")
 		elif data.id == &"nai_khanom_tom":
-			# Spinning Back-Elbow Retreat: fast 6f spinning back-elbow with 8f evade i-frames & retreating hop!
-			evade_invuln_frames = maxi(evade_invuln_frames, 8)
-			_startup_frames = 6
-			_active_frames = 8
-			_recovery_frames = 11
-			sim_vel.x = -float(facing) * 420.0
-			move_executed.emit(self, "SPINNING ELBOW!")
+			# Tiger Phantom Lunge: 14f invulnerable Muay Boran forward slip-dash through projectiles into a Crumple Elbow!
+			evade_invuln_frames = maxi(evade_invuln_frames, 14)
+			_startup_frames = 7
+			_active_frames = 9
+			_recovery_frames = 10
+			sim_vel.x = float(facing) * 920.0
+			move_executed.emit(self, "TIGER PHANTOM LUNGE!")
 		elif data.id == &"lapu_lapu":
 			evade_invuln_frames = maxi(evade_invuln_frames, 14)
 			if grounded:
@@ -2393,7 +2417,15 @@ func _start_attack(attack: StringName) -> void:
 			evade_invuln_frames = maxi(evade_invuln_frames, 10)
 			sim_vel.x = -float(facing) * 380.0
 	if data != null and data.id in [&"crazy_horse", &"jack_the_ripper", &"zeus"] and attack == &"skill_forward":
-		evade_invuln_frames = maxi(evade_invuln_frames, 10 if data.id != &"zeus" else 8)
+		evade_invuln_frames = maxi(evade_invuln_frames, 12 if data.id == &"jack_the_ripper" else (10 if data.id != &"zeus" else 8))
+	if data != null and data.id == &"jack_the_ripper" and attack == &"skill_low":
+		# Low Gutter Slide: fast low-profile gap-closer that ducks/phases under projectiles into a launcher!
+		evade_invuln_frames = maxi(evade_invuln_frames, 10)
+		_startup_frames = 6
+		_active_frames = 10
+		_recovery_frames = 11
+		sim_vel.x = float(facing) * 860.0
+		move_executed.emit(self, "GUTTER SLIDE!")
 	# Simo Sniper Evasions: Frost Decoy Roll (F+H) & Arctic Backflip (Back+H) gain extra evade frames & crisp space!
 	if data.id == &"simo_hayha" and attack == &"feint_step":
 		evade_invuln_frames = maxi(evade_invuln_frames, 14)
@@ -2404,7 +2436,7 @@ func _start_attack(attack: StringName) -> void:
 		sim_vel.x = -float(facing) * 165.0
 	# Corner Wall-Kick Vault: pressing Back+H or Back+F+G while pinned against the wall
 	# kicks OFF the wall forward & up over the opponent instead of bouncing into the wall!
-	if is_cornered() and grounded and (attack == &"back_seize" or (attack == &"skill_back" and _counter_stance_frames <= 0)):
+	if is_cornered() and grounded and (attack == &"back_seize" or (attack == &"skill_back" and _counter_stance_frames <= 0 and data.id != &"nai_khanom_tom")):
 		evade_invuln_frames = maxi(evade_invuln_frames, 14 if data.id == &"simo_hayha" else 12)
 		sim_vel = Vector2(float(facing) * (490.0 if data.id == &"simo_hayha" else 440.0), -700.0 if data.id == &"simo_hayha" else -680.0)
 		grounded = false
@@ -2877,7 +2909,11 @@ func _process_attack(bits: int, pressed: int) -> void:
 				if attack_name == &"skill_ground":
 					lunge = 35.0 # Crisp grounded signature skill (clearly distinct from D+U+I forward rush!)
 				elif attack_name == &"skill_forward":
-					lunge = 800.0 if data.id in [&"musashi", &"crazy_horse", &"jack_the_ripper", &"zeus"] else (690.0 if data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"lapu_lapu", &"genghis_khan", &"joan_of_arc", &"poseidon", &"thor", &"susanoo"] else 660.0)
+					lunge = 880.0 if data.id in [&"jack_the_ripper", &"nai_khanom_tom"] else (800.0 if data.id in [&"musashi", &"crazy_horse", &"zeus"] else (690.0 if data.id in [&"leonidas", &"ragnar", &"lapu_lapu", &"genghis_khan", &"joan_of_arc", &"poseidon", &"thor", &"susanoo"] else 660.0))
+				elif data.id == &"nai_khanom_tom" and attack_name == &"skill_back":
+					lunge = 920.0 # Tiger Phantom Lunge forward gap-closer!
+				elif data.id == &"jack_the_ripper" and attack_name == &"skill_low":
+					lunge = 860.0 # Low Gutter Slide blazing ground slide!
 			elif attack_name == &"skill_back" and kit.has("skill_back_lunge"):
 				lunge = float(kit["skill_back_lunge"])
 			elif attack_name == &"skill_low" and kit.has("skill_low_lunge"):
@@ -2901,7 +2937,8 @@ func _process_attack(bits: int, pressed: int) -> void:
 				if data != null and data.id in [&"crazy_horse", &"jack_the_ripper"] and attack_name == &"skill_forward" and opponent != null:
 					# Spirit Cross-Up Dash: phases cleanly behind the opponent for a true Cross-Up strike!
 					var dist_x := absf(opponent.sim_pos.x - sim_pos.x)
-					if dist_x <= 340.0:
+					var max_blink := 540.0 if data.id == &"jack_the_ripper" else 340.0
+					if dist_x <= max_blink:
 						sim_pos.x = clampf(opponent.sim_pos.x + float(facing) * 84.0, _min_x(), _max_x())
 						_face_opponent()
 						hitbox.facing = facing
@@ -3710,7 +3747,7 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 			_play_hit(&"knockdown", 0.92, 0.9)
 			_play_hurt_voice(true)
 			attacker.move_executed.emit(attacker, "GROUND BOUNCE!")
-		elif health > 0.0 and ((attacker.data.id == &"musashi" and move_name == &"skill_ground") or (attacker.data.id == &"nai_khanom_tom" and move_name == &"skill_back")) and is_counter:
+		elif health > 0.0 and ((attacker.data.id == &"musashi" and move_name == &"skill_ground" and is_counter) or (attacker.data.id == &"nai_khanom_tom" and move_name == &"skill_back")):
 			_stun_frames = 34
 			sim_vel = Vector2(away * 65.0, 0.0)
 			hitstop = maxi(hitstop, 10)

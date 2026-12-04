@@ -1208,9 +1208,15 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_visual("res://assets/sprites/fx/jack_crimson_blade_fx_frames.tres", attacker.sim_pos + Vector2(dir * 26.0, -72.0), attacker.facing, 1.45, 16)
 			CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 22.0, -78.0), attacker.facing, Color(0.95, 0.16, 0.22), 116.0, -1.75, 1.25, 18.0, 0.20)
 		else:
-			# Low Gutter Slide: clean low crimson blade carve!
-			_spawn_visual("res://assets/sprites/fx/jack_crimson_blade_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 60.0, Balance.FLOOR_Y - 48.0), attacker.facing, 1.38, 16)
-			CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 10)
+			# Low Gutter Slide: blazing sliding low crimson blade carve that scoops & launches!
+			attacker.sim_vel.x = dir * 640.0
+			_spawn_travel(attacker, "res://assets/sprites/fx/jack_crimson_blade_fx_frames.tres",
+				Vector2(attacker.sim_pos.x + dir * 56.0, Balance.FLOOR_Y - 44.0), Vector2(dir * 520.0, 0.0),
+				Vector2(142, 76), 13.5, move_name,
+				{"scale": 1.48, "additive": true, "life_frames": 14, "height": &"low", "otg": true,
+					"launcher": true, "launch_vel": Vector2(dir * 95.0, -860.0), "hitstun": 36,
+					"trail_type": &"slash", "trail_color": Color(0.95, 0.16, 0.22)})
+			CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 12)
 		return
 
 	if id == &"joan_of_arc" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
