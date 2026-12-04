@@ -2320,7 +2320,7 @@ func _start_attack(attack: StringName) -> void:
 	_dash_carry_vx = 0.0
 	var kit: Dictionary = Balance.CHAMPION_KITS.get(data.id, {})
 	var is_heavy_grappler_cmd := (data != null and data.id in _HEAVY_GRAPPLERS and attack in [&"grab_ground", &"grab_forward", &"grab_low", &"grab_back"])
-	var is_part3a_armor_skill := (data != null and attack == &"skill_forward" and data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom"])
+	var is_part3a_armor_skill := (data != null and attack == &"skill_forward" and data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"poseidon"])
 	armor_active = ((attack == &"forward_heavy" or attack == &"skill_forward") and bool(kit.get("forward_heavy_armor", false))) or is_part3a_armor_skill or is_heavy_grappler_cmd or (attack == &"grab_forward" and data != null and data.id in Balance.TRUE_GRAPPLERS)
 	hans_armor_hits = (2 if (data != null and data.id == &"dev_hans" and is_heavy_grappler_cmd and hans_pump_stacks >= 3) else (1 if armor_active else 0))
 	_counter_stance_frames = 0
@@ -2346,15 +2346,13 @@ func _start_attack(attack: StringName) -> void:
 			_flash_visual(Color(0.84, 0.92, 1.0))
 			move_executed.emit(self, "WATER STANCE!")
 		elif data.id == &"nai_khanom_tom":
-			_counter_stance_frames = 18
-			_counter_stance_kind = &"tom_slip"
-			evade_invuln_frames = 0 # Stay planted in range so incoming attacks reliably trigger Slip Counter-Kick!
-			_startup_frames = 2
-			_active_frames = 20
-			_recovery_frames = 9
-			sim_vel.x = 0.0
-			_flash_visual(Color(1.0, 0.78, 0.24))
-			move_executed.emit(self, "SLIP STANCE!")
+			# Spinning Back-Elbow Retreat: fast 6f spinning back-elbow with 8f evade i-frames & retreating hop!
+			evade_invuln_frames = maxi(evade_invuln_frames, 8)
+			_startup_frames = 6
+			_active_frames = 8
+			_recovery_frames = 11
+			sim_vel.x = -float(facing) * 420.0
+			move_executed.emit(self, "SPINNING ELBOW!")
 		elif data.id == &"lapu_lapu":
 			evade_invuln_frames = maxi(evade_invuln_frames, 14)
 			if grounded:
@@ -2365,8 +2363,37 @@ func _start_attack(attack: StringName) -> void:
 			if grounded:
 				sim_vel = Vector2(-float(facing) * 520.0, -320.0)
 				grounded = false
-	if data != null and data.id == &"crazy_horse" and attack == &"skill_forward":
-		# Spirit Cross-Up Dash: brief phase-through invuln during startup!
+		elif data.id == &"sun_tzu":
+			_counter_stance_frames = 18
+			_counter_stance_kind = &"suntzu_fort"
+			evade_invuln_frames = 0
+			_startup_frames = 2
+			_active_frames = 20
+			_recovery_frames = 10
+			sim_vel.x = 0.0
+			_flash_visual(Color(0.32, 0.96, 0.68))
+			move_executed.emit(self, "EMPTY FORT!")
+		elif data.id == &"magellan":
+			evade_invuln_frames = maxi(evade_invuln_frames, 12)
+			sim_vel = Vector2(-float(facing) * 440.0, -240.0 if grounded else sim_vel.y)
+			grounded = false
+		elif data.id == &"genghis_khan":
+			evade_invuln_frames = maxi(evade_invuln_frames, 12)
+			sim_vel = Vector2(-float(facing) * 460.0, -260.0 if grounded else sim_vel.y)
+			grounded = false
+		elif data.id == &"jack_the_ripper":
+			evade_invuln_frames = maxi(evade_invuln_frames, 14)
+			sim_vel.x = -float(facing) * 560.0
+		elif data.id == &"joan_of_arc":
+			evade_invuln_frames = maxi(evade_invuln_frames, 10)
+			add_meter(12.0)
+			sim_vel.x = -float(facing) * 320.0
+			move_executed.emit(self, "GUARD RIPOSTE!")
+		elif data.id == &"poseidon":
+			evade_invuln_frames = maxi(evade_invuln_frames, 10)
+			sim_vel.x = -float(facing) * 380.0
+	if data != null and data.id in [&"crazy_horse", &"jack_the_ripper"] and attack == &"skill_forward":
+		# Cross-Up Dash / Shadow-Blink: brief phase-through invuln during startup!
 		evade_invuln_frames = maxi(evade_invuln_frames, 10)
 	# Simo Sniper Evasions: Frost Decoy Roll (F+H) & Arctic Backflip (Back+H) gain extra evade frames & crisp space!
 	if data.id == &"simo_hayha" and attack == &"feint_step":
@@ -2469,6 +2496,14 @@ func _start_attack(attack: StringName) -> void:
 			final_knockdown = true # Axe Heel Drop: Overhead Hard Knockdown
 		elif data.id == &"lapu_lapu" and attack == &"skill_air":
 			final_knockdown = true # Diving Cross-Up Hard Knockdown
+		elif data.id in [&"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon"] and attack == &"skill_low":
+			final_height = &"low"
+			final_knockdown = false
+			final_launcher = true # Low Knock-Up Launcher
+		elif data.id in [&"magellan", &"jack_the_ripper"] and attack == &"skill_air":
+			final_knockdown = true # Hard Knockdown plunge
+		elif data.id in [&"sun_tzu", &"joan_of_arc", &"poseidon"] and attack == &"skill_air":
+			final_knockdown = false # Ground-Bounce on impact
 	var final_hitstop: int = maxi(int(info.get("hitstop", Balance.HITSTOP_LIGHT)), Balance.HITSTOP_HEAVY) if is_kei_monster else int(info.get("hitstop", Balance.HITSTOP_LIGHT))
 	hitbox.prepare(
 		attack,
@@ -2839,11 +2874,11 @@ func _process_attack(bits: int, pressed: int) -> void:
 					lunge = 0.0
 				elif attack_name == &"skill_forward":
 					lunge = 360.0
-			if data != null and data.id in [&"leonidas", &"julius_caesar", &"ragnar", &"musashi", &"lapu_lapu", &"crazy_horse", &"nai_khanom_tom"]:
+			if data != null and data.id in [&"leonidas", &"julius_caesar", &"ragnar", &"musashi", &"lapu_lapu", &"crazy_horse", &"nai_khanom_tom", &"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon"]:
 				if attack_name == &"skill_ground":
-					lunge = 40.0 # Crisp grounded signature skill (clearly distinct from D+U+I forward rush!)
+					lunge = 35.0 # Crisp grounded signature skill (clearly distinct from D+U+I forward rush!)
 				elif attack_name == &"skill_forward":
-					lunge = 820.0 if data.id in [&"musashi", &"crazy_horse"] else (690.0 if data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"lapu_lapu"] else 660.0)
+					lunge = 820.0 if data.id in [&"musashi", &"crazy_horse", &"jack_the_ripper"] else (690.0 if data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"lapu_lapu", &"genghis_khan", &"joan_of_arc", &"poseidon"] else 660.0)
 			elif attack_name == &"skill_back" and kit.has("skill_back_lunge"):
 				lunge = float(kit["skill_back_lunge"])
 			elif attack_name == &"skill_low" and kit.has("skill_low_lunge"):
@@ -2864,7 +2899,7 @@ func _process_attack(bits: int, pressed: int) -> void:
 				_attack_punch = 1.0 if (attack_name in HEAVY_FAMILY or attack_name == &"ultimate" or Balance.SKILL_COOLDOWNS.has(attack_name) or attack_name == &"forward_seize" or attack_name == &"power_launcher") else 0.55
 				_spawn_attack_vfx()
 				attack_active_started.emit(self, attack_name)
-				if data != null and data.id == &"crazy_horse" and attack_name == &"skill_forward" and opponent != null:
+				if data != null and data.id in [&"crazy_horse", &"jack_the_ripper"] and attack_name == &"skill_forward" and opponent != null:
 					# Spirit Cross-Up Dash: phases cleanly behind the opponent for a true Cross-Up strike!
 					var dist_x := absf(opponent.sim_pos.x - sim_pos.x)
 					if dist_x <= 340.0:
@@ -2899,15 +2934,16 @@ func _process_attack(bits: int, pressed: int) -> void:
 				if effects_layer != null:
 					CombatVfx.spawn_slash_arc(effects_layer, sim_pos + Vector2(float(facing) * 48.0, -98.0), facing, Color(0.88, 0.95, 1.0), 152.0, -1.45, 1.4, 22.0, 0.22)
 				_play_hit(&"hit_blade_heavy", 1.16, 0.5)
-			elif data != null and data.id == &"nai_khanom_tom" and attack_name == &"skill_back" and _phase_frames == 11 and not hitbox.active:
+			elif data != null and data.id == &"sun_tzu" and attack_name == &"skill_back" and _phase_frames == 12 and not hitbox.active:
 				_counter_stance_frames = 0
 				_counter_stance_kind = &""
-				sim_vel.x = float(facing) * 520.0
-				hitbox.length = maxf(hitbox.length, 188.0)
+				sim_vel.x = float(facing) * 260.0
+				hitbox.length = maxf(hitbox.length, 178.0)
 				hitbox.activate()
 				if effects_layer != null:
-					CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(float(facing) * 44.0, -96.0), Color(1.0, 0.72, 0.22), 128.0, 0.22, 1.0, 9.0)
-				_play_hit(&"hit_blunt_heavy", 1.12, 0.6)
+					CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(float(facing) * 44.0, -96.0), Color(0.28, 0.96, 0.66), 145.0, 0.22, 1.0, 8.0)
+				_play_hit(&"hit_light", 1.18, 0.5)
+
 			if attack_name == &"ultimate":
 				_step_ultimate_choreography()
 			elif grounded:
@@ -3335,19 +3371,19 @@ func _reduce_skill_cooldowns(frames: int) -> void:
 func _is_part3a_guard_crush(atk: Fighter, move: StringName) -> bool:
 	if atk == null or atk.data == null:
 		return false
-	return (atk.data.id == &"julius_caesar" and move == &"skill_forward") or (atk.data.id == &"ragnar" and move == &"skill_ground")
+	return (atk.data.id in [&"julius_caesar", &"sun_tzu", &"poseidon"] and move == &"skill_forward") or (atk.data.id == &"ragnar" and move == &"skill_ground")
 
 
 func _is_part3a_wall_bounce(atk: Fighter, move: StringName) -> bool:
 	if atk == null or atk.data == null:
 		return false
-	return move == &"skill_forward" and atk.data.id in [&"leonidas", &"musashi", &"nai_khanom_tom"]
+	return move == &"skill_forward" and atk.data.id in [&"leonidas", &"musashi", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc"]
 
 
 func _is_part3a_ground_bounce(atk: Fighter, move: StringName) -> bool:
 	if atk == null or atk.data == null:
 		return false
-	return move == &"skill_air" and atk.data.id in [&"julius_caesar", &"ragnar", &"crazy_horse"]
+	return move == &"skill_air" and atk.data.id in [&"julius_caesar", &"ragnar", &"crazy_horse", &"sun_tzu", &"joan_of_arc", &"poseidon"]
 
 
 func can_reflect_projectile() -> bool:
@@ -3461,6 +3497,25 @@ func _try_trigger_counter_stance(attacker: Fighter, is_projectile: bool) -> bool
 			attacker._flash_visual(Color(1.0, 0.72, 0.22))
 			move_executed.emit(self, "CRUMPLE STUN!")
 		return true
+	elif kind == &"suntzu_fort":
+		add_meter(14.0)
+		_reduce_skill_cooldowns(45)
+		_flash_visual(Color(0.32, 0.96, 0.68))
+		move_executed.emit(self, "EMPTY FORT COUNTER!")
+		AudioManager.play_sfx(&"parry_clang", 2.0, 1.18)
+		if effects_layer != null:
+			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(float(facing) * 34.0, -98.0), Color(0.28, 0.96, 0.66), 185.0, 0.24, 1.0, 10.0)
+			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(float(facing) * 34.0, -98.0), Color(0.48, 1.0, 0.78), 16, 460.0, 0.24)
+		if attacker != null and (not is_projectile or absf(attacker.sim_pos.x - sim_pos.x) <= 280.0):
+			attacker.health = maxf(1.0, attacker.health - 12.0)
+			attacker.health_changed.emit(attacker, attacker.health)
+			attacker._cancel_attack()
+			attacker._stun_frames = 34
+			attacker.state_machine.force(StateMachine.State.PARRIED)
+			attacker.sim_vel.x = away * 65.0
+			attacker._flash_visual(Color(0.32, 0.96, 0.68))
+			move_executed.emit(self, "CRUMPLE STUN!")
+		return true
 	return false
 
 
@@ -3498,10 +3553,12 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 
 	if blocked:
 		var chip_mult := attacker.hitbox.chip_ratio
-		if attacker.data.id == &"thor" and (move_name in HEAVY_FAMILY or Balance.SKILL_COOLDOWNS.has(move_name)):
+		if attacker.data.id in [&"thor", &"poseidon"] and (move_name in HEAVY_FAMILY or Balance.SKILL_COOLDOWNS.has(move_name)):
 			chip_mult *= 1.18 # Stormforged passive: crushing guard chip!
 		if data.id == &"leonidas":
 			chip_mult *= 0.65 # Spartan Phalanx passive: -35% chip damage taken!
+		elif data.id == &"joan_of_arc":
+			chip_mult *= 0.75 # Orleans Banner passive: -25% chip damage taken!
 			_riposte_frames = 96
 		var guard_mult := float(home_turf_buff.get("guard_mult", 1.0))
 		if guard_mult > 1.0:
@@ -3654,7 +3711,7 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int) -> int:
 			_play_hit(&"knockdown", 0.92, 0.9)
 			_play_hurt_voice(true)
 			attacker.move_executed.emit(attacker, "GROUND BOUNCE!")
-		elif health > 0.0 and attacker.data.id == &"musashi" and move_name == &"skill_ground" and is_counter:
+		elif health > 0.0 and ((attacker.data.id == &"musashi" and move_name == &"skill_ground") or (attacker.data.id == &"nai_khanom_tom" and move_name == &"skill_back")) and is_counter:
 			_stun_frames = 34
 			sim_vel = Vector2(away * 65.0, 0.0)
 			hitstop = maxi(hitstop, 10)
@@ -4027,6 +4084,9 @@ func on_passive_hit_landed(move_name: StringName, dealt_damage: float, _combo_nu
 				_reduce_skill_cooldowns(36)
 				_emit_passive("UNBROKEN WIND!", Color(0.98, 0.84, 0.42))
 		&"nai_khanom_tom":
+			if move_name == &"skill_back":
+				heal_hp(4.0, "EIGHT LIMBS FLOW!")
+				_reduce_skill_cooldowns(30)
 			if _combo_num >= 4:
 				add_meter(4.0)
 				_emit_passive("EIGHT LIMBS FLOW!", Color(1.0, 0.68, 0.22))
@@ -4041,19 +4101,28 @@ func on_passive_hit_landed(move_name: StringName, dealt_damage: float, _combo_nu
 			if is_ult or Balance.SKILL_COOLDOWNS.has(move_name):
 				var drain := clampf(dealt_damage * 0.14, 1.0, 12.0)
 				heal_hp(drain, "SOUL SIPHON!")
+		&"magellan":
+			if move_name == &"skill_back":
+				add_meter(6.0)
+				_reduce_skill_cooldowns(36)
+				_emit_passive("ARMADA SALVO!", Color(1.0, 0.80, 0.28))
+		&"jack_the_ripper":
+			if move_name == &"skill_forward":
+				_reduce_skill_cooldowns(36)
+				_emit_passive("WHITECHAPEL MIST!", Color(0.95, 0.20, 0.24))
 		&"sun_tzu":
 			if Balance.SKILL_COOLDOWNS.has(move_name):
-				add_meter(6.0)
+				add_meter(8.0)
 				for sk in skill_cooldowns:
 					if sk != move_name:
 						skill_cooldowns[sk] = maxi(0, int(skill_cooldowns[sk]) - 45)
 				cooldowns_changed.emit(self, skill_cooldowns.duplicate())
 		&"joan_of_arc":
 			if Balance.SKILL_COOLDOWNS.has(move_name) or is_ult:
-				heal_hp(3.0, "ORLEANS RADIANCE!")
+				heal_hp(4.0, "ORLEANS BANNER!")
 		&"genghis_khan":
 			if _combo_num >= 3:
-				add_meter(3.0)
+				add_meter(4.0)
 		&"dev_kei":
 			if Balance.SKILL_COOLDOWNS.has(move_name) or is_ult:
 				heal_hp(3.5, "CRIMSON SIPHON!")
