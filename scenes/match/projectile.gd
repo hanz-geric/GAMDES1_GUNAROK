@@ -16,6 +16,7 @@ var box_size := Vector2(70.0, 70.0)
 var damage := 10.0
 var height: StringName = &"mid"
 var is_ultimate := false
+var hits_otg := false
 var cancel_on_owner_hit := false # true for melee/rush Ults; false for already-fired projectiles!
 var knockdown := false
 var launcher := false
@@ -99,6 +100,7 @@ func setup_travel(
 	move_name = move_id
 	height = opts.get("height", &"mid")
 	is_ultimate = bool(opts.get("is_ultimate", false))
+	hits_otg = bool(opts.get("hits_otg", false))
 	cancel_on_owner_hit = bool(opts.get("cancel_on_owner_hit", false))
 	knockdown = bool(opts.get("knockdown", is_ultimate))
 	launcher = bool(opts.get("launcher", false))
@@ -511,7 +513,7 @@ func is_active_combat() -> bool:
 func check_hit(defender: Fighter) -> StringName:
 	if not is_active_combat() or hit_cooldown > 0:
 		return &""
-	if defender == null or defender == owner_fighter or not defender.can_be_hit(is_ultimate):
+	if defender == null or defender == owner_fighter or not defender.can_be_hit(is_ultimate or hits_otg or height == &"low" or move_name in [&"skill_low", &"skill_air"]):
 		return &""
 	if height == &"high" and defender.is_crouching():
 		return &""
@@ -520,6 +522,14 @@ func check_hit(defender: Fighter) -> StringName:
 	if not get_rect().intersects(defender.hurtbox.get_rect(defender.sim_pos)):
 		return &""
 	return &"block" if defender.blocks_attack_height(height) else &"hit"
+
+
+func reverse_visual(new_facing: int) -> void:
+	facing = new_facing
+	if _sprite != null:
+		_sprite.flip_h = (facing < 0)
+		_sprite.rotation_degrees = -_sprite.rotation_degrees
+		_sprite.modulate = Color(1.0, 0.86, 0.38)
 
 
 func register_contact() -> void:

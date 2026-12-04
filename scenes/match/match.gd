@@ -1423,32 +1423,46 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_visual("res://assets/sprites/fx/zeus_lightning_burst_frames.tres", hand_pos, attacker.facing, 1.85, 20)
 				AudioManager.play_sfx(&"thunder", -2.0)
 			&"simo_hayha":
-				# Snow-Step Vault-Over: vaults over corner pressurers with snow cloud + downward shot!
+				# ARCTIC PIERCER: braced sniper slide firing an armor-piercing Guard-Crush frost-gold round that pierces projectiles!
 				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 14, Color(0.88, 0.96, 1.0, 0.9))
-				var muzzle := attacker.sim_pos + Vector2(dir * 60.0, -76.0)
-				var sf_vel := _aimed_air_vel(attacker, muzzle, 1260.0, 220.0)
-				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-					muzzle, sf_vel, Vector2(114, 52), 9.5, &"skill_forward",
-					{"scale": 1.30, "additive": true, "rotation_deg": 36.0, "life_frames": 44, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
+				var muzzle := attacker.sim_pos + Vector2(dir * 86.0, -98.0)
+				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.65, 12)
+				CombatVfx.spawn_sniper_beam(effects, muzzle, muzzle + Vector2(dir * 620.0, 0), Color(1.0, 0.86, 0.42), 0.22, 9.0)
+				_spawn_travel(attacker, "res://assets/sprites/fx/simo_arctic_piercer_fx_frames.tres",
+					muzzle, Vector2(dir * 1380.0, 0.0), Vector2(132, 54), 13.0, &"skill_forward",
+					{"scale": 1.48, "additive": true, "pierces_projectiles": true, "life_frames": 56, "meter_gain": 7.0, "hitstun": 24, "trail_type": &"frost", "trail_color": Color(1.0, 0.86, 0.42)})
 				AudioManager.play_sfx(&"rifle")
 			&"crazy_horse":
-				_spawn_visual("res://assets/sprites/fx/crazyhorse_spirit_charge_frames.tres", attacker.sim_pos + Vector2(dir * 32, -78), attacker.facing, 1.75, 22, true)
-				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 26, -84), attacker.facing, Color(0.96, 0.88, 0.62), 118.0, -1.85, 1.15, 20.0, 0.22, 0.88, 10.0)
-			&"leonidas":
-				_spawn_visual("res://assets/sprites/fx/leonidas_single_spear_frames.tres", hand_pos + Vector2(dir * 38.0, 0.0), attacker.facing, 1.55, 16)
-				CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(1.0, 0.76, 0.22), 235.0, 0.28)
-				CombatVfx.spawn_ground_shatter(effects, attacker.sim_pos, Color(1.0, 0.75, 0.22), 0.95)
-			&"julius_caesar":
-				_spawn_visual("res://assets/sprites/fx/caesar_gladius_flurry_fx_frames.tres", hand_pos + Vector2(dir * 34.0, 0.0), attacker.facing, 1.48, 16)
-				CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(0.95, 0.24, 0.22), 195.0, 0.24)
-				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 26.0, 0.0), Color(1.0, 0.76, 0.24), 135.0, 0.24, 1.0, 9.0)
-			&"ragnar":
-				_spawn_visual("res://assets/sprites/fx/ragnar_berserker_fang_fx_frames.tres", hand_pos + Vector2(dir * 24.0, 0.0), attacker.facing, 1.52, 16)
-				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.94, 0.42, 0.20), 126.0, -1.6, 1.5, 22.0, 0.24)
+				# Spirit Cross-Up Dash: ochre-gold prairie wind vortex cross-up!
+				_spawn_visual("res://assets/sprites/fx/crazyhorse_gale_dash_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28, -96), attacker.facing, 1.62, 18)
+				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -96), Color(0.98, 0.82, 0.36), 140.0, 0.22, 0.85, 8.0)
+			&"nai_khanom_tom":
+				# Armored Flying Knee: 1-hit Armor + Wall-Bounce fiery knee surge!
+				_spawn_visual("res://assets/sprites/fx/tom_knee_flame_fx_frames.tres", hand_pos + Vector2(dir * 24.0, -4.0), attacker.facing, 1.58, 16)
+				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 26.0, 0.0), Color(1.0, 0.64, 0.18), 148.0, 0.24, 1.0, 10.0)
 				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 12)
+			&"leonidas":
+				# Armored Phalanx Ram: blazing golden shield-dome charge rush!
+				_spawn_visual("res://assets/sprites/fx/leonidas_shield_counter_fx_frames.tres", hand_pos + Vector2(dir * 22.0, 0.0), attacker.facing, 1.55, 16)
+				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 28.0, 0.0), Color(1.0, 0.80, 0.24), 155.0, 0.24, 1.0, 10.0)
+				CombatVfx.spawn_ground_shatter(effects, attacker.sim_pos, Color(1.0, 0.75, 0.22), 1.05)
+			&"julius_caesar":
+				# Imperial Thrust: blazing crimson-gold dash-pierce with Guard-Crush shockwave!
+				_spawn_visual("res://assets/sprites/fx/caesar_testudo_shield_fx_frames.tres", hand_pos + Vector2(dir * 24.0, 0.0), attacker.facing, 1.45, 16)
+				CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(1.0, 0.38, 0.16), 245.0, 0.26, 0.0, 1.35)
+				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 42.0, 0.0), Color(1.0, 0.62, 0.18), 155.0, 0.26, 1.0, 10.0)
+			&"ragnar":
+				# Armored Berserker Lariat: charging twin-axe whirlwind rush!
+				_spawn_visual("res://assets/sprites/fx/ragnar_axe_spin_frames.tres", hand_pos + Vector2(dir * 32.0, -4.0), attacker.facing, 1.45, 16)
+				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(1.0, 0.48, 0.18), 136.0, -1.7, 1.6, 24.0, 0.24)
+				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 14)
 			&"lapu_lapu":
-				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.28, 0.98, 0.92), 118.0, -1.4, 1.3, 20.0, 0.24)
-				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 20, 0), Color(1.0, 0.82, 0.28), 130.0, 0.25, 1.0, 9.0)
+				# Tidal Double-Arc Rush: 2-hit advancing twin kampilan flurry!
+				_spawn_visual("res://assets/sprites/fx/lapulapu_tidal_fang_fx_frames.tres", hand_pos + Vector2(dir * 28.0, 0.0), attacker.facing, 1.55, 18)
+				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.28, 0.98, 0.92), 124.0, -1.45, 1.35, 20.0, 0.24)
+				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_tidal_fang_fx_frames.tres",
+					hand_pos + Vector2(dir * 24.0, 0.0), Vector2(dir * 420.0, 0.0), Vector2(104, 118), 6.0, &"skill_forward",
+					{"scale": 1.35, "additive": true, "delay_frames": 6, "life_frames": 14, "knockdown": false, "hitstun": 18, "trail_type": &"slash", "trail_color": Color(0.28, 0.98, 0.92)})
 			&"musashi":
 				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.86, 0.94, 1.0), 132.0, -1.5, 1.4, 22.0, 0.24)
 				_spawn_visual("res://assets/sprites/fx/musashi_slash_frames.tres", hand_pos + Vector2(dir * 45, 0), attacker.facing, 1.7, 18)
@@ -1509,17 +1523,27 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_visual("res://assets/sprites/fx/caesar_testudo_shield_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 32.0, Balance.FLOOR_Y - 82.0), attacker.facing, 1.25, 14)
 				_spawn_travel(attacker, "res://assets/sprites/fx/caesar_legionary_frames.tres",
 					Vector2(attacker.sim_pos.x + dir * 24.0, Balance.FLOOR_Y - 76.0),
-					Vector2(dir * 520.0, 0.0), Vector2(88, 128), 12.0, &"skill_back",
-					{"additive": false, "scale": 1.55, "life_frames": 75, "trail_type": &"dust"})
+					Vector2(dir * 520.0, 0.0), Vector2(96, 132), 12.0, &"skill_back",
+					{"hits_otg": true, "additive": false, "scale": 1.55, "life_frames": 75, "trail_type": &"dust"})
 			&"ragnar":
 				_spawn_travel(attacker, "res://assets/sprites/fx/ragnar_axe_spin_frames.tres",
 					Vector2(attacker.sim_pos.x + dir * 92.0, Balance.FLOOR_Y - 56.0), Vector2(dir * 38.0, 0.0), Vector2(92, 92), 13.0, &"skill_back",
 					{"gravity": 0.0, "scale": 1.22, "spin_dps": 1440.0, "additive": false, "life_frames": 132, "hitstun": 20, "trail_type": &"frost", "trail_color": Color(0.76, 0.92, 1.0)})
 				CombatVfx.spawn_dust_puff(effects, Vector2(attacker.sim_pos.x + dir * 92.0, Balance.FLOOR_Y), attacker.facing, 10)
 			&"lapu_lapu":
-				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_arc_frames.tres",
-					hand_pos, Vector2(dir * 660.0, 0.0), Vector2(96, 114), 12.5, &"skill_back",
-					{"scale": 1.6, "additive": true, "life_frames": 56, "trail_type": &"slash", "trail_color": Color(0.28, 0.98, 0.92)})
+				# Backflip Slash: acrobatic i-frame backflip + retreating tidal crescent!
+				_spawn_visual("res://assets/sprites/fx/lapulapu_kampilan_wave_fx_frames.tres", hand_pos + Vector2(dir * 24.0, 0.0), attacker.facing, 1.52, 16)
+				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_kampilan_wave_fx_frames.tres",
+					hand_pos, Vector2(dir * 520.0, 0.0), Vector2(104, 116), 11.5, &"skill_back",
+					{"scale": 1.45, "additive": true, "life_frames": 34, "trail_type": &"slash", "trail_color": Color(0.28, 0.98, 0.92)})
+			&"crazy_horse":
+				# Evasive Wind Vault: prairie gale retreat trail!
+				_spawn_visual("res://assets/sprites/fx/crazyhorse_gale_dash_fx_frames.tres", attacker.sim_pos + Vector2(dir * 24.0, -90.0), -attacker.facing, 1.55, 18)
+				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -90.0), Color(0.98, 0.84, 0.42), 130.0, 0.24, 0.85, 8.0)
+			&"nai_khanom_tom":
+				# Slip Counter-Kick: gleaming golden-amber sway counter stance!
+				_spawn_visual("res://assets/sprites/fx/tom_slip_counter_fx_frames.tres", attacker.sim_pos + Vector2(dir * 22.0, -96.0), attacker.facing, 1.48, 20)
+				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 20.0, -96.0), Color(1.0, 0.74, 0.22), 114.0, 0.24, 0.85, 7.0)
 			&"thor":
 				_spawn_travel(attacker, "res://assets/sprites/fx/thor_hammer_spin_frames.tres",
 					hand_pos, Vector2(dir * 720.0, 0.0), Vector2(88, 88), 13.5, &"skill_back",
@@ -1566,10 +1590,18 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					hand_pos + Vector2(dir * 24.0, 0.0), Vector2(dir * 520.0, 0.0), Vector2(102, 118), 6.5, &"skill_ground",
 					{"scale": 1.42, "additive": true, "delay_frames": 6, "life_frames": 14, "knockdown": false, "hitstun": 18, "trail_type": &"slash", "trail_color": Color(0.84, 0.94, 1.0)})
 			&"lapu_lapu":
-				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.28, 0.98, 0.92), 104.0, -1.35, 1.25, 18.0, 0.22)
-				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_arc_frames.tres",
-					hand_pos, Vector2(dir * 670.0, 0.0), Vector2(98, 116), 13.0, &"skill_ground",
-					{"scale": 1.65, "additive": true, "life_frames": 56, "trail_type": &"slash", "trail_color": Color(0.3, 0.98, 0.92)})
+				# Kampilan Wave: fast coastal crescent wave!
+				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.28, 0.98, 0.92), 110.0, -1.35, 1.25, 18.0, 0.22)
+				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_kampilan_wave_fx_frames.tres",
+					hand_pos + Vector2(dir * 16.0, 0.0), Vector2(dir * 640.0, 0.0), Vector2(106, 118), 12.5, &"skill_ground",
+					{"scale": 1.55, "additive": true, "life_frames": 44, "trail_type": &"slash", "trail_color": Color(0.3, 0.98, 0.92)})
+			&"nai_khanom_tom":
+				# Tiger Elbow Rush: explosive 2-hit Muay Boran fiery elbow blitz!
+				_spawn_visual("res://assets/sprites/fx/tom_tiger_elbow_fx_frames.tres", hand_pos + Vector2(dir * 22.0, -4.0), attacker.facing, 1.55, 16)
+				for b in 2:
+					_spawn_travel(attacker, "res://assets/sprites/fx/tom_tiger_elbow_fx_frames.tres",
+						hand_pos + Vector2(dir * (16.0 + float(b) * 14.0), -6.0 + float(b) * 10.0), Vector2(dir * 320.0, 0.0), Vector2(96, 108), 5.8, &"skill_ground",
+						{"scale": 1.32, "additive": true, "delay_frames": b * 5, "life_frames": 12, "knockdown": false, "hitstun": 18, "trail_type": &"fire", "trail_color": Color(1.0, 0.62, 0.16)})
 			&"leonidas":
 				_spawn_visual("res://assets/sprites/fx/leonidas_single_spear_frames.tres", hand_pos + Vector2(dir * 48.0, 0.0), attacker.facing, 1.55, 15)
 				CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(1.0, 0.78, 0.22), 225.0, 0.26)
@@ -1596,11 +1628,11 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					hand_pos, Vector2(dir * 660.0, 0.0), Vector2(112, 118), 14.5, &"skill_ground",
 					{"scale": 1.7, "additive": true, "life_frames": 68, "knockdown": false, "launcher": true, "launch_vel": Vector2(90.0, -840.0), "trail_type": &"fire", "trail_color": Color(0.78, 0.36, 1.0)})
 			&"crazy_horse":
-				# Plains Gale Strike: rushing spirit-wind war-club shockwave!
+				# Plains Gale Club: crisp mid-range prairie wind club gust!
 				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 10)
-				_spawn_travel(attacker, "res://assets/sprites/fx/crazyhorse_spirit_charge_frames.tres",
-					hand_pos + Vector2(dir * 20.0, 0.0), Vector2(dir * 660.0, 0.0), Vector2(118, 118), 13.5, &"skill_ground",
-					{"scale": 1.72, "additive": true, "life_frames": 38, "trail_type": &"dust", "trail_color": Color(0.96, 0.88, 0.62)})
+				_spawn_travel(attacker, "res://assets/sprites/fx/crazyhorse_gale_dash_fx_frames.tres",
+					hand_pos + Vector2(dir * 20.0, 0.0), Vector2(dir * 620.0, 0.0), Vector2(114, 114), 13.0, &"skill_ground",
+					{"scale": 1.52, "additive": true, "life_frames": 32, "trail_type": &"dust", "trail_color": Color(0.98, 0.84, 0.42)})
 			_:
 				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 25, 0), attacker.data.accent_color, 140.0, 0.26, 1.0, 10.0)
 				CombatVfx.spawn_radial_burst(effects, hand_pos + Vector2(dir * 25, 0), attacker.data.accent_color, 16, 420.0, 0.26)
@@ -1628,8 +1660,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					{"scale": 1.42, "additive": true, "rotation_deg": s_deg, "life_frames": 68, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"ragnar":
-				_spawn_visual("res://assets/sprites/fx/ragnar_tundra_quake_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 26, Balance.FLOOR_Y - 56), attacker.facing, 1.55, 18)
-				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 25, -88), attacker.facing, Color(0.80, 0.94, 1.0), 124.0, -1.88, 1.12, 22.0, 0.24, 0.90, 8.0)
+				# Valkyrie Drop: slams down creating a floor-anchored frost shockwave that launches the enemy skyward!
+				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 24, -76), attacker.facing, Color(0.80, 0.94, 1.0), 128.0, -1.88, 1.12, 22.0, 0.24, 0.90, 8.0)
+				_spawn_travel(attacker, "res://assets/sprites/fx/ragnar_tundra_quake_fx_frames.tres",
+					Vector2(attacker.sim_pos.x + dir * 56.0, Balance.FLOOR_Y - 104.0),
+					Vector2.ZERO, Vector2(185, 136), 14.0, &"skill_air",
+					{"delay_frames": 7, "knockdown": false, "launcher": true, "launch_vel": Vector2(120.0, -900.0), "scale": 1.55, "additive": false, "life_frames": 20, "impact_shatter": true, "trail_type": &"frost", "trail_color": Color(0.78, 0.94, 1.0)})
 			&"julius_caesar":
 				_spawn_visual("res://assets/sprites/fx/caesar_gladius_flurry_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28, -74), attacker.facing, 1.48, 16)
 				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 26, -72), Color(1.0, 0.76, 0.22), 126.0, 0.24, 0.9, 8.0)
@@ -1637,8 +1673,17 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_visual("res://assets/sprites/fx/musashi_ink_cross_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28, -76), attacker.facing, 1.45, 16)
 				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 24, -80), attacker.facing, Color(0.84, 0.94, 1.0), 120.0, -1.75, 1.15, 20.0, 0.22, 0.85, 8.0)
 			&"crazy_horse":
-				_spawn_visual("res://assets/sprites/fx/crazyhorse_spirit_charge_frames.tres", attacker.sim_pos + Vector2(dir * 32, -78), attacker.facing, 1.75, 22, true)
-				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 26, -84), attacker.facing, Color(0.96, 0.88, 0.62), 118.0, -1.85, 1.15, 20.0, 0.22, 0.88, 10.0)
+				# Hawk Dive: steep downward tomahawk spike triggering Ground-Bounce!
+				_spawn_visual("res://assets/sprites/fx/crazyhorse_warhawk_fx_frames.tres", attacker.sim_pos + Vector2(dir * 34, -76), attacker.facing, 1.62, 18)
+				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 26, -84), attacker.facing, Color(0.98, 0.84, 0.44), 120.0, -1.85, 1.15, 20.0, 0.22, 0.88, 10.0)
+			&"lapu_lapu":
+				# Diving Cross-Up: angled coastal dive across blocking foes!
+				_spawn_visual("res://assets/sprites/fx/lapulapu_tidal_fang_fx_frames.tres", attacker.sim_pos + Vector2(dir * 32, -74), attacker.facing, 1.55, 16)
+				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 24, -80), attacker.facing, Color(0.28, 0.98, 0.92), 120.0, -1.75, 1.25, 20.0, 0.22, 0.85, 8.0)
+			&"nai_khanom_tom":
+				# Axe Heel Drop: fiery downward Muay Boran overhead slam!
+				_spawn_visual("res://assets/sprites/fx/tom_tiger_elbow_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28, -72), attacker.facing, 1.58, 16)
+				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 24, -70), Color(1.0, 0.62, 0.16), 132.0, 0.24, 0.9, 9.0)
 			&"leonidas":
 				_spawn_visual("res://assets/sprites/fx/leonidas_meteor_spear_fx_frames.tres", attacker.sim_pos + Vector2(dir * 46, -54), attacker.facing, 1.65, 18)
 				CombatVfx.spawn_spear_thrust(effects, attacker.sim_pos + Vector2(dir * 24, -84), attacker.facing, Color(1.0, 0.78, 0.22), 215.0, 0.24, 36.0, 1.30)
@@ -1661,14 +1706,16 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			&"julius_caesar":
 				_spawn_travel(attacker, "res://assets/sprites/fx/caesar_legionary_frames.tres",
 					Vector2(attacker.sim_pos.x + dir * 32.0, Balance.FLOOR_Y - 76.0),
-					Vector2(dir * 540.0, 0.0), Vector2(88, 108), 13.0, &"skill_low",
-					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(110.0, -900.0), "additive": false, "scale": 1.55, "life_frames": 68, "trail_type": &"dust"})
+					Vector2(dir * 540.0, 0.0), Vector2(96, 128), 13.0, &"skill_low",
+					{"height": &"low", "hits_otg": true, "knockdown": false, "launcher": true, "launch_vel": Vector2(110.0, -900.0), "additive": false, "scale": 1.55, "life_frames": 68, "trail_type": &"dust"})
 			&"ragnar":
-				CombatVfx.spawn_ground_shatter(effects, floor_front, Color(0.76, 0.94, 1.0), 1.15)
+				# Tundra Quake: stationary floor-anchored Nordic frost eruption (zero sliding, flush on ground!)
+				var quake_x := clampf(attacker.sim_pos.x + dir * 114.0, 72.0, stage.arena_width - 72.0)
+				CombatVfx.spawn_ground_shatter(effects, Vector2(quake_x, Balance.FLOOR_Y), Color(0.76, 0.94, 1.0), 1.20)
 				_spawn_travel(attacker, "res://assets/sprites/fx/ragnar_tundra_quake_fx_frames.tres",
-					Vector2(attacker.sim_pos.x + dir * 78.0, Balance.FLOOR_Y - 58.0),
-					Vector2(dir * 180.0, 0.0), Vector2(156, 112), 14.5, &"skill_low",
-					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -920.0), "scale": 1.65, "additive": false, "life_frames": 24, "trail_type": &"frost", "trail_color": Color(0.78, 0.94, 1.0)})
+					Vector2(quake_x, Balance.FLOOR_Y - 102.0),
+					Vector2.ZERO, Vector2(160, 128), 14.5, &"skill_low",
+					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -920.0), "scale": 1.48, "additive": false, "life_frames": 22, "trail_type": &"frost", "trail_color": Color(0.78, 0.94, 1.0)})
 			&"simo_hayha":
 				var muzzle := Vector2(attacker.sim_pos.x + dir * 72.0, Balance.FLOOR_Y - 36.0)
 				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.38, 11)
@@ -1681,10 +1728,15 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				CombatVfx.spawn_slash_arc(effects, Vector2(attacker.sim_pos.x + dir * 44.0, Balance.FLOOR_Y - 34.0), attacker.facing, Color(0.84, 0.94, 1.0), 124.0, -1.35, 1.38, 19.0, 0.22, 0.28, 2.0)
 				CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 9)
 			&"lapu_lapu":
-				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_arc_frames.tres",
-					Vector2(attacker.sim_pos.x + dir * 54.0, Balance.FLOOR_Y - 42.0),
-					Vector2(dir * 620.0, 0.0), Vector2(108, 76), 13.0, &"skill_low",
-					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -920.0), "scale": 1.55, "additive": true, "life_frames": 52, "trail_type": &"slash", "trail_color": Color(0.3, 0.98, 0.92)})
+				# Low Reef Sweep: coastal low wave launcher into air juggles!
+				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_kampilan_wave_fx_frames.tres",
+					Vector2(attacker.sim_pos.x + dir * 72.0, Balance.FLOOR_Y - 62.0),
+					Vector2(dir * 280.0, 0.0), Vector2(128, 92), 13.0, &"skill_low",
+					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -920.0), "scale": 1.45, "additive": true, "life_frames": 24, "trail_type": &"slash", "trail_color": Color(0.3, 0.98, 0.92)})
+			&"nai_khanom_tom":
+				# Low Shin Sweep: blazing low Muay Boran roundhouse sweep launcher!
+				_spawn_visual("res://assets/sprites/fx/tom_slip_counter_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 68.0, Balance.FLOOR_Y - 56.0), attacker.facing, 1.48, 16)
+				CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 10)
 			&"thor":
 				CombatVfx.spawn_ground_shatter(effects, floor_front, Color(0.35, 0.90, 1.0), 1.25)
 				_spawn_travel(attacker, "res://assets/sprites/fx/thor_shockwave_frames.tres",
@@ -1705,12 +1757,13 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					Vector2(dir * 580.0, 0.0), Vector2(120, 82), 14.0, &"skill_low",
 					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(95.0, -940.0), "scale": 1.65, "additive": true, "life_frames": 62, "trail_type": &"fire", "trail_color": Color(0.78, 0.36, 1.0)})
 			&"crazy_horse":
-				# Earth-Shaker Uppercut: Plains spirit surge popping foes skyward!
-				CombatVfx.spawn_ground_shatter(effects, floor_front, Color(0.96, 0.86, 0.54), 1.0)
-				_spawn_travel(attacker, "res://assets/sprites/fx/crazyhorse_spirit_charge_frames.tres",
-					Vector2(attacker.sim_pos.x + dir * 56.0, Balance.FLOOR_Y - 46.0),
-					Vector2(dir * 340.0, 0.0), Vector2(138, 92), 13.5, &"skill_low",
-					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -930.0), "scale": 1.75, "additive": true, "life_frames": 30, "trail_type": &"dust", "trail_color": Color(0.96, 0.88, 0.62)})
+				# Earth-Shaker Uppercut: stationary floor-anchored prairie wind launcher!
+				var ch_x := clampf(attacker.sim_pos.x + dir * 92.0, 72.0, stage.arena_width - 72.0)
+				CombatVfx.spawn_ground_shatter(effects, Vector2(ch_x, Balance.FLOOR_Y), Color(0.96, 0.84, 0.44), 1.05)
+				_spawn_travel(attacker, "res://assets/sprites/fx/crazyhorse_gale_dash_fx_frames.tres",
+					Vector2(ch_x, Balance.FLOOR_Y - 76.0),
+					Vector2.ZERO, Vector2(146, 118), 13.5, &"skill_low",
+					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -930.0), "scale": 1.48, "additive": true, "life_frames": 22, "trail_type": &"dust", "trail_color": Color(0.96, 0.86, 0.48)})
 			&"leonidas":
 				_spawn_visual("res://assets/sprites/fx/leonidas_ankle_sweep_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 68.0, Balance.FLOOR_Y - 56.0), attacker.facing, 1.62, 16)
 				CombatVfx.spawn_spear_thrust(effects, Vector2(attacker.sim_pos.x + dir * 24.0, Balance.FLOOR_Y - 36.0), attacker.facing, Color(1.0, 0.78, 0.22), 215.0, 0.22, 6.0, 1.20)

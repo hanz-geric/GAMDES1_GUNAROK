@@ -509,14 +509,14 @@ const CHAMPION_KITS := {
 
 # Signature Passive catalog (every champion has a distinct fighting-game passive!)
 const CHAMPION_PASSIVES := {
-	&"simo_hayha": {"name": "WHITE DEATH", "desc": "Long-range shots deal up to +28% damage; superior snow-step evasions"},
-	&"ragnar": {"name": "BERSERKER BLOOD", "desc": "Below 50% HP: +10% attack damage and +20% Super Meter gain"},
-	&"leonidas": {"name": "SPARTAN PHALANX", "desc": "-35% chip damage, +40% guard meter, and +18% next-hit riposte after block/parry"},
-	&"julius_caesar": {"name": "IMPERIAL COMMAND", "desc": "Every 4th hit grants +8 Meter and shaves 1.0s off active skill cooldowns"},
-	&"musashi": {"name": "VOID PRECISION", "desc": "Counter-hits and Parry Punishes deal +18% extra damage and +4f stun"},
-	&"lapu_lapu": {"name": "MACTAN DEFIANCE", "desc": "+18% aerial and anti-air damage with swift dash recovery"},
-	&"nai_khanom_tom": {"name": "EIGHT LIMBS FLOW", "desc": "Combos of 4+ hits gain +12% bonus damage and +3 Meter per hit"},
-	&"crazy_horse": {"name": "UNBROKEN WIND", "desc": "+10% movement speed and +14% damage on advancing/dash attacks"},
+	&"simo_hayha": {"name": "WHITE DEATH", "desc": "5-round Mosin mag (Double-Tap ↓ to reload +2); Long/Deadeye hits deal up to +28% dmg, refund +1 ammo & +6 Meter!"},
+	&"ragnar": {"name": "BERSERKER BLOOD", "desc": "True Grappler (+18% grab reach & armor); below 50% HP: +15% dmg, +25% Meter, & +4 HP on grabs"},
+	&"leonidas": {"name": "SPARTAN PHALANX", "desc": "-35% chip, +40% guard meter, & +18% Riposte (+4 HP on Shield Counter/Reflect)"},
+	&"julius_caesar": {"name": "IMPERIAL COMMAND", "desc": "Every 4th hit (+8 Meter, -1.0s CD) & Legionary Assist hits (+6 Meter, -0.8s CD) fuel setplay"},
+	&"musashi": {"name": "VOID PRECISION", "desc": "Counter-hits & Crumple Punishes deal +20% dmg, +4f stun, +8 Meter, & -0.75s skill CDs"},
+	&"lapu_lapu": {"name": "MACTAN DEFIANCE", "desc": "+20% aerial/anti-air dmg, swift dash recovery, & +6 Meter / -0.6s CD on aerial hits"},
+	&"nai_khanom_tom": {"name": "EIGHT LIMBS FLOW", "desc": "4+ hit combos gain +15% dmg & +4 Meter/hit; Slip Counter-Kick heals +4 HP & -0.75s CD"},
+	&"crazy_horse": {"name": "UNBROKEN WIND", "desc": "+12% move speed, +16% advancing/cross-up dmg, & +6 Meter / -0.6s CD on Cross-Up Dash"},
 	&"zeus": {"name": "OLYMPUS SOVEREIGN", "desc": "Steady neutral meter charge and +14% Ultimate & Lightning Skill damage"},
 	&"thor": {"name": "STORMFORGED", "desc": "+18% heavy/skill guard chip and +4 HP restored on Guard Crush or Wall Bounce"},
 	&"susanoo": {"name": "TEMPEST EDGE", "desc": "Landing Skills reduces other skill cooldowns by 0.75s and empowers follow-ups"},
