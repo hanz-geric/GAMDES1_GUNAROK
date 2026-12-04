@@ -292,7 +292,7 @@ func _on_simo_ammo_changed(fighter: Fighter, ammo: int, _max_ammo: int, reloadin
 		lbl.text = "RELOADING..."
 		lbl.add_theme_color_override("font_color", Color(0.55, 0.94, 1.0))
 	elif ammo <= 0:
-		lbl.text = "EMPTY! [S+P]"
+		lbl.text = "EMPTY! [S,S]"
 		lbl.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32))
 	else:
 		lbl.text = "AMMO"

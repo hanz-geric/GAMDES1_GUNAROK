@@ -310,8 +310,8 @@ func _apply_default_keybinds() -> void:
 		&"p1_light": [KEY_U],
 		&"p1_heavy": [KEY_I],
 		&"p1_seize": [KEY_O],
-		&"p1_block": [KEY_P],
-		&"p1_ultimate": [KEY_0, KEY_KP_0],
+		&"p1_block": [],
+		&"p1_ultimate": [KEY_P],
 	}
 	for action: StringName in p1_map:
 		if not InputMap.has_action(action):

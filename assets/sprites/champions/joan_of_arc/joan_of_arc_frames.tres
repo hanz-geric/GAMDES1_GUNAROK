@@ -1,135 +1,122 @@
-[gd_resource type="SpriteFrames" load_steps=27 format=3]
+[gd_resource type="SpriteFrames" load_steps=26 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/sheet.png" id="1_sheet"]
-[ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/grapple_throw.png" id="ext_grapple"]
+[ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/idle_anim.png" id="ext_idle"]
+[ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/walk_anim.png" id="ext_walk"]
+[ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/combat_anim.png" id="ext_combat"]
+[ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/action_anim.png" id="ext_action"]
+[ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/hurt_anim.png" id="ext_hurt"]
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_0"]
-atlas = ExtResource("1_sheet")
+[sub_resource type="AtlasTexture" id="AT_idle_1"]
+atlas = ExtResource("ext_idle")
 region = Rect2(0, 0, 192, 128)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_1"]
-atlas = ExtResource("1_sheet")
+[sub_resource type="AtlasTexture" id="AT_idle_2"]
+atlas = ExtResource("ext_idle")
 region = Rect2(192, 0, 192, 128)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_2"]
-atlas = ExtResource("1_sheet")
+[sub_resource type="AtlasTexture" id="AT_idle_3"]
+atlas = ExtResource("ext_idle")
 region = Rect2(384, 0, 192, 128)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_3"]
-atlas = ExtResource("1_sheet")
+[sub_resource type="AtlasTexture" id="AT_idle_4"]
+atlas = ExtResource("ext_idle")
 region = Rect2(576, 0, 192, 128)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_4"]
-atlas = ExtResource("1_sheet")
-region = Rect2(0, 128, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_5"]
-atlas = ExtResource("1_sheet")
-region = Rect2(192, 128, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_6"]
-atlas = ExtResource("1_sheet")
-region = Rect2(384, 128, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_7"]
-atlas = ExtResource("1_sheet")
-region = Rect2(576, 128, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_8"]
-atlas = ExtResource("1_sheet")
-region = Rect2(0, 256, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_9"]
-atlas = ExtResource("1_sheet")
-region = Rect2(192, 256, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_10"]
-atlas = ExtResource("1_sheet")
-region = Rect2(384, 256, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_11"]
-atlas = ExtResource("1_sheet")
-region = Rect2(576, 256, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_12"]
-atlas = ExtResource("1_sheet")
-region = Rect2(0, 384, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_13"]
-atlas = ExtResource("1_sheet")
-region = Rect2(192, 384, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_14"]
-atlas = ExtResource("1_sheet")
-region = Rect2(384, 384, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_15"]
-atlas = ExtResource("1_sheet")
-region = Rect2(576, 384, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_16"]
-atlas = ExtResource("1_sheet")
-region = Rect2(0, 512, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_17"]
-atlas = ExtResource("1_sheet")
-region = Rect2(192, 512, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_18"]
-atlas = ExtResource("1_sheet")
-region = Rect2(384, 512, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_19"]
-atlas = ExtResource("1_sheet")
-region = Rect2(576, 512, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_grapple_1"]
-atlas = ExtResource("ext_grapple")
+[sub_resource type="AtlasTexture" id="AT_walk_1"]
+atlas = ExtResource("ext_walk")
 region = Rect2(0, 0, 192, 128)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_grapple_2"]
-atlas = ExtResource("ext_grapple")
+[sub_resource type="AtlasTexture" id="AT_walk_2"]
+atlas = ExtResource("ext_walk")
 region = Rect2(192, 0, 192, 128)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_grapple_3"]
-atlas = ExtResource("ext_grapple")
+[sub_resource type="AtlasTexture" id="AT_walk_3"]
+atlas = ExtResource("ext_walk")
 region = Rect2(384, 0, 192, 128)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_grapple_4"]
-atlas = ExtResource("ext_grapple")
+[sub_resource type="AtlasTexture" id="AT_walk_4"]
+atlas = ExtResource("ext_walk")
+region = Rect2(576, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_combat_1"]
+atlas = ExtResource("ext_combat")
+region = Rect2(0, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_combat_2"]
+atlas = ExtResource("ext_combat")
+region = Rect2(192, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_combat_3"]
+atlas = ExtResource("ext_combat")
+region = Rect2(384, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_combat_4"]
+atlas = ExtResource("ext_combat")
+region = Rect2(576, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_action_1"]
+atlas = ExtResource("ext_action")
+region = Rect2(0, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_action_2"]
+atlas = ExtResource("ext_action")
+region = Rect2(192, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_action_3"]
+atlas = ExtResource("ext_action")
+region = Rect2(384, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_action_4"]
+atlas = ExtResource("ext_action")
+region = Rect2(576, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_hurt_1"]
+atlas = ExtResource("ext_hurt")
+region = Rect2(0, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_hurt_2"]
+atlas = ExtResource("ext_hurt")
+region = Rect2(192, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_hurt_3"]
+atlas = ExtResource("ext_hurt")
+region = Rect2(384, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_hurt_4"]
+atlas = ExtResource("ext_hurt")
 region = Rect2(576, 0, 192, 128)
 
 [resource]
 animations = [{
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AT_idle_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_17")
+"texture": SubResource("AT_idle_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AT_idle_4")
 }],
 "loop": true,
 "name": &"idle",
-"speed": 7.5
+"speed": 8.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_1")
+"texture": SubResource("AT_walk_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_18")
+"texture": SubResource("AT_walk_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_walk_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AT_walk_4")
 }],
 "loop": true,
 "name": &"walk",
@@ -137,167 +124,134 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_1")
+"texture": SubResource("AT_walk_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_18")
+"texture": SubResource("AT_walk_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_walk_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AT_walk_4")
 }],
 "loop": true,
 "name": &"walk_fwd",
-"speed": 10.5
+"speed": 11.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AT_walk_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_walk_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_18")
+"texture": SubResource("AT_walk_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_1")
+"texture": SubResource("AT_walk_1")
 }],
 "loop": true,
 "name": &"walk_back",
+"speed": 9.5
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AT_walk_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_walk_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_walk_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_walk_4")
+}],
+"loop": true,
+"name": &"dash",
+"speed": 14.5
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AT_walk_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_walk_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_walk_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_walk_4")
+}],
+"loop": true,
+"name": &"run_fwd",
+"speed": 14.5
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AT_action_1")
+}],
+"loop": false,
+"name": &"jump",
 "speed": 10.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_19")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_1")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_19")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_18")
-}],
-"loop": true,
-"name": &"dash",
-"speed": 14.0
-}, {
-"frames": [{
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_19")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_1")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_19")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_18")
-}],
-"loop": true,
-"name": &"run_fwd",
-"speed": 14.0
-}, {
-"frames": [{
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_2")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_12")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_2")
-}],
-"loop": false,
-"name": &"jump",
-"speed": 9.0
-}, {
-"frames": [{
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_2")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_12")
+"texture": SubResource("AT_action_1")
 }],
 "loop": false,
 "name": &"jump_up",
-"speed": 9.0
+"speed": 10.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_13")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_2")
+"texture": SubResource("AT_action_1")
 }],
 "loop": false,
 "name": &"jump_fall",
-"speed": 9.0
+"speed": 10.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_11")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
+"texture": SubResource("AT_action_2")
 }],
-"loop": true,
+"loop": false,
 "name": &"crouch",
-"speed": 5.5
+"speed": 14.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_4")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AT_action_3")
 }],
-"loop": true,
+"loop": false,
 "name": &"block",
-"speed": 6.5
-}, {
-"frames": [{
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_4")
-}],
-"loop": false,
-"name": &"crouch_block",
-"speed": 8.0
-}, {
-"frames": [{
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_4")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_4")
-}],
-"loop": false,
-"name": &"parry",
 "speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_5")
+"texture": SubResource("AT_action_2")
+}],
+"loop": false,
+"name": &"crouch_block",
+"speed": 12.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AT_action_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_4")
+"texture": SubResource("AT_action_4")
+}],
+"loop": false,
+"name": &"parry",
+"speed": 14.0
 }, {
+"frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_5")
+"texture": SubResource("AT_hurt_1")
 }],
 "loop": false,
 "name": &"parried",
@@ -305,13 +259,7 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_4")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_5")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AT_hurt_1")
 }],
 "loop": false,
 "name": &"parry_fail",
@@ -319,66 +267,51 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_5")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AT_hurt_1")
 }],
 "loop": false,
 "name": &"hit",
-"speed": 11.0
+"speed": 10.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_5")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AT_hurt_1")
 }],
 "loop": false,
 "name": &"hitstun",
-"speed": 11.0
+"speed": 10.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_5")
+"texture": SubResource("AT_hurt_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_6")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_6")
+"texture": SubResource("AT_hurt_3")
 }],
 "loop": false,
 "name": &"knockdown",
-"speed": 9.5
+"speed": 10.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_5")
+"texture": SubResource("AT_hurt_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_6")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_6")
+"texture": SubResource("AT_hurt_3")
 }],
 "loop": false,
 "name": &"ko",
-"speed": 8.0
+"speed": 9.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_6")
+"texture": SubResource("AT_hurt_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
+"texture": SubResource("AT_hurt_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"getup",
@@ -386,72 +319,45 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_15")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
+"texture": SubResource("AT_action_4")
 }],
 "loop": false,
 "name": &"victory",
-"speed": 8.5
+"speed": 8.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_15")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
+"texture": SubResource("AT_action_4")
 }],
 "loop": false,
 "name": &"win",
-"speed": 8.5
+"speed": 8.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_5")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_6")
+"texture": SubResource("AT_hurt_3")
 }],
 "loop": false,
 "name": &"defeat",
-"speed": 7.0
+"speed": 8.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_5")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_4")
+"texture": SubResource("AT_hurt_1")
 }],
-"loop": true,
+"loop": false,
 "name": &"grabbed",
 "speed": 8.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
+"texture": SubResource("AT_action_4")
 }],
 "loop": false,
 "name": &"taunt",
@@ -459,101 +365,92 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_combat_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_2")
 }],
 "loop": false,
 "name": &"light",
-"speed": 15.0
+"speed": 14.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_combat_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_2")
 }],
 "loop": false,
 "name": &"light_1",
-"speed": 15.0
+"speed": 14.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_idle_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_combat_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"light_2",
-"speed": 15.0
+"speed": 14.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_combat_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_10")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"light_3",
-"speed": 15.0
+"speed": 14.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_19")
+"texture": SubResource("AT_walk_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_combat_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"forward_light",
-"speed": 15.0
+"speed": 14.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_4")
+"texture": SubResource("AT_action_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_combat_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"back_light",
@@ -561,13 +458,13 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
+"texture": SubResource("AT_action_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_11")
+"texture": SubResource("AT_combat_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
+"texture": SubResource("AT_action_2")
 }],
 "loop": false,
 "name": &"crouch_light",
@@ -575,13 +472,13 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_2")
+"texture": SubResource("AT_action_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_12")
+"texture": SubResource("AT_combat_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_2")
+"texture": SubResource("AT_action_1")
 }],
 "loop": false,
 "name": &"jump_light",
@@ -589,101 +486,101 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_10")
+"texture": SubResource("AT_idle_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"heavy",
-"speed": 13.5
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_10")
+"texture": SubResource("AT_idle_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"heavy_1",
-"speed": 13.5
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_10")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_combat_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"heavy_2",
-"speed": 13.5
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_10")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_action_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"heavy_3",
-"speed": 13.5
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_19")
+"texture": SubResource("AT_walk_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_10")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"forward_heavy",
-"speed": 13.5
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_4")
+"texture": SubResource("AT_action_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_10")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_action_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"back_heavy",
@@ -691,16 +588,16 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
+"texture": SubResource("AT_action_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_11")
+"texture": SubResource("AT_combat_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
+"texture": SubResource("AT_action_2")
 }],
 "loop": false,
 "name": &"crouch_heavy",
@@ -708,47 +605,47 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_12")
+"texture": SubResource("AT_action_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_13")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_2")
+"texture": SubResource("AT_combat_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_action_1")
 }],
 "loop": false,
 "name": &"jump_heavy",
-"speed": 13.5
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_19")
+"texture": SubResource("AT_walk_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_combat_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_10")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_action_3")
 }],
 "loop": false,
 "name": &"seize",
-"speed": 13.5
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_combat_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_10")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
+"texture": SubResource("AT_action_4")
 }],
 "loop": false,
 "name": &"seize_throw",
@@ -756,33 +653,30 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_19")
+"texture": SubResource("AT_walk_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_10")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"forward_seize",
-"speed": 13.5
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_4")
+"texture": SubResource("AT_action_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_1")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"back_seize",
@@ -790,16 +684,16 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
+"texture": SubResource("AT_action_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_11")
+"texture": SubResource("AT_combat_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_10")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"crouch_seize",
@@ -807,13 +701,13 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_12")
+"texture": SubResource("AT_action_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_13")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_12")
+"texture": SubResource("AT_action_1")
 }],
 "loop": false,
 "name": &"jump_seize",
@@ -821,50 +715,50 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_19")
+"texture": SubResource("AT_walk_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_18")
+"texture": SubResource("AT_action_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_1")
+"texture": SubResource("AT_walk_3")
 }],
 "loop": false,
 "name": &"feint_step",
-"speed": 15.0
+"speed": 14.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
+"texture": SubResource("AT_action_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_10")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
+"texture": SubResource("AT_action_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"power_launcher",
-"speed": 13.5
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_action_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_15")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
+"texture": SubResource("AT_action_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"skill_ground",
@@ -872,36 +766,33 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_19")
+"texture": SubResource("AT_walk_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"skill_forward",
-"speed": 14.5
+"speed": 13.5
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_4")
+"texture": SubResource("AT_action_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_1")
+"texture": SubResource("AT_action_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"skill_back",
@@ -909,16 +800,16 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_2")
+"texture": SubResource("AT_action_1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_12")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_13")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
+"texture": SubResource("AT_action_1")
 }],
 "loop": false,
 "name": &"skill_air",
@@ -926,16 +817,16 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
+"texture": SubResource("AT_action_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_11")
+"texture": SubResource("AT_combat_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
+"texture": SubResource("AT_combat_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
+"texture": SubResource("AT_action_2")
 }],
 "loop": false,
 "name": &"skill_low",
@@ -943,75 +834,58 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
+"texture": SubResource("AT_action_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
+"texture": SubResource("AT_action_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_15")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
+"texture": SubResource("AT_combat_2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_15")
+"texture": SubResource("AT_action_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
+"texture": SubResource("AT_idle_1")
 }],
 "loop": false,
 "name": &"ultimate",
-"speed": 11.0
-}, {
-"frames": [{
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_0")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_15")
-}],
-"loop": false,
-"name": &"ultimate_1",
-"speed": 11.0
-}, {
-"frames": [{
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_15")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
-}],
-"loop": false,
-"name": &"ultimate_2",
 "speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_grapple_1")
+"texture": SubResource("AT_action_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_grapple_2")
+"texture": SubResource("AT_action_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_grapple_3")
+"texture": SubResource("AT_combat_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_grapple_4")
+"texture": SubResource("AT_combat_2")
 }],
 "loop": false,
-"name": &"grapple_throw",
-"speed": 9.0
+"name": &"ultimate_1",
+"speed": 12.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AT_combat_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_combat_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_action_4")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_idle_1")
+}],
+"loop": false,
+"name": &"ultimate_2",
+"speed": 12.0
 }]

@@ -163,6 +163,7 @@ func _wire_signals() -> void:
 		fighter.ultimate_triggered.connect(_on_ultimate_triggered)
 		fighter.kei_finisher_triggered.connect(_on_kei_finisher_triggered)
 		fighter.grapple_impact.connect(_on_grapple_impact)
+		fighter.seize_started.connect(_on_seize_started)
 		fighter.kharl_chain_shot.connect(_on_kharl_chain_shot)
 		fighter.ultimate_interrupted.connect(_on_ultimate_interrupted)
 		fighter.attack_active_started.connect(_on_attack_active_started)
@@ -391,7 +392,7 @@ func _ignite_sfx(skip: bool, key: StringName, volume_db: float) -> void:
 		AudioManager.play_sfx(key, volume_db)
 
 
-func _on_round_ended(_winner: int, reason: StringName) -> void:
+func _on_round_ended(winner: int, reason: StringName) -> void:
 	_clash_voice_serial += 1  # a pending clash answer must not start after the round is over
 	hitstop_frames = 0
 	cutin_frames = 0
@@ -401,16 +402,18 @@ func _on_round_ended(_winner: int, reason: StringName) -> void:
 	_showdown_impact_cd = 0
 	_end_final_slowmo()
 	camera_rig.clear_focus()
-	# Instant post-K.O. immunity: disarm all lingering Ultimate hitboxes/projectiles so a dying fighter's
-	# remaining waves cannot damage or kill the round winner during K.O. slow-mo / Victory!
+	var winner_f: Fighter = fighter1 if winner == 1 else (fighter2 if winner == 2 else null)
+	# Post-K.O. immunity: disarm damage on all lingering projectiles, cancel ONLY the loser's pending waves,
+	# and let the WINNER'S Ultimate waves & attack animations play out to their full cinematic duration!
 	for p: Projectile in projectiles:
 		if not p.finished:
 			p.hits_left = 0
-			if p.delay_frames > 0:
+			if p.delay_frames > 0 and p.owner_fighter != winner_f:
 				p.finished = true
 	for fighter: Fighter in [fighter1, fighter2]:
 		fighter.clash_super_armor = false
-		fighter.hitbox.deactivate()
+		if fighter != winner_f:
+			fighter.hitbox.deactivate()
 		fighter.sprite.offset = Vector2.ZERO
 		fighter.set_input_enabled(false)
 	if reason == &"KO" or reason == &"DOUBLE KO":
@@ -1432,14 +1435,24 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_visual("res://assets/sprites/fx/crazyhorse_spirit_charge_frames.tres", attacker.sim_pos + Vector2(dir * 32, -78), attacker.facing, 1.75, 22, true)
 				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 26, -84), attacker.facing, Color(0.96, 0.88, 0.62), 118.0, -1.85, 1.15, 20.0, 0.22, 0.88, 10.0)
 			&"leonidas":
-				CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(1.0, 0.72, 0.2), 215.0, 0.28)
-				CombatVfx.spawn_ground_shatter(effects, attacker.sim_pos, Color(1.0, 0.75, 0.22), 0.9)
+				_spawn_visual("res://assets/sprites/fx/leonidas_single_spear_frames.tres", hand_pos + Vector2(dir * 38.0, 0.0), attacker.facing, 1.55, 16)
+				CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(1.0, 0.76, 0.22), 235.0, 0.28)
+				CombatVfx.spawn_ground_shatter(effects, attacker.sim_pos, Color(1.0, 0.75, 0.22), 0.95)
+			&"julius_caesar":
+				_spawn_visual("res://assets/sprites/fx/caesar_gladius_flurry_fx_frames.tres", hand_pos + Vector2(dir * 34.0, 0.0), attacker.facing, 1.48, 16)
+				CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(0.95, 0.24, 0.22), 195.0, 0.24)
+				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 26.0, 0.0), Color(1.0, 0.76, 0.24), 135.0, 0.24, 1.0, 9.0)
+			&"ragnar":
+				_spawn_visual("res://assets/sprites/fx/ragnar_berserker_fang_fx_frames.tres", hand_pos + Vector2(dir * 24.0, 0.0), attacker.facing, 1.52, 16)
+				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.94, 0.42, 0.20), 126.0, -1.6, 1.5, 22.0, 0.24)
+				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 12)
 			&"lapu_lapu":
 				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.28, 0.98, 0.92), 118.0, -1.4, 1.3, 20.0, 0.24)
 				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 20, 0), Color(1.0, 0.82, 0.28), 130.0, 0.25, 1.0, 9.0)
 			&"musashi":
-				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.75, 0.94, 1.0), 124.0, -1.5, 1.4, 20.0, 0.24)
+				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.86, 0.94, 1.0), 132.0, -1.5, 1.4, 22.0, 0.24)
 				_spawn_visual("res://assets/sprites/fx/musashi_slash_frames.tres", hand_pos + Vector2(dir * 45, 0), attacker.facing, 1.7, 18)
+				_spawn_visual("res://assets/sprites/fx/musashi_water_counter_fx_frames.tres", hand_pos + Vector2(dir * 38, -4), attacker.facing, 1.35, 14)
 			&"thor":
 				CombatVfx.spawn_lightning_arc(effects, attacker.sim_pos + Vector2(-dir * 80, -100), hand_pos + Vector2(dir * 65, 0), Color(0.35, 0.90, 1.0), 0.26, 9.0, 3)
 				_spawn_visual("res://assets/sprites/fx/thor_shockwave_frames.tres", floor_front, attacker.facing, 1.85, 22, true)
@@ -1485,16 +1498,24 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_travel(attacker, "res://assets/sprites/fx/zeus_bolt_flight_frames.tres",
 					hand_pos, Vector2(dir * 960.0, 0.0), Vector2(96, 54), 12.5, &"skill_back",
 					{"scale": 1.65, "additive": true, "life_frames": 74, "trail_type": &"lightning", "trail_color": Color(1.0, 0.94, 0.35)})
+			&"leonidas":
+				_spawn_visual("res://assets/sprites/fx/leonidas_shield_counter_fx_frames.tres", attacker.sim_pos + Vector2(dir * 26.0, -98.0), attacker.facing, 1.48, 20)
+				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 26.0, -98.0), Color(1.0, 0.78, 0.22), 118.0, 0.26, 0.85, 8.0)
+				AudioManager.play_sfx(&"shield_block", 0.96, 1.05)
+			&"musashi":
+				_spawn_visual("res://assets/sprites/fx/musashi_water_counter_fx_frames.tres", attacker.sim_pos + Vector2(dir * 18.0, -98.0), attacker.facing, 1.42, 20)
+				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 18.0, -98.0), Color(0.84, 0.92, 1.0), 108.0, 0.26, 0.80, 6.0)
 			&"julius_caesar":
-				# Rearguard Legionary cover while Caesar steps back!
+				_spawn_visual("res://assets/sprites/fx/caesar_testudo_shield_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 32.0, Balance.FLOOR_Y - 82.0), attacker.facing, 1.25, 14)
 				_spawn_travel(attacker, "res://assets/sprites/fx/caesar_legionary_frames.tres",
 					Vector2(attacker.sim_pos.x + dir * 24.0, Balance.FLOOR_Y - 76.0),
-					Vector2(dir * 520.0, 0.0), Vector2(84, 128), 12.0, &"skill_back",
+					Vector2(dir * 520.0, 0.0), Vector2(88, 128), 12.0, &"skill_back",
 					{"additive": false, "scale": 1.55, "life_frames": 75, "trail_type": &"dust"})
 			&"ragnar":
 				_spawn_travel(attacker, "res://assets/sprites/fx/ragnar_axe_spin_frames.tres",
-					attacker.sim_pos + Vector2(dir * 34.0, -104.0), Vector2(dir * 820.0, -70.0), Vector2(74, 74), 12.5, &"skill_back",
-					{"gravity": 320.0, "scale": 1.05, "spin_dps": 1150.0, "additive": false, "life_frames": 72, "trail_type": &"steel"})
+					Vector2(attacker.sim_pos.x + dir * 92.0, Balance.FLOOR_Y - 56.0), Vector2(dir * 38.0, 0.0), Vector2(92, 92), 13.0, &"skill_back",
+					{"gravity": 0.0, "scale": 1.22, "spin_dps": 1440.0, "additive": false, "life_frames": 132, "hitstun": 20, "trail_type": &"frost", "trail_color": Color(0.76, 0.92, 1.0)})
+				CombatVfx.spawn_dust_puff(effects, Vector2(attacker.sim_pos.x + dir * 92.0, Balance.FLOOR_Y), attacker.facing, 10)
 			&"lapu_lapu":
 				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_arc_frames.tres",
 					hand_pos, Vector2(dir * 660.0, 0.0), Vector2(96, 114), 12.5, &"skill_back",
@@ -1527,9 +1548,9 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 						Vector2(94, 54), 9.0, &"skill_ground",
 						{"scale": 1.65, "additive": true, "delay_frames": b * 6, "life_frames": 80, "trail_type": &"lightning", "trail_color": Color(1.0, 0.94, 0.35)})
 			&"ragnar":
-				_spawn_travel(attacker, "res://assets/sprites/fx/ragnar_axe_spin_frames.tres",
-					attacker.sim_pos + Vector2(dir * 34.0, -104.0), Vector2(dir * 860.0, -75.0), Vector2(78, 78), 14.0, &"skill_ground",
-					{"gravity": 310.0, "scale": 1.08, "spin_dps": 1180.0, "additive": false, "life_frames": 76, "trail_type": &"steel", "impact_shatter": true})
+				_spawn_visual("res://assets/sprites/fx/ragnar_berserker_fang_fx_frames.tres", hand_pos + Vector2(dir * 26.0, -8.0), attacker.facing, 1.55, 16)
+				CombatVfx.spawn_slash_arc(effects, hand_pos + Vector2(dir * 16.0, -14.0), attacker.facing, Color(1.0, 0.56, 0.18), 122.0, -1.9, 0.95, 22.0, 0.24)
+				CombatVfx.spawn_ground_shatter(effects, floor_front, Color(1.0, 0.62, 0.24), 1.05)
 			&"simo_hayha":
 				var muzzle := attacker.sim_pos + Vector2(dir * 96.0, -108.0)
 				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.55, 12)
@@ -1539,21 +1560,26 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					{"scale": 1.48, "additive": true, "life_frames": 54, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"musashi":
-				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.7, 0.92, 1.0), 104.0, -1.4, 1.2, 18.0, 0.22)
+				_spawn_visual("res://assets/sprites/fx/musashi_ink_cross_fx_frames.tres", hand_pos + Vector2(dir * 28.0, 0.0), attacker.facing, 1.48, 16)
+				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.84, 0.94, 1.0), 112.0, -1.4, 1.2, 18.0, 0.22)
 				_spawn_travel(attacker, "res://assets/sprites/fx/musashi_slash_frames.tres",
-					hand_pos + Vector2(dir * 26.0, 0.0), Vector2(dir * 580.0, 0.0), Vector2(106, 126), 13.0, &"skill_ground",
-					{"scale": 1.65, "additive": true, "life_frames": 28, "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -840.0), "trail_type": &"slash", "trail_color": Color(0.75, 0.94, 1.0)})
+					hand_pos + Vector2(dir * 24.0, 0.0), Vector2(dir * 520.0, 0.0), Vector2(102, 118), 6.5, &"skill_ground",
+					{"scale": 1.42, "additive": true, "delay_frames": 6, "life_frames": 14, "knockdown": false, "hitstun": 18, "trail_type": &"slash", "trail_color": Color(0.84, 0.94, 1.0)})
 			&"lapu_lapu":
 				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.28, 0.98, 0.92), 104.0, -1.35, 1.25, 18.0, 0.22)
 				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_arc_frames.tres",
 					hand_pos, Vector2(dir * 670.0, 0.0), Vector2(98, 116), 13.0, &"skill_ground",
 					{"scale": 1.65, "additive": true, "life_frames": 56, "trail_type": &"slash", "trail_color": Color(0.3, 0.98, 0.92)})
 			&"leonidas":
-				CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(1.0, 0.78, 0.22), 195.0, 0.26)
+				_spawn_visual("res://assets/sprites/fx/leonidas_single_spear_frames.tres", hand_pos + Vector2(dir * 48.0, 0.0), attacker.facing, 1.55, 15)
+				CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(1.0, 0.78, 0.22), 225.0, 0.26)
 				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 10)
 			&"julius_caesar":
-				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.88, 0.55, 1.0), 106.0, -1.25, 1.15, 18.0, 0.22)
-				CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(0.92, 0.62, 1.0), 155.0, 0.22)
+				_spawn_visual("res://assets/sprites/fx/caesar_gladius_flurry_fx_frames.tres", hand_pos + Vector2(dir * 26.0, 0.0), attacker.facing, 1.52, 18)
+				for b in 2:
+					_spawn_travel(attacker, "res://assets/sprites/fx/caesar_gladius_flurry_fx_frames.tres",
+						hand_pos + Vector2(dir * (18.0 + float(b) * 14.0), -6.0 + float(b) * 12.0), Vector2(dir * 340.0, 0.0), Vector2(96, 108), 5.5, &"skill_ground",
+						{"scale": 1.32, "additive": true, "delay_frames": b * 6, "life_frames": 12, "knockdown": false, "hitstun": 17, "trail_type": &"slash", "trail_color": Color(1.0, 0.72, 0.24)})
 			&"thor":
 				# Mjolnir Storm Throw!
 				_spawn_travel(attacker, "res://assets/sprites/fx/thor_hammer_spin_frames.tres",
@@ -1602,14 +1628,21 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					{"scale": 1.42, "additive": true, "rotation_deg": s_deg, "life_frames": 68, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"ragnar":
-				_spawn_visual("res://assets/sprites/fx/thor_shockwave_frames.tres", Vector2(attacker.sim_pos.x + dir * 24, Balance.FLOOR_Y - 28), attacker.facing, 1.8, 22, true)
-				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 25, -88), attacker.facing, Color(1.0, 0.62, 0.22), 124.0, -1.88, 1.12, 22.0, 0.24, 0.90, 8.0)
+				_spawn_visual("res://assets/sprites/fx/ragnar_tundra_quake_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 26, Balance.FLOOR_Y - 56), attacker.facing, 1.55, 18)
+				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 25, -88), attacker.facing, Color(0.80, 0.94, 1.0), 124.0, -1.88, 1.12, 22.0, 0.24, 0.90, 8.0)
+			&"julius_caesar":
+				_spawn_visual("res://assets/sprites/fx/caesar_gladius_flurry_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28, -74), attacker.facing, 1.48, 16)
+				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 26, -72), Color(1.0, 0.76, 0.22), 126.0, 0.24, 0.9, 8.0)
+			&"musashi":
+				_spawn_visual("res://assets/sprites/fx/musashi_ink_cross_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28, -76), attacker.facing, 1.45, 16)
+				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 24, -80), attacker.facing, Color(0.84, 0.94, 1.0), 120.0, -1.75, 1.15, 20.0, 0.22, 0.85, 8.0)
 			&"crazy_horse":
 				_spawn_visual("res://assets/sprites/fx/crazyhorse_spirit_charge_frames.tres", attacker.sim_pos + Vector2(dir * 32, -78), attacker.facing, 1.75, 22, true)
 				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 26, -84), attacker.facing, Color(0.96, 0.88, 0.62), 118.0, -1.85, 1.15, 20.0, 0.22, 0.88, 10.0)
 			&"leonidas":
-				CombatVfx.spawn_spear_thrust(effects, attacker.sim_pos + Vector2(dir * 24, -84), attacker.facing, Color(1.0, 0.78, 0.22), 205.0, 0.24, 32.0, 1.25)
-				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 28, -76), Color(1.0, 0.78, 0.22), 118.0, 0.22, 0.85, 8.0)
+				_spawn_visual("res://assets/sprites/fx/leonidas_meteor_spear_fx_frames.tres", attacker.sim_pos + Vector2(dir * 46, -54), attacker.facing, 1.65, 18)
+				CombatVfx.spawn_spear_thrust(effects, attacker.sim_pos + Vector2(dir * 24, -84), attacker.facing, Color(1.0, 0.78, 0.22), 215.0, 0.24, 36.0, 1.30)
+				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 34, -64), Color(1.0, 0.76, 0.22), 132.0, 0.24, 0.90, 9.0)
 			_:
 				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 28, -82), attacker.facing, attacker.data.accent_color, 114.0, -1.65, 1.25, 18.0, 0.22, 0.82, 10.0)
 				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 20, -80), attacker.data.accent_color, 130.0, 0.25, 1.0, 8.0)
@@ -1631,11 +1664,11 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					Vector2(dir * 540.0, 0.0), Vector2(88, 108), 13.0, &"skill_low",
 					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(110.0, -900.0), "additive": false, "scale": 1.55, "life_frames": 68, "trail_type": &"dust"})
 			&"ragnar":
-				CombatVfx.spawn_ground_shatter(effects, floor_front, Color(1.0, 0.62, 0.24), 1.15)
-				_spawn_travel(attacker, "res://assets/sprites/fx/thor_shockwave_frames.tres",
-					Vector2(attacker.sim_pos.x + dir * 74.0, Balance.FLOOR_Y - 36.0),
-					Vector2(dir * 220.0, 0.0), Vector2(156, 88), 14.5, &"skill_low",
-					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -920.0), "scale": 1.85, "additive": true, "life_frames": 28, "trail_type": &"dust", "trail_color": Color(1.0, 0.6, 0.2)})
+				CombatVfx.spawn_ground_shatter(effects, floor_front, Color(0.76, 0.94, 1.0), 1.15)
+				_spawn_travel(attacker, "res://assets/sprites/fx/ragnar_tundra_quake_fx_frames.tres",
+					Vector2(attacker.sim_pos.x + dir * 78.0, Balance.FLOOR_Y - 58.0),
+					Vector2(dir * 180.0, 0.0), Vector2(156, 112), 14.5, &"skill_low",
+					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -920.0), "scale": 1.65, "additive": false, "life_frames": 24, "trail_type": &"frost", "trail_color": Color(0.78, 0.94, 1.0)})
 			&"simo_hayha":
 				var muzzle := Vector2(attacker.sim_pos.x + dir * 72.0, Balance.FLOOR_Y - 36.0)
 				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.38, 11)
@@ -1644,7 +1677,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(135.0, -800.0), "scale": 1.40, "additive": true, "life_frames": 48, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"musashi":
-				CombatVfx.spawn_slash_arc(effects, Vector2(attacker.sim_pos.x + dir * 44.0, Balance.FLOOR_Y - 34.0), attacker.facing, Color(0.72, 0.92, 1.0), 124.0, -1.35, 1.38, 19.0, 0.22, 0.28, 2.0)
+				_spawn_visual("res://assets/sprites/fx/musashi_ink_cross_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 52.0, Balance.FLOOR_Y - 46.0), attacker.facing, 1.38, 15)
+				CombatVfx.spawn_slash_arc(effects, Vector2(attacker.sim_pos.x + dir * 44.0, Balance.FLOOR_Y - 34.0), attacker.facing, Color(0.84, 0.94, 1.0), 124.0, -1.35, 1.38, 19.0, 0.22, 0.28, 2.0)
 				CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 9)
 			&"lapu_lapu":
 				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_arc_frames.tres",
@@ -1678,8 +1712,9 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					Vector2(dir * 340.0, 0.0), Vector2(138, 92), 13.5, &"skill_low",
 					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -930.0), "scale": 1.75, "additive": true, "life_frames": 30, "trail_type": &"dust", "trail_color": Color(0.96, 0.88, 0.62)})
 			&"leonidas":
-				CombatVfx.spawn_spear_thrust(effects, Vector2(attacker.sim_pos.x + dir * 24.0, Balance.FLOOR_Y - 40.0), attacker.facing, Color(1.0, 0.78, 0.22), 205.0, 0.22, 8.0, 1.15)
-				CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 10)
+				_spawn_visual("res://assets/sprites/fx/leonidas_ankle_sweep_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 68.0, Balance.FLOOR_Y - 56.0), attacker.facing, 1.62, 16)
+				CombatVfx.spawn_spear_thrust(effects, Vector2(attacker.sim_pos.x + dir * 24.0, Balance.FLOOR_Y - 36.0), attacker.facing, Color(1.0, 0.78, 0.22), 215.0, 0.22, 6.0, 1.20)
+				CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 12)
 			_:
 				CombatVfx.spawn_slash_arc(effects, Vector2(attacker.sim_pos.x + dir * 42.0, Balance.FLOOR_Y - 34.0), attacker.facing, attacker.data.accent_color, 114.0, -1.32, 1.32, 17.0, 0.22, 0.28, 2.0)
 				CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 10)
@@ -2387,18 +2422,176 @@ func _spawn_sky_strike(attacker: Fighter, bolt_path: String, tele_path: String, 
 	projectiles.append(p)
 
 
+func _on_seize_started(attacker: Fighter, defender: Fighter) -> void:
+	if attacker == null or defender == null or attacker.data == null:
+		return
+	var g_move: StringName = attacker.active_grab_move
+	if g_move == &"seize" or g_move == &"":
+		return
+	_spawn_champion_grapple_signature(attacker, defender, g_move)
+
+
+func _spawn_kinetic_visual(fx_path: String, pos: Vector2, dir: int, scale_val: float, life: int, additive: bool, mode: StringName, opts: Dictionary = {}) -> void:
+	var p := PROJECTILE_SCRIPT.new() as Projectile
+	p.setup_kinetic_visual(fx_path, pos, dir, scale_val, life, additive, mode, opts)
+	effects.add_child(p)
+	projectiles.append(p)
+
+
+func _spawn_champion_grapple_signature(attacker: Fighter, defender: Fighter, g_move: StringName) -> void:
+	var cid: StringName = attacker.data.id
+	var spec: Dictionary = GrappleCatalog.get_kinetic(cid, g_move)
+	if spec.is_empty():
+		return
+	var mode: StringName = spec.get("mode", &"charge_dash")
+	var fx_path: String = String(spec.get("fx", ""))
+	if mode == &"pure_impact":
+		var p_col: Color = spec.get("color", Color(1.0, 0.85, 0.35))
+		var p_zm: float = float(spec.get("zoom", 0.07))
+		var p_vfx: String = String(spec.get("vfx", "impact_ring"))
+		if p_zm > 0.0:
+			camera_rig.punch_zoom(p_zm)
+		if p_vfx == "floor_crack":
+			CombatVfx.spawn_ground_shatter(effects, Vector2(defender.sim_pos.x, Balance.FLOOR_Y), p_col, 1.05)
+			CombatVfx.spawn_shockwave_ring(effects, Vector2(defender.sim_pos.x, Balance.FLOOR_Y), p_col, 118.0, 0.22, 0.28, 7.0)
+		elif p_vfx == "slash_flash":
+			CombatVfx.spawn_slash_arc(effects, defender.sim_pos + Vector2(0.0, -96.0), attacker.facing, p_col, 108.0, -1.35, 1.25, 12.0, 0.18)
+		elif p_vfx == "dash_dust":
+			CombatVfx.spawn_dust_puff(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), attacker.facing, 6)
+			CombatVfx.spawn_shockwave_ring(effects, defender.sim_pos + Vector2(0.0, -94.0), p_col, 92.0, 0.18, 0.65, 6.0)
+		else:
+			CombatVfx.spawn_shockwave_ring(effects, defender.sim_pos + Vector2(0.0, -94.0), p_col, 96.0, 0.20, 0.55, 6.0)
+		return
+	if fx_path == "":
+		return
+	var additive: bool = bool(spec.get("add", true))
+	var sc: float = float(spec.get("scale", 1.85))
+	var col: Color = spec.get("color", Color(1.0, 0.85, 0.35))
+	var zm: float = float(spec.get("zoom", 0.08))
+	var dir: int = attacker.facing
+	var fdir: float = float(dir)
+	var atk_pos: Vector2 = attacker.sim_pos
+	var def_pos: Vector2 = defender.sim_pos
+	var mid_pos: Vector2 = (atk_pos + def_pos) * 0.5
+	var floor_y: float = Balance.FLOOR_Y
+	var is_air: bool = (g_move == &"grab_air")
+	var base_y: float = (def_pos.y - 92.0) if is_air else (floor_y - 98.0)
+	var g_info: Dictionary = Balance.ATTACKS.get(g_move, {})
+	var g_bonus: float = 1.15 if cid in Balance.TRUE_GRAPPLERS else 1.0
+	var total_grab_dmg: float = float(g_info.get("base_damage", 20.0)) * g_bonus
+	var hit_beat_dmg: float = total_grab_dmg * 0.40
+
+	if zm > 0.0:
+		camera_rig.punch_zoom(zm)
+
+	match mode:
+		&"pincer_converge":
+			var imp: int = int(spec.get("impact", 11))
+			var l_start := Vector2(def_pos.x - 210.0, base_y)
+			var l_tgt := Vector2(def_pos.x - 26.0, base_y)
+			var r_start := Vector2(def_pos.x + 210.0, base_y)
+			var r_tgt := Vector2(def_pos.x + 26.0, base_y)
+			_spawn_kinetic_visual(fx_path, l_start, 1, sc, 26, additive, &"pincer_converge", {
+				"center": l_start, "target": l_tgt, "vel": Vector2(140.0, 0.0), "impact_tick": imp, "color": col, "delay": 2,
+				"attacker": attacker, "defender": defender, "beat_dmg": hit_beat_dmg * (0.52 if mode == &"pincer_converge" else 1.0),
+			})
+			_spawn_kinetic_visual(fx_path, r_start, -1, sc, 26, additive, &"pincer_converge", {
+				"center": r_start, "target": r_tgt, "vel": Vector2(-140.0, 0.0), "impact_tick": imp, "color": col, "delay": 2,
+				"attacker": attacker, "defender": defender, "beat_dmg": hit_beat_dmg * (0.52 if mode == &"pincer_converge" else 1.0),
+			})
+		&"charge_dash":
+			var imp: int = int(spec.get("impact", 11))
+			var c_start := Vector2(def_pos.x - fdir * 195.0, base_y)
+			var c_tgt := Vector2(def_pos.x + fdir * 18.0, base_y)
+			_spawn_kinetic_visual(fx_path, c_start, dir, sc, 26, additive, &"charge_dash", {
+				"center": c_start, "target": c_tgt, "vel": Vector2(fdir * 210.0, 0.0), "impact_tick": imp, "color": col, "delay": 2,
+				"spin_dps": float(spec.get("spin_dps", 0.0)),
+				"attacker": attacker, "defender": defender, "beat_dmg": hit_beat_dmg,
+			})
+		&"sky_drop":
+			var cnt: int = int(spec.get("count", 1))
+			var rot_d: float = float(spec.get("rot_deg", 0.0))
+			var sp_dps: float = float(spec.get("spin_dps", 0.0))
+			var alp: float = float(spec.get("alpha", 1.0))
+			for k in cnt:
+				var ox: float = (float(k) - float(cnt - 1) * 0.5) * 52.0
+				var tgt_y: float = (def_pos.y - 68.0) if is_air else (floor_y - 88.0)
+				_spawn_kinetic_visual(fx_path, Vector2(def_pos.x + ox, tgt_y - 240.0), dir, sc, 26, additive, &"sky_drop", {
+					"vel": Vector2(0.0, 320.0), "gravity": 2350.0, "target": Vector2(def_pos.x + ox, tgt_y),
+					"color": col, "delay": 2 + k * 4, "rot_deg": rot_d, "spin_dps": sp_dps, "alpha": alp,
+					"attacker": attacker, "defender": defender, "beat_dmg": hit_beat_dmg / float(maxi(1, cnt)),
+				})
+		&"floor_erupt":
+			var cnt: int = int(spec.get("count", 1))
+			var rot_d: float = float(spec.get("rot_deg", 0.0))
+			var on_atk: bool = bool(spec.get("on_attacker", false))
+			var anchor_x: float = atk_pos.x if on_atk else def_pos.x
+			for k in cnt:
+				var ox: float = float(k) * fdir * 78.0
+				var tgt_y: float = (def_pos.y - 80.0) if is_air else (floor_y - 96.0)
+				_spawn_kinetic_visual(fx_path, Vector2(anchor_x + ox, tgt_y + 64.0), dir, sc, 26, additive, &"floor_erupt", {
+					"center": Vector2(anchor_x + ox, tgt_y), "target": Vector2(anchor_x + ox, tgt_y),
+					"color": col, "delay": 3 + k * 5, "rot_deg": rot_d,
+					"attacker": attacker, "defender": defender, "beat_dmg": hit_beat_dmg / float(maxi(1, cnt)),
+				})
+		&"orbit_swirl":
+			var orb_r: Vector2 = spec.get("orbit_r", Vector2(84.0, 30.0))
+			var sp_dps: float = float(spec.get("spin_dps", 0.0))
+			var ctr := Vector2(def_pos.x, base_y)
+			_spawn_kinetic_visual(fx_path, ctr + Vector2(orb_r.x, 0.0), dir, sc, 26, additive, &"orbit_swirl", {
+				"center": ctr, "orbit_r": orb_r, "orbit_angle": 0.0, "orbit_speed": 11.5,
+				"spin_dps": sp_dps, "color": col, "delay": 2,
+				"attacker": attacker, "defender": defender, "beat_dmg": hit_beat_dmg,
+			})
+		&"boomerang":
+			var sp_dps: float = float(spec.get("spin_dps", 820.0))
+			_spawn_kinetic_visual(fx_path, Vector2(atk_pos.x + fdir * 20.0, base_y - 14.0), dir, sc, 26, additive, &"boomerang", {
+				"vel": Vector2(fdir * 760.0, -70.0), "accel": Vector2(-fdir * 2600.0, 180.0),
+				"target": Vector2(def_pos.x, base_y), "spin_dps": sp_dps, "impact_tick": 14, "color": col, "delay": 2,
+				"attacker": attacker, "defender": defender, "beat_dmg": hit_beat_dmg,
+			})
+		&"beam_strike":
+			var spd: float = float(spec.get("speed", 360.0))
+			_spawn_kinetic_visual(fx_path, Vector2(mid_pos.x, base_y), dir, sc, 22, additive, &"beam_strike", {
+				"vel": Vector2(fdir * spd, 0.0), "target": Vector2(def_pos.x, base_y), "color": col, "delay": 4,
+				"attacker": attacker, "defender": defender, "beat_dmg": hit_beat_dmg,
+			})
+			if spec.has("fx2"):
+				_spawn_kinetic_visual(String(spec["fx2"]), Vector2(def_pos.x, base_y), dir, sc * 0.95, 16, true, &"beam_strike", {
+					"vel": Vector2(fdir * 480.0, 0.0), "target": Vector2(def_pos.x + fdir * 40.0, base_y), "color": col, "delay": 9,
+				})
+		&"blink_ghost":
+			for g in 3:
+				var t_frac := float(g) / 2.0
+				var gx := lerpf(atk_pos.x, def_pos.x + fdir * 52.0, t_frac)
+				var gy := base_y - sin(t_frac * PI) * 34.0
+				_spawn_kinetic_visual(fx_path, Vector2(gx, gy), dir, sc * (0.88 + t_frac * 0.12), 14, additive, &"blink_ghost", {
+					"vel": Vector2(fdir * 90.0, 0.0), "alpha": 0.78 - t_frac * 0.18, "color": col, "delay": 1 + g * 3,
+					"attacker": attacker, "defender": defender, "beat_dmg": hit_beat_dmg if g == 2 else 0.0,
+				})
+			if spec.has("fx2"):
+				var fx2_add: bool = bool(spec.get("fx2_add", true))
+				var b_start := Vector2(def_pos.x + fdir * 165.0, base_y)
+				var b_tgt := Vector2(def_pos.x, base_y)
+				_spawn_kinetic_visual(String(spec["fx2"]), b_start, -dir, sc, 22, fx2_add, &"charge_dash", {
+					"center": b_start, "target": b_tgt, "vel": Vector2(-fdir * 160.0, 0.0), "impact_tick": 9, "color": col, "delay": 6,
+				})
+
+
 func _on_grapple_impact(attacker: Fighter, _defender: Fighter, kind: StringName, pos: Vector2, color: Color) -> void:
-	var fx_path := "res://assets/sprites/fx/grapple_slam_fx_frames.tres" if kind == &"slam" else "res://assets/sprites/fx/grapple_clinch_fx_frames.tres"
-	var sc := 2.25 if kind == &"slam" else 1.75
-	var dur := 16 if kind == &"slam" else 12
-	_spawn_visual(fx_path, pos, attacker.facing if attacker != null else 1, sc, dur, true)
-	if not projectiles.is_empty():
-		(projectiles.back() as Node2D).modulate = color.lerp(Color.WHITE, 0.35)
+	# Strictly match attacker's native accent color — zero generic blue luminescent glow!
+	var native_col: Color = attacker.data.accent_color if (attacker != null and attacker.data != null) else color
+	var atk_dir: int = attacker.facing if attacker != null else 1
 	if kind == &"slam":
+		CombatVfx.spawn_ground_shatter(effects, Vector2(pos.x, Balance.FLOOR_Y), native_col, 1.15)
+		CombatVfx.spawn_shockwave_ring(effects, Vector2(pos.x, Balance.FLOOR_Y), native_col, 145.0, 0.24, 0.28, 8.0)
+		CombatVfx.spawn_dust_puff(effects, Vector2(pos.x, Balance.FLOOR_Y), atk_dir, 6)
 		camera_rig.add_shake(0.54)
 		camera_rig.punch_zoom(0.09)
 		hitstop_frames = maxi(hitstop_frames, 4)
 	else:
+		CombatVfx.spawn_shockwave_ring(effects, pos, native_col, 96.0, 0.18, 0.65, 6.0)
+		CombatVfx.spawn_slash_arc(effects, pos, atk_dir, native_col, 76.0, -1.1, 1.1, 9.0, 0.14)
 		camera_rig.add_shake(0.24)
 
 
@@ -2495,6 +2688,12 @@ func _resolve_projectile_hits() -> void:
 		if final_slowmo_frames > 0:
 			_end_final_slowmo()
 		var blocked := res == &"block"
+		if not blocked and not p.is_ultimate and target.can_reflect_projectile():
+			target.trigger_shield_reflect(p)
+			_spawn_visual("res://assets/sprites/fx/leonidas_shield_counter_fx_frames.tres", target.sim_pos + Vector2(float(target.facing) * 32.0, -98.0), target.facing, 1.65, 16)
+			hitstop_frames = maxi(hitstop_frames, 8)
+			camera_rig.add_shake(0.32)
+			continue
 		var hs := target.receive_projectile_hit(p.owner_fighter, p, blocked, sim_frame)
 		p.register_contact()
 		if p.triggers_kharl_chain and not blocked and target.health > 0.0:

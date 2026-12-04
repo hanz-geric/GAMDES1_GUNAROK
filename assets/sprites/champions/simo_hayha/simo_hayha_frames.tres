@@ -1,8 +1,6 @@
-[gd_resource type="SpriteFrames" load_steps=137 format=3]
+[gd_resource type="SpriteFrames" load_steps=127 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/sprites/champions/simo_hayha/sheet.png" id="1_sheet"]
-[ext_resource type="Texture2D" path="res://assets/sprites/champions/simo_hayha/smg_slide.png" id="2_smg"]
-[ext_resource type="Texture2D" path="res://assets/sprites/champions/simo_hayha/grapple_throw.png" id="ext_grapple"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_1"]
 atlas = ExtResource("1_sheet")
@@ -503,38 +501,6 @@ region = Rect2(576, 1536, 192, 128)
 [sub_resource type="AtlasTexture" id="AtlasTexture_125"]
 atlas = ExtResource("1_sheet")
 region = Rect2(768, 1536, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_smg_1"]
-atlas = ExtResource("2_smg")
-region = Rect2(0, 0, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_smg_2"]
-atlas = ExtResource("2_smg")
-region = Rect2(192, 0, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_smg_3"]
-atlas = ExtResource("2_smg")
-region = Rect2(384, 0, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_smg_4"]
-atlas = ExtResource("2_smg")
-region = Rect2(576, 0, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_grapple_1"]
-atlas = ExtResource("ext_grapple")
-region = Rect2(0, 0, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_grapple_2"]
-atlas = ExtResource("ext_grapple")
-region = Rect2(192, 0, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_grapple_3"]
-atlas = ExtResource("ext_grapple")
-region = Rect2(384, 0, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_grapple_4"]
-atlas = ExtResource("ext_grapple")
-region = Rect2(576, 0, 192, 128)
 
 [resource]
 animations = [{
@@ -1067,38 +1033,4 @@ animations = [{
 "loop": false,
 "name": &"ultimate",
 "speed": 12.0
-}, {
-"frames": [{
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_smg_1")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_smg_2")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_smg_3")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_smg_4")
-}],
-"loop": false,
-"name": &"smg_slide",
-"speed": 14.0
-}, {
-"frames": [{
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_grapple_1")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_grapple_2")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_grapple_3")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_grapple_4")
-}],
-"loop": false,
-"name": &"grapple_throw",
-"speed": 9.0
 }]

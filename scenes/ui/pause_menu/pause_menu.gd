@@ -13,48 +13,48 @@ signal menu_chosen
 
 const CHAMPION_MOVES := {
 	&"leonidas": {
-		"style": "SPARTAN HOPLITE  •  SPEAR & SHIELD",
-		"ground": ["SPARTAN THRUST", "MID", "Long-range bronze dory pierce that controls neutral and cancels into combos."],
-		"forward": ["PHALANX RAM", "ARMOR", "Armored shield charge that absorbs 1 hit on startup and drives foes to the wall."],
-		"back": ["SHIELD RETREAT", "EVADE", "Steps back behind the bronze hoplon while poking aggressively against rushdown."],
-		"air": ["METEOR SPEAR DROP", "AIR", "Plunging spear dive from mid-air that spikes airborne rivals to the floor."],
-		"low": ["ANKLE SPEAR SWEEP", "LOW", "Low-profile lunging thrust that clips standing guards and pops foes upward."],
+		"style": "SPARTAN HOPLITE  •  FOOTSIES & DEFENSIVE WALL",
+		"ground": ["LONG DORY PIERCE", "MID", "Extended bronze dory poke with heavy pushback to lock down mid-screen spacing."],
+		"forward": ["ARMORED PHALANX RAM", "ARMOR", "1-hit Super Armor shield charge that powers through pokes and triggers Wall-Bounce!"],
+		"back": ["SHIELD COUNTER-STANCE", "DEF", "Bronze lambda counter stance — reflects melee & projectiles and inflicts 28f Stun!"],
+		"air": ["METEOR SPEAR DROP", "AIR", "Angled downward spear dive that spikes rivals into a Hard Knockdown."],
+		"low": ["ANKLE SWEEP", "LOW", "Low-profile bronze spear trip that beats standing block for a clean knockdown."],
 		"crush": ["SHIELD BASH", "CRUSH", "Heavy hoplon slam that shatters guard meter and opens huge punish windows."],
 		"evade": ["HOPLITE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
 		"sweep": ["LOW SWEEP", "LOW", "Fast crouching sweep that scores a hard knockdown."],
 		"feint": ["SHADOW STEP", "EVADE", "Phase-step dash through pressure to escape corners or bait whiffs."],
 	},
 	&"julius_caesar": {
-		"style": "ROMAN IMPERATOR  •  GLADIUS COMMAND",
-		"ground": ["GLADIUS FLURRY", "MID", "Crisp advancing Roman sword combo that builds Imperial Command stacks."],
-		"forward": ["IMPERIAL THRUST", "MID", "Fast gap-closing gladius lunge with strong corner carry."],
-		"back": ["REARGUARD LEGION", "EVADE", "Steps back while summoning a marching Roman Legionary to cover Caesar's retreat."],
-		"air": ["EAGLE DIVE SLASH", "AIR", "Descending golden gladius strike for cross-up and juggle finishes."],
-		"low": ["PRAETORIAN LEGION", "LOW", "Summons a low-charging Praetorian Legionary that cracks standing guard and launches foes."],
+		"style": "ROMAN IMPERATOR  •  PUPPET & SETPLAY",
+		"ground": ["GLADIUS FLURRY", "MID", "Rapid multi-hit imperial slash flurry for tight pressure and guard chip."],
+		"forward": ["IMPERIAL THRUST", "CRUSH", "Piercing crimson-gold gladius lunge with Guard-Crush to shatter stubborn blocks!"],
+		"back": ["REARGUARD LEGIONARY", "EVADE", "Steps back while summoning a marching shield Legionary assist to push foes away."],
+		"air": ["EAGLE DIVE", "AIR", "Descending imperial plunge that triggers a Ground-Bounce for combo follow-ups!"],
+		"low": ["LOW PRAETORIAN ASSIST", "LOW", "Summons a low-charging Praetorian assist that cracks standing guard and Knock-Up Launches!"],
 		"crush": ["LEGION BREAKER", "CRUSH", "Commanding overhead strike that breaks defensive stances."],
 		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
 		"sweep": ["LOW SWEEP", "LOW", "Crisp tripping cut for knockdown oki setups."],
 		"feint": ["SHADOW STEP", "EVADE", "Phase-step dash through pressure to reposition cleanly."],
 	},
 	&"ragnar": {
-		"style": "VIKING BERSERKER  •  TWIN AXES",
-		"ground": ["SKJOLD CLEAVE", "MID", "Brutal twin-axe horizontal cleave with heavy hitstop and damage."],
-		"forward": ["BERSERKER LEAP", "ARMOR", "Armored forward axe slam that powers straight through pokes."],
-		"back": ["RETREATING AXE", "EVADE", "Leaps backward while swinging twin axes to punish whiffed rushes."],
-		"air": ["VALKYRIE AXE DROP", "AIR", "Crushing aerial double-axe dive that slams foes into the ground."],
-		"low": ["TUNDRA LOW CLEAVE", "LOW", "Savagely low axe sweep that launches foes into Berserker juggles."],
+		"style": "VIKING BERSERKER  •  HEAVY ARMORED GRAPPLER",
+		"ground": ["SKJOLD AXE CLEAVE", "CRUSH", "Heavy Overhead axe smash with Guard-Crush that punishes crouch-blockers!"],
+		"forward": ["ARMORED BERSERKER LARIAT", "ARMOR", "1-hit Super Armor spinning axe charge that powers through pokes into Knockdown."],
+		"back": ["SPINNING AXE TRAP", "EVADE", "Plants a lingering 2.2s spinning frost-axe hazard on the floor to deny space."],
+		"air": ["VALKYRIE DROP", "AIR", "Crushing aerial axe slam that triggers a frost Ground-Bounce for combo extensions!"],
+		"low": ["TUNDRA QUAKE", "LOW", "Low Nordic frost-spike ground eruption that Knock-Up Launches into Berserker juggles!"],
 		"crush": ["VIKING CRUSHER", "CRUSH", "Overhead axe smash built to shatter stubborn blocks."],
 		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
 		"sweep": ["LOW SWEEP", "LOW", "Heavy low trip that sets up close-range mixups."],
 		"feint": ["SHADOW STEP", "EVADE", "Phase-step rush to slip past projectiles or escape corners."],
 	},
 	&"musashi": {
-		"style": "DUAL-BLADE RONIN  •  NITEN ICHI-RYU",
-		"ground": ["NITEN ICHI-RYU", "MID", "Lightning-fast twin katana cross-slash with razor frame advantage."],
-		"forward": ["FLASH IAIDO", "MID", "Blinding forward iaido draw-cut that covers mid-screen in a blink."],
-		"back": ["WATER STANCE EVADE", "EVADE", "Fluid backstep counter-cut that punishes reckless advances."],
-		"air": ["SWALLOW DIVE CUT", "AIR", "Graceful downward twin-blade arc for air-to-ground combo extensions."],
-		"low": ["LOW WAKIZASHI CUT", "LOW", "Swift low blade sweep that launches cleanly into aerial chases."],
+		"style": "DUAL-BLADE RONIN  •  WHIFF-PUNISHER & COUNTER",
+		"ground": ["NITEN CROSS-SLASH", "MID", "Crisp 2-hit twin-blade linker; triggers a 34f Crumple Stun on Counter-Hit!"],
+		"forward": ["FLASH IAIDO DRAW", "MID", "Blinding burst whiff-punish draw-cut that triggers Wall-Bounce in the corner!"],
+		"back": ["WATER COUNTER-CUT", "DEF", "Serene sumi-e melee counter stance — triggers instant iaido flash + 34f Crumple Stun!"],
+		"air": ["SWALLOW DIVE", "AIR", "Fast diagonal katana dive causing a Hard Knockdown."],
+		"low": ["LOW WAKIZASHI LIFT", "LOW", "Swift low blade sweep that Knock-Up Launches cleanly into aerial chases!"],
 		"crush": ["VOID BREAKER", "CRUSH", "Focused two-handed pommel/blade break that cracks enemy guard."],
 		"evade": ["EVADE STEP", "EVADE", "Quick evasive step that doubles as a Wall-Kick Vault when cornered."],
 		"sweep": ["LOW SWEEP", "LOW", "Clean low ankle cut for knockdown pressure."],
@@ -837,7 +837,7 @@ func _populate_command_list() -> void:
 	var k_h := "L" if use_p2_keys else "I"
 	var k_s := ";" if use_p2_keys else "O"
 	var k_b := "'" if use_p2_keys else "P"
-	var k_u := "ENTER" if use_p2_keys else "0"
+	var k_u := "ENTER" if use_p2_keys else "P"
 
 	# Build categorized Tekken 8 Move List for THIS champion!
 	_move_entries.clear()

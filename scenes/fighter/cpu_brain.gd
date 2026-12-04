@@ -62,7 +62,7 @@ func sample_bits() -> int:
 	# Execute queued double-tap dash sequence (tap -> release -> tap).
 	if not _dash_seq.is_empty():
 		return _dash_seq.pop_front()
-				
+
 	# Throw-tech reaction when grabbed (higher tiers tech reliably).
 	if fighter.state_machine.state == StateMachine.State.GRABBED:
 		if not _grab_tech_checked:
@@ -80,7 +80,7 @@ func sample_bits() -> int:
 	# Corner Escape Burst (Block + Seize): if corner-pinned for 3+ hits, break out cleanly!
 	if fighter.is_cornered() and fighter.can_burst_escape() and fighter.corner_hits_taken >= 3 \
 			and _rng.randf() < 0.22 + skill_lvl * 0.55:
-		return BLOCK | SEIZE
+		return LIGHT | HEAVY | SEIZE
 
 	# Double-Jump vault over opponent when airborne and cornered!
 	if not fighter.grounded and fighter.air_jumps_left > 0 and fighter.is_cornered() \
@@ -94,6 +94,11 @@ func sample_bits() -> int:
 		return ULTIMATE
 
 	_update_guard(opponent, dist)
+
+	# Simo Häyhä AI: manually reloads via S+P (DOWN | BLOCK) when magazine is empty or low at safe range!
+	if fighter.data.id == &"simo_hayha" and fighter.grounded and fighter.simo_reload_frames <= 0 and _guard_frames <= 0:
+		if fighter.simo_ammo <= 0 or (fighter.simo_ammo <= 1 and dist > 290.0):
+			return DOWN if (fighter.state_machine.frames_in_state % 2 == 0) else 0
 
 	# Simo Häyhä AI: uses evasive tools occasionally when pressured (gated on attack gap so he isn't uncatchable!)
 	if fighter.data.id == &"simo_hayha" and dist < 190.0 and fighter.grounded and _guard_frames <= 0 and _attack_frames <= 0:
@@ -298,11 +303,30 @@ func _choose_attack(opponent: Fighter, dist: float) -> StringName:
 		return &"ultimate"
 	if opponent.is_airborne() and fighter.is_move_ready(&"back_heavy") and _rng.randf() < 0.60:
 		return &"back_heavy"
-	if opponent.is_blocking() and dist <= fighter.attack_range(&"forward_seize") + 45.0:
-		if fighter.is_move_ready(&"forward_seize") and _rng.randf() < 0.42:
-			return &"forward_seize"
+	# Air-to-air command grab intercept!
+	if not fighter.grounded and opponent.is_airborne() and dist <= 195.0 and fighter.is_move_ready(&"grab_air") and _rng.randf() < 0.42:
+		return &"grab_air"
+	# Guard-break command grabs + Universal O throw when opponent blocks or gets close!
+	var is_grappler := id in Balance.TRUE_GRAPPLERS
+	if opponent.is_blocking() and dist <= 185.0:
+		if fighter.is_cornered() and fighter.is_move_ready(&"grab_back") and _rng.randf() < 0.55:
+			return &"grab_back"
+		if fighter.is_move_ready(&"grab_ground") and _rng.randf() < (0.58 if is_grappler else 0.36):
+			return &"grab_ground"
+		if fighter.is_move_ready(&"grab_low") and _rng.randf() < (0.50 if is_grappler else 0.28):
+			return &"grab_low"
+		if fighter.is_move_ready(&"grab_forward") and _rng.randf() < 0.34:
+			return &"grab_forward"
 		if fighter.is_move_ready(&"seize") and _rng.randf() < 0.55:
 			return &"seize"
+	# Close-range neutral/mix-up command grabs so bots actively grapple!
+	if dist <= 175.0 and fighter.grounded and _rng.randf() < (0.34 if is_grappler else 0.18):
+		if fighter.is_cornered() and fighter.is_move_ready(&"grab_back"):
+			return &"grab_back"
+		var g_opts: Array[StringName] = [&"grab_ground", &"grab_forward", &"grab_low", &"grab_back", &"seize"]
+		var g_pick: StringName = g_opts[_rng.randi() % g_opts.size()]
+		if fighter.is_move_ready(g_pick):
+			return g_pick
 
 	# Zoners & projectile champions open up with ranged skills at mid/long distance!
 	if dist > 230.0:
@@ -402,7 +426,7 @@ func _compose_bits(dir: int, attack: StringName, hold_block: bool, crouch_block:
 	elif dir > 0:
 		bits |= RIGHT
 	if hold_block or parry_tap:
-		bits |= BLOCK
+		bits = (bits & ~(LEFT | RIGHT)) | (LEFT if fighter.facing > 0 else RIGHT)
 		if crouch_block:
 			bits |= DOWN
 	var fwd_bit := RIGHT if fighter.facing >= 0 else LEFT
@@ -428,6 +452,16 @@ func _compose_bits(dir: int, attack: StringName, hold_block: bool, crouch_block:
 			bits = (bits & ~(LEFT | RIGHT)) | back_bit | SEIZE
 		&"crouch_seize":
 			bits |= DOWN | SEIZE
+		&"grab_ground":
+			bits = (bits & ~(LEFT | RIGHT | UP | DOWN)) | LIGHT | SEIZE
+		&"grab_forward":
+			bits = (bits & ~(LEFT | RIGHT | UP | DOWN)) | fwd_bit | LIGHT | SEIZE
+		&"grab_back":
+			bits = (bits & ~(LEFT | RIGHT | UP | DOWN)) | back_bit | LIGHT | SEIZE
+		&"grab_low":
+			bits = (bits & ~(LEFT | RIGHT | UP)) | DOWN | LIGHT | SEIZE
+		&"grab_air":
+			bits = (bits & ~(DOWN)) | UP | LIGHT | SEIZE
 		&"feint_step":
 			bits |= LIGHT | SEIZE
 		&"power_launcher":

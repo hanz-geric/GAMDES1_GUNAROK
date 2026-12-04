@@ -55,6 +55,23 @@ var triggers_kharl_chain := false
 var ground_bounce_air := false
 var homing_strength := 0.0
 var _active_started := false
+var kinetic_mode: StringName = &""
+var kinetic_target := Vector2.ZERO
+var kinetic_center := Vector2.ZERO
+var kinetic_base_scale := 1.75
+var kinetic_drag := 1.0
+var kinetic_accel := Vector2.ZERO
+var kinetic_orbit_r := Vector2(88.0, 34.0)
+var kinetic_orbit_angle := 0.0
+var kinetic_orbit_speed := 11.5
+var kinetic_impact_tick := 12
+var kinetic_impacted := false
+var kinetic_fade_tail := 6
+var kinetic_base_alpha := 1.0
+var kinetic_total_life := 24
+var kinetic_attacker: Fighter = null
+var kinetic_defender: Fighter = null
+var kinetic_beat_damage := 0.0
 var _tick_count := 0
 
 var _sprite: AnimatedSprite2D
@@ -189,6 +206,69 @@ func setup_visual(fx_frames_path: String, pos: Vector2, dir: int, scale_val: flo
 	z_index = 6
 
 
+func setup_kinetic_visual(
+	fx_frames_path: String,
+	pos: Vector2,
+	dir: int,
+	scale_val: float,
+	frames_life: int,
+	additive: bool,
+	mode: StringName,
+	opts: Dictionary = {}
+) -> void:
+	kind = Kind.VISUAL_ONLY
+	facing = dir
+	sim_pos = pos
+	life_frames = frames_life
+	kinetic_total_life = maxi(1, frames_life)
+	kinetic_mode = mode
+	kinetic_base_scale = scale_val
+	kinetic_target = opts.get("target", pos)
+	kinetic_center = opts.get("center", pos)
+	sim_vel = opts.get("vel", Vector2.ZERO)
+	gravity = float(opts.get("gravity", 0.0))
+	kinetic_drag = float(opts.get("drag", 1.0))
+	kinetic_accel = opts.get("accel", Vector2.ZERO)
+	kinetic_orbit_r = opts.get("orbit_r", Vector2(88.0, 34.0))
+	kinetic_orbit_angle = float(opts.get("orbit_angle", 0.0))
+	kinetic_orbit_speed = float(opts.get("orbit_speed", 11.5))
+	kinetic_impact_tick = int(opts.get("impact_tick", 12))
+	kinetic_impacted = false
+	kinetic_fade_tail = int(opts.get("fade_tail", 6))
+	kinetic_base_alpha = float(opts.get("alpha", 1.0))
+	kinetic_attacker = opts.get("attacker", null)
+	kinetic_defender = opts.get("defender", null)
+	kinetic_beat_damage = float(opts.get("beat_dmg", 0.0))
+	spin_dps = float(opts.get("spin_dps", 0.0))
+	trail_color = opts.get("color", Color(1.0, 0.85, 0.35))
+	delay_frames = int(opts.get("delay", 0))
+	var rot_deg: float = float(opts.get("rot_deg", 0.0))
+	var tint: Color = opts.get("tint", Color.WHITE)
+	_build_sprite(fx_frames_path, scale_val, additive, tint, rot_deg)
+	if _sprite != null:
+		if mode == &"floor_erupt":
+			_sprite.scale = Vector2(scale_val * 0.85, scale_val * 0.22)
+		elif mode == &"beam_strike":
+			_sprite.scale = Vector2(scale_val * 0.45, scale_val * 1.12)
+		modulate.a = kinetic_base_alpha
+	if delay_frames > 0:
+		visible = false
+	global_position = sim_pos
+	z_index = int(opts.get("z_index", 7))
+
+
+func _trigger_kinetic_beat_hit() -> void:
+	if kinetic_beat_damage <= 0.0 or kinetic_attacker == null or kinetic_defender == null:
+		return
+	if kinetic_defender.health <= 1.0:
+		return
+	var dmg := minf(kinetic_beat_damage, maxf(0.0, kinetic_defender.health - 1.0))
+	if dmg > 0.5:
+		kinetic_defender.receive_seize_beat_damage(kinetic_attacker, dmg, 0)
+		kinetic_defender._grab_visual_offset = Vector2(float(facing) * 11.0, -5.0)
+		kinetic_defender._grab_visual_rot = float(facing) * 15.0
+
+
 func _build_sprite(frames_path: String, scale_val: float, additive: bool, tint: Color, rot_deg: float) -> void:
 	_sprite = AnimatedSprite2D.new()
 	if ResourceLoader.exists(frames_path):
@@ -313,6 +393,104 @@ func step_tick(arena_width: float) -> void:
 				finished = true
 		if sim_pos.x < -140.0 or sim_pos.x > arena_width + 140.0:
 			finished = true
+
+	elif kind == Kind.VISUAL_ONLY and kinetic_mode != &"":
+		match kinetic_mode:
+			&"charge_dash", &"pincer_converge":
+				# Deterministic ease-out lunge from kinetic_center -> kinetic_target (ALWAYS lands dead-on enemy!)
+				var dur_imp := maxf(1.0, float(kinetic_impact_tick))
+				var prog := clampf(float(_tick_count) / dur_imp, 0.0, 1.0)
+				var ease_p := 1.0 - pow(1.0 - prog, 2.4)
+				if prog < 1.0:
+					sim_pos = kinetic_center.lerp(kinetic_target, ease_p)
+				else:
+					# Slight follow-through past enemy after impact
+					sim_pos += sim_vel * Balance.DT
+					sim_vel *= 0.82
+				if not is_zero_approx(spin_dps) and _sprite != null:
+					_sprite.rotation_degrees += spin_dps * float(facing) * Balance.DT
+				if not kinetic_impacted and _tick_count >= kinetic_impact_tick:
+					kinetic_impacted = true
+					_trigger_kinetic_beat_hit()
+					if _sprite != null:
+						_sprite.scale = Vector2(kinetic_base_scale * 1.20, kinetic_base_scale * 0.94)
+					if fx_parent != null:
+						CombatVfx.spawn_shockwave_ring(fx_parent, kinetic_target, trail_color, 92.0, 0.18, 0.45, 6.0)
+				elif _sprite != null:
+					_sprite.scale = _sprite.scale.lerp(Vector2(kinetic_base_scale, kinetic_base_scale), 0.24)
+			&"sky_drop":
+				if not kinetic_impacted:
+					sim_vel.y += gravity * Balance.DT
+					sim_pos += sim_vel * Balance.DT
+					if not is_zero_approx(spin_dps) and _sprite != null:
+						_sprite.rotation_degrees += spin_dps * float(facing) * Balance.DT
+					if sim_pos.y >= kinetic_target.y:
+						sim_pos.y = kinetic_target.y
+						sim_vel = Vector2.ZERO
+						kinetic_impacted = true
+						_trigger_kinetic_beat_hit()
+						if _sprite != null:
+							_sprite.scale = Vector2(kinetic_base_scale * 1.24, kinetic_base_scale * 0.80)
+						if fx_parent != null:
+							CombatVfx.spawn_shockwave_ring(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 124.0, 0.22, 0.26, 7.0)
+							CombatVfx.spawn_ground_shatter(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 1.0)
+				elif _sprite != null:
+					_sprite.scale = _sprite.scale.lerp(Vector2(kinetic_base_scale, kinetic_base_scale), 0.22)
+			&"floor_erupt":
+				var ep := clampf(float(_tick_count) / 7.0, 0.0, 1.0)
+				var ease_out := 1.0 - pow(1.0 - ep, 3.0)
+				sim_pos.y = lerpf(kinetic_center.y + 64.0, kinetic_target.y, ease_out)
+				if _sprite != null:
+					var sy := lerpf(0.24, 1.16, ease_out) if ep < 1.0 else lerpf(_sprite.scale.y / maxf(0.01, kinetic_base_scale), 1.0, 0.22)
+					_sprite.scale = Vector2(kinetic_base_scale * lerpf(0.88, 1.04, ease_out), kinetic_base_scale * sy)
+				if not kinetic_impacted and _tick_count == 3:
+					kinetic_impacted = true
+					_trigger_kinetic_beat_hit()
+					if fx_parent != null:
+						CombatVfx.spawn_shockwave_ring(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 110.0, 0.20, 0.28, 6.0)
+			&"orbit_swirl":
+				kinetic_orbit_angle += kinetic_orbit_speed * float(facing) * Balance.DT
+				sim_pos = kinetic_center + Vector2(cos(kinetic_orbit_angle) * kinetic_orbit_r.x, sin(kinetic_orbit_angle) * kinetic_orbit_r.y)
+				var depth_s := 1.0 + sin(kinetic_orbit_angle) * 0.14
+				if _sprite != null:
+					_sprite.scale = Vector2(kinetic_base_scale * depth_s, kinetic_base_scale * depth_s)
+					if not is_zero_approx(spin_dps):
+						_sprite.rotation_degrees += spin_dps * float(facing) * Balance.DT
+				if not kinetic_impacted and _tick_count >= 8:
+					kinetic_impacted = true
+					_trigger_kinetic_beat_hit()
+			&"boomerang":
+				sim_vel += kinetic_accel * Balance.DT
+				sim_pos += sim_vel * Balance.DT
+				if _sprite != null and not is_zero_approx(spin_dps):
+					_sprite.rotation_degrees += spin_dps * float(facing) * Balance.DT
+				if not kinetic_impacted and _tick_count >= kinetic_impact_tick:
+					kinetic_impacted = true
+					_trigger_kinetic_beat_hit()
+					if fx_parent != null:
+						CombatVfx.spawn_shockwave_ring(fx_parent, kinetic_target, trail_color, 88.0, 0.18, 0.75, 5.0)
+			&"beam_strike":
+				sim_pos += sim_vel * Balance.DT
+				sim_vel *= 0.86
+				if _sprite != null:
+					var bp := clampf(float(_tick_count) / 5.0, 0.0, 1.0)
+					var sx := lerpf(0.55, 1.38, bp) if bp < 1.0 else lerpf(_sprite.scale.x / maxf(0.01, kinetic_base_scale), 1.0, 0.22)
+					_sprite.scale = Vector2(kinetic_base_scale * sx, kinetic_base_scale * lerpf(1.08, 0.96, bp))
+				if not kinetic_impacted and _tick_count == 3:
+					kinetic_impacted = true
+					_trigger_kinetic_beat_hit()
+					if fx_parent != null:
+						CombatVfx.spawn_shockwave_ring(fx_parent, kinetic_target, trail_color, 98.0, 0.18, 0.85, 6.0)
+			&"blink_ghost":
+				sim_pos += sim_vel * Balance.DT
+				sim_vel *= 0.84
+				if not kinetic_impacted and _tick_count >= 3:
+					kinetic_impacted = true
+					_trigger_kinetic_beat_hit()
+				var gp := clampf(float(life_frames) / float(kinetic_total_life), 0.0, 1.0)
+				modulate.a = kinetic_base_alpha * gp
+		if kinetic_mode != &"blink_ghost" and life_frames <= kinetic_fade_tail:
+			modulate.a = kinetic_base_alpha * clampf(float(life_frames) / float(maxi(1, kinetic_fade_tail)), 0.0, 1.0)
 
 	life_frames -= 1
 	if life_frames <= 0:

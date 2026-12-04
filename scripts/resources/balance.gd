@@ -231,7 +231,7 @@ const ATTACKS := {
 		"knockdown": true, "parriable": false, "is_grab": true,
 		"meter_gain": METER_GAIN_SEIZE, "category": &"normal",
 		"cancel_tier": 0, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 185.0, "anim": &"seize", "move_cooldown": 14,
+		"lunge_speed": 185.0, "anim": &"seize", "move_cooldown": 32,
 	},
 	&"grab_ground": {
 		"base_damage": 22.0, "startup": 8, "active": 5, "recovery": 20,
@@ -239,7 +239,7 @@ const ATTACKS := {
 		"knockdown": true, "parriable": false, "is_grab": true, "is_command_grab": true,
 		"meter_gain": METER_GAIN_SEIZE + 2.0, "category": &"skill",
 		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 210.0, "anim": &"seize", "move_cooldown": 36,
+		"lunge_speed": 210.0, "anim": &"seize", "move_cooldown": 80,
 	},
 	&"grab_forward": {
 		"base_damage": 23.0, "startup": 12, "active": 6, "recovery": 22,
@@ -247,7 +247,7 @@ const ATTACKS := {
 		"knockdown": true, "parriable": false, "is_grab": true, "is_command_grab": true,
 		"meter_gain": METER_GAIN_SEIZE + 2.0, "category": &"skill",
 		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY + 1,
-		"lunge_speed": 430.0, "anim": &"forward_seize", "move_cooldown": 45,
+		"lunge_speed": 430.0, "anim": &"seize", "move_cooldown": 90,
 	},
 	&"grab_back": {
 		"base_damage": 18.0, "startup": 7, "active": 5, "recovery": 18,
@@ -255,7 +255,7 @@ const ATTACKS := {
 		"knockdown": true, "parriable": false, "is_grab": true, "is_command_grab": true,
 		"meter_gain": METER_GAIN_SEIZE, "category": &"skill",
 		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 140.0, "anim": &"back_seize", "move_cooldown": 36,
+		"lunge_speed": 140.0, "anim": &"seize", "move_cooldown": 80,
 	},
 	&"grab_low": {
 		"base_damage": 17.0, "startup": 9, "active": 5, "recovery": 20,
@@ -263,15 +263,15 @@ const ATTACKS := {
 		"knockdown": false, "launcher": true, "parriable": false, "is_grab": true, "is_command_grab": true,
 		"meter_gain": METER_GAIN_SEIZE, "category": &"skill",
 		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 220.0, "anim": &"crouch_seize", "move_cooldown": 42,
+		"lunge_speed": 220.0, "anim": &"seize", "move_cooldown": 95,
 	},
 	&"grab_air": {
-		"base_damage": 20.0, "startup": 6, "active": 7, "recovery": 16,
-		"height": &"grab", "hitstun": 0, "reach_scale": 1.36,
+		"base_damage": 20.0, "startup": 5, "active": 8, "recovery": 12,
+		"height": &"grab", "hitstun": 0, "reach_scale": 1.52,
 		"knockdown": true, "parriable": false, "is_grab": true, "is_command_grab": true,
 		"meter_gain": METER_GAIN_SEIZE + 2.0, "category": &"skill",
 		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 260.0, "landing_lag": 8, "anim": &"jump_seize", "move_cooldown": 30,
+		"lunge_speed": 310.0, "landing_lag": 6, "anim": &"seize", "move_cooldown": 75,
 	},
 	&"forward_seize": {
 		"base_damage": 16.0, "startup": 15, "active": 6, "recovery": 18,
@@ -483,17 +483,17 @@ const CHAMPION_KITS := {
 	&"genghis_khan": {
 		"skill_ground_lunge": 360.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -460.0,
 		"skill_air_dive": 540.0, "skill_low_lunge": 240.0,
-		"forward_heavy_armor": true, "reach_bonus": 14.0,
+		"forward_heavy_armor": true, "reach_bonus": 22.0,
 	},
 	&"sun_tzu": {
 		"skill_ground_lunge": 220.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -540.0,
 		"skill_air_dive": 480.0, "skill_low_lunge": 180.0,
-		"timing_bonus": 0.94, "reach_bonus": 6.0,
+		"timing_bonus": 1.00, "reach_bonus": 6.0,
 	},
 	&"jack_the_ripper": {
 		"skill_ground_lunge": 480.0, "skill_forward_lunge": 660.0, "skill_back_lunge": -580.0,
 		"skill_air_dive": 580.0, "skill_low_lunge": 320.0,
-		"timing_bonus": 0.98, "reach_bonus": 0.0,
+		"timing_bonus": 1.00, "reach_bonus": 0.0,
 	},
 	&"joan_of_arc": {
 		"skill_ground_lunge": 340.0, "skill_forward_lunge": 560.0, "skill_back_lunge": -420.0,
@@ -640,6 +640,9 @@ static func simo_distance_multiplier(dist: float) -> float:
 
 const AIR_TECH_MIN_HITS := 4
 const TRUE_GRAPPLERS := [&"ragnar", &"dev_hans", &"nai_khanom_tom", &"thor", &"genghis_khan", &"poseidon"]
+const HEAVY_GRAPPLERS := [&"ragnar", &"thor", &"poseidon", &"dev_hans"]
+const GRAPPLER_REACH_BONUS := 1.18
+const GRAPPLER_THROW_METER_BONUS := 4.0
 
 const CHAMPION_GRABS := {
 	&"leonidas":        ["SPARTAN KICK-THROW", "Shield-hook clinch into a full-screen wall-splat kick!"],

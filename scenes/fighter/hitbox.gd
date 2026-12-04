@@ -84,6 +84,15 @@ func deactivate() -> void:
 
 
 func get_rect(origin: Vector2) -> Rect2:
+	if attack_name == &"grab_air":
+		# Generous mid-air clinch catch box: covers slightly behind origin (no cross-up whiff)
+		# and spans wide vertically so air-juggled opponents slightly above/below connect smoothly!
+		var ag_inner := -28.0
+		var ag_span := maxf(length * 1.25, 205.0)
+		var ag_size_y := 220.0
+		var ag_centre_y := -112.0
+		var ag_left := origin.x + ag_inner if facing >= 0 else origin.x - ag_inner - ag_span
+		return Rect2(ag_left, origin.y + ag_centre_y - ag_size_y * 0.5, ag_span, ag_size_y)
 	if monster_hand_mode:
 		# Monster Kei's whole point is that you can just SPAM him: one huge claw-swipe box that starts a bit
 		# BEHIND his origin (point-blank never whiffs), reaches far forward, and spans floor-to-above-head so it

@@ -3,7 +3,7 @@ Gunarok Windows Dual-Keyboard Bridge (Zero-Install, Zero-Driver!)
 Uses built-in Windows User32 Raw Input API (RegisterRawInputDevices + RIDEV_INPUTSINK)
 to separate two physical keyboards by hardware handle (hDevice) so BOTH Player 1
 (built-in or external) and Player 2 (external) can play simultaneously using:
-  WASD = Move/Jump/Crouch | U = Light | I = Heavy | O = Seize | P = Block | 0 = Ultimate | Q/E = 3v3 Tag
+  WASD = Move/Block (Hold Back = Block, Tap Back = Parry) | U = Light | I = Heavy | O = Seize | P = Ultimate | U+I+O = Burst | Q/E = 3v3 Tag
 
 Streams 10-byte UDP packets ("GK2K" + p1Mask + p2Mask + flags) to 127.0.0.1:47291.
 Compatible with Windows PowerShell 5.1 (built into every Windows 10/11 PC) and PowerShell 7+.
@@ -169,7 +169,7 @@ public class GunarokDualKeyboardBridge : NativeWindow
     private void PrintPrompt()
     {
         Console.WriteLine("================================================================");
-        Console.WriteLine("  GUNAROK  -  WINDOWS DUAL-KEYBOARD BRIDGE (WASD + UIOP + 0)");
+        Console.WriteLine("  GUNAROK  -  WINDOWS DUAL-KEYBOARD BRIDGE (WASD + U I O P)");
         Console.WriteLine("  Zero drivers required! Keep this window open while playing.");
         Console.WriteLine("================================================================");
         Console.WriteLine("");
@@ -315,8 +315,9 @@ public class GunarokDualKeyboardBridge : NativeWindow
                     Console.WriteLine("");
                     Console.WriteLine("================================================================");
                     Console.WriteLine("  DUAL KEYBOARD ACTIVE! Launch or switch to GUNAROK now!");
-                    Console.WriteLine("  BOTH P1 & P2: WASD = Move | U = Light | I = Heavy | O = Seize");
-                    Console.WriteLine("                J = Block   | T = Ultimate | Q / E = 3v3 Tag");
+                    Console.WriteLine("  BOTH P1 & P2: WASD = Move (Hold Back=Block, Tap Back=Parry)");
+                    Console.WriteLine("                U = Light | I = Heavy | O = Seize | P = Ultimate");
+                    Console.WriteLine("                U+I+O = Burst | S,S = Simo Reload | Q/E = Tag");
                     Console.WriteLine("  Press F9 anytime to swap/re-pair keyboards. Close window to stop.");
                     Console.WriteLine("================================================================");
                     Console.ResetColor();
@@ -362,8 +363,7 @@ public class GunarokDualKeyboardBridge : NativeWindow
             case VK_U: bit = BIT_LIGHT; break;
             case VK_I: bit = BIT_HEAVY; break;
             case VK_O: bit = BIT_SEIZE; break;
-            case VK_P: bit = BIT_BLOCK; break;
-            case VK_0: case VK_NUMPAD0: bit = BIT_ULTIMATE; break;
+            case VK_P: bit = BIT_ULTIMATE; break;
             case VK_Q:
                 qDown = pressed;
                 if (qDown || eDown) mask |= BIT_TAG;

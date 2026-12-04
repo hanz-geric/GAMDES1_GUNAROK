@@ -1,7 +1,6 @@
-[gd_resource type="SpriteFrames" load_steps=23 format=3]
+[gd_resource type="SpriteFrames" load_steps=18 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/sprites/champions/dev_king/sheet.png" id="1_tex"]
-[ext_resource type="Texture2D" path="res://assets/sprites/champions/dev_king/grapple_throw.png" id="ext_grapple"]
 
 [sub_resource type="AtlasTexture" id="Atlas_0"]
 atlas = ExtResource("1_tex")
@@ -66,22 +65,6 @@ region = Rect2(1152, 128, 192, 128)
 [sub_resource type="AtlasTexture" id="Atlas_15"]
 atlas = ExtResource("1_tex")
 region = Rect2(1344, 128, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_grapple_1"]
-atlas = ExtResource("ext_grapple")
-region = Rect2(0, 0, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_grapple_2"]
-atlas = ExtResource("ext_grapple")
-region = Rect2(192, 0, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_grapple_3"]
-atlas = ExtResource("ext_grapple")
-region = Rect2(384, 0, 192, 128)
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_grapple_4"]
-atlas = ExtResource("ext_grapple")
-region = Rect2(576, 0, 192, 128)
 
 [resource]
 animations = [{
@@ -671,21 +654,4 @@ animations = [{
 "loop": false,
 "name": &"power_launcher",
 "speed": 12.0
-}, {
-"frames": [{
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_grapple_1")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_grapple_2")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_grapple_3")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_grapple_4")
-}],
-"loop": false,
-"name": &"grapple_throw",
-"speed": 9.0
 }]
