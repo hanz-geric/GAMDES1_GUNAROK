@@ -31,6 +31,7 @@ const STAGE_BG_PATHS := {
 var _current: Node
 var _current_key: StringName = &""
 var _transitioning := false
+var _pending_screen: StringName = &""
 var _transition_layer: TransitionOverlay
 
 @onready var screen_holder: Node = $ScreenHolder
@@ -54,15 +55,19 @@ func _ready() -> void:
 	_swap_screen_immediate(&"main_menu")
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if _transitioning:
 		if event.is_pressed() and not event.is_echo():
 			if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"p1_light") or event.is_action_pressed(&"p2_light"):
 				_transition_layer.request_skip()
 		return
-	if event.is_action_pressed(&"pause") and _current_key == &"match" and not pause_menu.visible:
-		get_viewport().set_input_as_handled()
-		pause_pressed.emit()
+	if _current_key == &"match" and not pause_menu.visible and event.is_pressed() and not event.is_echo():
+		var is_pause := event.is_action_pressed(&"pause") \
+			or (event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE) \
+			or (event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_START)
+		if is_pause:
+			get_viewport().set_input_as_handled()
+			pause_pressed.emit()
 
 
 func _on_screen_requested(screen: StringName) -> void:
@@ -79,14 +84,17 @@ func _on_game_over() -> void:
 
 func _transition_to_screen(screen: StringName) -> void:
 	if _transitioning:
+		_pending_screen = screen
 		return
 	_transitioning = true
+	_pending_screen = &""
 	if screen == &"match":
 		var stage_id: StringName = GameState.current_stage()
 		var p1: WarriorData = GameState.picks[0]
 		var opp: WarriorData = GameState.current_opponent()
 		await _transition_layer.play_vs_loading_enter(stage_id, p1, opp, STAGE_BG_PATHS.get(stage_id, ""))
 		_swap_screen_immediate(&"match")
+		get_viewport().gui_release_focus()
 		await _transition_layer.play_vs_loading_hold_and_exit()
 		_transitioning = false
 		GameState.begin_active_match()
@@ -95,6 +103,10 @@ func _transition_to_screen(screen: StringName) -> void:
 		_swap_screen_immediate(screen)
 		await _transition_layer.play_slash_open()
 		_transitioning = false
+	if _pending_screen != &"":
+		var next_s := _pending_screen
+		_pending_screen = &""
+		_transition_to_screen.call_deferred(next_s)
 
 
 func _swap_screen_immediate(screen: StringName) -> void:

@@ -801,8 +801,6 @@ func _return_to_main_menu() -> void:
 func _exit_stage_select() -> void:
 	if _starting:
 		return
-	if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
-		return
 	_picking_stage = false
 	_locked = [false, false]
 	if GameState.is_tag_team():
@@ -835,6 +833,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _starting and not _picking_stage:
+		if _is_escape_event(event) and GameState.is_online():
+			_skip_announcer = true
+			_starting = false
+			AudioManager.stop_pick_voice()
+			var my_s := _online_local_slot()
+			_locked[my_s] = false
+			if GameState.is_tag_team() and not (_tag_draft[my_s] as Array).is_empty():
+				(_tag_draft[my_s] as Array).pop_back()
+			GameState.get_net().call("send_char_select_event", {"a": "unlock", "s": my_s})
+			AudioManager.play_sfx(&"ui_back")
+			_refresh(false)
+			get_viewport().set_input_as_handled()
+			return
 		if event is InputEventKey:
 			var kc: int = event.keycode
 			if not (kc in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_CAPSLOCK]):
@@ -1171,6 +1182,10 @@ func _confirm_stage_pick() -> void:
 
 
 func _handle_stage_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"p1_block") or event.is_action_pressed(&"p2_block") or event.is_action_pressed(&"p1_seize") or event.is_action_pressed(&"p2_seize") or event.is_action_pressed(&"menu_back") or GameState.joy_event_matches_action(1, event, &"seize") or GameState.joy_event_matches_action(2, event, &"seize"):
+		get_viewport().set_input_as_handled()
+		_exit_stage_select()
+		return
 	if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
 		return
 	var count: int = GameState.STAGE_ORDER.size()
@@ -1187,9 +1202,6 @@ func _handle_stage_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"p1_crouch") or event.is_action_pressed(&"p2_crouch") or event.is_action_pressed(&"ui_down"):
 		_stage_index = (_stage_index + STAGE_COLS) % count
 		moved = true
-	elif event.is_action_pressed(&"p1_block") or event.is_action_pressed(&"p2_block") or event.is_action_pressed(&"p1_seize") or event.is_action_pressed(&"p2_seize") or event.is_action_pressed(&"menu_back") or GameState.joy_event_matches_action(1, event, &"seize") or GameState.joy_event_matches_action(2, event, &"seize"):
-		_exit_stage_select()
-		return
 	elif event.is_action_pressed(&"p1_light") or event.is_action_pressed(&"p2_light") \
 			or event.is_action_pressed(&"p1_heavy") or event.is_action_pressed(&"p2_heavy") \
 			or event.is_action_pressed(&"ui_accept"):

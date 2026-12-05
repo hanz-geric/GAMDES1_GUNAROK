@@ -449,7 +449,9 @@ func _physics_process(_delta: float) -> void:
 	if stage == null:
 		return
 	if GameState.is_online():
-		GameState.get_net().call("tick_online_match", self, _local_online_input)
+		var pm := get_tree().root.find_child("PauseMenu", true, false)
+		var local_in: InputSource = null if (pm != null and pm.visible) else _local_online_input
+		GameState.get_net().call("tick_online_match", self, local_in)
 		return
 	var bits1 := fighter1.sample_input_bits()
 	var bits2 := fighter2.sample_input_bits()

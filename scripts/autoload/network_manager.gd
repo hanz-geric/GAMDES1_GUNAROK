@@ -23,6 +23,7 @@ const LAN_DISCOVERY_PORT := 47292
 const DEFAULT_RELAY_HOST := "127.0.0.1"
 const DEFAULT_RELAY_PORT := 7778
 const ROLLBACK_SCRIPT := preload("res://scripts/net/rollback_session.gd")
+const RELAY_CORE_SCRIPT := preload("res://server/relay_core.gd")
 const RELAY_MAGIC := [0x47, 0x4E, 0x52, 0x4B] # "GNRK"
 const LAN_MAGIC := "GUNAROK_LAN_V1|"
 
@@ -65,9 +66,18 @@ var relay_port := DEFAULT_RELAY_PORT
 var last_direct_ip := "127.0.0.1"
 var last_direct_port := DEFAULT_GAME_PORT
 
-# Rematch coordination
+# Rematch & match-start barrier coordination
 var local_rematch_ready := false
 var remote_rematch_ready := false
+var local_match_ready := false
+var remote_match_ready := false
+var _match_ready_resend_accum := 0.0
+
+# Relay request retry & embedded local relay (so Create Room works out-of-the-box!)
+var _embedded_relay = null
+var _relay_pending_op := 0
+var _relay_retry_accum := 0.0
+var _relay_retry_count := 0
 
 # Live telemetry
 var ping_ms := 0
@@ -119,15 +129,35 @@ func _process(delta: float) -> void:
 			_lan_bcast_accum = 0.0
 			_send_lan_beacon()
 
-	# Relay keepalive every 2.0s so NAT pinholes & room stay warm
+	# Relay keepalive & pending CREATE/JOIN retry
 	if transport == Transport.RELAY and _relay_udp != null:
+		if _relay_pending_op != 0:
+			_relay_retry_accum += delta
+			if _relay_retry_accum >= 0.65:
+				_relay_retry_accum = 0.0
+				_relay_retry_count += 1
+				if _relay_retry_count >= 7:
+					var failed_host := "%s:%d" % [relay_host, relay_port]
+					_relay_pending_op = 0
+					disconnect_session(false)
+					_set_status("RELAY UNREACHABLE AT %s — CHECK SERVER OR USE LAN / DIRECT IP" % failed_host)
+					return
+				if _relay_pending_op == ROP_CREATE_ROOM:
+					_send_relay_frame(ROP_CREATE_ROOM, PackedByteArray())
+				elif _relay_pending_op == ROP_JOIN_ROOM:
+					_send_relay_frame(ROP_JOIN_ROOM, room_code.to_ascii_buffer())
 		_keepalive_accum += delta
 		if _keepalive_accum >= 2.0:
 			_keepalive_accum = 0.0
 			_send_relay_frame(ROP_KEEPALIVE, PackedByteArray())
 
-	# Periodic RTT ping + reliable control resend
+	# Periodic RTT ping + reliable control resend + match-ready barrier resend
 	if peer_connected:
+		if local_match_ready and not remote_match_ready:
+			_match_ready_resend_accum += delta
+			if _match_ready_resend_accum >= 0.12:
+				_match_ready_resend_accum = 0.0
+				send_ctrl({"t": "m_ready"})
 		_ping_accum += delta
 		if _ping_accum >= 0.50:
 			_ping_accum = 0.0
@@ -212,6 +242,13 @@ func host_relay_room(server_host: String = "", server_port: int = 0, p_mode: int
 	if server_port > 0:
 		relay_port = server_port
 	_save_net_settings()
+	# If using default local relay (127.0.0.1 / localhost), automatically spin up an embedded
+	# GunarokRelayCore in-process if port isn't already held by an external server — instant code!
+	var lh := relay_host.to_lower()
+	if lh == "127.0.0.1" or lh == "localhost":
+		var emb = RELAY_CORE_SCRIPT.new()
+		if emb.start(relay_port, false) == OK:
+			_embedded_relay = emb
 	var err := _open_relay_socket()
 	if err != OK:
 		return err
@@ -224,8 +261,15 @@ func host_relay_room(server_host: String = "", server_port: int = 0, p_mode: int
 	match_mode = p_mode
 	input_delay = clampi(p_delay, 0, 4)
 	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
+	_relay_pending_op = ROP_CREATE_ROOM
+	_relay_retry_accum = 0.0
+	_relay_retry_count = 0
 	_send_relay_frame(ROP_CREATE_ROOM, PackedByteArray())
-	_set_status("CREATING ROOM ON RELAY %s:%d..." % [relay_host, relay_port])
+	if _embedded_relay != null:
+		_embedded_relay.poll()
+		poll_network()
+	if room_code.is_empty():
+		_set_status("CREATING ROOM ON %s:%d..." % [relay_host, relay_port])
 	return OK
 
 
@@ -249,6 +293,9 @@ func join_relay_room(code: String, server_host: String = "", server_port: int = 
 	local_player_index = 2
 	peer_connected = false
 	room_code = clean_code
+	_relay_pending_op = ROP_JOIN_ROOM
+	_relay_retry_accum = 0.0
+	_relay_retry_count = 0
 	_send_relay_frame(ROP_JOIN_ROOM, clean_code.to_ascii_buffer())
 	_set_status("JOINING ROOM %s VIA %s:%d..." % [clean_code, relay_host, relay_port])
 	return OK
@@ -271,6 +318,9 @@ func disconnect_session(notify_peer: bool = true) -> void:
 	if _relay_udp != null:
 		_relay_udp.close()
 		_relay_udp = null
+	if _embedded_relay != null:
+		_embedded_relay.stop()
+		_embedded_relay = null
 	_stop_lan_broadcaster()
 	transport = Transport.NONE
 	online_active = false
@@ -281,6 +331,11 @@ func disconnect_session(notify_peer: bool = true) -> void:
 	ping_ms = 0
 	local_rematch_ready = false
 	remote_rematch_ready = false
+	local_match_ready = false
+	remote_match_ready = false
+	_relay_pending_op = 0
+	_relay_retry_accum = 0.0
+	_relay_retry_count = 0
 	_pending_ctrl.clear()
 	_seen_ctrl_seqs.clear()
 	_next_ctrl_seq = 1
@@ -427,6 +482,8 @@ func send_char_select_event(evt: Dictionary) -> void:
 func send_launch_match(stage_id: StringName, p1_id: StringName, p2_id: StringName, t1_ids: Array = [], t2_ids: Array = []) -> void:
 	if not peer_connected:
 		return
+	local_match_ready = false
+	remote_match_ready = false
 	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
 	send_ctrl({
 		"t": "launch",
@@ -463,6 +520,8 @@ func reset_rematch_flags() -> void:
 
 
 func _trigger_synced_rematch() -> void:
+	local_match_ready = false
+	remote_match_ready = false
 	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
 	send_ctrl({"t": "rematch_go", "seed": match_seed})
 	reset_rematch_flags()
@@ -475,10 +534,16 @@ func _trigger_synced_rematch() -> void:
 
 func start_match_rollback() -> void:
 	reset_rematch_flags()
+	local_match_ready = true
+	_match_ready_resend_accum = 0.0
 	rollback.start(local_player_index, input_delay)
+	if peer_connected:
+		send_ctrl({"t": "m_ready"})
 
 
 func stop_match_rollback() -> void:
+	local_match_ready = false
+	remote_match_ready = false
 	rollback.stop()
 
 
@@ -491,6 +556,12 @@ func tick_online_match(match_node: Match, local_input: InputSource) -> void:
 		return
 	if not rollback.active:
 		start_match_rollback()
+
+	# Match-start barrier: wait until BOTH peers have finished the VS loading screen
+	# so neither side runs ahead & stalls before the opponent enters Match!
+	if not remote_match_ready:
+		telemetry_updated.emit(ping_ms, 0, true)
+		return
 
 	var local_bits := local_input.sample_bits() if local_input != null else 0
 	var bundle: Array = rollback.record_local_input(local_bits)
@@ -510,6 +581,8 @@ func tick_online_match(match_node: Match, local_input: InputSource) -> void:
 # =========================================================================
 
 func poll_network() -> void:
+	if _embedded_relay != null:
+		_embedded_relay.poll()
 	if _enet != null:
 		_enet.poll()
 		while _enet != null and _enet.get_available_packet_count() > 0:
@@ -577,22 +650,25 @@ func _on_relay_packet(pkt: PackedByteArray) -> void:
 	var body := pkt.slice(5)
 	match op:
 		ROP_ROOM_CREATED:
+			_relay_pending_op = 0
 			room_code = body.get_string_from_ascii().strip_edges().to_upper()
-			_set_status("ROOM %s CREATED — SHARE CODE WITH OPPONENT!" % room_code)
+			_set_status("ROOM %s READY — SHARE CODE WITH OPPONENT" % room_code)
 			room_code_received.emit(room_code)
 		ROP_ROOM_JOINED:
+			_relay_pending_op = 0
 			room_code = body.get_string_from_ascii().strip_edges().to_upper()
 			peer_connected = true
 			_set_status("JOINED ROOM %s — CONNECTED TO HOST!" % room_code)
 			peer_ready_changed.emit(true, false)
 		ROP_PEER_JOINED:
+			_relay_pending_op = 0
 			peer_connected = true
 			_set_status("CHALLENGER JOINED ROOM %s!" % room_code)
 			peer_ready_changed.emit(true, true)
 			sync_lobby_config(match_mode, input_delay)
 		ROP_ROOM_ERROR:
+			_relay_pending_op = 0
 			var msg := body.get_string_from_utf8()
-			_set_status("RELAY ERROR: %s" % msg.to_upper())
 			disconnect_session(false)
 			_set_status("RELAY ERROR: %s" % msg.to_upper())
 		ROP_RELAY_DATA:
@@ -628,8 +704,8 @@ func _send_input_bundle(bundle: Array) -> void:
 	var spb := StreamPeerBuffer.new()
 	spb.put_u8(PKT_INPUT)
 	spb.put_u32(maxi(0, rollback.current_frame))
-	spb.put_u32(maxi(0, rollback.last_confirmed_remote))
-	var cnt := mini(bundle.size(), 8)
+	spb.put_32(rollback.last_confirmed_remote)
+	var cnt := mini(bundle.size(), 16)
 	spb.put_u8(cnt)
 	for i in cnt:
 		var pair: Array = bundle[i]
@@ -689,7 +765,7 @@ func _on_raw_game_packet(pkt: PackedByteArray) -> void:
 			if pkt.size() < 10:
 				return
 			var peer_latest := spb.get_u32()
-			var _peer_acked := spb.get_u32()
+			var peer_acked := spb.get_32()
 			var cnt := spb.get_u8()
 			var entries: Array = []
 			for _i in cnt:
@@ -698,7 +774,10 @@ func _on_raw_game_packet(pkt: PackedByteArray) -> void:
 				var f := spb.get_u32()
 				var b := spb.get_u16()
 				entries.append([f, b])
-			rollback.receive_remote_bundle(peer_latest, entries)
+			# Receiving any input packet from opponent also proves opponent is in the match!
+			if local_match_ready and not remote_match_ready:
+				remote_match_ready = true
+			rollback.receive_remote_bundle(peer_latest, entries, peer_acked)
 		PKT_PING:
 			if pkt.size() < 5:
 				return
@@ -764,16 +843,26 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 		"cs":
 			char_select_event.emit(msg)
 		"launch":
+			local_match_ready = false
+			remote_match_ready = false
 			match_mode = int(msg.get("mode", match_mode))
 			input_delay = clampi(int(msg.get("delay", input_delay)), 0, 4)
 			match_seed = int(msg.get("seed", match_seed))
 			match_launch_received.emit(msg)
+		"m_ready":
+			remote_match_ready = true
+			if local_match_ready:
+				send_ctrl({"t": "m_ready_ack"})
+		"m_ready_ack":
+			remote_match_ready = true
 		"rematch":
 			remote_rematch_ready = true
 			rematch_status_updated.emit(local_rematch_ready, remote_rematch_ready)
 			if local_rematch_ready and remote_rematch_ready and is_host:
 				_trigger_synced_rematch()
 		"rematch_go":
+			local_match_ready = false
+			remote_match_ready = false
 			match_seed = int(msg.get("seed", match_seed))
 			reset_rematch_flags()
 			GameState.restart_match()

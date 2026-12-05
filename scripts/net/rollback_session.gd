@@ -18,6 +18,7 @@ var active := false
 var current_frame := 0         # Next simulation frame index to run (0-based)
 var last_confirmed_remote := -1
 var remote_latest_frame := 0
+var peer_acked_local := -1     # Highest local frame the remote peer confirmed receiving
 var _local_inputs: Dictionary = {}        # frame -> int bits
 var _remote_inputs: Dictionary = {}       # frame -> int bits (confirmed)
 var _remote_predicted: Dictionary = {}    # frame -> int bits (used during sim)
@@ -40,6 +41,7 @@ func start(p_local_player: int, p_input_delay: int = 2) -> void:
 	current_frame = 0
 	last_confirmed_remote = -1
 	remote_latest_frame = 0
+	peer_acked_local = -1
 	_local_inputs.clear()
 	_remote_inputs.clear()
 	_remote_predicted.clear()
@@ -67,12 +69,16 @@ func stop() -> void:
 
 
 ## Records local input for (current_frame + input_delay) and returns a compact
-## array of [frame, bits] pairs (up to REDUNDANT_FRAMES) to transmit to peer.
+## array of [frame, bits] pairs starting from whichever is older:
+##   - target_frame - REDUNDANT_FRAMES + 1, OR
+##   - peer_acked_local + 1 (so any dropped/late frame is ALWAYS resent — zero deadlock!)
 func record_local_input(bits: int) -> Array:
 	var target_frame := current_frame + input_delay
 	_local_inputs[target_frame] = bits
 	var bundle: Array = []
 	var start_f := maxi(0, target_frame - REDUNDANT_FRAMES + 1)
+	if peer_acked_local + 1 < start_f:
+		start_f = maxi(0, maxi(peer_acked_local + 1, target_frame - 15))
 	for f in range(start_f, target_frame + 1):
 		if _local_inputs.has(f):
 			bundle.append([f, int(_local_inputs[f])])
@@ -80,10 +86,12 @@ func record_local_input(bits: int) -> Array:
 
 
 ## Ingests a remote input bundle received from the peer.
-func receive_remote_bundle(peer_latest_frame: int, entries: Array) -> void:
+func receive_remote_bundle(peer_latest_frame: int, entries: Array, p_peer_acked_local: int = -1) -> void:
 	_last_remote_packet_msec = Time.get_ticks_msec()
 	if peer_latest_frame > remote_latest_frame:
 		remote_latest_frame = peer_latest_frame
+	if p_peer_acked_local > peer_acked_local:
+		peer_acked_local = p_peer_acked_local
 	for pair in entries:
 		if pair is Array and (pair as Array).size() >= 2:
 			var f := int(pair[0])
@@ -199,7 +207,7 @@ func _prune_history() -> void:
 			old_snaps.append(k)
 	for k in old_snaps:
 		_snapshots.erase(k)
-	var keep_inputs := maxi(0, current_frame - RING_SIZE - 4)
+	var keep_inputs := maxi(0, mini(current_frame, peer_acked_local + 1) - RING_SIZE - 4)
 	for dict in [_local_inputs, _remote_inputs, _remote_predicted]:
 		var old_k: Array = []
 		for k in (dict as Dictionary).keys():
