@@ -1,7 +1,7 @@
 extends Node
 ## Main scene (GDD Figure 5). Shows one screen at a time inside ScreenHolder,
-## owns pausing (GDD Section 8.5), and drives AAA fighting-game diagonal slash
-## transitions plus the full Tekken/SF6 VS Loading Screen before every battle.
+## owns pausing (GDD Section 8.5), and drives clean diagonal slash transitions
+## plus the editorial Tekken 8 / Victory-Screen style Pre-Battle VS Loading Screen.
 
 signal pause_pressed
 
@@ -63,18 +63,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		pause_pressed.emit()
 
 
-## Connected to GameState.screen_requested. Deferred so the old screen is
-## never freed in the middle of its own input or signal handling.
 func _on_screen_requested(screen: StringName) -> void:
 	_transition_to_screen.call_deferred(screen)
 
 
-## Connected to GameState.run_completed (GDD 8.5).
 func _on_run_completed(_score: int) -> void:
 	_transition_to_screen.call_deferred(&"ending")
 
 
-## Connected to GameState.game_over (GDD 8.5).
 func _on_game_over() -> void:
 	_transition_to_screen.call_deferred(&"game_over")
 
@@ -84,7 +80,6 @@ func _transition_to_screen(screen: StringName) -> void:
 		return
 	_transitioning = true
 	if screen == &"match":
-		# Full Tekken/SF6 VS Loading Screen before every battle!
 		var stage_id: StringName = GameState.current_stage()
 		var p1: WarriorData = GameState.picks[0]
 		var opp: WarriorData = GameState.current_opponent()
@@ -94,7 +89,6 @@ func _transition_to_screen(screen: StringName) -> void:
 		_transitioning = false
 		GameState.begin_active_match()
 	else:
-		# Snappy fighting-game diagonal blade slash wipe between UI screens
 		await _transition_layer.play_slash_close()
 		_swap_screen_immediate(screen)
 		await _transition_layer.play_slash_open()
@@ -113,7 +107,6 @@ func _swap_screen_immediate(screen: StringName) -> void:
 		AudioManager.play_music(&"menu")
 
 
-## Connected to pause_pressed (GDD 8.5: PauseMenu and the SceneTree).
 func _on_pause_pressed() -> void:
 	get_tree().paused = true
 
@@ -139,6 +132,8 @@ class TransitionOverlay extends CanvasLayer:
 	var _vs_root: Control
 	var _vs_bg: TextureRect
 	var _vs_fx: VsBackdropFx
+	var _p1_shadow: TextureRect
+	var _p2_shadow: TextureRect
 	var _p1_bust: TextureRect
 	var _p2_bust: TextureRect
 	var _vs_label: Label
@@ -183,127 +178,118 @@ class TransitionOverlay extends CanvasLayer:
 		_vs_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		_vs_bg.pivot_offset = Vector2(640.0, 360.0)
 		_vs_bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_vs_bg.modulate = Color(0.45, 0.44, 0.50, 1.0)
+		_vs_bg.modulate = Color(0.50, 0.50, 0.56, 1.0)
 		_vs_root.add_child(_vs_bg)
 
 		_vs_fx = VsBackdropFx.new()
 		_vs_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
 		_vs_root.add_child(_vs_fx)
 
-		_p1_bust = TextureRect.new()
-		_p1_bust.offset_left = -30.0
-		_p1_bust.offset_top = 80.0
-		_p1_bust.offset_right = 630.0
-		_p1_bust.offset_bottom = 600.0
-		_p1_bust.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_p1_bust.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_p1_bust.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		# Stark ink silhouettes behind both busts
+		_p1_shadow = _make_bust_rect(false)
+		_p1_shadow.modulate = Color(0.015, 0.015, 0.025, 0.76)
+		_vs_root.add_child(_p1_shadow)
+
+		_p2_shadow = _make_bust_rect(true)
+		_p2_shadow.modulate = Color(0.015, 0.015, 0.025, 0.76)
+		_vs_root.add_child(_p2_shadow)
+
+		_p1_bust = _make_bust_rect(false)
 		_vs_root.add_child(_p1_bust)
 
-		_p2_bust = TextureRect.new()
-		_p2_bust.offset_left = 650.0
-		_p2_bust.offset_top = 80.0
-		_p2_bust.offset_right = 1310.0
-		_p2_bust.offset_bottom = 600.0
-		_p2_bust.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_p2_bust.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_p2_bust.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_p2_bust.flip_h = true
+		_p2_bust = _make_bust_rect(true)
 		_vs_root.add_child(_p2_bust)
+
+		# Feather-soft cinema top & bottom vignettes (NEVER thick black slabs covering portraits!)
+		var bars := VsCinemaBars.new()
+		bars.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_vs_root.add_child(bars)
+
+		# Towering forged chrome-to-gold VS (Barlow Condensed Black Italic + crisp metallic bevel!)
+		_vs_label = Label.new()
+		_vs_label.text = "VS"
+		_vs_label.offset_left = 460.0; _vs_label.offset_right = 820.0
+		_vs_label.offset_top = 228.0; _vs_label.offset_bottom = 418.0
+		_vs_label.pivot_offset = Vector2(180.0, 95.0)
+		_vs_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_vs_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		SfxtUi.style_label(_vs_label, SfxtUi.font_impact(), 152, SfxtUi.BONE, 10, Vector2i(6, 8))
+		HudElements.apply_metallic_sheen(_vs_label, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.8, 0.68, 0.0, 144.0, 22.0)
+		_vs_root.add_child(_vs_label)
 
 		# Top battlefield & match banner
 		_stage_banner = Label.new()
 		_stage_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		_stage_banner.offset_top = 26.0
-		_stage_banner.offset_bottom = 62.0
+		_stage_banner.offset_top = 20.0; _stage_banner.offset_bottom = 52.0
 		_stage_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		HudElements.apply_aaa_style(_stage_banner, HudElements.studio_caps(), 18, 6, Vector2(2, 2))
-		_stage_banner.add_theme_color_override("font_color", Color(0.98, 0.90, 0.66))
+		SfxtUi.style_label(_stage_banner, SfxtUi.font_display(), 24, SfxtUi.BONE, 4, Vector2i(2, 2))
 		_vs_root.add_child(_stage_banner)
 
 		_turf_banner = Label.new()
 		_turf_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		_turf_banner.offset_top = 60.0
-		_turf_banner.offset_bottom = 86.0
+		_turf_banner.offset_top = 52.0; _turf_banner.offset_bottom = 76.0
 		_turf_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		HudElements.apply_aaa_style(_turf_banner, HudElements.studio_caps(), 12, 5, Vector2(1, 1))
-		_turf_banner.add_theme_color_override("font_color", Color(1.0, 0.84, 0.34))
+		SfxtUi.style_label(_turf_banner, SfxtUi.font_header(), 14, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
 		_vs_root.add_child(_turf_banner)
 
-		# Massive forged metallic VS emblem in center
-		_vs_label = Label.new()
-		_vs_label.text = "VS"
-		_vs_label.offset_left = 510.0
-		_vs_label.offset_right = 770.0
-		_vs_label.offset_top = 278.0
-		_vs_label.offset_bottom = 414.0
-		_vs_label.pivot_offset = Vector2(130.0, 68.0)
-		_vs_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_vs_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		HudElements.apply_aaa_style(_vs_label, HudElements.kinetic_display(), 110, 16, Vector2(5, 7))
-		_vs_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.58))
-		_vs_root.add_child(_vs_label)
-
-		# Lower-left P1 identity
+		# Clean open lower-left P1 identity
 		_p1_name = Label.new()
-		_p1_name.offset_left = 44.0
-		_p1_name.offset_right = 590.0
-		_p1_name.offset_top = 566.0
-		_p1_name.offset_bottom = 626.0
-		HudElements.apply_aaa_style(_p1_name, HudElements.kinetic_display(), 46, 11, Vector2(3, 4))
-		_p1_name.add_theme_color_override("font_color", Color(0.98, 0.98, 0.96))
+		_p1_name.offset_left = 54.0; _p1_name.offset_right = 604.0
+		_p1_name.offset_top = 564.0; _p1_name.offset_bottom = 630.0
+		SfxtUi.style_label(_p1_name, SfxtUi.font_display(), 52, SfxtUi.BONE, 5, Vector2i(3, 4))
 		_vs_root.add_child(_p1_name)
 
 		_p1_origin = Label.new()
-		_p1_origin.offset_left = 46.0
-		_p1_origin.offset_right = 590.0
-		_p1_origin.offset_top = 624.0
-		_p1_origin.offset_bottom = 650.0
-		HudElements.apply_aaa_style(_p1_origin, HudElements.studio_caps(), 13, 5, Vector2(1, 2))
-		_p1_origin.add_theme_color_override("font_color", Color(0.84, 0.88, 0.96))
+		_p1_origin.offset_left = 56.0; _p1_origin.offset_right = 604.0
+		_p1_origin.offset_top = 632.0; _p1_origin.offset_bottom = 658.0
+		SfxtUi.style_label(_p1_origin, SfxtUi.font_header(), 14, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
 		_vs_root.add_child(_p1_origin)
 
-		# Lower-right Opponent identity
+		# Clean open lower-right Opponent identity
 		_p2_name = Label.new()
-		_p2_name.offset_left = 690.0
-		_p2_name.offset_right = 1236.0
-		_p2_name.offset_top = 566.0
-		_p2_name.offset_bottom = 626.0
+		_p2_name.offset_left = 676.0; _p2_name.offset_right = 1226.0
+		_p2_name.offset_top = 564.0; _p2_name.offset_bottom = 630.0
 		_p2_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		HudElements.apply_aaa_style(_p2_name, HudElements.kinetic_display(), 46, 11, Vector2(3, 4))
-		_p2_name.add_theme_color_override("font_color", Color(0.98, 0.98, 0.96))
+		SfxtUi.style_label(_p2_name, SfxtUi.font_display(), 52, SfxtUi.BONE, 5, Vector2i(3, 4))
 		_vs_root.add_child(_p2_name)
 
 		_p2_origin = Label.new()
-		_p2_origin.offset_left = 690.0
-		_p2_origin.offset_right = 1234.0
-		_p2_origin.offset_top = 624.0
-		_p2_origin.offset_bottom = 650.0
+		_p2_origin.offset_left = 676.0; _p2_origin.offset_right = 1224.0
+		_p2_origin.offset_top = 632.0; _p2_origin.offset_bottom = 658.0
 		_p2_origin.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		HudElements.apply_aaa_style(_p2_origin, HudElements.studio_caps(), 13, 5, Vector2(1, 2))
-		_p2_origin.add_theme_color_override("font_color", Color(0.96, 0.84, 0.80))
+		SfxtUi.style_label(_p2_origin, SfxtUi.font_header(), 14, SfxtUi.P2_RED_HI, 3, Vector2i(1, 1))
 		_vs_root.add_child(_p2_origin)
 
 		_load_label = Label.new()
 		_load_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		_load_label.offset_top = -34.0
-		_load_label.offset_bottom = -12.0
+		_load_label.offset_top = -38.0; _load_label.offset_bottom = -14.0
 		_load_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_load_label.text = "PREPARING BATTLEFIELD"
-		HudElements.apply_aaa_style(_load_label, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
-		_load_label.add_theme_color_override("font_color", Color(0.88, 0.82, 0.66, 0.90))
+		_load_label.text = "LOADING ARENA..."
+		SfxtUi.style_label(_load_label, SfxtUi.font_header(), 13, Color(0.86, 0.84, 0.80), 3, Vector2i(1, 1))
 		_vs_root.add_child(_load_label)
 
+	func _make_bust_rect(flip_x: bool) -> TextureRect:
+		var r := TextureRect.new()
+		r.offset_top = 42.0
+		r.offset_bottom = 664.0
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		r.flip_h = flip_x
+		return r
+
 	func request_skip() -> void:
-		if _vs_active and _vs_elapsed >= 0.55:
+		if _vs_active and _vs_elapsed >= 0.50:
 			_skip_requested = true
 
 	func _process(delta: float) -> void:
 		if _vs_active:
 			_vs_elapsed += delta
-			var s := 1.04 + _vs_elapsed * 0.025
+			var s := 1.04 + _vs_elapsed * 0.024
 			_vs_bg.scale = Vector2(s, s)
 			_vs_fx.load_progress = clampf(_vs_elapsed / 1.45, 0.0, 1.0)
+			if _vs_elapsed >= 0.50:
+				_load_label.text = "[ENTER / A]  SKIP"
 
 	func play_slash_close() -> void:
 		_shutter.visible = true
@@ -314,7 +300,7 @@ class TransitionOverlay extends CanvasLayer:
 		tw.tween_method(func(v: float) -> void:
 			_shutter.progress = v
 			_shutter.queue_redraw()
-		, 0.0, 1.0, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+		, 0.0, 1.0, 0.16).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 		await tw.finished
 
 	func play_slash_open() -> void:
@@ -326,7 +312,7 @@ class TransitionOverlay extends CanvasLayer:
 		tw.tween_method(func(v: float) -> void:
 			_shutter.progress = v
 			_shutter.queue_redraw()
-		, 0.0, 1.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		, 0.0, 1.0, 0.20).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		await tw.finished
 		_shutter.visible = false
 
@@ -338,21 +324,24 @@ class TransitionOverlay extends CanvasLayer:
 		_vs_root.visible = true
 		_vs_root.modulate.a = 1.0
 		_vs_bg.scale = Vector2(1.04, 1.04)
+		_load_label.text = "PREPARING ARENA"
 		if bg_path != "" and ResourceLoader.exists(bg_path):
 			_vs_bg.texture = load(bg_path) as Texture2D
 
 		if p1 != null:
 			_p1_bust.texture = p1.cutin_texture
-			HudElements.fit_label_text(_p1_name, p1.display_name.to_upper(), 510.0, 46, 24)
+			_p1_shadow.texture = p1.cutin_texture
+			SfxtUi.fit_text(_p1_name, p1.display_name.to_upper(), 510.0, 52, 24)
 			_p1_origin.text = "%s   •   %s" % [p1.homeland.to_upper(), p1.special_name.to_upper()]
-			_vs_fx.p1_color = p1.accent_color
+			_vs_fx.p1_color = SfxtUi.GOLD
 		if opp != null:
 			_p2_bust.texture = opp.cutin_texture
-			HudElements.fit_label_text(_p2_name, opp.display_name.to_upper(), 510.0, 46, 24)
+			_p2_shadow.texture = opp.cutin_texture
+			SfxtUi.fit_text(_p2_name, opp.display_name.to_upper(), 510.0, 52, 24)
 			_p2_origin.text = "%s   •   %s" % [opp.homeland.to_upper(), opp.special_name.to_upper()]
-			_vs_fx.p2_color = opp.accent_color
+			_vs_fx.p2_color = SfxtUi.CRIMSON
 
-		_stage_banner.text = GameState.match_label()
+		_stage_banner.text = "%s   •   %s" % [GameState.match_label(), GameState.stage_name(stage_id).to_upper()]
 		var turf_notes: Array[String] = []
 		if p1 != null:
 			var t1 := Balance.home_turf_for(stage_id, p1.id)
@@ -365,24 +354,27 @@ class TransitionOverlay extends CanvasLayer:
 		_turf_banner.text = "   |   ".join(turf_notes)
 		_turf_banner.visible = not turf_notes.is_empty()
 
-		# Kinetic slam-in for both fighter busts and VS emblem!
-		_p1_bust.offset_left = -260.0
-		_p1_bust.offset_right = 400.0
-		_p2_bust.offset_left = 880.0
-		_p2_bust.offset_right = 1540.0
-		_vs_label.scale = Vector2(2.4, 2.4)
+		_p1_bust.offset_left = -280.0; _p1_bust.offset_right = 380.0
+		_p1_shadow.offset_left = -298.0; _p1_shadow.offset_right = 362.0
+		_p2_bust.offset_left = 900.0; _p2_bust.offset_right = 1560.0
+		_p2_shadow.offset_left = 918.0; _p2_shadow.offset_right = 1578.0
+		_vs_label.scale = Vector2(2.1, 2.1)
 		_vs_label.modulate.a = 0.0
-		_vs_fx.flash = 1.0
+		_vs_fx.flash = 0.85
 		AudioManager.play_sfx(&"intro", -2.0)
 
 		var open_tw := create_tween()
 		open_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-		open_tw.tween_property(_p1_bust, "offset_left", -30.0, 0.28).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		open_tw.parallel().tween_property(_p1_bust, "offset_right", 630.0, 0.28).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		open_tw.parallel().tween_property(_p2_bust, "offset_left", 650.0, 0.28).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		open_tw.parallel().tween_property(_p2_bust, "offset_right", 1310.0, 0.28).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		open_tw.parallel().tween_property(_vs_label, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		open_tw.parallel().tween_property(_vs_label, "modulate:a", 1.0, 0.16)
+		open_tw.tween_property(_p1_bust, "offset_left", -36.0, 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		open_tw.parallel().tween_property(_p1_bust, "offset_right", 624.0, 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		open_tw.parallel().tween_property(_p1_shadow, "offset_left", -52.0, 0.30).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		open_tw.parallel().tween_property(_p1_shadow, "offset_right", 608.0, 0.30).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		open_tw.parallel().tween_property(_p2_bust, "offset_left", 656.0, 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		open_tw.parallel().tween_property(_p2_bust, "offset_right", 1316.0, 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		open_tw.parallel().tween_property(_p2_shadow, "offset_left", 672.0, 0.30).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		open_tw.parallel().tween_property(_p2_shadow, "offset_right", 1332.0, 0.30).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		open_tw.parallel().tween_property(_vs_label, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		open_tw.parallel().tween_property(_vs_label, "modulate:a", 1.0, 0.14)
 
 		await play_slash_open()
 
@@ -406,52 +398,34 @@ class SlashShutter extends Control:
 		var w := size.x
 		var h := size.y
 		var slant := 150.0
-		var obsidian := Color(0.02, 0.02, 0.032, 1.0)
-		var gold := Color(0.96, 0.76, 0.26, 0.95)
-		var crimson := Color(0.86, 0.20, 0.16, 0.95)
+		var obsidian := SfxtUi.INK
 
 		if not opening:
-			# Two diagonal blades slam shut from opposite sides to cover screen cleanly
 			var reach := (w * 0.5 + slant) * progress
-			var lx_top := reach
-			var lx_bot := reach - slant
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(-slant, 0.0), Vector2(lx_top, 0.0), Vector2(lx_bot, h), Vector2(-slant, h),
-			]), obsidian)
-			draw_line(Vector2(lx_top, 0.0), Vector2(lx_bot, h), gold, 4.0)
-
-			var rx_top := w - reach + slant
-			var rx_bot := w - reach
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(rx_top, 0.0), Vector2(w + slant, 0.0), Vector2(w + slant, h), Vector2(rx_bot, h),
-			]), obsidian)
-			draw_line(Vector2(rx_top, 0.0), Vector2(rx_bot, h), crimson, 4.0)
+			var lx_top := reach; var lx_bot := reach - slant
+			draw_colored_polygon(PackedVector2Array([Vector2(-slant, 0.0), Vector2(lx_top, 0.0), Vector2(lx_bot, h), Vector2(-slant, h)]), obsidian)
+			draw_line(Vector2(lx_top, 0.0), Vector2(lx_bot, h), SfxtUi.GOLD, 3.5, true)
+			var rx_top := w - reach + slant; var rx_bot := w - reach
+			draw_colored_polygon(PackedVector2Array([Vector2(rx_top, 0.0), Vector2(w + slant, 0.0), Vector2(w + slant, h), Vector2(rx_bot, h)]), obsidian)
+			draw_line(Vector2(rx_top, 0.0), Vector2(rx_bot, h), SfxtUi.CRIMSON, 3.5, true)
 		else:
-			# Diagonal blades slice open from center out to reveal the new screen
 			var gap := (w * 0.5 + slant) * progress
-			var lx_top := w * 0.5 + slant * 0.5 - gap
-			var lx_bot := w * 0.5 - slant * 0.5 - gap
+			var lx_top := w * 0.5 + slant * 0.5 - gap; var lx_bot := w * 0.5 - slant * 0.5 - gap
 			if lx_top > -slant:
-				draw_colored_polygon(PackedVector2Array([
-					Vector2(-slant, 0.0), Vector2(lx_top, 0.0), Vector2(lx_bot, h), Vector2(-slant, h),
-				]), obsidian)
-				draw_line(Vector2(lx_top, 0.0), Vector2(lx_bot, h), gold, 3.5)
-
-			var rx_top := w * 0.5 + slant * 0.5 + gap
-			var rx_bot := w * 0.5 - slant * 0.5 + gap
+				draw_colored_polygon(PackedVector2Array([Vector2(-slant, 0.0), Vector2(lx_top, 0.0), Vector2(lx_bot, h), Vector2(-slant, h)]), obsidian)
+				draw_line(Vector2(lx_top, 0.0), Vector2(lx_bot, h), SfxtUi.GOLD, 3.0, true)
+			var rx_top := w * 0.5 + slant * 0.5 + gap; var rx_bot := w * 0.5 - slant * 0.5 + gap
 			if rx_bot < w + slant:
-				draw_colored_polygon(PackedVector2Array([
-					Vector2(rx_top, 0.0), Vector2(w + slant, 0.0), Vector2(w + slant, h), Vector2(rx_bot, h),
-				]), obsidian)
-				draw_line(Vector2(rx_top, 0.0), Vector2(rx_bot, h), crimson, 3.5)
+				draw_colored_polygon(PackedVector2Array([Vector2(rx_top, 0.0), Vector2(w + slant, 0.0), Vector2(w + slant, h), Vector2(rx_bot, h)]), obsidian)
+				draw_line(Vector2(rx_top, 0.0), Vector2(rx_bot, h), SfxtUi.CRIMSON, 3.0, true)
 
 
 class VsBackdropFx extends Control:
-	var p1_color := Color(0.32, 0.82, 1.0)
-	var p2_color := Color(1.0, 0.42, 0.22)
+	var p1_color := SfxtUi.GOLD
+	var p2_color := SfxtUi.CRIMSON
 	var load_progress := 0.0
 	var flash := 0.0
-	var _time := 0.0
+	var _t := 0.0
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -459,43 +433,68 @@ class VsBackdropFx extends Control:
 	func _process(delta: float) -> void:
 		if not is_visible_in_tree():
 			return
-		_time += delta
+		_t += delta
 		flash = maxf(0.0, flash - delta * 3.8)
 		queue_redraw()
 
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		# Diagonal color-split studio clash lighting
-		var left_poly := PackedVector2Array([Vector2(0.0, 0.0), Vector2(w * 0.5 + 70.0, 0.0), Vector2(w * 0.5 - 70.0, h), Vector2(0.0, h)])
-		var right_poly := PackedVector2Array([Vector2(w * 0.5 + 70.0, 0.0), Vector2(w, 0.0), Vector2(w, h), Vector2(w * 0.5 - 70.0, h)])
+		var left_poly := PackedVector2Array([Vector2(0.0, 0.0), Vector2(w * 0.5 + 64.0, 0.0), Vector2(w * 0.5 - 64.0, h), Vector2(0.0, h)])
+		var right_poly := PackedVector2Array([Vector2(w * 0.5 + 64.0, 0.0), Vector2(w, 0.0), Vector2(w, h), Vector2(w * 0.5 - 64.0, h)])
 		draw_polygon(left_poly, PackedColorArray([
-			Color(p1_color.r * 0.35, p1_color.g * 0.35, p1_color.b * 0.42, 0.58),
-			Color(0.03, 0.03, 0.05, 0.36),
-			Color(0.03, 0.03, 0.05, 0.52),
-			Color(p1_color.r * 0.25, p1_color.g * 0.25, p1_color.b * 0.32, 0.72),
+			Color(p1_color.r * 0.34, p1_color.g * 0.34, p1_color.b * 0.42, 0.62),
+			Color(0.025, 0.025, 0.038, 0.42),
+			Color(0.025, 0.025, 0.038, 0.58),
+			Color(p1_color.r * 0.24, p1_color.g * 0.24, p1_color.b * 0.32, 0.72),
 		]))
 		draw_polygon(right_poly, PackedColorArray([
-			Color(0.03, 0.03, 0.05, 0.36),
-			Color(p2_color.r * 0.38, p2_color.g * 0.32, p2_color.b * 0.30, 0.58),
-			Color(p2_color.r * 0.28, p2_color.g * 0.22, p2_color.b * 0.20, 0.72),
-			Color(0.03, 0.03, 0.05, 0.52),
+			Color(0.025, 0.025, 0.038, 0.42),
+			Color(p2_color.r * 0.38, p2_color.g * 0.28, p2_color.b * 0.26, 0.62),
+			Color(p2_color.r * 0.28, p2_color.g * 0.20, p2_color.b * 0.18, 0.72),
+			Color(0.025, 0.025, 0.038, 0.58),
 		]))
 
-		# Crisp diagonal crimson-gold clash seam down the center
-		draw_line(Vector2(w * 0.5 + 70.0, 0.0), Vector2(w * 0.5 - 70.0, h), Color(1.0, 0.84, 0.34, 0.88), 3.5, true)
-		draw_line(Vector2(w * 0.5 + 76.0, 0.0), Vector2(w * 0.5 - 64.0, h), Color(1.0, 0.38, 0.18, 0.45), 2.0, true)
+		# Single forged diagonal gold spine (matching Victory Screen!)
+		var spine := PackedVector2Array([
+			Vector2(w * 0.5 + 60.0, 0.0), Vector2(w * 0.5 + 68.0, 0.0),
+			Vector2(w * 0.5 - 60.0, h), Vector2(w * 0.5 - 68.0, h),
+		])
+		draw_polygon(spine, PackedColorArray([SfxtUi.GOLD_HI, SfxtUi.GOLD, SfxtUi.GOLD_DEEP, SfxtUi.GOLD]))
 
-		# Cinema letterbox bars top & bottom
-		draw_rect(Rect2(0.0, 0.0, w, 92.0), Color(0.02, 0.02, 0.03, 0.78))
-		draw_rect(Rect2(0.0, h - 168.0, w, 168.0), Color(0.02, 0.02, 0.03, 0.82))
-		draw_line(Vector2(0.0, 92.0), Vector2(w, 92.0), Color(0.92, 0.74, 0.28, 0.42), 1.5)
-		draw_line(Vector2(0.0, h - 168.0), Vector2(w, h - 168.0), Color(0.92, 0.74, 0.28, 0.42), 1.5)
-
-		# Sleek forged-gold loading progress bar along the very bottom edge
-		draw_rect(Rect2(0.0, h - 6.0, w, 6.0), Color(0.08, 0.08, 0.11, 0.95))
-		draw_rect(Rect2(0.0, h - 6.0, w * load_progress, 6.0), Color(0.98, 0.78, 0.26, 1.0))
-		draw_rect(Rect2(maxf(0.0, w * load_progress - 24.0), h - 6.0, 24.0, 6.0), Color(1.0, 0.98, 0.88, 1.0))
+		# Sleek 4px gold loading progress bar at bottom edge
+		draw_rect(Rect2(0.0, h - 5.0, w, 5.0), Color(0.06, 0.06, 0.08, 0.96))
+		draw_rect(Rect2(0.0, h - 5.0, w * load_progress, 5.0), SfxtUi.GOLD)
+		draw_rect(Rect2(maxf(0.0, w * load_progress - 20.0), h - 5.0, 20.0, 5.0), SfxtUi.GOLD_HI)
 
 		if flash > 0.0:
-			draw_rect(Rect2(0.0, 0.0, w, h), Color(1.0, 0.96, 0.84, flash * 0.36))
+			draw_rect(Rect2(0.0, 0.0, w, h), Color(1.0, 0.96, 0.86, flash * 0.32))
+
+
+class VsCinemaBars extends Control:
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		# Feather-soft top & bottom cinema vignettes so the full-bleed stage & portraits breathe!
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w, 108.0), Vector2(0.0, 108.0)]),
+			PackedColorArray([
+				Color(0.015, 0.016, 0.024, 0.86), Color(0.015, 0.016, 0.024, 0.86),
+				Color(0.015, 0.016, 0.024, 0.0), Color(0.015, 0.016, 0.024, 0.0),
+			])
+		)
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, h - 220.0), Vector2(w, h - 220.0), Vector2(w, h), Vector2(0.0, h)]),
+			PackedColorArray([
+				Color(0.015, 0.016, 0.024, 0.0), Color(0.015, 0.016, 0.024, 0.0),
+				Color(0.015, 0.016, 0.024, 0.92), Color(0.015, 0.016, 0.024, 0.92),
+			])
+		)
+		# Chiseled angled forged P1 Gold & P2 Crimson accent blades under fighter names
+		var p1_bar := SfxtUi.skew_rect_left_flush(56.0, 626.0, 140.0, 5.0, 6.0)
+		SfxtUi.draw_poly_grad_v(self, p1_bar, SfxtUi.GOLD_HI, SfxtUi.GOLD)
+		var p2_bar := SfxtUi.skew_rect_right_flush(w - 196.0, 626.0, 140.0, 5.0, 6.0)
+		SfxtUi.draw_poly_grad_v(self, p2_bar, SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON)

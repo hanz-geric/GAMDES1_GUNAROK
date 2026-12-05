@@ -4917,6 +4917,8 @@ func _process(delta: float) -> void:
 	# (+22px floor settle when lying flat in KO/Knockdown so fallen bodies rest solidly in the sand!).
 	var fh := _get_sprite_frame_height()
 	var base_scale := (256.0 / fh) if fh >= 240.0 else 2.0
+	if data != null and data.id == &"joan_of_arc":
+		base_scale *= 0.86
 	var punch_fx := 0.0 if (data != null and data.id == &"dev_hans" and hans_pose_invuln_frames > 0) else _attack_punch
 	var sx := base_scale * (1.0 + _landing_squash * 0.08 + punch_fx * 0.07)
 	var sy := base_scale * (1.0 - _landing_squash * 0.07 - punch_fx * 0.035)

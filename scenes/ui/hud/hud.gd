@@ -34,6 +34,8 @@ var _timer_low := false
 var _meter_tweens: Array = [null, null]
 var _timer_tween: Tween
 var _announce_serial := 0
+var _announce_tween: Tween
+var _announce_out_tween: Tween
 var _callout_serial := 0
 var _combo_serial := [0, 0]
 var _cooldown_pips: Array = [{}, {}]
@@ -116,10 +118,7 @@ var _intro_p1_sub: Label
 var _intro_p2_sub: Label
 var _impact_fx: ImpactCalloutFX
 var _announcer_echo: Label
-var _announcer_img: TextureRect
-var _callout_tex_ready: Texture2D
-var _callout_tex_fight: Texture2D
-var _callout_tex_ko: Texture2D
+var _announcer_top_tag: Label
 
 
 func _ready() -> void:
@@ -134,82 +133,102 @@ func _ready() -> void:
 	root.move_child(_hud_chrome, 0)
 	intro_card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	intro_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	intro_card.offset_left = 0.0
-	intro_card.offset_top = 0.0
-	intro_card.offset_right = 1280.0
-	intro_card.offset_bottom = 720.0
 	intro_card.z_index = 25
 
-	# Subtle transparent lower-third vignette (NO bulky banner covering the fighters!)
+	# Centered animated Diagonal Gold-vs-Crimson Clash Emblem (NOT a low banner, exact 1280x720!)
 	var intro_chrome := IntroBannerChrome.new()
 	intro_chrome.name = "IntroBannerChrome"
 	intro_chrome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	intro_chrome.offset_right = 1280.0
-	intro_chrome.offset_bottom = 720.0
 	intro_chrome.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	intro_card.add_child(intro_chrome)
 	intro_card.move_child(intro_chrome, 0)
 
-	# Cleanly aligned P1  VS  P2 lower-third typography directly over live arena
+	# Centered P1  VS  P2 matchup typography at vertical screen center (y=304..376, midpoint=340!)
 	_intro_p1_lbl = Label.new()
-	_intro_p1_lbl.offset_left = 48.0
-	_intro_p1_lbl.offset_right = 576.0
-	_intro_p1_lbl.offset_top = 564.0
-	_intro_p1_lbl.offset_bottom = 626.0
+	_intro_p1_lbl.offset_left = 40.0
+	_intro_p1_lbl.offset_right = 564.0
+	_intro_p1_lbl.offset_top = 304.0
+	_intro_p1_lbl.offset_bottom = 376.0
 	_intro_p1_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_intro_p1_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	HudElements.apply_aaa_style(_intro_p1_lbl, HudElements.kinetic_display(), 44, 3, Vector2(2, 3))
-	_intro_p1_lbl.add_theme_color_override("font_color", Color(0.98, 0.98, 0.96))
+	SfxtUi.style_label(_intro_p1_lbl, SfxtUi.font_display(), 52, SfxtUi.BONE, 5, Vector2i(3, 4))
 	intro_card.add_child(_intro_p1_lbl)
 
 	_intro_vs_lbl = Label.new()
-	_intro_vs_lbl.offset_left = 588.0
-	_intro_vs_lbl.offset_right = 692.0
-	_intro_vs_lbl.offset_top = 564.0
-	_intro_vs_lbl.offset_bottom = 626.0
-	_intro_vs_lbl.pivot_offset = Vector2(52.0, 31.0)
+	_intro_vs_lbl.offset_left = 584.0
+	_intro_vs_lbl.offset_right = 696.0
+	_intro_vs_lbl.offset_top = 304.0
+	_intro_vs_lbl.offset_bottom = 376.0
+	_intro_vs_lbl.pivot_offset = Vector2(56.0, 36.0)
 	_intro_vs_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_intro_vs_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_intro_vs_lbl.text = "VS"
-	HudElements.apply_aaa_style(_intro_vs_lbl, HudElements.kinetic_display(), 36, 3, Vector2(2, 3))
-	_intro_vs_lbl.add_theme_color_override("font_color", Color(0.96, 0.78, 0.30))
+	SfxtUi.style_label(_intro_vs_lbl, SfxtUi.font_impact(), 48, Color.WHITE, 6, Vector2i(3, 4))
+	HudElements.apply_metallic_sheen(_intro_vs_lbl, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.0, 0.70, 0.0, 48.0, 12.0)
 	intro_card.add_child(_intro_vs_lbl)
 
 	_intro_p2_lbl = Label.new()
-	_intro_p2_lbl.offset_left = 704.0
-	_intro_p2_lbl.offset_right = 1232.0
-	_intro_p2_lbl.offset_top = 564.0
-	_intro_p2_lbl.offset_bottom = 626.0
+	_intro_p2_lbl.offset_left = 716.0
+	_intro_p2_lbl.offset_right = 1240.0
+	_intro_p2_lbl.offset_top = 304.0
+	_intro_p2_lbl.offset_bottom = 376.0
 	_intro_p2_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_intro_p2_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	HudElements.apply_aaa_style(_intro_p2_lbl, HudElements.kinetic_display(), 44, 3, Vector2(2, 3))
-	_intro_p2_lbl.add_theme_color_override("font_color", Color(0.98, 0.98, 0.96))
+	SfxtUi.style_label(_intro_p2_lbl, SfxtUi.font_display(), 52, SfxtUi.BONE, 5, Vector2i(3, 4))
 	intro_card.add_child(_intro_p2_lbl)
 
 	_impact_fx = ImpactCalloutFX.new()
 	_impact_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_impact_fx.offset_right = 1280.0
-	_impact_fx.offset_bottom = 720.0
 	_impact_fx.visible = false
 	_impact_fx.z_index = 18
 	_impact_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_impact_fx)
 
+	_announcer_top_tag = Label.new()
+	_announcer_top_tag.anchor_left = 0.0; _announcer_top_tag.anchor_right = 1.0
+	_announcer_top_tag.anchor_top = 0.0; _announcer_top_tag.anchor_bottom = 0.0
+	_announcer_top_tag.offset_left = 0.0; _announcer_top_tag.offset_right = 0.0
+	_announcer_top_tag.offset_top = 204.0; _announcer_top_tag.offset_bottom = 242.0
+	_announcer_top_tag.pivot_offset = Vector2(640.0, 19.0)
+	_announcer_top_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_announcer_top_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_announcer_top_tag.visible = false
+	_announcer_top_tag.z_index = 22
+	_announcer_top_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	SfxtUi.style_label(_announcer_top_tag, SfxtUi.font_callout(), 26, SfxtUi.GOLD_HI, 4, Vector2i(2, 3))
+	root.add_child(_announcer_top_tag)
+
 	_announcer_echo = Label.new()
-	_announcer_echo.offset_left = 0.0
-	_announcer_echo.offset_right = 1280.0
-	_announcer_echo.offset_top = 240.0
-	_announcer_echo.offset_bottom = 420.0
-	_announcer_echo.pivot_offset = Vector2(640.0, 90.0)
+	_announcer_echo.anchor_left = 0.0; _announcer_echo.anchor_right = 1.0
+	_announcer_echo.anchor_top = 0.0; _announcer_echo.anchor_bottom = 0.0
+	_announcer_echo.offset_left = 0.0; _announcer_echo.offset_right = 0.0
+	_announcer_echo.offset_top = 236.0; _announcer_echo.offset_bottom = 444.0
+	_announcer_echo.pivot_offset = Vector2(640.0, 104.0)
 	_announcer_echo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_announcer_echo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_announcer_echo.visible = false
 	_announcer_echo.z_index = 19
 	_announcer_echo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	HudElements.apply_aaa_style(_announcer_echo, HudElements.kinetic_display(), 110, 0, Vector2.ZERO)
+	SfxtUi.style_label(_announcer_echo, SfxtUi.font_callout(), 126, SfxtUi.GOLD, 0, Vector2i.ZERO)
 	root.add_child(_announcer_echo)
-	announcer.z_index = 20
-	sub_announcer.z_index = 20
+
+	announcer.anchor_left = 0.0; announcer.anchor_right = 1.0
+	announcer.anchor_top = 0.0; announcer.anchor_bottom = 0.0
+	announcer.offset_left = 0.0; announcer.offset_right = 0.0
+	announcer.offset_top = 236.0; announcer.offset_bottom = 444.0
+	announcer.pivot_offset = Vector2(640.0, 104.0)
+	announcer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	announcer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	announcer.z_index = 21
+
+	sub_announcer.anchor_left = 0.0; sub_announcer.anchor_right = 1.0
+	sub_announcer.anchor_top = 0.0; sub_announcer.anchor_bottom = 0.0
+	sub_announcer.offset_left = 0.0; sub_announcer.offset_right = 0.0
+	sub_announcer.offset_top = 434.0; sub_announcer.offset_bottom = 472.0
+	sub_announcer.pivot_offset = Vector2(640.0, 19.0)
+	sub_announcer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_announcer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sub_announcer.z_index = 22
 	_apply_aaa_battle_typography()
 	_build_callout_label()
 	for i in 2:
@@ -586,28 +605,42 @@ func _show_intro(p1: WarriorData, opponent: WarriorData) -> void:
 		intro_origin.text = ""
 	var ich := intro_card.get_node_or_null("IntroBannerChrome") as IntroBannerChrome
 	if ich != null:
-		ich.set_accents(p1.accent_color, opponent.accent_color)
+		ich.trigger(SfxtUi.GOLD, SfxtUi.CRIMSON)
 	intro_name.visible = false
-	intro_title.offset_left = 48.0
-	intro_title.offset_right = 1232.0
-	intro_title.offset_top = 538.0
-	intro_title.offset_bottom = 562.0
-	intro_origin.offset_left = 48.0
-	intro_origin.offset_right = 1232.0
-	intro_origin.offset_top = 628.0
-	intro_origin.offset_bottom = 652.0
+	intro_title.anchor_left = 0.0; intro_title.anchor_right = 1.0
+	intro_title.offset_left = 0.0; intro_title.offset_right = 0.0
+	intro_title.offset_top = 266.0; intro_title.offset_bottom = 294.0
+	intro_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	SfxtUi.style_label(intro_title, SfxtUi.font_header(), 15, SfxtUi.GOLD_HI, 3, Vector2i(1, 2))
+
+	intro_origin.anchor_left = 0.0; intro_origin.anchor_right = 1.0
+	intro_origin.offset_left = 0.0; intro_origin.offset_right = 0.0
+	intro_origin.offset_top = 386.0; intro_origin.offset_bottom = 414.0
+	intro_origin.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	SfxtUi.style_label(intro_origin, SfxtUi.font_meta(), 14, SfxtUi.BONE, 3, Vector2i(1, 2))
+
 	_intro_p1_lbl.visible = true
 	_intro_vs_lbl.visible = true
 	_intro_p2_lbl.visible = true
-	HudElements.fit_label_text(_intro_p1_lbl, p1.display_name.to_upper(), 510.0, 44, 22)
-	HudElements.fit_label_text(_intro_p2_lbl, opponent.display_name.to_upper(), 510.0, 44, 22)
-	HudElements.fit_label_text(intro_title, intro_title.text, 1080.0, 14, 11)
-	HudElements.fit_label_text(intro_origin, intro_origin.text, 1080.0, 12, 10)
+	SfxtUi.fit_text(_intro_p1_lbl, p1.display_name.to_upper(), 510.0, 52, 24)
+	SfxtUi.fit_text(_intro_p2_lbl, opponent.display_name.to_upper(), 510.0, 52, 24)
+	SfxtUi.fit_text(intro_title, intro_title.text, 1080.0, 15, 12)
+	SfxtUi.fit_text(intro_origin, intro_origin.text, 1080.0, 14, 11)
+
+	# Animated inward clash entrance at exact screen center!
+	_intro_p1_lbl.offset_left = -20.0; _intro_p1_lbl.offset_right = 504.0
+	_intro_p2_lbl.offset_left = 776.0; _intro_p2_lbl.offset_right = 1300.0
+	_intro_vs_lbl.scale = Vector2(1.65, 1.65)
 	intro_card.visible = true
 	intro_card.modulate.a = 0.0
 	var tween := create_tween()
-	tween.tween_property(intro_card, "modulate:a", 1.0, 0.16)
-	tween.tween_interval(maxf(0.4, Balance.INTRO_CARD_TIME - 0.36))
+	tween.tween_property(intro_card, "modulate:a", 1.0, 0.14)
+	tween.parallel().tween_property(_intro_p1_lbl, "offset_left", 40.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(_intro_p1_lbl, "offset_right", 564.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(_intro_p2_lbl, "offset_left", 716.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(_intro_p2_lbl, "offset_right", 1240.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(_intro_vs_lbl, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(maxf(0.45, Balance.INTRO_CARD_TIME - 0.42))
 	tween.tween_property(intro_card, "modulate:a", 0.0, 0.18)
 	tween.tween_callback(intro_card.hide)
 	AudioManager.play_sfx(&"intro")
@@ -617,11 +650,17 @@ func _on_round_started(round_no: int) -> void:
 	_reset_timer_label()
 	for plate in _combo_plates:
 		(plate as Control).visible = false
-	_announce("ROUND %d" % round_no, "GET READY FOR THE NEXT BATTLE", 0.65, &"round")
-	await _wait(0.62)
-	_announce("READY", "", 0.44, &"ui_move")
-	await _wait(0.42)
-	_announce("FIGHT!", "", 0.72, &"fight")
+	var target_w := GameState.rounds_to_win_current()
+	var is_final: bool = (not GameState.is_survival()) and (int(_rounds_won[0]) >= target_w - 1) and (int(_rounds_won[1]) >= target_w - 1)
+	var round_title := "FINAL ROUND" if is_final else ("ROUND %d" % round_no)
+	var round_sub := "MATCH POINT  •  ALL OR NOTHING" if is_final else "GET READY FOR THE NEXT BATTLE"
+	_announce(round_title, round_sub, 0.54, &"round", &"round")
+	await _wait(0.52)
+	_announce("READY", "", 0.48, &"ui_move", &"ready")
+	await _wait(0.46)
+	_announce("SET!", "", 0.48, &"ui_confirm", &"set")
+	await _wait(0.46)
+	_announce("FIGHT!", "", 0.80, &"fight", &"fight")
 
 
 func _sync_chrome_state() -> void:
@@ -1160,83 +1199,161 @@ func play_dual_ultimate_cutin(f1: Fighter, f2: Fighter) -> void:
 func _on_round_ended(winner: int, reason: StringName) -> void:
 	var title := "K.O."
 	var sound: StringName = &"ko"
+	var kind: StringName = &"ko"
+	var top_badge := ""
 	match reason:
 		&"TIME":
-			title = "TIME"
+			title = "TIME OVER"
 			sound = &"time_up"
+			kind = &"time"
 		&"DOUBLE KO":
 			title = "DOUBLE K.O."
+			kind = &"ko"
+			top_badge = "DOUBLE"
 		&"DECISION":
 			title = "DECISION"
 			sound = &"time_up"
+			kind = &"time"
 		&"NO CONTEST":
 			title = "NO CONTEST"
 			sound = &"time_up"
-	var sub := "FINAL ROUND TIE  -  REPLAY!"
+			kind = &"time"
+	var sub := "FINAL ROUND TIE  •  REPLAY!"
 	if winner == 3:
 		_rounds_won[0] = mini(_rounds_won[0] + 1, Balance.ROUNDS_TO_WIN)
 		_rounds_won[1] = mini(_rounds_won[1] + 1, Balance.ROUNDS_TO_WIN)
 		_update_markers(0)
 		_update_markers(1)
-		sub = "TIE  -  BOTH SCORE!"
+		sub = "TIE  •  BOTH WARRIORS SCORE!"
 	elif winner == 1 or winner == 2:
 		_rounds_won[winner - 1] += 1
 		_update_markers(winner - 1)
+		var w_bar: TextureProgressBar = health_bars[winner - 1]
+		if kind == &"ko" and w_bar.value >= _max_health[winner - 1] - 0.5:
+			top_badge = "★  PERFECT  ★"
 		sub = "%s WINS THE ROUND" % (name_labels[winner - 1] as Label).text
 	elif reason == &"NO CONTEST":
 		sub = "NO HITS LANDED"
-	_announce(title, sub, Balance.ROUND_END_TIME - 0.3, sound)
+	if kind == &"ko":
+		flash_screen(Color(1.0, 0.88, 0.62), 0.58)
+		_trigger_letterbox(maxf(0.85, Balance.ROUND_END_TIME - 0.65))
+	_announce(title, sub, Balance.ROUND_END_TIME - 0.25, sound, kind, top_badge)
 
 
-func _announce(text: String, sub_text: String, duration: float, sound: StringName) -> void:
+func _announce(text: String, sub_text: String, duration: float, sound: StringName, kind: StringName = &"round", top_badge: String = "") -> void:
 	_announce_serial += 1
 	var serial := _announce_serial
+	if _announce_tween != null:
+		_announce_tween.kill()
+		_announce_tween = null
+	if _announce_out_tween != null:
+		_announce_out_tween.kill()
+		_announce_out_tween = null
 	if _callout_label != null:
 		_callout_label.visible = false
-	var is_accent_ember := (text == "FIGHT!" or text == "K.O." or text == "DOUBLE K.O.")
 	if _impact_fx != null:
-		_impact_fx.trigger(is_accent_ember, sub_text != "")
+		_impact_fx.trigger(kind)
 
-	announcer.material = null
-	announcer.text = text
-	HudElements.apply_aaa_style(announcer, HudElements.kinetic_display(), 112 if is_accent_ember else 84, 4, Vector2(4, 6))
-	announcer.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34) if is_accent_ember else Color(0.98, 0.98, 0.96))
+	# Mathematically locked centering + razor-sharp Chakra Petch Bold Italic forged metallic callouts!
+	var is_big := (kind == &"fight" or kind == &"ko")
+	var base_sz := 144 if kind == &"ko" else (138 if kind == &"fight" else (114 if kind == &"set" else (106 if kind == &"ready" else 92)))
+	var echo_col := SfxtUi.GOLD_HI
+
+	announcer.anchor_left = 0.0; announcer.anchor_right = 1.0
+	announcer.anchor_top = 0.0; announcer.anchor_bottom = 0.0
+	announcer.offset_left = 0.0; announcer.offset_right = 0.0
+	announcer.offset_top = 236.0; announcer.offset_bottom = 444.0
+	announcer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	announcer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	SfxtUi.style_label(announcer, SfxtUi.font_callout(), base_sz, Color.WHITE, 9 if is_big else 7, Vector2i(5, 7))
+	SfxtUi.fit_text(announcer, text, 1080.0, base_sz, 54)
+	var fitted_sz: int = announcer.get_theme_font_size("font_size")
+	var y_off := maxf(0.0, (208.0 - float(fitted_sz)) * 0.5)
+	if kind == &"ko":
+		echo_col = Color(1.0, 0.42, 0.30)
+		HudElements.apply_metallic_sheen(announcer, Color(1.0, 0.94, 0.88), SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON_DARK, 2.2, 0.72, 0.04, float(fitted_sz), y_off)
+		flash_screen(Color(1.0, 0.34, 0.22), 0.34)
+	elif kind == &"fight":
+		echo_col = SfxtUi.GOLD_HI
+		HudElements.apply_metallic_sheen(announcer, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, Color(0.76, 0.32, 0.05), 2.6, 0.78, 0.05, float(fitted_sz), y_off)
+		flash_screen(Color(1.0, 0.92, 0.68), 0.26)
+	elif kind == &"set":
+		echo_col = SfxtUi.GOLD
+		HudElements.apply_metallic_sheen(announcer, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.0, 0.62, 0.0, float(fitted_sz), y_off)
+	elif kind == &"time":
+		echo_col = SfxtUi.CRIMSON_HI
+		HudElements.apply_metallic_sheen(announcer, Color(1.0, 0.96, 0.88), SfxtUi.GOLD, SfxtUi.CRIMSON_DARK, 1.8, 0.58, 0.0, float(fitted_sz), y_off)
+	else:
+		echo_col = SfxtUi.CHROME_HI
+		HudElements.apply_metallic_sheen(announcer, Color.WHITE, SfxtUi.CHROME_HI, SfxtUi.CHROME_MID, 1.6, 0.52, 0.0, float(fitted_sz), y_off)
+
+	var vw := maxf(root.size.x, 1280.0)
+	announcer.size = Vector2(vw, 208.0)
+	announcer.pivot_offset = Vector2(vw * 0.5, 104.0)
+
 	announcer.visible = true
 	announcer.modulate.a = 1.0
-	announcer.scale = Vector2(1.55, 0.78) if is_accent_ember else Vector2(1.25, 0.90)
-	var tween := create_tween()
-	tween.tween_property(announcer, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	if _announcer_echo != null:
-		_announcer_echo.text = text
-		_announcer_echo.add_theme_color_override("font_color", Color(0.96, 0.72, 0.24, 0.45))
-		_announcer_echo.visible = true
-		_announcer_echo.modulate.a = 0.55
-		_announcer_echo.scale = Vector2(1.04, 1.04)
-		tween.parallel().tween_property(_announcer_echo, "scale", Vector2(1.38, 1.24), 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		tween.parallel().tween_property(_announcer_echo, "modulate:a", 0.0, 0.20)
+	announcer.scale = Vector2(1.26, 1.26) if is_big else Vector2(1.16, 1.16)
 
+	_announcer_top_tag.visible = (top_badge != "")
+	if _announcer_top_tag.visible:
+		_announcer_top_tag.anchor_left = 0.0; _announcer_top_tag.anchor_right = 1.0
+		_announcer_top_tag.offset_left = 0.0; _announcer_top_tag.offset_right = 0.0
+		_announcer_top_tag.offset_top = 204.0; _announcer_top_tag.offset_bottom = 242.0
+		_announcer_top_tag.size = Vector2(vw, 38.0)
+		_announcer_top_tag.pivot_offset = Vector2(vw * 0.5, 19.0)
+		_announcer_top_tag.text = top_badge
+		_announcer_top_tag.modulate.a = 1.0
+		_announcer_top_tag.scale = Vector2(1.18, 1.18)
+
+	_announcer_echo.anchor_left = 0.0; _announcer_echo.anchor_right = 1.0
+	_announcer_echo.offset_left = 0.0; _announcer_echo.offset_right = 0.0
+	_announcer_echo.offset_top = 236.0; _announcer_echo.offset_bottom = 444.0
+	_announcer_echo.size = Vector2(vw, 208.0)
+	_announcer_echo.pivot_offset = Vector2(vw * 0.5, 104.0)
+	SfxtUi.style_label(_announcer_echo, SfxtUi.font_callout(), fitted_sz, echo_col, 0, Vector2i.ZERO)
+	_announcer_echo.text = text
+	_announcer_echo.visible = true
+	_announcer_echo.modulate.a = 0.44 if is_big else 0.28
+	_announcer_echo.scale = Vector2(1.02, 1.02)
+
+	var has_sub := (sub_text != "")
+	sub_announcer.anchor_left = 0.0; sub_announcer.anchor_right = 1.0
+	sub_announcer.offset_left = 0.0; sub_announcer.offset_right = 0.0
+	sub_announcer.offset_top = 434.0; sub_announcer.offset_bottom = 472.0
+	sub_announcer.size = Vector2(vw, 38.0)
+	sub_announcer.pivot_offset = Vector2(vw * 0.5, 19.0)
 	sub_announcer.text = sub_text
-	HudElements.apply_aaa_style(sub_announcer, HudElements.studio_caps(), 15, 2, Vector2(1, 2))
-	sub_announcer.add_theme_color_override("font_color", Color(0.96, 0.94, 0.86))
-	sub_announcer.visible = sub_text != ""
+	SfxtUi.style_label(sub_announcer, SfxtUi.font_header(), 17, SfxtUi.BONE, 4, Vector2i(2, 2))
+	sub_announcer.visible = has_sub
 	sub_announcer.modulate.a = 1.0
+
+	_announce_tween = create_tween()
+	_announce_tween.tween_property(announcer, "scale", Vector2.ONE, 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	if _announcer_top_tag.visible:
+		_announce_tween.parallel().tween_property(_announcer_top_tag, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_announce_tween.parallel().tween_property(_announcer_echo, "scale", Vector2(1.32, 1.18), 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_announce_tween.parallel().tween_property(_announcer_echo, "modulate:a", 0.0, 0.20)
+
 	AudioManager.play_round_end_sound(sound)
-	await _wait(maxf(0.15, duration - 0.16))
+	await _wait(maxf(0.15, duration - 0.13))
 	if serial == _announce_serial:
-		var out_tw := create_tween()
-		out_tw.tween_property(announcer, "modulate:a", 0.0, 0.12)
+		_announce_out_tween = create_tween()
+		_announce_out_tween.parallel().tween_property(announcer, "modulate:a", 0.0, 0.11)
+		if _announcer_top_tag.visible:
+			_announce_out_tween.parallel().tween_property(_announcer_top_tag, "modulate:a", 0.0, 0.11)
 		if _impact_fx != null:
-			out_tw.parallel().tween_property(_impact_fx, "modulate:a", 0.0, 0.12)
-		if sub_announcer.visible:
-			out_tw.parallel().tween_property(sub_announcer, "modulate:a", 0.0, 0.12)
-		await _wait(0.14)
+			_announce_out_tween.parallel().tween_property(_impact_fx, "modulate:a", 0.0, 0.11)
+		if has_sub:
+			_announce_out_tween.parallel().tween_property(sub_announcer, "modulate:a", 0.0, 0.11)
+		await _wait(0.12)
 	if serial == _announce_serial:
 		announcer.visible = false
 		announcer.modulate.a = 1.0
+		_announcer_top_tag.visible = false
 		sub_announcer.visible = false
 		sub_announcer.modulate.a = 1.0
-		if _announcer_echo != null:
-			_announcer_echo.visible = false
+		_announcer_echo.visible = false
 		if _impact_fx != null:
 			_impact_fx.visible = false
 			_impact_fx.modulate.a = 1.0
@@ -1726,44 +1843,179 @@ func _wait(seconds: float) -> void:
 
 
 class IntroBannerChrome extends Control:
-	var left_col := Color(0.32, 0.84, 1.0)
-	var right_col := Color(0.95, 0.56, 0.22)
+	var left_col := SfxtUi.GOLD
+	var right_col := SfxtUi.CRIMSON
+	var _t := 0.0
 
-	func set_accents(p1_c: Color, p2_c: Color) -> void:
+	func trigger(p1_c: Color, p2_c: Color) -> void:
 		left_col = p1_c
 		right_col = p2_c
+		_t = 0.0
 		queue_redraw()
 
+	func _process(delta: float) -> void:
+		if is_visible_in_tree():
+			_t += delta
+			queue_redraw()
+
 	func _draw() -> void:
-		# Clean subtle lower-third dark gradient behind text only (ZERO bulky box/banner!)
-		var w := maxf(size.x, 1280.0)
-		draw_rect(Rect2(0.0, 532.0, w, 128.0), Color(0.02, 0.022, 0.03, 0.55))
-		draw_line(Vector2(220.0, 532.0), Vector2(w - 220.0, 532.0), Color(0.94, 0.76, 0.28, 0.55), 1.2)
-		draw_line(Vector2(220.0, 660.0), Vector2(w - 220.0, 660.0), Color(1.0, 1.0, 1.0, 0.16), 1.0)
+		# Brand-new centered animated Clash Crest (NO horizontal rectangle banner!)
+		var cx := size.x * 0.5
+		var cy := 340.0
+		var p := ease(clampf(_t * 4.5, 0.0, 1.0), 0.25)
+
+		# Localized soft radial dark spotlight strictly behind the centered VS text
+		for si in 6:
+			var frac := 1.0 - float(si) / 6.0
+			draw_set_transform(Vector2(cx, cy), 0.0, Vector2(1.0, 0.26))
+			draw_circle(Vector2.ZERO, 440.0 * frac * p, Color(0.015, 0.015, 0.022, 0.14))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		# Animated forged center diamond emblem behind VS
+		var dr := 46.0 * p
+		var diamond := PackedVector2Array([
+			Vector2(cx, cy - dr), Vector2(cx + dr * 0.85, cy),
+			Vector2(cx, cy + dr), Vector2(cx - dr * 0.85, cy),
+		])
+		draw_colored_polygon(diamond, Color(0.03, 0.03, 0.045, 0.86))
+		SfxtUi.draw_poly_outline(self, diamond, SfxtUi.GOLD_HI, 2.2)
+
+		# Outer pulsing faint diamond ring
+		var r2 := dr + 12.0 + sin(_t * 5.0) * 3.0
+		var d2 := PackedVector2Array([
+			Vector2(cx, cy - r2), Vector2(cx + r2 * 0.85, cy),
+			Vector2(cx, cy + r2), Vector2(cx - r2 * 0.85, cy),
+		])
+		SfxtUi.draw_poly_outline(self, d2, Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.35), 1.2)
+
+		# Dual animated tapered kinetic spear-lines radiating left (Gold) and right (Crimson)
+		var reach := 430.0 * p
+		if reach > 20.0:
+			var l_spear := PackedVector2Array([
+				Vector2(cx - dr * 0.95, cy - 2.2), Vector2(cx - dr * 0.95 - reach, cy),
+				Vector2(cx - dr * 0.95, cy + 2.2),
+			])
+			draw_polygon(l_spear, PackedColorArray([SfxtUi.GOLD_HI, Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.0), SfxtUi.GOLD]))
+			var r_spear := PackedVector2Array([
+				Vector2(cx + dr * 0.95, cy - 2.2), Vector2(cx + dr * 0.95 + reach, cy),
+				Vector2(cx + dr * 0.95, cy + 2.2),
+			])
+			draw_polygon(r_spear, PackedColorArray([SfxtUi.CRIMSON_HI, Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.0), SfxtUi.CRIMSON]))
+
+		# Subtle diagonal accent blades flanking the center diamond
+		var slash_len := 88.0 * p
+		draw_line(Vector2(cx - 26.0, cy + slash_len * 0.7), Vector2(cx + 26.0, cy - slash_len * 0.7), Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.32), 1.5, true)
 
 
 class ImpactCalloutFX extends Control:
-	var is_ember := false
-	var has_sub := false
-	var _progress := 0.0
+	var kind: StringName = &"round"
+	var _t := 0.0
 
-	func trigger(ember: bool, show_sub: bool) -> void:
-		is_ember = ember
-		has_sub = show_sub
-		_progress = 0.0
+	func trigger(callout_kind: StringName) -> void:
+		kind = callout_kind
+		_t = 0.0
 		visible = true
 		modulate.a = 1.0
 		queue_redraw()
 
 	func _process(delta: float) -> void:
 		if visible:
-			_progress = minf(1.0, _progress + delta * 7.5)
+			_t += delta
 			queue_redraw()
 
 	func _draw() -> void:
-		# Clean subtle horizontal flash rule behind pure arcade callout text (NO bulky banner!)
-		var w := maxf(size.x, 1280.0)
-		var cy := 330.0
-		var half_w := (w * 0.42) * ease(_progress, 0.25)
-		var col := Color(0.96, 0.76, 0.26, 0.75) if is_ember else Color(1.0, 1.0, 1.0, 0.45)
-		draw_line(Vector2(w * 0.5 - half_w, cy + 54.0), Vector2(w * 0.5 + half_w, cy + 54.0), col, 2.0)
+		# Brand-new kinetic non-banner callout centerpiece (exact mathematical center cx=640, cy=340!)
+		var w := size.x
+		var cx := w * 0.5
+		var cy := 340.0
+		var p := ease(clampf(_t * 6.5, 0.0, 1.0), 0.22)
+		var is_ko := (kind == &"ko")
+		var is_fight := (kind == &"fight")
+		var is_ready := (kind == &"ready" or kind == &"set")
+		var is_big := is_ko or is_fight
+		var accent := SfxtUi.CRIMSON if is_ko else (SfxtUi.GOLD_HI if (is_fight or kind == &"set") else SfxtUi.GOLD)
+		var hi_col := SfxtUi.CRIMSON_HI if is_ko else SfxtUi.CHROME_HI
+
+		# 1. Soft localized radial dark vignette strictly behind text (NO edge-to-edge black box banner!)
+		for si in 6:
+			var frac := 1.0 - float(si) / 6.0
+			draw_set_transform(Vector2(cx, cy), 0.0, Vector2(1.0, 0.32))
+			draw_circle(Vector2.ZERO, (460.0 if is_big else 360.0) * frac * p, Color(0.012, 0.012, 0.018, 0.16 if is_big else 0.12))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		# 2. Animated geometric forged diamond shockwave crest behind text
+		if is_big:
+			# Explosive expanding shockwave diamond rings (fading cleanly outward!)
+			var ring_p := clampf(_t * 2.8, 0.0, 1.0)
+			var ring_a := (1.0 - ring_p) * 0.85
+			if ring_a > 0.02:
+				var r_out := 70.0 + ring_p * 260.0
+				var dp := PackedVector2Array([
+					Vector2(cx, cy - r_out * 0.55), Vector2(cx + r_out, cy),
+					Vector2(cx, cy + r_out * 0.55), Vector2(cx - r_out, cy),
+				])
+				SfxtUi.draw_poly_outline(self, dp, Color(hi_col.r, hi_col.g, hi_col.b, ring_a), 3.0 * (1.0 - ring_p * 0.6))
+
+			# Twin razor diagonal slash-blades crossing sharply behind FIGHT! / K.O.
+			var sl_p := ease(clampf(_t * 5.2, 0.0, 1.0), 0.18)
+			var sl_fade := clampf(1.3 - _t * 1.4, 0.25, 1.0)
+			var sl_w := 360.0 * sl_p
+			var sl_h := 112.0 * sl_p
+			var s1 := PackedVector2Array([
+				Vector2(cx - sl_w, cy + sl_h), Vector2(cx, cy - 10.0),
+				Vector2(cx + sl_w, cy - sl_h), Vector2(cx, cy + 10.0),
+			])
+			draw_polygon(s1, PackedColorArray([
+				Color(accent.r, accent.g, accent.b, 0.0),
+				Color(accent.r, accent.g, accent.b, 0.55 * sl_fade),
+				Color(accent.r, accent.g, accent.b, 0.0),
+				Color(hi_col.r, hi_col.g, hi_col.b, 0.65 * sl_fade),
+			]))
+			var s2 := PackedVector2Array([
+				Vector2(cx - sl_w * 0.82, cy - sl_h * 0.72), Vector2(cx, cy - 6.0),
+				Vector2(cx + sl_w * 0.82, cy + sl_h * 0.72), Vector2(cx, cy + 6.0),
+			])
+			draw_polygon(s2, PackedColorArray([
+				Color(hi_col.r, hi_col.g, hi_col.b, 0.0),
+				Color(hi_col.r, hi_col.g, hi_col.b, 0.35 * sl_fade),
+				Color(hi_col.r, hi_col.g, hi_col.b, 0.0),
+				Color(accent.r, accent.g, accent.b, 0.35 * sl_fade),
+			]))
+
+			# Radiating razor ember spark streaks (8 symmetric pairs)
+			var sp_t := clampf(_t * 3.4, 0.0, 1.0)
+			var sp_a := (1.0 - sp_t) * 0.90
+			if sp_a > 0.02:
+				for k in 8:
+					var ang := float(k) * TAU / 8.0 + 0.18
+					var dir := Vector2(cos(ang), sin(ang) * 0.52)
+					var p0 := Vector2(cx, cy) + dir * (64.0 + sp_t * 140.0)
+					var p1 := Vector2(cx, cy) + dir * (138.0 + sp_t * 250.0)
+					draw_line(p0, p1, Color(hi_col.r, hi_col.g, hi_col.b, sp_a), 2.2, true)
+		elif is_ready:
+			# Tightening focus diamond reticle snapping cleanly into center on READY / SET!
+			var snap := 1.0 - ease(clampf(_t * 5.0, 0.0, 1.0), 0.25)
+			var r_in := 78.0 + snap * 90.0
+			var dp := PackedVector2Array([
+				Vector2(cx, cy - r_in * 0.58), Vector2(cx + r_in * 1.35, cy),
+				Vector2(cx, cy + r_in * 0.58), Vector2(cx - r_in * 1.35, cy),
+			])
+			SfxtUi.draw_poly_outline(self, dp, Color(accent.r, accent.g, accent.b, 0.65), 2.0)
+		else:
+			# Clean sculpted forged diamond emblem for ROUND X / FINAL ROUND / TIME OVER
+			var dr := 68.0 * p
+			var dp := PackedVector2Array([
+				Vector2(cx, cy - dr), Vector2(cx + dr * 1.4, cy),
+				Vector2(cx, cy + dr), Vector2(cx - dr * 1.4, cy),
+			])
+			SfxtUi.draw_poly_outline(self, dp, Color(accent.r, accent.g, accent.b, 0.55), 1.8)
+
+		# 3. Clean short tapered spear needles flanking center horizontally (never a bulky banner!)
+		var sp_reach := (420.0 if is_big else 290.0) * p
+		var sp_th := 3.2 if is_big else 2.0
+		var l_sp := PackedVector2Array([Vector2(cx, cy - sp_th), Vector2(cx - sp_reach, cy), Vector2(cx, cy + sp_th)])
+		var r_sp := PackedVector2Array([Vector2(cx, cy - sp_th), Vector2(cx + sp_reach, cy), Vector2(cx, cy + sp_th)])
+		var c_in := Color(hi_col.r, hi_col.g, hi_col.b, 0.72 if is_big else 0.45)
+		var c_out := Color(accent.r, accent.g, accent.b, 0.0)
+		draw_polygon(l_sp, PackedColorArray([c_in, c_out, c_in]))
+		draw_polygon(r_sp, PackedColorArray([c_in, c_out, c_in]))

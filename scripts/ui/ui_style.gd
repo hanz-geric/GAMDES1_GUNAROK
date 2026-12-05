@@ -96,40 +96,27 @@ static func _make_box(
 	return box
 
 
-static func _style_aaa_button(button: Button, font_size: int = 20) -> void:
-	# Bespoke chiseled silver-chevron + burnished-gold + dark-obsidian steel arcade button
-	# matching the exact visual craft of arcade_button_pixel.png!
+static func _style_aaa_button(button: Button, font_size: int = 18) -> void:
+	# Authentic Gunarok Forged Steel & Gold Beveled Arcade Button (matches GUNAROK logo & arcade_button_pixel!)
 	_ensure_button_textures()
-	button.add_theme_font_size_override("font_size", font_size)
-	button.add_theme_font_override("font", HudElements.kinetic_name())
-	button.add_theme_color_override("font_color", Color(0.96, 0.97, 0.99))
-	button.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0))
-	button.add_theme_color_override("font_focus_color", Color(1.0, 1.0, 1.0))
-	button.add_theme_color_override("font_pressed_color", Color(0.98, 0.80, 0.34))
-	button.add_theme_color_override("font_disabled_color", Color(0.48, 0.48, 0.52))
-	button.add_theme_color_override("font_outline_color", Color(0.03, 0.03, 0.05, 1.0))
-	button.add_theme_constant_override("outline_size", 5)
+	var safe_sz := maxi(font_size, 14)
+	button.add_theme_font_size_override("font_size", safe_sz)
+	button.add_theme_font_override("font", SfxtUi.font_display())
+	button.add_theme_color_override("font_color", SfxtUi.BONE)
+	button.add_theme_color_override("font_hover_color", SfxtUi.GOLD_HI)
+	button.add_theme_color_override("font_focus_color", Color(1.0, 0.98, 0.86))
+	button.add_theme_color_override("font_pressed_color", SfxtUi.GOLD_HI)
+	button.add_theme_color_override("font_disabled_color", Color(0.45, 0.46, 0.50))
+	button.add_theme_color_override("font_outline_color", SfxtUi.INK)
+	button.add_theme_constant_override("outline_size", 4)
+	button.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.92))
+	button.add_theme_constant_override("shadow_offset_x", 2)
+	button.add_theme_constant_override("shadow_offset_y", 3)
 
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.07, 0.075, 0.10, 0.94)
-	normal.set_border_width_all(2)
-	normal.border_color = Color(0.58, 0.50, 0.34, 0.85)
-	normal.content_margin_left = 22.0; normal.content_margin_right = 22.0; normal.content_margin_top = 10.0; normal.content_margin_bottom = 10.0
-	var hover := StyleBoxFlat.new()
-	hover.bg_color = Color(0.14, 0.13, 0.12, 0.98)
-	hover.set_border_width_all(2)
-	hover.border_color = Color(0.96, 0.78, 0.30, 1.0)
-	hover.content_margin_left = 22.0; hover.content_margin_right = 22.0; hover.content_margin_top = 10.0; hover.content_margin_bottom = 10.0
-	var pressed := StyleBoxFlat.new()
-	pressed.bg_color = Color(0.20, 0.17, 0.12, 0.98)
-	pressed.set_border_width_all(2)
-	pressed.border_color = Color(1.0, 0.90, 0.48, 1.0)
-	pressed.content_margin_left = 22.0; pressed.content_margin_right = 22.0; pressed.content_margin_top = 12.0; pressed.content_margin_bottom = 8.0
-	var disabled := StyleBoxFlat.new()
-	disabled.bg_color = Color(0.05, 0.05, 0.07, 0.70)
-	disabled.set_border_width_all(1)
-	disabled.border_color = Color(0.30, 0.30, 0.35, 0.50)
-	disabled.content_margin_left = 22.0; disabled.content_margin_right = 22.0; disabled.content_margin_top = 10.0; disabled.content_margin_bottom = 10.0
+	var normal := _make_ninepatch(_btn_tex_normal, 36.0, 36.0, 12.0, 12.0, 32.0, 32.0, 10.0, 10.0)
+	var hover := _make_ninepatch(_btn_tex_hover, 36.0, 36.0, 12.0, 12.0, 32.0, 32.0, 10.0, 10.0)
+	var pressed := _make_ninepatch(_btn_tex_pressed, 36.0, 36.0, 12.0, 12.0, 32.0, 32.0, 11.0, 9.0)
+	var disabled := _make_ninepatch(_btn_tex_disabled, 36.0, 36.0, 12.0, 12.0, 32.0, 32.0, 10.0, 10.0)
 
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)

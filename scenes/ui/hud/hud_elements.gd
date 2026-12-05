@@ -14,6 +14,7 @@ uniform float sheen_speed = 1.65;
 uniform float sheen_strength = 0.55;
 uniform float pulse_amount = 0.0;
 uniform float text_height = 48.0;
+uniform float y_offset = 0.0;
 varying vec2 v_local_pos;
 void vertex() {
 	v_local_pos = VERTEX;
@@ -25,15 +26,15 @@ void fragment() {
 		discard;
 	}
 	float lum = dot(base.rgb, vec3(0.299, 0.587, 0.114));
-	float fill_mask = smoothstep(0.22, 0.48, lum);
-	float gy = clamp(v_local_pos.y / max(text_height, 8.0), 0.0, 1.0);
-	vec3 grad = mix(top_color.rgb, mid_color.rgb, smoothstep(0.0, 0.55, gy));
-	grad = mix(grad, bot_color.rgb, smoothstep(0.45, 1.0, gy));
+	float fill_mask = smoothstep(0.36, 0.62, lum);
+	float gy = clamp((v_local_pos.y - y_offset) / max(text_height, 8.0), 0.0, 1.0);
+	vec3 grad = mix(top_color.rgb, mid_color.rgb, smoothstep(0.0, 0.52, gy));
+	grad = mix(grad, bot_color.rgb, smoothstep(0.48, 1.0, gy));
 	float sweep_pos = mod(TIME * sheen_speed, 3.6) - 0.8;
 	float diag = v_local_pos.x * 0.0022 - v_local_pos.y * 0.0018;
-	float band = exp(-pow((diag - sweep_pos) * 5.2, 2.0));
+	float band = exp(-pow((diag - sweep_pos) * 5.6, 2.0));
 	float pulse = 1.0 + sin(TIME * 7.0) * pulse_amount;
-	vec3 lit = grad * pulse + vec3(1.0, 0.98, 0.90) * band * sheen_strength;
+	vec3 lit = grad * pulse + vec3(1.0, 0.98, 0.92) * band * sheen_strength;
 	COLOR = vec4(mix(base.rgb, lit, fill_mask), base.a);
 }
 """
@@ -62,13 +63,13 @@ static func _get_display_font() -> Font:
 
 static func _get_name_font() -> Font:
 	if _font_name_res == null:
-		_font_name_res = _load_font_or_fallback("res://assets/fonts/NimbusSansNarrow-Bold.otf")
+		_font_name_res = _load_font_or_fallback("res://assets/fonts/ChakraPetch-Bold.ttf")
 	return _font_name_res
 
 
 static func _get_caps_font() -> Font:
 	if _font_caps_res == null:
-		_font_caps_res = _load_font_or_fallback("res://assets/fonts/URWGothic-Demi.otf")
+		_font_caps_res = _load_font_or_fallback("res://assets/fonts/ChakraPetch-SemiBold.ttf")
 	return _font_caps_res
 
 
@@ -137,24 +138,25 @@ static func fit_label_text(label: Label, text: String, max_width: float, base_si
 
 static func apply_metallic_sheen(
 	label: Label,
-	top_col: Color = Color(1.0, 0.97, 0.80),
-	mid_col: Color = Color(0.98, 0.76, 0.28),
-	bot_col: Color = Color(0.76, 0.42, 0.10),
+	top_col: Color = Color(1.0, 0.96, 0.76),
+	mid_col: Color = Color(0.95, 0.70, 0.18),
+	bot_col: Color = Color(0.58, 0.32, 0.06),
 	speed: float = 1.55,
 	strength: float = 0.52,
 	pulse: float = 0.0,
-	height_px: float = 48.0
+	height_px: float = 48.0,
+	y_off: float = 0.0
 ) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = _get_text_shader()
-	var is_red := (mid_col.r > 0.85 and mid_col.g < 0.55)
-	mat.set_shader_parameter(&"top_color", Color(1.0, 0.98, 0.98) if is_red else Color(0.99, 0.99, 1.0))
-	mat.set_shader_parameter(&"mid_color", Color(0.94, 0.16, 0.28) if is_red else Color(0.92, 0.94, 0.98))
-	mat.set_shader_parameter(&"bot_color", Color(0.68, 0.06, 0.14) if is_red else Color(0.74, 0.78, 0.86))
+	mat.set_shader_parameter(&"top_color", top_col)
+	mat.set_shader_parameter(&"mid_color", mid_col)
+	mat.set_shader_parameter(&"bot_color", bot_col)
 	mat.set_shader_parameter(&"sheen_speed", speed)
 	mat.set_shader_parameter(&"sheen_strength", strength)
 	mat.set_shader_parameter(&"pulse_amount", pulse)
 	mat.set_shader_parameter(&"text_height", height_px)
+	mat.set_shader_parameter(&"y_offset", y_off)
 	label.material = mat
 	return mat
 

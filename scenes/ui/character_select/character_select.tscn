@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3 uid="uid://bwt1wlfxygody"]
 
 [ext_resource type="Script" uid="uid://byr4jc8lmgd04" path="res://scenes/ui/character_select/character_select.gd" id="1_select"]
-[ext_resource type="Texture2D" uid="uid://bxiir6yw2sis7" path="res://assets/sprites/ui/menu_background.png" id="2_background"]
+[ext_resource type="Texture2D" path="res://assets/sprites/stages/stage_1_ancient_arena.png" id="2_background"]
 
 [node name="CharacterSelect" type="Control" unique_id=469287079]
 layout_mode = 3
@@ -13,7 +13,8 @@ grow_vertical = 2
 script = ExtResource("1_select")
 
 [node name="Background" type="TextureRect" parent="." unique_id=2122603021]
-modulate = Color(0.58, 0.54, 0.64, 1)
+modulate = Color(0.56, 0.54, 0.52, 1)
+texture_filter = 1
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

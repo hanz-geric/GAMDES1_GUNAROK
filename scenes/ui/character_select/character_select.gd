@@ -1,19 +1,16 @@
 extends Control
-## AAA Living Character Select Showcase (SF6 / Guilty Gear / KOF XV layout):
-## - Huge live P1 vs P2 cut-in busts + animated 2.65x fighting sprites on glowing bronze pedestals
-## - Clean minimal nameplates + smoothly tweening metallic stat bars (zero clutter!)
-## - Compact bottom-center chamfered portrait dock (8 Mortals + 4 Mythic Gods with lock_crest_pixel.png)
-## - Live Stage Preview selector with Home-Turf badge detection in Versus Mode
-## - Continuous living studio motion (spotlight beams, rotating astrolabe, rising forged embers)
+## Clean Tekken 8 Editorial Character Select + Spacious Open Panoramic Map Selection
+## Matches the clean, uncluttered, luxury craft of Gunarok's Victory Screen:
+## - ZERO AI-generated VS PNGs, ZERO starbursts, ZERO halftone spam, ZERO bulky boxes!
+## - Open studio showcase with giant subtle fighter watermarks, live 3.45x sprites,
+##   open flank typography + slim segmented stat bars, and a sharp 2-row Tekken 8 roster dock.
+## - Clean open full-bleed Map Selection with floating stage typography and 5-card carousel.
 
 signal warrior_selected(player: int, warrior: WarriorData)
 
 const CARD_SCENE := preload("res://scenes/ui/character_select/warrior_card.tscn")
 const LOCK_CREST_TEX := preload("res://assets/sprites/ui/lock_crest_pixel.png")
 const HOME_TURF_TEX := preload("res://assets/sprites/ui/home_turf_badge.png")
-const COLUMNS := 7
-const P1_COLOR := Color(0.32, 0.86, 1.0)
-const P2_COLOR := Color(1.0, 0.42, 0.22)
 
 const STAGE_PREVIEW_PATHS := {
 	&"ancient_arena": "res://assets/sprites/stages/stage_1_ancient_arena.png",
@@ -42,27 +39,27 @@ const STAGE_META := {
 }
 
 const STAGE_COLS := 5
+const GOD_CODE := "0926"
+const DEV_CODE := "husshusshuss"
 
 var _cards: Array[WarriorCard] = []
 var _cursor := [0, 3]
 var _locked := [false, false]
-var _tag_draft: Array = [[], []] # Array of WarriorData (up to 3 per side in TAG_TEAM)
+var _tag_draft: Array = [[], []]
 var _tag_slot_thumbs: Array = [[], []]
 var _tag_slot_labels: Array = [[], []]
 var _picking_stage := false
 var _skip_announcer := false
 var _starting := false
 var _mortal_count := 0
+var _grid_cols := 9
 var _cheat_buffer := ""
-const GOD_CODE := "0926"
-const DEV_CODE := "husshusshuss"
 var _dev_code_buffer := ""
-var _dev_header: Label
-var _dev_grid: GridContainer
 var _stage_index := 0
 var _time := 0.0
 var _arcade_cycle_timer := 0.0
 var _arcade_preview_idx := 0
+var _controls_open := false
 
 var _backdrop: SelectBackdrop
 var _title_label: Label
@@ -70,23 +67,19 @@ var _mode_label: Label
 var _vs_label: Label
 var _hint_label: Label
 var _controls_btn: Button
-var _controls_open := false
-var _mortal_grid: GridContainer
-var _gods_grid: GridContainer
-var _gods_header: Label
+var _roster_grid: GridContainer
 
 # Hero showcase nodes [P1, P2]
+var _hero_watermarks: Array[Label] = []
 var _hero_busts: Array[TextureRect] = []
 var _hero_sprites: Array[AnimatedSprite2D] = []
 var _hero_locks: Array[TextureRect] = []
-var _hero_tags: Array[Label] = []
-var _hero_names: Array[Label] = []
-var _hero_subs: Array[Label] = []
+var _hero_flanks: Array[OpenFighterFlank] = []
 var _hero_ready: Array[Label] = []
-var _stat_fills: Array = [[], []] # 3 ColorRects per player
 var _bust_tweens: Array = [null, null]
+var _cutin_tweens: Array = [null, null]
 
-# Versus Full-Screen AAA Stage Showcase Carousel
+# Clean Open Panoramic Stage Showcase Carousel
 var _stage_overlay: Control
 var _stage_bg_cur: TextureRect
 var _stage_bg_next: TextureRect
@@ -98,7 +91,9 @@ var _stage_turf_lbl: Label
 var _stage_turf_icon: TextureRect
 var _stage_p1_thumb: TextureRect
 var _stage_p2_thumb: TextureRect
-var _stage_matchup_lbl: Label
+var _stage_p1_name_lbl: Label
+var _stage_vs_lbl: Label
+var _stage_p2_name_lbl: Label
 var _carousel_cards: Array[Panel] = []
 var _carousel_imgs: Array[TextureRect] = []
 var _carousel_lbls: Array[Label] = []
@@ -126,16 +121,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	# however the screen is left (back to menu, scene change), no name call / select scream may keep playing
 	AudioManager.stop_pick_voice()
 	if GameState.dual_keyboard_changed.is_connected(_on_dual_keyboard_changed):
 		GameState.dual_keyboard_changed.disconnect(_on_dual_keyboard_changed)
-
-
-## Nameplate is 340 px wide (36 px font).  Long names ("MIYAMOTO MUSASHI") shrink to fit instead of spilling
-## into the middle of the screen; short names always get the full 36 px back.
-func _set_hero_name(i: int, text: String) -> void:
-	HudElements.fit_label_text(_hero_names[i], text, 306.0, 34, 18)
 
 
 func _on_dual_keyboard_changed(_active: bool) -> void:
@@ -143,106 +131,100 @@ func _on_dual_keyboard_changed(_active: bool) -> void:
 
 
 func _build_header_and_vs() -> void:
-	var top_bar := Control.new()
-	top_bar.offset_left = 0.0
-	top_bar.offset_right = 1280.0
-	top_bar.offset_top = 0.0
-	top_bar.offset_bottom = 64.0
-	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_bar.draw.connect(func():
-		top_bar.draw_rect(Rect2(0.0, 0.0, 1280.0, 62.0), Color(0.025, 0.025, 0.035, 0.88))
-		top_bar.draw_rect(Rect2(24.0, 14.0, 5.0, 34.0), Color(0.94, 0.76, 0.28, 1.0))
-		top_bar.draw_line(Vector2(0.0, 62.0), Vector2(1280.0, 62.0), Color(1.0, 1.0, 1.0, 0.14), 1.2)
-	)
-	add_child(top_bar)
+	# Clean safe-zone top-left editorial header (Tekken 8 craft — zero boxes!)
+	var accent_bar := ColorRect.new()
+	accent_bar.offset_left = 44.0; accent_bar.offset_right = 49.0
+	accent_bar.offset_top = 20.0; accent_bar.offset_bottom = 64.0
+	accent_bar.color = SfxtUi.GOLD
+	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(accent_bar)
 
 	_title_label = Label.new()
-	_title_label.offset_left = 38.0
-	_title_label.offset_right = 560.0
-	_title_label.offset_top = 10.0
-	_title_label.offset_bottom = 44.0
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_title_label.offset_left = 60.0; _title_label.offset_right = 600.0
+	_title_label.offset_top = 14.0; _title_label.offset_bottom = 48.0
 	_title_label.text = "CHARACTER SELECT"
-	HudElements.apply_aaa_style(_title_label, HudElements.kinetic_display(), 26, 2, Vector2(2, 2))
-	_title_label.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
+	SfxtUi.style_label(_title_label, SfxtUi.font_display(), 28, SfxtUi.BONE, 4, Vector2i(2, 2))
 	add_child(_title_label)
 
 	_mode_label = Label.new()
-	_mode_label.offset_left = 40.0
-	_mode_label.offset_right = 900.0
-	_mode_label.offset_top = 40.0
-	_mode_label.offset_bottom = 58.0
-	_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_mode_label.offset_left = 60.0; _mode_label.offset_right = 920.0
+	_mode_label.offset_top = 46.0; _mode_label.offset_bottom = 68.0
 	match GameState.mode:
 		GameState.ARCADE:
-			_mode_label.text = "ARCADE GAUNTLET  •  FIRST TO 3 ROUNDS"
+			_mode_label.text = "ARCADE GAUNTLET  •  8 MATCHES  •  FIRST TO 3 ROUNDS"
 		GameState.GOD_RUSH:
-			_mode_label.text = "GOD RUSH  •  4 MYTHIC GODS BACK-TO-BACK"
+			_mode_label.text = "GOD RUSH  •  5 MYTHIC GODS BACK-TO-BACK"
 		GameState.SURVIVAL:
 			_mode_label.text = "ENDLESS SURVIVAL  •  BEST STREAK: %d" % GameState.survival_best_streak
 		GameState.TRAINING:
 			_mode_label.text = "TRAINING LAB  •  PICK YOUR FIGHTER & DUMMY"
 		GameState.TAG_TEAM:
-			_mode_label.text = "3V3 TAG BATTLE  •  DRAFT 3 WARRIORS EACH  (SWITCH MID-MATCH WITH Q / \\)"
+			_mode_label.text = "3V3 TAG BATTLE  •  DRAFT 3 WARRIORS EACH  (Q / \\ TO SWITCH)"
 		_:
 			_mode_label.text = "2-PLAYER VERSUS  •  FIRST TO 3 ROUNDS"
-	HudElements.apply_aaa_style(_mode_label, HudElements.studio_caps(), 13, 4, Vector2(1, 2))
-	_mode_label.add_theme_color_override("font_color", Color(0.88, 0.82, 0.68))
+	SfxtUi.style_label(_mode_label, SfxtUi.font_header(), 13, Color(0.88, 0.82, 0.68), 3, Vector2i(1, 1))
 	add_child(_mode_label)
 
+	# Towering forged chrome-to-gold VS (Barlow Condensed Black Italic + crisp metallic bevel!)
 	_vs_label = Label.new()
-	_vs_label.offset_left = 556.0
-	_vs_label.offset_top = 174.0
-	_vs_label.offset_right = 724.0
-	_vs_label.offset_bottom = 266.0
-	_vs_label.pivot_offset = Vector2(84.0, 46.0)
+	_vs_label.offset_left = 548.0; _vs_label.offset_right = 732.0
+	_vs_label.offset_top = 180.0; _vs_label.offset_bottom = 286.0
+	_vs_label.pivot_offset = Vector2(92.0, 53.0)
 	_vs_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_vs_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_vs_label.text = "VS"
-	HudElements.apply_aaa_style(_vs_label, HudElements.kinetic_display(), 64, 3, Vector2(3, 4))
-	_vs_label.add_theme_color_override("font_color", Color(0.96, 0.86, 0.56))
+	SfxtUi.style_label(_vs_label, SfxtUi.font_impact(), 84, SfxtUi.BONE, 7, Vector2i(4, 5))
+	HudElements.apply_metallic_sheen(_vs_label, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.4, 0.55, 0.0, 76.0, 14.0)
 	add_child(_vs_label)
 
 
 func _build_hero_showcases() -> void:
+	# Cleanly clipped upper showcase band so backdrop cut-in busts NEVER bleed behind the roster dock
+	var bust_clip := Control.new()
+	bust_clip.offset_left = 0.0; bust_clip.offset_right = 1280.0
+	bust_clip.offset_top = 0.0; bust_clip.offset_bottom = 480.0
+	bust_clip.clip_contents = true
+	bust_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bust_clip)
+
 	for i in 2:
 		var is_p2 := (i == 1)
-		# 1. Giant atmospheric Cut-In Bust behind the live fighting sprite
+
+		var wm := Label.new()
+		wm.visible = false
+		add_child(wm)
+		_hero_watermarks.append(wm)
+
+		# Large atmospheric cut-in portrait behind each fighter's studio flank
 		var bust := TextureRect.new()
+		bust.offset_left = -28.0 if not is_p2 else 828.0
+		bust.offset_right = 452.0 if not is_p2 else 1308.0
+		bust.offset_top = 24.0; bust.offset_bottom = 504.0
 		bust.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		bust.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		bust.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		bust.flip_h = is_p2
+		bust.modulate = Color(1.0, 0.96, 0.90, 0.24) if not is_p2 else Color(1.0, 0.90, 0.92, 0.24)
 		bust.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if not is_p2:
-			bust.offset_left = -36.0
-			bust.offset_right = 524.0
-		else:
-			bust.offset_left = 756.0
-			bust.offset_right = 1316.0
-		bust.offset_top = 48.0
-		bust.offset_bottom = 448.0
-		bust.modulate = Color(1.0, 1.0, 1.0, 0.48)
-		add_child(bust)
+		bust_clip.add_child(bust)
 		_hero_busts.append(bust)
 
-		# 2. Live animated 2.65x pixel-art fighter standing on glowing bronze pedestal (feet at y = 399!)
+		# Live animated fighter sprite strictly centered in its own clean inner arena lane (zero text overlap!)
 		var spr := AnimatedSprite2D.new()
-		spr.position = Vector2(212.0 if not is_p2 else 1068.0, 240.0)
-		spr.scale = Vector2(2.90, 2.90)
+		spr.position = Vector2(468.0 if not is_p2 else 812.0, 276.0)
+		spr.scale = Vector2(3.05, 3.05)
 		spr.flip_h = is_p2
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(spr)
 		_hero_sprites.append(spr)
 
-		# 3. Forged padlock emblem shown over silhouette when hovering a locked God
+		# Lock emblem centered over locked God sprite
 		var lock_ic := TextureRect.new()
 		lock_ic.texture = LOCK_CREST_TEX
 		lock_ic.visible = false
-		lock_ic.offset_left = (176.0 if not is_p2 else 1032.0)
+		lock_ic.offset_left = (432.0 if not is_p2 else 776.0)
 		lock_ic.offset_right = lock_ic.offset_left + 72.0
-		lock_ic.offset_top = 240.0
-		lock_ic.offset_bottom = 312.0
+		lock_ic.offset_top = 240.0; lock_ic.offset_bottom = 312.0
 		lock_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		lock_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		lock_ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -250,104 +232,34 @@ func _build_hero_showcases() -> void:
 		add_child(lock_ic)
 		_hero_locks.append(lock_ic)
 
-		# 4. Crisp minimal AAA Nameplate (zero bulky side box!)
-		var left_x := 22.0 if not is_p2 else 938.0
-		var right_x := 342.0 if not is_p2 else 1258.0
-		var align := HORIZONTAL_ALIGNMENT_RIGHT if is_p2 else HORIZONTAL_ALIGNMENT_LEFT
+		# Clean Outer Flank Fighter Identity + Animated Stat Bars (strictly x=44..332 and x=948..1236!)
+		var flank := OpenFighterFlank.new(is_p2)
+		if not is_p2:
+			flank.offset_left = 44.0; flank.offset_right = 332.0
+		else:
+			flank.offset_left = 948.0; flank.offset_right = 1236.0
+		flank.offset_top = 122.0; flank.offset_bottom = 350.0
+		add_child(flank)
+		_hero_flanks.append(flank)
 
-		var tag := Label.new()
-		tag.offset_left = left_x
-		tag.offset_right = right_x
-		tag.offset_top = 426.0
-		tag.offset_bottom = 448.0
-		tag.horizontal_alignment = align
-		HudElements.apply_aaa_style(tag, HudElements.studio_caps(), 13, 4, Vector2(1, 2))
-		tag.add_theme_color_override("font_color", P2_COLOR if is_p2 else P1_COLOR)
-		add_child(tag)
-		_hero_tags.append(tag)
-
-		var nm := Label.new()
-		nm.offset_left = left_x
-		nm.offset_right = right_x
-		nm.offset_top = 444.0
-		nm.offset_bottom = 496.0
-		nm.horizontal_alignment = align
-		HudElements.apply_aaa_style(nm, HudElements.kinetic_display(), 36, 9, Vector2(3, 4))
-		HudElements.apply_metallic_sheen(nm, Color(1.0, 0.99, 0.92), Color(0.98, 0.84, 0.42), Color(0.76, 0.46, 0.14), 1.4, 0.50, 0.0, 44.0)
-		add_child(nm)
-		_hero_names.append(nm)
-
-		var sub := Label.new()
-		sub.offset_left = left_x
-		sub.offset_right = right_x
-		sub.offset_top = 494.0
-		sub.offset_bottom = 532.0
-		sub.horizontal_alignment = align
-		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		HudElements.apply_aaa_style(sub, HudElements.studio_caps(), 12, 4, Vector2(1, 2))
-		sub.add_theme_color_override("font_color", Color(0.86, 0.84, 0.78))
-		add_child(sub)
-		_hero_subs.append(sub)
-
-		# 5. Three ultra-sleek animated metallic stat bars (PWR / RCH / SPD)
-		var stat_names := ["PWR", "RCH", "SPD"]
-		var fills: Array[ColorRect] = []
-		for s_idx in 3:
-			var row_y := 544.0 + float(s_idx) * 24.0
-			var slbl := Label.new()
-			slbl.text = stat_names[s_idx]
-			slbl.offset_top = row_y - 3.0
-			slbl.offset_bottom = row_y + 15.0
-			HudElements.apply_aaa_style(slbl, HudElements.studio_caps(), 11, 3, Vector2(1, 1))
-			slbl.add_theme_color_override("font_color", Color(0.84, 0.78, 0.64))
-			var track := ColorRect.new()
-			track.color = Color(0.05, 0.055, 0.08, 0.88)
-			track.offset_top = row_y + 1.0
-			track.offset_bottom = row_y + 11.0
-			var fill := ColorRect.new()
-			fill.color = Color(1.0, 0.80, 0.26)
-			fill.offset_top = row_y + 2.0
-			fill.offset_bottom = row_y + 10.0
-			if not is_p2:
-				slbl.offset_left = left_x
-				slbl.offset_right = left_x + 42.0
-				track.offset_left = left_x + 48.0
-				track.offset_right = left_x + 258.0
-				fill.offset_left = left_x + 50.0
-				fill.offset_right = left_x + 150.0
-			else:
-				slbl.offset_left = right_x - 42.0
-				slbl.offset_right = right_x
-				slbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-				track.offset_left = right_x - 258.0
-				track.offset_right = right_x - 48.0
-				fill.offset_left = right_x - 150.0
-				fill.offset_right = right_x - 50.0
-			add_child(slbl)
-			add_child(track)
-			add_child(fill)
-			fills.append(fill)
-		_stat_fills[i] = fills
-
-		# 3-Slot Squad Draft Tray (only shown in 3V3 TAG BATTLE!)
+		# Cleanly Oriented 3-Slot Squad Dock tucked neatly BELOW stat bars (y=360..438, exact flank alignment!)
 		if GameState.is_tag_team():
 			var squad_row := HBoxContainer.new()
-			squad_row.offset_left = left_x
-			squad_row.offset_right = right_x
-			squad_row.offset_top = 620.0
-			squad_row.offset_bottom = 674.0
+			squad_row.offset_left = 44.0 if not is_p2 else 948.0
+			squad_row.offset_right = 332.0 if not is_p2 else 1236.0
+			squad_row.offset_top = 360.0; squad_row.offset_bottom = 438.0
 			squad_row.alignment = BoxContainer.ALIGNMENT_END if is_p2 else BoxContainer.ALIGNMENT_BEGIN
-			squad_row.add_theme_constant_override("separation", 8)
+			squad_row.add_theme_constant_override("separation", 9)
 			add_child(squad_row)
 			var thumbs: Array = []
 			var lbls: Array = []
 			for s in 3:
 				var slot_p := Panel.new()
-				slot_p.custom_minimum_size = Vector2(96.0, 52.0)
+				slot_p.custom_minimum_size = Vector2(90.0, 76.0)
 				var ssb := StyleBoxFlat.new()
-				ssb.bg_color = Color(0.04, 0.045, 0.07, 0.92)
+				ssb.bg_color = Color(0.055, 0.058, 0.072, 0.94)
 				ssb.set_border_width_all(2)
-				ssb.border_color = (P2_COLOR if is_p2 else P1_COLOR).darkened(0.35)
+				ssb.border_color = SfxtUi.CRIMSON if is_p2 else SfxtUi.GOLD
 				slot_p.add_theme_stylebox_override("panel", ssb)
 				var clip := Control.new()
 				clip.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -356,7 +268,7 @@ func _build_hero_showcases() -> void:
 				slot_p.add_child(clip)
 				var tr := TextureRect.new()
 				tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-				tr.offset_bottom = 8.0
+				tr.offset_bottom = 6.0
 				tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 				tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -366,9 +278,8 @@ func _build_hero_showcases() -> void:
 				sl.set_anchors_preset(Control.PRESET_FULL_RECT)
 				sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-				sl.text = "SLOT %d" % (s + 1)
-				HudElements.apply_aaa_style(sl, HudElements.studio_caps(), 10, 3, Vector2(1, 1))
-				sl.add_theme_color_override("font_color", Color(0.68, 0.66, 0.62))
+				sl.text = "0%d" % (s + 1)
+				SfxtUi.style_label(sl, SfxtUi.font_header(), 14, SfxtUi.BONE_DIM, 2, Vector2i(1, 1))
 				slot_p.add_child(sl)
 				squad_row.add_child(slot_p)
 				thumbs.append(tr)
@@ -376,119 +287,127 @@ func _build_hero_showcases() -> void:
 			_tag_slot_thumbs[i] = thumbs
 			_tag_slot_labels[i] = lbls
 
-		# 6. Animated READY stamp on lock-in
+		# Clean typographic READY stamp positioned ABOVE the flank (y=80..114 — ZERO overlap!)
 		var rdy := Label.new()
 		rdy.visible = false
 		rdy.text = "READY"
-		rdy.offset_left = left_x
-		rdy.offset_right = right_x
-		rdy.offset_top = 622.0
-		rdy.offset_bottom = 664.0
-		rdy.pivot_offset = Vector2(170.0, 21.0)
-		rdy.horizontal_alignment = align
-		HudElements.apply_aaa_style(rdy, HudElements.kinetic_display(), 32, 8, Vector2(3, 3))
-		HudElements.apply_metallic_sheen(rdy, Color(1.0, 0.99, 0.86), Color(1.0, 0.82, 0.28), Color(0.84, 0.36, 0.08), 2.4, 0.72, 0.08, 36.0)
+		rdy.offset_left = 44.0 if not is_p2 else 948.0
+		rdy.offset_right = 332.0 if not is_p2 else 1236.0
+		rdy.offset_top = 80.0; rdy.offset_bottom = 114.0
+		rdy.pivot_offset = Vector2(144.0, 17.0)
+		rdy.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if is_p2 else HORIZONTAL_ALIGNMENT_LEFT
+		SfxtUi.style_label(rdy, SfxtUi.font_display(), 32, Color.WHITE, 5, Vector2i(2, 3))
+		HudElements.apply_metallic_sheen(rdy, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.0, 0.65, 0.0, 32.0, 2.0)
 		add_child(rdy)
 		_hero_ready.append(rdy)
 
 
 func _build_roster_dock() -> void:
-	# Clean compact bottom-center chamfered portrait dock (7-col Mortals + 5-col Gods + 5-col Devs)
-	_mortal_grid = GridContainer.new()
-	_mortal_grid.columns = COLUMNS
-	_mortal_grid.offset_left = 355.0
-	_mortal_grid.offset_right = 925.0
-	_mortal_grid.add_theme_constant_override("h_separation", 4)
-	_mortal_grid.add_theme_constant_override("v_separation", 4)
-	add_child(_mortal_grid)
+	# Soft transparent bottom gradient behind the clean 2-row Tekken 8 grid
+	var dock_bg := Control.new()
+	dock_bg.offset_left = 0.0; dock_bg.offset_right = 1280.0
+	dock_bg.offset_top = 468.0; dock_bg.offset_bottom = 720.0
+	dock_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dock_bg.draw.connect(func():
+		for step_i in 6:
+			var t0 := float(step_i) / 6.0
+			var t1 := float(step_i + 1) / 6.0
+			dock_bg.draw_rect(Rect2(0.0, t0 * 252.0, 1280.0, (t1 - t0) * 252.0 + 1.0), Color(0.02, 0.022, 0.030, 0.28 + t1 * 0.60))
+		dock_bg.draw_line(Vector2(80.0, 12.0), Vector2(1200.0, 12.0), Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.30), 1.0)
+	)
+	add_child(dock_bg)
+
+	_roster_grid = GridContainer.new()
+	_roster_grid.columns = 9
+	_roster_grid.add_theme_constant_override("h_separation", 5)
+	_roster_grid.add_theme_constant_override("v_separation", 5)
+	add_child(_roster_grid)
+
 	for warrior in GameState.mortal_roster:
-		var card := CARD_SCENE.instantiate() as WarriorCard
-		_mortal_grid.add_child(card)
-		card.setup(warrior, true)
-		_cards.append(card)
+		_spawn_card(warrior, true, true)
 	_mortal_count = _cards.size()
 
-	_gods_header = Label.new()
-	_gods_header.offset_left = 435.0
-	_gods_header.offset_right = 845.0
-	_gods_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_gods_header.text = "MYTHIC GODS   %d / %d UNLOCKED" % [GameState.unlocked_god_count(), GameState.bosses.size()]
-	HudElements.apply_aaa_style(_gods_header, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
-	_gods_header.add_theme_color_override("font_color", Color(1.0, 0.84, 0.32))
-	add_child(_gods_header)
-
-	_gods_grid = GridContainer.new()
-	_gods_grid.columns = 5
-	_gods_grid.offset_left = 435.0
-	_gods_grid.offset_right = 845.0
-	_gods_grid.add_theme_constant_override("h_separation", 5)
-	_gods_grid.add_theme_constant_override("v_separation", 6)
-	add_child(_gods_grid)
 	for god in GameState.bosses:
-		var card := CARD_SCENE.instantiate() as WarriorCard
-		_gods_grid.add_child(card)
-		card.setup(god, GameState.is_warrior_unlocked(god))
-		_cards.append(card)
+		_spawn_card(god, GameState.is_warrior_unlocked(god), GameState.gods_selectable())
 
-	_dev_header = Label.new()
-	_dev_header.offset_left = 435.0
-	_dev_header.offset_right = 845.0
-	_dev_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_dev_header.text = "SECRET DEV ROSTER   UNLOCKED"
-	_dev_header.visible = false
-	HudElements.apply_aaa_style(_dev_header, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
-	_dev_header.add_theme_color_override("font_color", Color(1.0, 0.42, 0.16))
-	add_child(_dev_header)
-
-	_dev_grid = GridContainer.new()
-	_dev_grid.columns = 5
-	_dev_grid.offset_left = 435.0
-	_dev_grid.offset_right = 845.0
-	_dev_grid.add_theme_constant_override("h_separation", 5)
-	_dev_grid.add_theme_constant_override("v_separation", 6)
-	_dev_grid.visible = false
-	add_child(_dev_grid)
-	# No gods row in Arcade / God Rush / Survival unless 0926 cheat is active.
-	_gods_header.visible = GameState.gods_selectable()
-	_gods_grid.visible = GameState.gods_selectable()
 	_layout_roster_grids()
 
 
-func _layout_roster_grids() -> void:
-	var show_gods := _gods_grid != null and _gods_grid.visible
-	var show_devs := _dev_grid != null and _dev_grid.visible
-	if show_gods and show_devs:
-		_mortal_grid.offset_top = 398.0
-		_mortal_grid.offset_bottom = 504.0
-		_gods_header.offset_top = 508.0
-		_gods_header.offset_bottom = 524.0
-		_gods_grid.offset_top = 526.0
-		_gods_grid.offset_bottom = 578.0
-		_dev_header.offset_top = 582.0
-		_dev_header.offset_bottom = 598.0
-		_dev_grid.offset_top = 600.0
-		_dev_grid.offset_bottom = 652.0
-	elif show_gods:
-		_mortal_grid.offset_top = 454.0
-		_mortal_grid.offset_bottom = 560.0
-		_gods_header.offset_top = 566.0
-		_gods_header.offset_bottom = 584.0
-		_gods_grid.offset_top = 588.0
-		_gods_grid.offset_bottom = 640.0
-	elif show_devs:
-		_mortal_grid.offset_top = 454.0
-		_mortal_grid.offset_bottom = 560.0
-		_dev_header.offset_top = 566.0
-		_dev_header.offset_bottom = 584.0
-		_dev_grid.offset_top = 588.0
-		_dev_grid.offset_bottom = 640.0
-	else:
-		_mortal_grid.offset_top = 516.0
-		_mortal_grid.offset_bottom = 622.0
+func _spawn_card(w: WarriorData, unlocked: bool, vis: bool) -> void:
+	var card := CARD_SCENE.instantiate() as WarriorCard
+	_roster_grid.add_child(card)
+	card.setup(w, unlocked)
+	card.visible = vis
+	card.card_hovered.connect(_on_card_mouse_hovered)
+	card.card_clicked.connect(_on_card_mouse_clicked)
+	_cards.append(card)
 
+
+func _on_card_mouse_hovered(card: WarriorCard) -> void:
+	if _picking_stage or _starting or _controls_open:
+		return
+	var idx := _cards.find(card)
+	if idx < 0 or not _is_card_navigable(idx):
+		return
+	var slot := 0
+	if GameState.is_training() and _locked[0]:
+		slot = 1
+	elif not GameState.is_single_pick_mode() and _locked[0] and not _locked[1]:
+		slot = 1
+	if not _locked[slot] and _cursor[slot] != idx:
+		_move(slot, idx)
+
+
+func _on_card_mouse_clicked(card: WarriorCard) -> void:
+	if _picking_stage or _starting or _controls_open:
+		return
+	var idx := _cards.find(card)
+	if idx < 0 or not _is_card_navigable(idx):
+		return
+	var slot := 0
+	if GameState.is_training() and _locked[0]:
+		slot = 1
+	elif not GameState.is_single_pick_mode() and _locked[0] and not _locked[1]:
+		slot = 1
+	if not _locked[slot]:
+		_cursor[slot] = idx
+		_lock(slot)
+
+
+func _layout_roster_grids() -> void:
+	var vis_cards: Array[WarriorCard] = []
+	for c in _cards:
+		if c.visible:
+			vis_cards.append(c)
+	var total_vis := vis_cards.size()
+	if total_vis <= 0:
+		return
+	var rows := 3 if total_vis > 18 else 2
+	_grid_cols = int(ceil(float(total_vis) / float(rows)))
+	if rows == 2:
+		_grid_cols = maxi(7, _grid_cols)
+	_roster_grid.columns = _grid_cols
+	var h_sep := 6
+	var v_sep := 5 if rows == 3 else 6
+	_roster_grid.add_theme_constant_override("h_separation", h_sep)
+	_roster_grid.add_theme_constant_override("v_separation", v_sep)
+	var card_w := 112.0 if rows == 3 else (110.0 if _grid_cols <= 9 else 102.0)
+	var card_h := 58.0 if rows == 3 else 82.0
+	for c in vis_cards:
+		c.custom_minimum_size = Vector2(card_w, card_h)
+		c.pivot_offset = Vector2(card_w * 0.5, card_h * 0.5)
+	var grid_w := float(_grid_cols) * card_w + float(_grid_cols - 1) * float(h_sep)
+	var grid_h := float(rows) * card_h + float(rows - 1) * float(v_sep)
+	var left_edge := (1280.0 - grid_w) * 0.5
+	_roster_grid.offset_left = left_edge
+	_roster_grid.offset_right = left_edge + grid_w
+	_roster_grid.offset_top = 484.0 if rows == 3 else 494.0
+	_roster_grid.offset_bottom = _roster_grid.offset_top + grid_h
+
+
+# --- Clean Open Panoramic Map Selection (Refined from the version you liked!) ---
 
 func _build_stage_overlay() -> void:
-	# S-Tier AAA Stage Showcase Carousel (open panoramic art + depth carousel + editorial plates!)
 	for sid: StringName in GameState.STAGE_ORDER:
 		var path: String = STAGE_PREVIEW_PATHS.get(sid, "")
 		if path != "" and ResourceLoader.exists(path):
@@ -497,10 +416,9 @@ func _build_stage_overlay() -> void:
 	_stage_overlay = Control.new()
 	_stage_overlay.visible = false
 	_stage_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_stage_overlay.z_index = 10
+	_stage_overlay.z_index = 20
 	add_child(_stage_overlay)
 
-	# Full-bleed live panoramic stage backdrop with smooth crossfade
 	_stage_bg_cur = TextureRect.new()
 	_stage_bg_cur.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_stage_bg_cur.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -518,98 +436,118 @@ func _build_stage_overlay() -> void:
 	_stage_bg_next.modulate.a = 0.0
 	_stage_overlay.add_child(_stage_bg_next)
 
-	# Soft cinema gradient scrim (leaves upper-center stage art wide-open & crisp!)
+	# Feather-soft cinema top & bottom gradient ONLY (leaves 100% of upper panoramic art open!)
 	var scrim := StageCinemaScrim.new()
 	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_stage_overlay.add_child(scrim)
 
-	# Floating Top-Left Kinetic Title
+	# Clean Floating Top-Left Title (ZERO box!)
 	var hdr := Label.new()
-	hdr.offset_left = 44.0
-	hdr.offset_right = 520.0
-	hdr.offset_top = 24.0
-	hdr.offset_bottom = 76.0
-	hdr.text = "SELECT STAGE"
-	HudElements.apply_aaa_style(hdr, HudElements.kinetic_display(), 38, 10, Vector2(3, 4))
-	hdr.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
+	hdr.offset_left = 52.0; hdr.offset_right = 540.0
+	hdr.offset_top = 24.0; hdr.offset_bottom = 72.0
+	hdr.text = "STAGE SELECT"
+	SfxtUi.style_label(hdr, SfxtUi.font_display(), 36, SfxtUi.BONE, 4, Vector2i(3, 4))
 	_stage_overlay.add_child(hdr)
 
-	# Floating Top-Right Matchup Strip (compact, zero bulky bar!)
+	# Clean AAA Broadcast Top-Right Matchup Strip (P1 Thumb • Name  VS  Name • P2 Thumb)
 	var mu_row := HBoxContainer.new()
-	mu_row.offset_left = 720.0
-	mu_row.offset_right = 1236.0
-	mu_row.offset_top = 22.0
-	mu_row.offset_bottom = 76.0
+	mu_row.offset_left = 540.0; mu_row.offset_right = 1228.0
+	mu_row.offset_top = 24.0; mu_row.offset_bottom = 72.0
 	mu_row.alignment = BoxContainer.ALIGNMENT_END
-	mu_row.add_theme_constant_override("separation", 10)
+	mu_row.add_theme_constant_override("separation", 12)
 	_stage_overlay.add_child(mu_row)
 
 	_stage_p1_thumb = _make_stage_fighter_thumb(false)
-	_stage_matchup_lbl = Label.new()
-	HudElements.apply_aaa_style(_stage_matchup_lbl, HudElements.kinetic_name(), 16, 6, Vector2(2, 2))
-	_stage_matchup_lbl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.84))
-	_stage_p2_thumb = _make_stage_fighter_thumb(true)
-	mu_row.add_child(_stage_p1_thumb.get_parent())
-	mu_row.add_child(_stage_matchup_lbl)
-	mu_row.add_child(_stage_p2_thumb.get_parent())
+	_stage_p1_name_lbl = Label.new()
+	_stage_p1_name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	SfxtUi.style_label(_stage_p1_name_lbl, SfxtUi.font_header(), 15, Color(1.0, 0.95, 0.82), 3, Vector2i(1, 2))
 
-	# Heroic Editorial Left Stage Nameplate (floating cleanly above carousel!)
+	_stage_vs_lbl = Label.new()
+	_stage_vs_lbl.text = "VS"
+	_stage_vs_lbl.custom_minimum_size = Vector2(36.0, 0.0)
+	_stage_vs_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage_vs_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	SfxtUi.style_label(_stage_vs_lbl, SfxtUi.font_display(), 22, SfxtUi.CHROME_HI, 4, Vector2i(2, 2))
+	HudElements.apply_metallic_sheen(_stage_vs_lbl, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.4, 0.50, 0.0, 22.0, 4.0)
+
+	_stage_p2_name_lbl = Label.new()
+	_stage_p2_name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	SfxtUi.style_label(_stage_p2_name_lbl, SfxtUi.font_header(), 15, Color(1.0, 0.86, 0.86), 3, Vector2i(1, 2))
+	_stage_p2_thumb = _make_stage_fighter_thumb(true)
+
+	mu_row.add_child(_stage_p1_thumb.get_parent().get_parent())
+	mu_row.add_child(_stage_p1_name_lbl)
+	mu_row.add_child(_stage_vs_lbl)
+	mu_row.add_child(_stage_p2_name_lbl)
+	mu_row.add_child(_stage_p2_thumb.get_parent().get_parent())
+
+	# Clean Open Floating Stage Typography above Carousel (ZERO heavy box covering the map!)
 	_stage_counter_lbl = Label.new()
-	_stage_counter_lbl.offset_left = 48.0
-	_stage_counter_lbl.offset_right = 400.0
-	_stage_counter_lbl.offset_top = 390.0
-	_stage_counter_lbl.offset_bottom = 412.0
-	HudElements.apply_aaa_style(_stage_counter_lbl, HudElements.studio_caps(), 12, 4, Vector2(1, 1))
-	_stage_counter_lbl.add_theme_color_override("font_color", Color(0.94, 0.78, 0.34))
+	_stage_counter_lbl.offset_left = 62.0; _stage_counter_lbl.offset_right = 420.0
+	_stage_counter_lbl.offset_top = 368.0; _stage_counter_lbl.offset_bottom = 392.0
+	SfxtUi.style_label(_stage_counter_lbl, SfxtUi.font_header(), 14, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
 	_stage_overlay.add_child(_stage_counter_lbl)
 
 	_stage_name_lbl = Label.new()
-	_stage_name_lbl.offset_left = 44.0
-	_stage_name_lbl.offset_right = 1220.0
-	_stage_name_lbl.offset_top = 412.0
-	_stage_name_lbl.offset_bottom = 478.0
+	_stage_name_lbl.offset_left = 60.0; _stage_name_lbl.offset_right = 1220.0
+	_stage_name_lbl.offset_top = 390.0; _stage_name_lbl.offset_bottom = 464.0
 	_stage_name_lbl.clip_text = true
-	HudElements.apply_aaa_style(_stage_name_lbl, HudElements.kinetic_display(), 62, 13, Vector2(4, 5))
-	_stage_name_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
+	SfxtUi.style_label(_stage_name_lbl, SfxtUi.font_display(), 58, SfxtUi.BONE, 5, Vector2i(4, 5))
 	_stage_overlay.add_child(_stage_name_lbl)
 
 	_stage_meta_lbl = Label.new()
-	_stage_meta_lbl.offset_left = 48.0
-	_stage_meta_lbl.offset_right = 960.0
-	_stage_meta_lbl.offset_top = 478.0
-	_stage_meta_lbl.offset_bottom = 502.0
-	HudElements.apply_aaa_style(_stage_meta_lbl, HudElements.studio_caps(), 13, 5, Vector2(2, 2))
-	_stage_meta_lbl.add_theme_color_override("font_color", Color(0.90, 0.88, 0.82))
+	_stage_meta_lbl.offset_left = 62.0; _stage_meta_lbl.offset_right = 980.0
+	_stage_meta_lbl.offset_top = 464.0; _stage_meta_lbl.offset_bottom = 490.0
+	SfxtUi.style_label(_stage_meta_lbl, SfxtUi.font_header(), 15, Color(0.92, 0.90, 0.86), 3, Vector2i(1, 2))
 	_stage_overlay.add_child(_stage_meta_lbl)
 
 	var turf_row := HBoxContainer.new()
-	turf_row.offset_left = 48.0
-	turf_row.offset_right = 1040.0
-	turf_row.offset_top = 504.0
-	turf_row.offset_bottom = 532.0
+	turf_row.offset_left = 62.0; turf_row.offset_right = 1040.0
+	turf_row.offset_top = 494.0; turf_row.offset_bottom = 524.0
 	turf_row.add_theme_constant_override("separation", 8)
 	_stage_overlay.add_child(turf_row)
 
 	_stage_turf_icon = TextureRect.new()
 	_stage_turf_icon.texture = HOME_TURF_TEX
-	_stage_turf_icon.custom_minimum_size = Vector2(24.0, 24.0)
+	_stage_turf_icon.custom_minimum_size = Vector2(22.0, 22.0)
 	_stage_turf_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_stage_turf_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_stage_turf_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	turf_row.add_child(_stage_turf_icon)
 
 	_stage_turf_lbl = Label.new()
-	HudElements.apply_aaa_style(_stage_turf_lbl, HudElements.studio_caps(), 13, 5, Vector2(1, 2))
-	_stage_turf_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
+	SfxtUi.style_label(_stage_turf_lbl, SfxtUi.font_header(), 14, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
 	turf_row.add_child(_stage_turf_lbl)
 
-	# 5-Slot Depth Perspective Stage Showcase Carousel along the bottom deck
+	# Clickable Left / Right Carousel Arrows
+	for dir in [-1, 1]:
+		var arr := Label.new()
+		arr.text = "‹" if dir < 0 else "›"
+		arr.offset_left = 20.0 if dir < 0 else 1220.0
+		arr.offset_right = 60.0 if dir < 0 else 1260.0
+		arr.offset_top = 564.0; arr.offset_bottom = 656.0
+		arr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		arr.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		arr.mouse_filter = Control.MOUSE_FILTER_STOP
+		arr.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		arr.z_index = 6
+		SfxtUi.style_label(arr, SfxtUi.font_display(), 44, SfxtUi.GOLD_HI, 4, Vector2i(2, 2))
+		arr.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				var total := GameState.STAGE_ORDER.size()
+				_stage_index = (_stage_index + dir + total) % total
+				AudioManager.play_sfx(&"ui_move")
+				_update_stage_preview(false)
+		)
+		_stage_overlay.add_child(arr)
+
+	# Clean 5-Slot Perspective Stage Carousel along the bottom
 	var slot_specs := [
-		{"cx": 164.0, "cy": 616.0, "w": 196.0, "h": 92.0, "a": 0.52, "z": 1, "active": false},
-		{"cx": 384.0, "cy": 616.0, "w": 212.0, "h": 98.0, "a": 0.80, "z": 2, "active": false},
-		{"cx": 640.0, "cy": 608.0, "w": 268.0, "h": 116.0, "a": 1.00, "z": 5, "active": true},
-		{"cx": 896.0, "cy": 616.0, "w": 212.0, "h": 98.0, "a": 0.80, "z": 2, "active": false},
-		{"cx": 1116.0, "cy": 616.0, "w": 196.0, "h": 92.0, "a": 0.52, "z": 1, "active": false},
+		{"cx": 164.0, "cy": 612.0, "w": 196.0, "h": 92.0, "a": 0.50, "z": 1, "active": false},
+		{"cx": 384.0, "cy": 612.0, "w": 212.0, "h": 98.0, "a": 0.80, "z": 2, "active": false},
+		{"cx": 640.0, "cy": 604.0, "w": 272.0, "h": 116.0, "a": 1.00, "z": 5, "active": true},
+		{"cx": 896.0, "cy": 612.0, "w": 212.0, "h": 98.0, "a": 0.80, "z": 2, "active": false},
+		{"cx": 1116.0, "cy": 612.0, "w": 196.0, "h": 92.0, "a": 0.50, "z": 1, "active": false},
 	]
 	for s_idx in slot_specs.size():
 		var sp: Dictionary = slot_specs[s_idx]
@@ -625,82 +563,86 @@ func _build_stage_overlay() -> void:
 		card.z_index = int(sp["z"])
 		card.modulate.a = float(sp["a"])
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.025, 0.025, 0.04, 1.0)
-		sb.set_border_width_all(3 if is_mid else 2)
-		sb.border_color = Color(0.96, 0.78, 0.28, 1.0) if is_mid else Color(1.0, 1.0, 1.0, 0.24)
+		sb.bg_color = SfxtUi.INK
+		sb.set_border_width_all(3 if is_mid else 1)
+		sb.border_color = SfxtUi.GOLD_HI if is_mid else Color(1.0, 1.0, 1.0, 0.24)
 		if is_mid:
-			sb.shadow_color = Color(0.0, 0.0, 0.0, 0.85)
-			sb.shadow_size = 20
+			sb.shadow_color = Color(0.0, 0.0, 0.0, 0.82)
+			sb.shadow_size = 18
 		card.add_theme_stylebox_override("panel", sb)
+		var rel_offset := s_idx - 2
+		card.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				if rel_offset == 0:
+					_confirm_stage_pick()
+				else:
+					var total := GameState.STAGE_ORDER.size()
+					_stage_index = (_stage_index + rel_offset + total) % total
+					AudioManager.play_sfx(&"ui_move")
+					_update_stage_preview(false)
+		)
 		_stage_overlay.add_child(card)
 		_carousel_cards.append(card)
 
 		var img := TextureRect.new()
 		img.set_anchors_preset(Control.PRESET_FULL_RECT)
-		var pad := 3.0 if is_mid else 2.0
-		img.offset_left = pad
-		img.offset_top = pad
-		img.offset_right = -pad
-		img.offset_bottom = -pad
+		var pad := 3.0 if is_mid else 1.0
+		img.offset_left = pad; img.offset_top = pad; img.offset_right = -pad; img.offset_bottom = -pad
 		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		img.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		img.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(img)
 		_carousel_imgs.append(img)
 
 		var strip := ColorRect.new()
 		strip.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		strip.offset_left = pad
-		strip.offset_right = -pad
-		strip.offset_top = -26.0 if is_mid else -20.0
+		strip.offset_left = pad; strip.offset_right = -pad
+		strip.offset_top = -24.0 if is_mid else -19.0
 		strip.offset_bottom = -pad
-		strip.color = Color(0.02, 0.02, 0.035, 0.84)
+		strip.color = Color(0.02, 0.02, 0.03, 0.82)
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(strip)
 
 		var lbl := Label.new()
 		lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		lbl.offset_left = 8.0
-		lbl.offset_right = -8.0
-		lbl.offset_top = -25.0 if is_mid else -19.0
+		lbl.offset_left = 6.0; lbl.offset_right = -6.0
+		lbl.offset_top = -24.0 if is_mid else -20.0
 		lbl.offset_bottom = -2.0
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.clip_text = true
 		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		HudElements.apply_aaa_style(lbl, HudElements.kinetic_name() if is_mid else HudElements.studio_caps(), 13 if is_mid else 9, 4 if is_mid else 3, Vector2(1, 1))
-		lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72) if is_mid else Color(0.88, 0.86, 0.82))
+		SfxtUi.style_label(lbl, SfxtUi.font_header() if is_mid else SfxtUi.font_meta(), 14 if is_mid else 11, SfxtUi.GOLD_HI if is_mid else SfxtUi.BONE, 2, Vector2i(1, 1))
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(lbl)
 		_carousel_lbls.append(lbl)
 
 		var turf_tag := Label.new()
-		turf_tag.offset_left = 8.0
-		turf_tag.offset_top = 6.0
-		turf_tag.offset_right = 110.0
-		turf_tag.offset_bottom = 22.0
+		turf_tag.offset_left = 8.0; turf_tag.offset_top = 6.0
+		turf_tag.offset_right = 120.0; turf_tag.offset_bottom = 24.0
 		turf_tag.text = "HOME TURF"
 		turf_tag.visible = false
-		HudElements.apply_aaa_style(turf_tag, HudElements.studio_caps(), 9, 3, Vector2(1, 1))
-		turf_tag.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34))
+		SfxtUi.style_label(turf_tag, SfxtUi.font_header(), 11, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
+		turf_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(turf_tag)
 		_carousel_turfs.append(turf_tag)
 
 	var shint := Label.new()
 	shint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	shint.offset_top = -32.0
-	shint.offset_bottom = -8.0
+	shint.offset_top = -34.0; shint.offset_bottom = -8.0
 	shint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shint.text = "LEFT / RIGHT  BROWSE STAGES     •     U / I / ENTER  FIGHT     •     P / ' / BACKSPACE  BACK"
-	HudElements.apply_aaa_style(shint, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
-	shint.add_theme_color_override("font_color", Color(0.84, 0.80, 0.72))
+	shint.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   [ESC / B] BACK"
+	SfxtUi.style_label(shint, SfxtUi.font_meta(), 13, Color(0.86, 0.84, 0.80), 3, Vector2i(1, 1))
 	_stage_overlay.add_child(shint)
 
 
 func _make_stage_fighter_thumb(flip_x: bool) -> TextureRect:
 	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(56.0, 56.0)
+	frame.custom_minimum_size = Vector2(46.0, 46.0)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.06, 0.09, 1.0)
+	sb.bg_color = SfxtUi.INK
 	sb.set_border_width_all(2)
-	sb.border_color = P2_COLOR if flip_x else P1_COLOR
+	sb.border_color = SfxtUi.CRIMSON if flip_x else SfxtUi.GOLD
 	frame.add_theme_stylebox_override("panel", sb)
 
 	var clip := Control.new()
@@ -709,7 +651,7 @@ func _make_stage_fighter_thumb(flip_x: bool) -> TextureRect:
 
 	var tr := TextureRect.new()
 	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tr.offset_bottom = 10.0
+	tr.offset_bottom = 8.0
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -721,48 +663,16 @@ func _make_stage_fighter_thumb(flip_x: bool) -> TextureRect:
 func _build_footer() -> void:
 	_hint_label = Label.new()
 	_hint_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_hint_label.offset_top = -30.0
-	_hint_label.offset_bottom = -8.0
+	_hint_label.offset_top = -32.0; _hint_label.offset_bottom = -8.0
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	HudElements.apply_aaa_style(_hint_label, HudElements.studio_caps(), 12, 4, Vector2(1, 1))
-	_hint_label.add_theme_color_override("font_color", Color(0.78, 0.75, 0.68))
+	SfxtUi.style_label(_hint_label, SfxtUi.font_meta(), 13, Color(0.84, 0.82, 0.78), 3, Vector2i(1, 1))
 	add_child(_hint_label)
 
 	_controls_btn = Button.new()
-	_controls_btn.text = ""
-	_controls_btn.flat = true
-	_controls_btn.offset_left = 1028.0
-	_controls_btn.offset_right = 1254.0
-	_controls_btn.offset_top = 16.0
-	_controls_btn.offset_bottom = 48.0
-	var c_empty := StyleBoxEmpty.new()
-	_controls_btn.add_theme_stylebox_override("normal", c_empty)
-	_controls_btn.add_theme_stylebox_override("hover", c_empty)
-	_controls_btn.add_theme_stylebox_override("pressed", c_empty)
-	_controls_btn.add_theme_stylebox_override("focus", c_empty)
-	var c_bg := Control.new()
-	c_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	c_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c_bg.draw.connect(func():
-		var bw := c_bg.size.x
-		var bh := c_bg.size.y
-		var s := 0.0
-		var poly := PackedVector2Array([Vector2(s, 0.0), Vector2(bw, 0.0), Vector2(bw - s, bh), Vector2(0.0, bh)])
-		c_bg.draw_colored_polygon(poly, Color(0.05, 0.07, 0.12, 0.94))
-		c_bg.draw_colored_polygon(PackedVector2Array([Vector2(s, 0.0), Vector2(s + 4.0, 0.0), Vector2(4.0, bh), Vector2(0.0, bh)]), Color(0.32, 0.84, 1.0, 0.95))
-		c_bg.draw_line(Vector2(s, 1.0), Vector2(bw, 1.0), Color(0.32, 0.84, 1.0, 0.72), 1.4, true)
-		c_bg.draw_line(Vector2(0.0, bh - 1.0), Vector2(bw - s, bh - 1.0), Color(0.32, 0.84, 1.0, 0.35), 1.2, true)
-	)
-	_controls_btn.add_child(c_bg)
-	var c_lbl := Label.new()
-	c_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-	c_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	c_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	c_lbl.text = "CONTROLS & PADS [F1]"
-	HudElements.apply_aaa_style(c_lbl, HudElements.studio_caps(), 11, 3, Vector2(1, 1))
-	c_lbl.add_theme_color_override("font_color", Color(0.88, 0.96, 1.0))
-	c_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_controls_btn.add_child(c_lbl)
+	_controls_btn.text = "CONTROLS  [F1]"
+	_controls_btn.offset_left = 1044.0; _controls_btn.offset_right = 1236.0
+	_controls_btn.offset_top = 20.0; _controls_btn.offset_bottom = 62.0
+	UiStyle.style_button(_controls_btn, 14)
 	_controls_btn.pressed.connect(_open_controls_menu)
 	add_child(_controls_btn)
 
@@ -783,26 +693,22 @@ func _open_controls_menu() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	# Subtle continuous living motion on background, VS emblem, hero busts, and stage arrows!
 	if background_tex != null:
-		var bg_s := 1.03 + 0.018 * sin(_time * 0.45)
+		var bg_s := 1.03 + 0.014 * sin(_time * 0.42)
 		background_tex.scale = Vector2(bg_s, bg_s)
-	if _vs_label != null:
-		var vs_s := 1.0 + 0.045 * sin(_time * 3.4)
-		_vs_label.scale = Vector2(vs_s, vs_s)
 	for i in 2:
 		if i < _hero_busts.size():
-			_hero_busts[i].offset_top = 48.0 + sin(_time * 1.9 + float(i) * 1.7) * 5.0
-			_hero_busts[i].offset_bottom = 448.0 + sin(_time * 1.9 + float(i) * 1.7) * 5.0
+			var bob := sin(_time * 1.45 + float(i) * 1.7) * 5.0
+			_hero_busts[i].offset_top = 22.0 + bob
+			_hero_busts[i].offset_bottom = 502.0 + bob
 	if _picking_stage:
-		var s := 1.05 + 0.025 * sin(_time * 0.32)
+		var s := 1.05 + 0.022 * sin(_time * 0.30)
 		_stage_bg_cur.scale = Vector2(s, s)
 		_stage_bg_cur.position = Vector2(sin(_time * 0.20) * 14.0, cos(_time * 0.16) * 5.0)
 		if _stage_bg_next.modulate.a > 0.001:
 			_stage_bg_next.scale = Vector2(s, s)
 			_stage_bg_next.position = _stage_bg_cur.position
 	elif GameState.is_single_pick_mode():
-		# Smoothly cycle shadowy gauntlet rivals on the right side!
 		_arcade_cycle_timer += delta
 		if _arcade_cycle_timer >= 2.2:
 			_arcade_cycle_timer = 0.0
@@ -810,6 +716,8 @@ func _process(delta: float) -> void:
 			_arcade_preview_idx = (_arcade_preview_idx + 1) % maxi(pool.size(), 1)
 			_update_arcade_preview()
 
+
+# --- Input & Cheat Handling -------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _controls_open:
@@ -848,7 +756,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_stage_input(event)
 		return
 	if GameState.is_training():
-		# 1-Player Training convenience: P1 picks fighter 1, then immediately picks the Dummy!
 		var active_slot := 1 if _locked[0] else 0
 		_handle_player_input(active_slot, event, true)
 		return
@@ -896,9 +803,9 @@ func _handle_player_input(i: int, event: InputEvent, allow_ui_keys: bool) -> voi
 	elif _pressed(event, prefix + "right", allow_ui_keys, &"ui_right") or GameState.joy_event_matches_action(p_num, event, &"right"):
 		_move_step(i, 1)
 	elif _pressed(event, prefix + "jump", allow_ui_keys, &"ui_up") or GameState.joy_event_matches_action(p_num, event, &"jump"):
-		_move_step(i, -COLUMNS)
+		_move_step(i, -_grid_cols)
 	elif _pressed(event, prefix + "crouch", allow_ui_keys, &"ui_down") or GameState.joy_event_matches_action(p_num, event, &"crouch"):
-		_move_step(i, COLUMNS)
+		_move_step(i, _grid_cols)
 	elif event.is_action_pressed(prefix + "light") or event.is_action_pressed(prefix + "heavy") \
 			or GameState.joy_event_matches_action(p_num, event, &"light") \
 			or GameState.joy_event_matches_action(p_num, event, &"heavy") \
@@ -932,7 +839,6 @@ func _move_step(i: int, step: int) -> void:
 		next_idx = (next_idx + s + total) % total
 
 
-## Secret code: type "Husshusshuss" in 2P Versus or 3v3 Tag Team to reveal the 5 Secret Dev Character boxes!
 func _feed_dev_code(event: InputEvent) -> bool:
 	if not (event is InputEventKey) or not GameState.dev_selectable() or GameState.cheat_dev_active:
 		return false
@@ -941,42 +847,23 @@ func _feed_dev_code(event: InputEvent) -> bool:
 		return false
 	var ch := char(kc - KEY_A + ord("a"))
 	var candidate := _dev_code_buffer + ch
-	if DEV_CODE.begins_with(candidate):
-		_dev_code_buffer = candidate
-	elif DEV_CODE.begins_with(ch):
-		_dev_code_buffer = ch
-	else:
-		_dev_code_buffer = ""
-		return false
+	if DEV_CODE.begins_with(candidate): _dev_code_buffer = candidate
+	elif DEV_CODE.begins_with(ch): _dev_code_buffer = ch
+	else: _dev_code_buffer = ""; return false
 	if _dev_code_buffer == DEV_CODE:
 		GameState.cheat_dev_active = true
-		# Clear any accidental lock-in from typing 'U' while entering the code
-		_locked[0] = false
-		_locked[1] = false
-		(_tag_draft[0] as Array).clear()
-		(_tag_draft[1] as Array).clear()
-		# Shift mortal & god grids slightly upward to cleanly display the secret 5-box Dev Roster row
-		_mortal_grid.offset_bottom = 488.0
+		_locked[0] = false; _locked[1] = false
+		(_tag_draft[0] as Array).clear(); (_tag_draft[1] as Array).clear()
 		for dev_w in GameState.dev_roster:
-			var card := CARD_SCENE.instantiate() as WarriorCard
-			_dev_grid.add_child(card)
-			card.setup(dev_w, true)
-			_cards.append(card)
-		_dev_header.visible = true
-		_dev_grid.visible = true
-		if GameState.is_arcade() or GameState.is_god_rush() or GameState.is_survival():
-			_dev_header.text = "SECRET ADMIN ROSTER   ADDED TO ENEMY POOL"
+			_spawn_card(dev_w, true, true)
 		_layout_roster_grids()
 		AudioManager.play_sfx(&"special_ready", 2.5)
-		_backdrop.trigger_lock_flash(0)
-		_backdrop.trigger_lock_flash(1)
+		_backdrop.trigger_lock_flash(0); _backdrop.trigger_lock_flash(1)
 		_refresh(true)
 		return true
-	# Swallow U/S/H while mid-code so typing Husshusshuss never selects a fighter or moves cursor!
 	return _dev_code_buffer.length() >= 1
 
 
-## Secret code: type 0926 on character select to play every god for this one game.
 func _feed_god_code(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
@@ -985,23 +872,17 @@ func _feed_god_code(event: InputEvent) -> void:
 		return
 	var key := kev.keycode
 	var digit := -1
-	if key >= KEY_0 and key <= KEY_9:
-		digit = key - KEY_0
-	elif key >= KEY_KP_0 and key <= KEY_KP_9:
-		digit = key - KEY_KP_0
-	else:
-		return
+	if key >= KEY_0 and key <= KEY_9: digit = key - KEY_0
+	elif key >= KEY_KP_0 and key <= KEY_KP_9: digit = key - KEY_KP_0
+	else: return
 	_cheat_buffer = (_cheat_buffer + str(digit)).right(GOD_CODE.length())
 	if _cheat_buffer == GOD_CODE and not GameState.cheat_gods_active:
 		GameState.cheat_gods_active = true
-		_gods_header.visible = true
-		_gods_grid.visible = true
-		_layout_roster_grids()
-		for node in _gods_grid.get_children():
-			var card := node as WarriorCard
-			if card != null:
+		for card in _cards:
+			if card.warrior != null and card.warrior.is_boss:
+				card.visible = true
 				card.setup(card.warrior, GameState.is_warrior_unlocked(card.warrior))
-		_gods_header.text = "MYTHIC GODS   ALL UNLOCKED  (THIS MATCH ONLY)"
+		_layout_roster_grids()
 		AudioManager.play_sfx(&"special_ready")
 		_refresh(false)
 
@@ -1079,7 +960,7 @@ func _open_stage_select() -> void:
 	_stage_overlay.visible = true
 	_stage_overlay.modulate.a = 0.0
 	var tw := create_tween()
-	tw.tween_property(_stage_overlay, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_stage_overlay, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_update_stage_preview(true)
 	_refresh(false)
 
@@ -1092,9 +973,27 @@ func _play_hero_lock_flex(i: int) -> void:
 			spr.play(flex_anim)
 	var rdy := _hero_ready[i]
 	rdy.visible = true
-	rdy.scale = Vector2(1.45, 0.80)
+	rdy.scale = Vector2(1.4, 0.82)
 	var tw := create_tween()
 	tw.tween_property(rdy, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _confirm_stage_pick() -> void:
+	if _starting:
+		return
+	_starting = true
+	AudioManager.play_sfx(&"ui_confirm")
+	await AudioManager.wait_pick_voice_done()
+	GameState.set_versus_stage(GameState.STAGE_ORDER[_stage_index])
+	if GameState.is_tag_team():
+		var t1: Array[WarriorData] = []
+		var t2: Array[WarriorData] = []
+		for w in (_tag_draft[0] as Array): t1.append(w as WarriorData)
+		for w in (_tag_draft[1] as Array): t2.append(w as WarriorData)
+		GameState.on_tag_teams_selected(t1, t2)
+	else:
+		warrior_selected.emit(1, _cards[_cursor[0]].warrior)
+		warrior_selected.emit(2, _cards[_cursor[1]].warrior)
 
 
 func _handle_stage_input(event: InputEvent) -> void:
@@ -1125,35 +1024,23 @@ func _handle_stage_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"p1_light") or event.is_action_pressed(&"p2_light") \
 			or event.is_action_pressed(&"p1_heavy") or event.is_action_pressed(&"p2_heavy") \
 			or event.is_action_pressed(&"ui_accept"):
-		_starting = true
 		get_viewport().set_input_as_handled()
-		AudioManager.play_sfx(&"ui_confirm")
-		await AudioManager.wait_pick_voice_done()
-		GameState.set_versus_stage(GameState.STAGE_ORDER[_stage_index])
-		if GameState.is_tag_team():
-			var t1: Array[WarriorData] = []
-			var t2: Array[WarriorData] = []
-			for w in (_tag_draft[0] as Array): t1.append(w as WarriorData)
-			for w in (_tag_draft[1] as Array): t2.append(w as WarriorData)
-			GameState.on_tag_teams_selected(t1, t2)
-		else:
-			warrior_selected.emit(1, _cards[_cursor[0]].warrior)
-			warrior_selected.emit(2, _cards[_cursor[1]].warrior)
+		_confirm_stage_pick()
 		return
 	if moved:
 		AudioManager.play_sfx(&"ui_move")
 		_update_stage_preview(false)
 
 
+# --- Visual Refresh ---------------------------------------------------------
+
 func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 	var single_pick := GameState.is_single_pick_mode()
 	for index in _cards.size():
 		var p1 := 0
 		var p2 := 0
-		if _cursor[0] == index:
-			p1 = 2 if _locked[0] else 1
-		if not single_pick and _cursor[1] == index:
-			p2 = 2 if _locked[1] else 1
+		if _cursor[0] == index: p1 = 2 if _locked[0] else 1
+		if not single_pick and _cursor[1] == index: p2 = 2 if _locked[1] else 1
 		_cards[index].set_cursor(p1, p2)
 
 	var c1 := _cards[_cursor[0]]
@@ -1173,8 +1060,7 @@ func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 			var lbls: Array = _tag_slot_labels[side]
 			for s in 3:
 				if s < draft.size():
-					var w: WarriorData = draft[s]
-					(thumbs[s] as TextureRect).texture = w.cutin_texture
+					(thumbs[s] as TextureRect).texture = (draft[s] as WarriorData).cutin_texture
 					(lbls[s] as Label).visible = false
 				else:
 					(thumbs[s] as TextureRect).texture = null
@@ -1184,126 +1070,111 @@ func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 	var dual_kb := GameState.is_dual_keyboard_active()
 	if _picking_stage:
 		_update_stage_preview()
-		if dual_kb:
-			_hint_label.text = "DUAL KEYBOARD  •  A / D STAGE     U / I FIGHT     P / BACKSPACE BACK"
-		else:
-			_hint_label.text = "LEFT / RIGHT  STAGE     F / K / ENTER  FIGHT     J / ' / BACKSPACE  BACK"
 	elif single_pick:
-		_hint_label.text = "WASD / ARROWS  SELECT     U / I / ENTER  FIGHT     BACKSPACE  MAIN MENU"
+		_hint_label.text = "WASD / ARROWS  SELECT     •     U / I / ENTER  FIGHT     •     BACKSPACE  MAIN MENU"
 	elif GameState.is_training():
-		_hint_label.text = "WASD / ARROWS  CHOOSE %s     U / ENTER  CONFIRM     P / BACKSPACE  BACK" % ("DUMMY" if _locked[0] else "YOUR FIGHTER")
+		_hint_label.text = "WASD / ARROWS  CHOOSE %s     •     U / ENTER  CONFIRM     •     BACKSPACE  BACK" % ("DUMMY" if _locked[0] else "YOUR FIGHTER")
 	elif GameState.is_tag_team():
-		if dual_kb:
-			_hint_label.text = "DUAL KEYBOARD  •  BOTH P1 & P2: WASD + U/I (P UNDO)  •  DRAFT 3 WARRIORS EACH!"
-		else:
-			_hint_label.text = "P1: WASD + U/I (P UNDO)   •   P2: ARROWS + K/L (' UNDO)   •   DRAFT 3 WARRIORS EACH!"
+		_hint_label.text = ("DUAL KEYBOARD  •  BOTH P1 & P2: WASD + U/I (P UNDO)" if dual_kb else "P1: WASD + U/I (P UNDO)     •     P2: ARROWS + K/L (' UNDO)") + "     •     DRAFT 3 EACH"
 	else:
-		if dual_kb:
-			_hint_label.text = "DUAL KEYBOARD ACTIVE  •  BOTH P1 & P2: WASD + U/I (P BACK)"
-		else:
-			_hint_label.text = "P1: WASD + U/I (P BACK)        P2: ARROWS + K/L OR NUM1/2 (' / NUM0 BACK)"
+		_hint_label.text = "DUAL KEYBOARD ACTIVE  •  BOTH P1 & P2: WASD + U/I (P BACK)" if dual_kb else "P1: WASD + U/I (P BACK)     •     P2: ARROWS + K/L (' BACK)"
 
 
 func _update_hero_side(i: int, warrior: WarriorData, unlocked: bool, tag_text: String, slide_in: bool) -> void:
 	var is_p2 := (i == 1)
-	if i == 0:
-		_backdrop.p1_accent = warrior.accent_color if unlocked else Color(0.55, 0.22, 0.22)
-	else:
-		_backdrop.p2_accent = warrior.accent_color if unlocked else Color(0.55, 0.22, 0.22)
+	_backdrop.p1_accent = SfxtUi.GOLD
+	_backdrop.p2_accent = SfxtUi.CRIMSON
 
-	_hero_tags[i].text = tag_text
 	_hero_locks[i].visible = not unlocked
 	_hero_ready[i].visible = _locked[i] and unlocked
 
+	# Restore atmospheric cut-in portrait behind each flank
 	var bust := _hero_busts[i]
-	bust.texture = warrior.cutin_texture
-	bust.modulate = Color(0.06, 0.05, 0.09, 0.42) if not unlocked else Color(1.0, 1.0, 1.0, 0.36)
-	if slide_in:
-		var old_tw: Tween = _bust_tweens[i]
-		if old_tw != null:
-			old_tw.kill()
-		var target_l := -36.0 if not is_p2 else 756.0
-		var shift := -48.0 if not is_p2 else 48.0
-		bust.offset_left = target_l + shift
-		bust.offset_right = target_l + 560.0 + shift
-		var tw := create_tween()
-		tw.tween_property(bust, "offset_left", target_l, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(bust, "offset_right", target_l + 560.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		_bust_tweens[i] = tw
+	if warrior.cutin_texture != null:
+		bust.visible = true
+		bust.texture = warrior.cutin_texture
+		bust.modulate = Color(0.06, 0.05, 0.08, 0.34) if not unlocked else (Color(1.0, 0.90, 0.92, 0.25) if is_p2 else Color(1.0, 0.96, 0.90, 0.25))
+		if slide_in:
+			var old_ctw: Tween = _cutin_tweens[i]
+			if old_ctw != null: old_ctw.kill()
+			var base_l := -28.0 if not is_p2 else 828.0
+			var shift := -42.0 if not is_p2 else 42.0
+			bust.offset_left = base_l + shift
+			bust.offset_right = base_l + 480.0 + shift
+			var ctw := create_tween().set_parallel(true)
+			ctw.tween_property(bust, "offset_left", base_l, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+			ctw.tween_property(bust, "offset_right", base_l + 480.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+			_cutin_tweens[i] = ctw
+	else:
+		bust.visible = false
 
 	var spr := _hero_sprites[i]
 	if warrior.sprite_frames != null:
 		spr.visible = true
 		if spr.sprite_frames != warrior.sprite_frames:
 			spr.sprite_frames = warrior.sprite_frames
+		var sc := 3.05 * (0.86 if warrior.id == &"joan_of_arc" else 1.0)
+		spr.scale = Vector2(sc, sc)
+		spr.position.y = 298.0 if warrior.id == &"joan_of_arc" else 276.0
 		var anim := &"victory" if (_locked[i] and unlocked and spr.sprite_frames.has_animation(&"victory")) else &"idle"
 		if spr.sprite_frames.has_animation(anim):
 			if not unlocked:
-				spr.play(&"idle")
-				spr.pause()
-				spr.frame = 0
+				spr.play(&"idle"); spr.pause(); spr.frame = 0
 			elif spr.animation != anim or not spr.is_playing():
 				spr.play(anim)
-		spr.modulate = Color(0.05, 0.04, 0.08, 0.92) if not unlocked else Color.WHITE
+		spr.modulate = Color(0.05, 0.04, 0.08, 0.90) if not unlocked else Color.WHITE
+		if slide_in:
+			var old_tw: Tween = _bust_tweens[i]
+			if old_tw != null: old_tw.kill()
+			var target_x := 468.0 if not is_p2 else 812.0
+			spr.position.x = target_x + (-34.0 if not is_p2 else 34.0)
+			var tw := create_tween()
+			tw.tween_property(spr, "position:x", target_x, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+			_bust_tweens[i] = tw
 	else:
 		spr.visible = false
 
 	if not unlocked:
-		_set_hero_name(i, "LOCKED GOD")
-		_hero_subs[i].text = GameState.god_unlock_hint(warrior.id).replace("\n", "  ").to_upper()
-		_tween_stat_bars(i, [0, 0, 0], Color(0.55, 0.28, 0.24))
+		_hero_flanks[i].set_data(tag_text, "LOCKED GOD", GameState.god_unlock_hint(warrior.id).replace("\n", "  •  ").to_upper(), [0, 0, 0], SfxtUi.CRIMSON)
 		return
 
-	_set_hero_name(i, warrior.display_name.to_upper())
-	_hero_subs[i].text = "%s   %s" % [warrior.homeland.to_upper(), warrior.special_name.to_upper()]
-	_tween_stat_bars(i, [warrior.damage_rating, warrior.reach_rating, warrior.speed_rating], warrior.accent_color.lerp(Color(1.0, 0.84, 0.30), 0.55))
+	_hero_flanks[i].set_data(
+		tag_text,
+		warrior.display_name.to_upper(),
+		"%s  •  %s" % [warrior.homeland.to_upper(), warrior.special_name.to_upper()],
+		[warrior.damage_rating, warrior.reach_rating, warrior.speed_rating],
+		SfxtUi.CRIMSON if is_p2 else SfxtUi.GOLD
+	)
 
 
 func _update_arcade_preview() -> void:
 	var pool := GameState.bosses if GameState.is_god_rush() else GameState.roster
 	var rival: WarriorData = pool[_arcade_preview_idx % maxi(pool.size(), 1)]
-	_backdrop.p2_accent = Color(0.95, 0.72, 0.22) if GameState.is_god_rush() else Color(0.88, 0.26, 0.22)
-	if GameState.is_god_rush():
-		_hero_tags[1].text = "GOD RUSH GAUNTLET"
-		_set_hero_name(1, "4 MYTHIC GODS")
-		_hero_subs[1].text = "ANUBIS  •  SUSANOO  •  THOR  •  ZEUS"
-	elif GameState.is_survival():
-		_hero_tags[1].text = "ENDLESS SURVIVAL"
-		_set_hero_name(1, "ONE LIFE")
-		_hero_subs[1].text = "BEST STREAK: %d   •   +30%% HP HEAL PER WIN" % GameState.survival_best_streak
-	else:
-		_hero_tags[1].text = "ARCADE GAUNTLET"
-		_set_hero_name(1, "8 CHALLENGERS")
-		_hero_subs[1].text = "5 MORTALS   2 GODS   FINAL BOSS ZEUS"
+	_backdrop.p2_accent = SfxtUi.GOLD if GameState.is_god_rush() else SfxtUi.CRIMSON
 	_hero_locks[1].visible = false
 	_hero_ready[1].visible = false
+	_hero_busts[1].visible = rival.cutin_texture != null
 	_hero_busts[1].texture = rival.cutin_texture
-	_hero_busts[1].modulate = Color(0.08, 0.06, 0.12, 0.32)
+	_hero_busts[1].modulate = Color(0.08, 0.06, 0.10, 0.28)
 	var spr := _hero_sprites[1]
 	if rival.sprite_frames != null:
 		spr.visible = true
 		spr.sprite_frames = rival.sprite_frames
-		if spr.sprite_frames.has_animation(&"idle"):
-			spr.play(&"idle")
-		spr.modulate = Color(0.08, 0.07, 0.14, 0.85)
-	_tween_stat_bars(1, [4, 4, 4], Color(0.85, 0.30, 0.24))
+		var rsc := 3.05 * (0.86 if rival.id == &"joan_of_arc" else 1.0)
+		spr.scale = Vector2(rsc, rsc)
+		spr.position.y = 298.0 if rival.id == &"joan_of_arc" else 276.0
+		if spr.sprite_frames.has_animation(&"idle"): spr.play(&"idle")
+		spr.modulate = Color(0.07, 0.06, 0.11, 0.86)
 
-
-func _tween_stat_bars(i: int, ratings: Array, col: Color) -> void:
-	var is_p2 := (i == 1)
-	var left_x := 26.0 if not is_p2 else 914.0
-	var right_x := 366.0 if not is_p2 else 1254.0
-	var fills: Array = _stat_fills[i]
-	for idx in 3:
-		var fill: ColorRect = fills[idx]
-		fill.color = col
-		var ratio := clampf(float(ratings[idx]) / 5.0, 0.04, 1.0)
-		var bar_w := 206.0 * ratio
-		var tw := create_tween()
-		if not is_p2:
-			tw.tween_property(fill, "offset_right", left_x + 50.0 + bar_w, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		else:
-			tw.tween_property(fill, "offset_left", right_x - 50.0 - bar_w, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	if GameState.is_god_rush():
+		_hero_watermarks[1].text = "GOD RUSH"
+		_hero_flanks[1].set_data("GOD RUSH GAUNTLET", "5 MYTHIC GODS", "ANUBIS • SUSANOO • POSEIDON • THOR • ZEUS", [5, 5, 4], SfxtUi.GOLD)
+	elif GameState.is_survival():
+		_hero_watermarks[1].text = "SURVIVAL"
+		_hero_flanks[1].set_data("ENDLESS SURVIVAL", "ONE LIFE", "BEST STREAK: %d  •  +30%% HP HEAL PER WIN" % GameState.survival_best_streak, [4, 4, 4], SfxtUi.CRIMSON)
+	else:
+		_hero_watermarks[1].text = "ARCADE"
+		_hero_flanks[1].set_data("ARCADE GAUNTLET", "8 CHALLENGERS", "5 MORTALS  •  2 GODS  •  FINAL BOSS ZEUS", [4, 4, 4], SfxtUi.CRIMSON)
 
 
 func _update_stage_preview(immediate: bool = false) -> void:
@@ -1314,60 +1185,53 @@ func _update_stage_preview(immediate: bool = false) -> void:
 	if GameState.is_tag_team():
 		var d0: Array = _tag_draft[0]
 		var d1: Array = _tag_draft[1]
-		if not d0.is_empty():
-			w1 = d0[0] as WarriorData
-		if not d1.is_empty():
-			w2 = d1[0] as WarriorData
+		if not d0.is_empty(): w1 = d0[0] as WarriorData
+		if not d1.is_empty(): w2 = d1[0] as WarriorData
 
 	_stage_p1_thumb.texture = w1.cutin_texture
 	_stage_p2_thumb.texture = w2.cutin_texture
-	var mu_txt := ("TEAM %s   VS   TEAM %s" % [w1.display_name.to_upper(), w2.display_name.to_upper()]) if GameState.is_tag_team() else ("%s   VS   %s" % [w1.display_name.to_upper(), w2.display_name.to_upper()])
-	HudElements.fit_label_text(_stage_matchup_lbl, mu_txt, 520.0, 16, 11)
+	var n1 := ("TEAM %s" % w1.display_name.to_upper()) if GameState.is_tag_team() else w1.display_name.to_upper()
+	var n2 := ("TEAM %s" % w2.display_name.to_upper()) if GameState.is_tag_team() else w2.display_name.to_upper()
+	SfxtUi.fit_text(_stage_p1_name_lbl, n1, 210.0, 15, 11)
+	SfxtUi.fit_text(_stage_p2_name_lbl, n2, 210.0, 15, 11)
 
 	_stage_counter_lbl.text = "STAGE   %02d / %02d" % [_stage_index + 1, total]
 	_stage_name_lbl.text = GameState.stage_name(stage_id).to_upper()
 	_stage_meta_lbl.text = String(STAGE_META.get(stage_id, "GUNAROK BATTLEFIELD"))
 
-	# Crisp editorial slide-in on Stage Nameplate when switching stages
 	if not immediate:
-		_stage_name_lbl.offset_left = 18.0
+		_stage_name_lbl.offset_left = 30.0
 		_stage_name_lbl.modulate.a = 0.0
 		var ntw := create_tween()
-		ntw.tween_property(_stage_name_lbl, "offset_left", 44.0, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		ntw.tween_property(_stage_name_lbl, "offset_left", 54.0, 0.16).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		ntw.parallel().tween_property(_stage_name_lbl, "modulate:a", 1.0, 0.14)
 
-	# Smooth panoramic background crossfade on stage change
 	var next_tex: Texture2D = _stage_textures.get(stage_id, null)
 	if immediate or _stage_bg_cur.texture == null:
 		_stage_bg_cur.texture = next_tex
 		_stage_bg_next.modulate.a = 0.0
 	else:
-		if _stage_bg_tween != null:
-			_stage_bg_tween.kill()
+		if _stage_bg_tween != null: _stage_bg_tween.kill()
 		_stage_bg_next.texture = next_tex
 		_stage_bg_next.modulate.a = 0.0
 		_stage_bg_tween = create_tween()
-		_stage_bg_tween.tween_property(_stage_bg_next, "modulate:a", 1.0, 0.24)
+		_stage_bg_tween.tween_property(_stage_bg_next, "modulate:a", 1.0, 0.22)
 		_stage_bg_tween.tween_callback(func() -> void:
 			_stage_bg_cur.texture = next_tex
 			_stage_bg_next.modulate.a = 0.0
 		)
 
-	# Update 5-Slot Depth Showcase Carousel (-2, -1, ACTIVE, +1, +2)
 	for slot in 5:
-		var offset_i := slot - 2
-		var idx := (_stage_index + offset_i + total) % total
+		var idx := (_stage_index + (slot - 2) + total) % total
 		var sid: StringName = GameState.STAGE_ORDER[idx]
 		_carousel_imgs[slot].texture = _stage_textures.get(sid, null)
 		_carousel_lbls[slot].text = GameState.stage_name(sid).to_upper()
-		var ht1 := Balance.home_turf_for(sid, w1.id)
-		var ht2 := Balance.home_turf_for(sid, w2.id)
-		_carousel_turfs[slot].visible = (not ht1.is_empty()) or (not ht2.is_empty())
+		var has_ht := (not Balance.home_turf_for(sid, w1.id).is_empty()) or (not Balance.home_turf_for(sid, w2.id).is_empty())
+		_carousel_turfs[slot].visible = has_ht
 		if slot == 2 and not immediate:
-			var mid_card := _carousel_cards[2]
-			mid_card.scale = Vector2(0.92, 0.92)
+			_carousel_cards[2].scale = Vector2(0.92, 0.92)
 			var ctw := create_tween()
-			ctw.tween_property(mid_card, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			ctw.tween_property(_carousel_cards[2], "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	var t1 := Balance.home_turf_for(stage_id, w1.id)
 	var t2 := Balance.home_turf_for(stage_id, w2.id)
@@ -1379,123 +1243,145 @@ func _update_stage_preview(immediate: bool = false) -> void:
 	var has_any := not notes.is_empty()
 	_stage_turf_icon.visible = has_any
 	_stage_turf_lbl.text = "   |   ".join(notes) if has_any else "NEUTRAL BATTLEFIELD"
-	_stage_turf_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42) if has_any else Color(0.76, 0.78, 0.84))
+	_stage_turf_lbl.add_theme_color_override("font_color", SfxtUi.GOLD_HI if has_any else Color(0.76, 0.78, 0.84))
+
+
+# --- Minimal Open Components (Zero Box Clutter!) ----------------------------
+
+class OpenFighterFlank extends Control:
+	var is_right := false
+	var _accent := SfxtUi.GOLD
+	var _ratings := [3, 3, 3]
+	var _anim_t := 0.0
+	var _tag_lbl: Label
+	var _name_lbl: Label
+	var _sub_lbl: Label
+
+	func _init(right_side: bool) -> void:
+		is_right = right_side
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _ready() -> void:
+		var align := HORIZONTAL_ALIGNMENT_RIGHT if is_right else HORIZONTAL_ALIGNMENT_LEFT
+		_tag_lbl = Label.new()
+		_tag_lbl.offset_left = 0.0; _tag_lbl.offset_right = 288.0
+		_tag_lbl.offset_top = 0.0; _tag_lbl.offset_bottom = 22.0
+		_tag_lbl.horizontal_alignment = align
+		SfxtUi.style_label(_tag_lbl, SfxtUi.font_header(), 14, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
+		add_child(_tag_lbl)
+
+		_name_lbl = Label.new()
+		_name_lbl.offset_left = 0.0; _name_lbl.offset_right = 288.0
+		_name_lbl.offset_top = 22.0; _name_lbl.offset_bottom = 82.0
+		_name_lbl.horizontal_alignment = align
+		SfxtUi.style_label(_name_lbl, SfxtUi.font_display(), 48, SfxtUi.BONE, 4, Vector2i(3, 4))
+		add_child(_name_lbl)
+
+		_sub_lbl = Label.new()
+		_sub_lbl.offset_left = 0.0; _sub_lbl.offset_right = 288.0
+		_sub_lbl.offset_top = 90.0; _sub_lbl.offset_bottom = 116.0
+		_sub_lbl.horizontal_alignment = align
+		_sub_lbl.clip_text = true
+		SfxtUi.style_label(_sub_lbl, SfxtUi.font_meta(), 13, Color(0.86, 0.84, 0.80), 3, Vector2i(1, 1))
+		add_child(_sub_lbl)
+
+	func set_data(tag: String, nm: String, sub: String, ratings: Array, acc: Color) -> void:
+		_accent = acc
+		_ratings = ratings
+		_anim_t = 0.0
+		_tag_lbl.text = tag
+		_tag_lbl.add_theme_color_override("font_color", acc.lerp(Color.WHITE, 0.35))
+		SfxtUi.fit_text(_name_lbl, nm, 286.0, 48, 22)
+		SfxtUi.fit_text(_sub_lbl, sub, 286.0, 13, 10)
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if _anim_t < 1.0:
+			_anim_t = minf(1.0, _anim_t + delta * 4.5)
+			queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		var p := ease(_anim_t, 0.25)
+		# Animated chiseled editorial rule beneath fighter name
+		if not is_right:
+			draw_line(Vector2(0.0, 84.0), Vector2(w * 0.90 * p, 84.0), Color(_accent.r, _accent.g, _accent.b, 0.42), 1.4)
+			draw_rect(Rect2(0.0, 82.0, 88.0 * p, 3.0), _accent)
+		else:
+			draw_line(Vector2(w - w * 0.90 * p, 84.0), Vector2(w, 84.0), Color(_accent.r, _accent.g, _accent.b, 0.42), 1.4)
+			draw_rect(Rect2(w - 88.0 * p, 82.0, 88.0 * p, 3.0), _accent)
+
+		# Angled beveled Tekken 8 / SFxT 5-segment forged stat bars (PWR / RCH / SPD)
+		var labels := ["PWR", "RCH", "SPD"]
+		var font := SfxtUi.font_header()
+		for s_i in 3:
+			var ry := 128.0 + float(s_i) * 25.0
+			var rating := int(_ratings[s_i]) if s_i < _ratings.size() else 0
+			var bar_w := 178.0
+			if not is_right:
+				draw_string(font, Vector2(0.0, ry + 10.0), labels[s_i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, SfxtUi.BONE_DIM)
+				SfxtUi.draw_segmented_stat_bar(self, Rect2(44.0, ry, bar_w, 10.0), rating, 5, _accent, false, 5.0)
+			else:
+				draw_string(font, Vector2(w - 34.0, ry + 10.0), labels[s_i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, SfxtUi.BONE_DIM)
+				SfxtUi.draw_segmented_stat_bar(self, Rect2(w - 44.0 - bar_w, ry, bar_w, 10.0), rating, 5, _accent, true, 5.0)
 
 
 class SelectBackdrop extends Control:
-	var p1_accent := Color(0.35, 0.78, 1.0)
-	var p2_accent := Color(1.0, 0.45, 0.22)
-	var _p1_cur := Color(0.35, 0.78, 1.0)
-	var _p2_cur := Color(1.0, 0.45, 0.22)
+	var p1_accent := SfxtUi.GOLD
+	var p2_accent := SfxtUi.CRIMSON
+	var _p1_cur := SfxtUi.GOLD
+	var _p2_cur := SfxtUi.CRIMSON
 	var p1_locked_pulse := 0.0
 	var p2_locked_pulse := 0.0
 	var _time := 0.0
-	var _embers: Array[Dictionary] = []
-	var _rng := RandomNumberGenerator.new()
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_rng.seed = 20261129
-		for i in 56:
-			_embers.append({
-				"pos": Vector2(_rng.randf_range(0.0, 1280.0), _rng.randf_range(0.0, 720.0)),
-				"vel": Vector2(_rng.randf_range(-18.0, 18.0), _rng.randf_range(-58.0, -18.0)),
-				"sz": _rng.randf_range(2.0, 4.5),
-				"ph": _rng.randf_range(0.0, TAU),
-				"gold": (i % 3 != 0),
-			})
 
 	func trigger_lock_flash(player_idx: int) -> void:
-		if player_idx == 0:
-			p1_locked_pulse = 1.0
-		else:
-			p2_locked_pulse = 1.0
+		if player_idx == 0: p1_locked_pulse = 1.0
+		else: p2_locked_pulse = 1.0
 
 	func _process(delta: float) -> void:
 		_time += delta
-		_p1_cur = _p1_cur.lerp(p1_accent, clampf(delta * 7.5, 0.0, 1.0))
-		_p2_cur = _p2_cur.lerp(p2_accent, clampf(delta * 7.5, 0.0, 1.0))
-		p1_locked_pulse = maxf(0.0, p1_locked_pulse - delta * 2.4)
-		p2_locked_pulse = maxf(0.0, p2_locked_pulse - delta * 2.4)
-		for e in _embers:
-			var p: Vector2 = e["pos"]
-			var v: Vector2 = e["vel"]
-			var ph: float = float(e["ph"])
-			p.x += (v.x + sin(_time * 1.9 + ph) * 14.0) * delta
-			p.y += v.y * delta
-			if p.y < -12.0:
-				p.y = 732.0
-				p.x = _rng.randf_range(0.0, 1280.0)
-			if p.x < -12.0:
-				p.x = 1292.0
-			elif p.x > 1292.0:
-				p.x = -12.0
-			e["pos"] = p
+		_p1_cur = _p1_cur.lerp(p1_accent, clampf(delta * 7.0, 0.0, 1.0))
+		_p2_cur = _p2_cur.lerp(p2_accent, clampf(delta * 7.0, 0.0, 1.0))
+		p1_locked_pulse = maxf(0.0, p1_locked_pulse - delta * 2.5)
+		p2_locked_pulse = maxf(0.0, p2_locked_pulse - delta * 2.5)
 		queue_redraw()
 
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.03, 0.032, 0.055, 0.72))
-		for i in 5:
-			var t0 := float(i) / 5.0
-			var a := (1.0 - t0) * (1.0 - t0) * 0.55
-			draw_rect(Rect2(0.0, t0 * 110.0, w, 24.0), Color(0.015, 0.015, 0.025, a))
-			draw_rect(Rect2(0.0, h - 130.0 + t0 * 130.0, w, 28.0), Color(0.015, 0.015, 0.025, (t0 + 0.2) * 0.48))
+		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.032, 0.034, 0.050, 0.74))
 
-		var breath := 0.5 + 0.5 * sin(_time * 1.8)
-		var p1_beam := PackedVector2Array([
-			Vector2(0.0, 0.0), Vector2(490.0, 0.0), Vector2(310.0, h), Vector2(0.0, h),
-		])
-		var p1_a := 0.14 + 0.05 * breath + p1_locked_pulse * 0.24
-		draw_polygon(p1_beam, PackedColorArray([
-			Color(_p1_cur.r, _p1_cur.g, _p1_cur.b, p1_a),
-			Color(_p1_cur.r, _p1_cur.g, _p1_cur.b, 0.0),
-			Color(_p1_cur.r, _p1_cur.g, _p1_cur.b, 0.0),
-			Color(_p1_cur.r, _p1_cur.g, _p1_cur.b, p1_a * 0.55),
-		]))
-		var p2_beam := PackedVector2Array([
-			Vector2(w - 490.0, 0.0), Vector2(w, 0.0), Vector2(w, h), Vector2(w - 310.0, h),
-		])
-		var p2_a := 0.14 + 0.05 * (1.0 - breath) + p2_locked_pulse * 0.24
-		draw_polygon(p2_beam, PackedColorArray([
-			Color(_p2_cur.r, _p2_cur.g, _p2_cur.b, 0.0),
-			Color(_p2_cur.r, _p2_cur.g, _p2_cur.b, p2_a),
-			Color(_p2_cur.r, _p2_cur.g, _p2_cur.b, p2_a * 0.55),
-			Color(_p2_cur.r, _p2_cur.g, _p2_cur.b, 0.0),
-		]))
+		# Subtle chiaroscuro studio rim lighting on left & right flanks
+		var p1_a := 0.16 + p1_locked_pulse * 0.24
+		var p2_a := 0.16 + p2_locked_pulse * 0.24
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, 0.0), Vector2(540.0, 0.0), Vector2(360.0, h), Vector2(0.0, h)]),
+			PackedColorArray([
+				Color(_p1_cur.r, _p1_cur.g, _p1_cur.b, p1_a), Color(_p1_cur.r, _p1_cur.g, _p1_cur.b, 0.0),
+				Color(_p1_cur.r, _p1_cur.g, _p1_cur.b, 0.0), Color(_p1_cur.r, _p1_cur.g, _p1_cur.b, p1_a * 0.5),
+			])
+		)
+		draw_polygon(
+			PackedVector2Array([Vector2(w - 540.0, 0.0), Vector2(w, 0.0), Vector2(w, h), Vector2(w - 360.0, h)]),
+			PackedColorArray([
+				Color(_p2_cur.r, _p2_cur.g, _p2_cur.b, 0.0), Color(_p2_cur.r, _p2_cur.g, _p2_cur.b, p2_a),
+				Color(_p2_cur.r, _p2_cur.g, _p2_cur.b, p2_a * 0.5), Color(_p2_cur.r, _p2_cur.g, _p2_cur.b, 0.0),
+			])
+		)
 
-		var c := Vector2(w * 0.5, 224.0)
-		pass # clean studio backdrop
-		pass
-		pass
-		for s in 8:
-			var ang := _time * 0.18 + float(s) * TAU / 8.0
-			var d := Vector2(cos(ang), sin(ang))
-			draw_line(c + d * 124.0, c + d * 176.0, Color(0.96, 0.80, 0.36, 0.12), 1.4, true)
+		# Single razor-sharp diagonal silver-gold hairline behind center VS
+		draw_line(Vector2(w * 0.5 + 34.0, 96.0), Vector2(w * 0.5 - 34.0, 366.0), Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.36), 1.6, true)
 
-		_draw_pedestal(Vector2(212.0, 396.0), _p1_cur, p1_locked_pulse)
-		_draw_pedestal(Vector2(w - 212.0, 396.0), _p2_cur, p2_locked_pulse)
-
-		draw_line(Vector2(w * 0.5 + 32.0, 88.0), Vector2(w * 0.5 - 32.0, 352.0), Color(0.96, 0.78, 0.32, 0.22), 2.0, true)
-
-		for e in _embers:
-			var ep: Vector2 = e["pos"]
-			var sz: float = float(e["sz"])
-			var ph: float = float(e["ph"])
-			var tw := 0.55 + 0.45 * sin(_time * 4.5 + ph)
-			var col := Color(1.0, 0.80, 0.34, 0.58 * tw) if bool(e["gold"]) else Color(0.86, 0.92, 1.0, 0.32 * tw)
-			draw_rect(Rect2(floorf(ep.x), floorf(ep.y), sz, sz), col)
-
-	func _draw_pedestal(center: Vector2, accent: Color, lock_flash: float) -> void:
-		var pulse := 0.5 + 0.5 * sin(_time * 3.2)
-		draw_set_transform(center, 0.0, Vector2(1.0, 0.26))
-		draw_circle(Vector2.ZERO, 128.0 + pulse * 6.0, Color(accent.r, accent.g, accent.b, 0.13 + lock_flash * 0.32))
-		draw_arc(Vector2.ZERO, 114.0, 0.0, TAU, 44, Color(0.94, 0.74, 0.28, 0.52 + pulse * 0.20), 3.0, true)
-		draw_arc(Vector2.ZERO, 88.0, _time * 0.8, _time * 0.8 + PI * 1.4, 32, Color(accent.r, accent.g, accent.b, 0.68), 2.2, true)
-		if lock_flash > 0.0:
-			draw_arc(Vector2.ZERO, 114.0 + (1.0 - lock_flash) * 90.0, 0.0, TAU, 36, Color(1.0, 0.94, 0.62, lock_flash * 0.90), 5.0, true)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		# Subtle grounded contact shadow directly beneath each fighter's feet (no ring!)
+		for fx in [468.0, 812.0]:
+			draw_set_transform(Vector2(fx, 434.0), 0.0, Vector2(1.0, 0.16))
+			draw_circle(Vector2.ZERO, 84.0, Color(0.0, 0.0, 0.0, 0.42))
+			draw_circle(Vector2.ZERO, 48.0, Color(0.0, 0.0, 0.0, 0.48))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 class StageCinemaScrim extends Control:
@@ -1505,21 +1391,19 @@ class StageCinemaScrim extends Control:
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		# Subtle top vignette for header readability (no hard black rectangle!)
 		draw_polygon(
-			PackedVector2Array([Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w, 120.0), Vector2(0.0, 120.0)]),
+			PackedVector2Array([Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w, 116.0), Vector2(0.0, 116.0)]),
 			PackedColorArray([
-				Color(0.015, 0.016, 0.028, 0.72), Color(0.015, 0.016, 0.028, 0.72),
-				Color(0.015, 0.016, 0.028, 0.0), Color(0.015, 0.016, 0.028, 0.0),
+				Color(0.015, 0.016, 0.026, 0.68), Color(0.015, 0.016, 0.026, 0.68),
+				Color(0.015, 0.016, 0.026, 0.0), Color(0.015, 0.016, 0.026, 0.0),
 			])
 		)
-		# Smooth bottom-half gradient so Stage Nameplate & Carousel pop cleanly against any bright sky/snow!
 		draw_polygon(
-			PackedVector2Array([Vector2(0.0, 270.0), Vector2(w, 270.0), Vector2(w, h), Vector2(0.0, h)]),
+			PackedVector2Array([Vector2(0.0, 290.0), Vector2(w, 290.0), Vector2(w, h), Vector2(0.0, h)]),
 			PackedColorArray([
-				Color(0.015, 0.016, 0.028, 0.0), Color(0.015, 0.016, 0.028, 0.0),
-				Color(0.015, 0.016, 0.028, 0.92), Color(0.015, 0.016, 0.028, 0.92),
+				Color(0.015, 0.016, 0.026, 0.0), Color(0.015, 0.016, 0.026, 0.0),
+				Color(0.015, 0.016, 0.026, 0.88), Color(0.015, 0.016, 0.026, 0.88),
 			])
 		)
-		# Razor-sharp gold accent divider behind Stage Nameplate
-		draw_line(Vector2(44.0, 342.0), Vector2(44.0, 474.0), Color(0.96, 0.78, 0.28, 0.85), 3.0)
+		# Single clean vertical gold accent bar beside the floating Stage Nameplate
+		draw_rect(Rect2(44.0, 376.0, 3.0, 144.0), SfxtUi.GOLD)

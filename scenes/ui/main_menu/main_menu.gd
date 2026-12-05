@@ -1,9 +1,9 @@
 extends Control
-## Editorial AAA Fighting-Game Main Menu (Tekken 8 / Guilty Gear Strive craft):
-## - Uncluttered asymmetric left command column leaving 65% of the screen open for the pixel-art worlds
-## - Starts on the iconic Mount Olympus background and smoothly crossfades across all 10 stage maps
-## - Subtle cinema Ken Burns camera drift, fine atmospheric motes/weather, and metallic logo sheen
-## - Clean slanted Tekken-style command blades with kinetic slide-on-focus (zero boxy AI brackets/widgets!)
+## Clean Editorial AAA Main Menu (Tekken 8 / Street Fighter 6 / Victory Screen craft):
+## - ZERO opaque black wall, ZERO boxes covering the map previews!
+## - Full-bleed Mount Olympus + 10 cycling stage worlds with feather-soft left vignette only
+## - Airy, bold open typography menu items with crisp gold/crimson focus glide
+## - Clean floating stage preview name on bottom-right (clickable + Left/Right)
 
 const STAGE_CYCLE := [
 	{"name": "MOUNT OLYMPUS", "path": "res://assets/background/background.png", "mood": &"olympus", "tint": Color(1.0, 0.84, 0.42)},
@@ -20,21 +20,21 @@ const STAGE_CYCLE := [
 ]
 
 const MODE_DESCS := [
-	"8-STAGE GAUNTLET  •  DEFEAT & UNLOCK THE MYTHIC GODS",
+	"8-STAGE GAUNTLET  •  DEFEAT & UNLOCK THE 5 MYTHIC GODS",
 	"LOCAL 1V1 DUEL  •  CUSTOM FIGHTER & STAGE SELECT",
-	"TEKKEN 3V3 TAG  •  SWITCH FIGHTERS MID-MATCH (Q / \\)",
-	"4 MYTHIC GODS BACK-TO-BACK  •  ANUBIS, SUSANOO, THOR, ZEUS",
-	"ONE CONTINUOUS LIFE  •  DEFEAT AS MANY CHALLENGERS AS YOU CAN",
+	"3V3 TAG BATTLE  •  SWITCH FIGHTERS MID-MATCH (Q / \\)",
+	"5 MYTHIC GODS BACK-TO-BACK  •  ANUBIS, SUSANOO, POSEIDON, THOR, ZEUS",
+	"ONE CONTINUOUS LIFE  •  CLIMB THE ALL-TIME STREAK",
 	"INFINITE HP & METER  •  CUSTOM DUMMY & COMBO LAB",
-	"REMAP P1 & P2 KEYBINDS, CONTROLLERS & FIGHTSTICKS",
+	"REMAP P1 & P2 KEYBINDS, GAMEPADS & FIGHTSTICKS",
 	"RETURN TO DESKTOP",
 ]
 
 const CYCLE_HOLD_TIME := 9.0
-const CROSSFADE_TIME := 1.5
+const CROSSFADE_TIME := 1.4
 
 const _LOGO_SHEEN_SHADER := """shader_type canvas_item;
-uniform float sheen_speed = 0.58;
+uniform float sheen_speed = 0.52;
 uniform float sheen_strength = 0.34;
 void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
@@ -59,11 +59,12 @@ var _map_index := 0
 var _bg_textures: Array[Texture2D] = []
 var _bg_next: TextureRect
 var _fade_tween: Tween
-var _scrim: EditorialScrim
+var _scrim: OpenScrim
+var _map_kicker: Label
 var _map_label: Label
 var _desc_label: Label
 var _buttons: Array[Button] = []
-var _blades: Array[MenuBlade] = []
+var _items: Array[MenuItem] = []
 var _focused_idx := 0
 var _default_footer := ""
 
@@ -83,11 +84,11 @@ var _default_footer := ""
 
 
 func _ready() -> void:
-	_default_footer = footer_lbl.text
+	_default_footer = "[↑↓] SELECT   •   [ENTER / A] CONFIRM   •   [←→] STAGE PREVIEW"
 	_load_stage_textures()
 	_setup_background_and_scrim()
-	_setup_editorial_typography()
-	_setup_tekken_menu_blades()
+	_setup_editorial_layout()
+	_setup_menu_items()
 	_play_intro_sweep()
 	GameState.dual_keyboard_changed.connect(_on_dual_keyboard_changed)
 	GameState.controls_changed.connect(_refresh_footer_status)
@@ -109,14 +110,13 @@ func _on_dual_keyboard_changed(_active: bool) -> void:
 
 func _refresh_footer_status() -> void:
 	var pads := Input.get_connected_joypads()
-	var pad_str := "   •   PADS: %d CONNECTED" % pads.size() if not pads.is_empty() else ""
-	var active := GameState.is_dual_keyboard_active()
-	if active:
-		footer_lbl.text = "DUAL KEYBOARD ACTIVE   •   BOTH P1 & P2: WASD + U I O P 0   •   Q/E TAG"
-		footer_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42, 0.96))
+	var pad_str := "     •     PADS: %d CONNECTED" % pads.size() if not pads.is_empty() else ""
+	if GameState.is_dual_keyboard_active():
+		footer_lbl.text = "DUAL KEYBOARD ACTIVE   •   BOTH P1 & P2: WASD + U I O P   •   Q/E TAG"
+		footer_lbl.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
 	else:
 		footer_lbl.text = _default_footer + pad_str
-		footer_lbl.add_theme_color_override("font_color", Color(0.76, 0.74, 0.70, 0.78))
+		footer_lbl.add_theme_color_override("font_color", Color(0.78, 0.76, 0.72, 0.80))
 
 
 func _load_stage_textures() -> void:
@@ -143,16 +143,20 @@ func _setup_background_and_scrim() -> void:
 	add_child(_bg_next)
 	move_child(_bg_next, background_tex.get_index() + 1)
 
-	# Filmic left-side editorial shadow + crisp subtle atmospheric motes (NO fake circles/clouds!)
-	_scrim = EditorialScrim.new()
+	# Feather-soft transparent left vignette ONLY — leaves Mount Olympus & all stages bright and unobstructed!
+	_scrim = OpenScrim.new()
 	_scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_scrim.set_mood(STAGE_CYCLE[0]["mood"], STAGE_CYCLE[0]["tint"])
 	add_child(_scrim)
 	move_child(_scrim, _bg_next.get_index() + 1)
 
 
-func _setup_editorial_typography() -> void:
-	logo_tex.pivot_offset = Vector2(255.0, 99.0)
+func _setup_editorial_layout() -> void:
+	logo_tex.offset_left = 50.0
+	logo_tex.offset_top = 34.0
+	logo_tex.offset_right = 514.0
+	logo_tex.offset_bottom = 210.0
+	logo_tex.pivot_offset = Vector2(232.0, 88.0)
 	logo_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var sh := Shader.new()
 	sh.code = _LOGO_SHEEN_SHADER
@@ -160,49 +164,63 @@ func _setup_editorial_typography() -> void:
 	mat.shader = sh
 	logo_tex.material = mat
 
-	HudElements.apply_aaa_style(tagline_lbl, HudElements.studio_caps(), 12, 4, Vector2(1, 2))
-	tagline_lbl.add_theme_color_override("font_color", Color(0.88, 0.82, 0.68, 0.90))
+	tagline_lbl.offset_left = 58.0
+	tagline_lbl.offset_top = 208.0
+	tagline_lbl.offset_right = 620.0
+	tagline_lbl.offset_bottom = 232.0
+	tagline_lbl.text = "HISTORY'S GREATEST WARRIORS  •  ONE ARENA"
+	SfxtUi.style_label(tagline_lbl, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 3, Vector2i(1, 2))
 
-	HudElements.apply_aaa_style(footer_lbl, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
-	footer_lbl.add_theme_color_override("font_color", Color(0.76, 0.74, 0.70, 0.78))
+	buttons_box.offset_left = 54.0
+	buttons_box.offset_top = 248.0
+	buttons_box.offset_right = 436.0
+	buttons_box.offset_bottom = 616.0
+	buttons_box.add_theme_constant_override("separation", 5)
 
-	# Clean 1-line mode descriptor directly beneath the menu blades
+	# Single crisp mode description line (zero box!)
 	_desc_label = Label.new()
-	_desc_label.offset_left = 72.0
-	_desc_label.offset_top = 636.0
-	_desc_label.offset_right = 860.0
-	_desc_label.offset_bottom = 660.0
+	_desc_label.offset_left = 56.0
+	_desc_label.offset_right = 820.0
+	_desc_label.offset_top = 630.0
+	_desc_label.offset_bottom = 656.0
 	_desc_label.clip_text = true
 	_desc_label.text = MODE_DESCS[0]
-	HudElements.apply_aaa_style(_desc_label, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
-	_desc_label.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98, 0.90))
+	SfxtUi.style_label(_desc_label, SfxtUi.font_header(), 14, SfxtUi.BONE, 3, Vector2i(1, 2))
 	add_child(_desc_label)
 
-	# Clean pure editorial stage title on bottom-right (zero box!)
-	var stage_kicker := Label.new()
-	stage_kicker.offset_left = 860.0
-	stage_kicker.offset_right = 1236.0
-	stage_kicker.offset_top = 630.0
-	stage_kicker.offset_bottom = 648.0
-	stage_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	stage_kicker.text = "STAGE PREVIEW  [LEFT / RIGHT]"
-	HudElements.apply_aaa_style(stage_kicker, HudElements.studio_caps(), 10, 2, Vector2(1, 1))
-	stage_kicker.add_theme_color_override("font_color", Color(0.86, 0.74, 0.44, 0.88))
-	add_child(stage_kicker)
+	footer_lbl.offset_left = 56.0
+	footer_lbl.offset_right = -390.0
+	footer_lbl.offset_top = -38.0
+	footer_lbl.offset_bottom = -14.0
+	SfxtUi.style_label(footer_lbl, SfxtUi.font_meta(), 13, Color(0.84, 0.82, 0.78, 0.88), 3, Vector2i(1, 1))
+
+	# Clean floating bottom-right Stage Preview indicator (clickable to cycle!)
+	_map_kicker = Label.new()
+	_map_kicker.offset_left = 840.0; _map_kicker.offset_right = 1228.0
+	_map_kicker.offset_top = 622.0; _map_kicker.offset_bottom = 644.0
+	_map_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_map_kicker.text = "STAGE 01 / %02d" % STAGE_CYCLE.size()
+	SfxtUi.style_label(_map_kicker, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
+	add_child(_map_kicker)
 
 	_map_label = Label.new()
-	_map_label.offset_left = 860.0
-	_map_label.offset_right = 1236.0
-	_map_label.offset_top = 648.0
-	_map_label.offset_bottom = 682.0
+	_map_label.offset_left = 780.0; _map_label.offset_right = 1228.0
+	_map_label.offset_top = 644.0; _map_label.offset_bottom = 686.0
 	_map_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_map_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_map_label.text = STAGE_CYCLE[0]["name"]
-	HudElements.apply_aaa_style(_map_label, HudElements.kinetic_name(), 22, 2, Vector2(2, 2))
-	_map_label.add_theme_color_override("font_color", Color(0.98, 0.96, 0.90, 0.96))
+	_map_label.text = "‹  %s  ›" % String(STAGE_CYCLE[0]["name"])
+	_map_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	_map_label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_map_label.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			AudioManager.play_sfx(&"ui_move")
+			_switch_map((_map_index + 1) % STAGE_CYCLE.size())
+	)
+	SfxtUi.style_label(_map_label, SfxtUi.font_display(), 26, SfxtUi.BONE, 4, Vector2i(2, 3))
 	add_child(_map_label)
 
-func _setup_tekken_menu_blades() -> void:
+
+func _setup_menu_items() -> void:
 	_buttons = [arcade_button, versus_button, tag_button, god_rush_button, survival_button, training_button, controls_button, quit_button]
 	var titles: Array[String] = [
 		"ARCADE", "2-PLAYER VERSUS", "3V3 TAG BATTLE",
@@ -214,18 +232,15 @@ func _setup_tekken_menu_blades() -> void:
 		var btn: Button = _buttons[i]
 		btn.text = ""
 		btn.flat = true
-		btn.custom_minimum_size = Vector2(430.0, 40.0)
+		btn.custom_minimum_size = Vector2(390.0, 41.0)
 		btn.clip_contents = false
-		btn.add_theme_stylebox_override("normal", empty_sb)
-		btn.add_theme_stylebox_override("hover", empty_sb)
-		btn.add_theme_stylebox_override("pressed", empty_sb)
-		btn.add_theme_stylebox_override("focus", empty_sb)
-		btn.add_theme_stylebox_override("disabled", empty_sb)
+		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+			btn.add_theme_stylebox_override(st, empty_sb)
 
-		var blade := MenuBlade.new(titles[i], i == _buttons.size() - 1)
-		blade.set_anchors_preset(Control.PRESET_FULL_RECT)
-		btn.add_child(blade)
-		_blades.append(blade)
+		var item := MenuItem.new(titles[i], i == _buttons.size() - 1)
+		item.set_anchors_preset(Control.PRESET_FULL_RECT)
+		btn.add_child(item)
+		_items.append(item)
 
 		btn.focus_entered.connect(_on_button_focused.bind(i))
 		btn.mouse_entered.connect(btn.grab_focus)
@@ -242,42 +257,36 @@ func _setup_tekken_menu_blades() -> void:
 
 func _play_intro_sweep() -> void:
 	logo_tex.modulate.a = 0.0
-	logo_tex.offset_left = 26.0
-	logo_tex.offset_right = 536.0
 	tagline_lbl.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property(logo_tex, "modulate:a", 1.0, 0.28)
-	tw.parallel().tween_property(logo_tex, "offset_left", 54.0, 0.34).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(logo_tex, "offset_right", 564.0, 0.34).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	tw.tween_property(tagline_lbl, "modulate:a", 1.0, 0.22)
+	tw.tween_property(tagline_lbl, "modulate:a", 1.0, 0.20)
 
-	for i in _blades.size():
-		var blade: MenuBlade = _blades[i]
-		blade.modulate.a = 0.0
-		blade.position.x = -36.0
+	for i in _items.size():
+		var item: MenuItem = _items[i]
+		item.modulate.a = 0.0
+		item.position.x = -26.0
 		var btw := create_tween()
-		btw.tween_interval(0.10 + float(i) * 0.06)
-		btw.tween_property(blade, "modulate:a", 1.0, 0.22)
-		btw.parallel().tween_property(blade, "position:x", 16.0 if i == 0 else 0.0, 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		btw.tween_interval(0.06 + float(i) * 0.04)
+		btw.tween_property(item, "modulate:a", 1.0, 0.20)
+		btw.parallel().tween_property(item, "position:x", 14.0 if i == 0 else 0.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	_cycle_timer += delta
 
-	# Slow, natural cinema Ken Burns drift across Mount Olympus & cycled stages
-	var kb_s := 1.06 + 0.03 * sin(_time * 0.22)
-	var kb_x := sin(_time * 0.16) * 18.0
-	var kb_y := cos(_time * 0.13) * 6.0
+	var kb_s := 1.05 + 0.025 * sin(_time * 0.22)
+	var kb_x := sin(_time * 0.16) * 16.0
+	var kb_y := cos(_time * 0.13) * 5.0
 	background_tex.scale = Vector2(kb_s, kb_s)
 	background_tex.position = Vector2(kb_x, kb_y)
 	if _bg_next.modulate.a > 0.001:
-		var kb2_s := 1.08 - 0.025 * sin(_time * 0.20)
+		var kb2_s := 1.07 - 0.02 * sin(_time * 0.20)
 		_bg_next.scale = Vector2(kb2_s, kb2_s)
 		_bg_next.position = Vector2(-kb_x * 0.7, -kb_y * 0.7)
 
-	# Very subtle editorial logo breath (grounded, never bouncy!)
-	var ls := 1.0 + 0.012 * sin(_time * 1.4)
+	var ls := 1.0 + 0.010 * sin(_time * 1.4)
 	logo_tex.scale = Vector2(ls, ls)
 
 	if _cycle_timer >= CYCLE_HOLD_TIME:
@@ -318,10 +327,11 @@ func _switch_map(next_idx: int) -> void:
 	_bg_next.modulate.a = 0.0
 	_scrim.set_mood(info["mood"], info["tint"])
 
-	_map_label.text = String(info["name"])
+	_map_kicker.text = "STAGE %02d / %02d" % [next_idx + 1, STAGE_CYCLE.size()]
+	_map_label.text = "‹  %s  ›" % String(info["name"])
 	_map_label.modulate.a = 0.0
 	var ltw := create_tween()
-	ltw.tween_property(_map_label, "modulate:a", 1.0, 0.40)
+	ltw.tween_property(_map_label, "modulate:a", 1.0, 0.35)
 
 	_fade_tween = create_tween()
 	_fade_tween.tween_property(_bg_next, "modulate:a", 1.0, CROSSFADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -338,8 +348,8 @@ func _enable_sounds() -> void:
 func _on_button_focused(idx: int) -> void:
 	_focused_idx = idx
 	_desc_label.text = MODE_DESCS[idx]
-	for i in _blades.size():
-		_blades[i].set_focused(i == idx)
+	for i in _items.size():
+		_items[i].set_focused(i == idx)
 	if _sounds_on:
 		AudioManager.play_sfx(&"ui_move")
 
@@ -349,9 +359,8 @@ func _confirm_mode(mode: int) -> void:
 		return
 	_locked = true
 	AudioManager.play_sfx(&"ui_confirm")
-	_blades[_focused_idx].trigger_confirm_flash()
-	# Crisp 0.16s confirm beat before Main's diagonal slash transition cuts to Character Select!
-	await get_tree().create_timer(0.16).timeout
+	_items[_focused_idx].trigger_confirm_flash()
+	await get_tree().create_timer(0.15).timeout
 	GameState.start_mode(mode)
 
 
@@ -388,11 +397,12 @@ func _on_quit_pressed() -> void:
 	get_tree().quit()
 
 
-class MenuBlade extends Control:
+class MenuItem extends Control:
 	var title_text := ""
 	var is_quit := false
 	var focused := false
 	var _flash := 0.0
+	var _anim_t := 0.0
 	var _lbl: Label
 	var _slide_tw: Tween
 
@@ -404,49 +414,72 @@ class MenuBlade extends Control:
 	func _ready() -> void:
 		_lbl = Label.new()
 		_lbl.offset_left = 22.0
-		_lbl.offset_right = 410.0
+		_lbl.offset_right = 388.0
 		_lbl.offset_top = 0.0
 		_lbl.offset_bottom = 42.0
 		_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_lbl.text = title_text
-		HudElements.apply_aaa_style(_lbl, HudElements.kinetic_name(), 25, 2, Vector2(2, 3))
-		_lbl.add_theme_color_override("font_color", Color(0.84, 0.85, 0.88, 0.78))
+		SfxtUi.style_label(_lbl, SfxtUi.font_display(), 26, Color(0.92, 0.91, 0.88, 0.82), 4, Vector2i(2, 3))
 		add_child(_lbl)
 
 	func set_focused(is_on: bool) -> void:
 		focused = is_on
+		if is_on:
+			_anim_t = 0.0
 		if _slide_tw != null:
 			_slide_tw.kill()
 		_slide_tw = create_tween()
-		_slide_tw.tween_property(self, "position:x", 14.0 if is_on else 0.0, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		_lbl.material = null
+		_slide_tw.tween_property(self, "position:x", 16.0 if is_on else 0.0, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		if is_on:
-			_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.78) if is_quit else Color(1.0, 0.94, 0.72))
+			_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI.lerp(Color.WHITE, 0.35) if is_quit else SfxtUi.GOLD_HI.lerp(Color.WHITE, 0.35))
+			_lbl.add_theme_font_size_override("font_size", 31)
 		else:
-			_lbl.add_theme_color_override("font_color", Color(0.82, 0.84, 0.88, 0.74))
+			_lbl.add_theme_color_override("font_color", Color(0.88, 0.87, 0.84, 0.76))
+			_lbl.add_theme_font_size_override("font_size", 25)
 		queue_redraw()
 
 	func trigger_confirm_flash() -> void:
 		_flash = 1.0
 
 	func _process(delta: float) -> void:
-		if _flash > 0.0:
-			_flash = maxf(0.0, _flash - delta * 5.0)
+		if focused or _flash > 0.0:
+			_anim_t += delta
+			if _flash > 0.0:
+				_flash = maxf(0.0, _flash - delta * 5.0)
 			queue_redraw()
 
 	func _draw() -> void:
 		if not focused:
 			return
-		var w := 360.0
+		# Pure open AAA typography focus (ZERO select box!):
+		# Animated pulsing diamond pointer + expanding tapered Gold/Crimson underline spear!
 		var h := size.y
-		var accent := Color(0.92, 0.34, 0.24, 1.0) if is_quit else Color(0.94, 0.76, 0.28, 1.0)
-		# Clean flat subtle dark-iron backing + sharp vertical accent marker + crisp bottom rule
-		draw_rect(Rect2(0.0, 2.0, w, h - 4.0), Color(0.05, 0.055, 0.075, 0.84).lerp(Color(1.0, 0.95, 0.80, 0.85), _flash * 0.6))
-		draw_rect(Rect2(0.0, 2.0, 4.0, h - 4.0), accent)
-		draw_line(Vector2(0.0, h - 2.0), Vector2(w, h - 2.0), Color(accent.r, accent.g, accent.b, 0.65), 1.5)
+		var cy := h * 0.5
+		var accent := SfxtUi.CRIMSON if is_quit else SfxtUi.GOLD
+		var hi := SfxtUi.CRIMSON_HI if is_quit else SfxtUi.GOLD_HI
+		var p := ease(clampf(_anim_t * 6.5, 0.0, 1.0), 0.25)
+		var pulse := 0.5 + 0.5 * sin(_anim_t * 5.0)
+
+		# Leading animated diamond glyph
+		var dx := 6.0 + sin(_anim_t * 4.5) * 1.8
+		var dr := 5.5 + _flash * 2.5
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(dx, cy - dr), Vector2(dx + dr, cy),
+			Vector2(dx, cy + dr), Vector2(dx - dr, cy),
+		]), hi.lerp(Color.WHITE, 0.30 * pulse + _flash * 0.65))
+
+		# Tapered metallic underline spear gliding smoothly beneath the focused text
+		var text_w := clampf(_lbl.get_theme_font("font").get_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 31).x + 34.0, 140.0, 340.0)
+		var reach := text_w * p
+		var uy := h - 3.0
+		var spear := PackedVector2Array([
+			Vector2(20.0, uy - 1.8), Vector2(20.0 + reach, uy),
+			Vector2(20.0, uy + 1.8),
+		])
+		draw_polygon(spear, PackedColorArray([hi.lerp(Color.WHITE, _flash * 0.6), Color(accent.r, accent.g, accent.b, 0.0), accent]))
 
 
-class EditorialScrim extends Control:
+class OpenScrim extends Control:
 	var mood: StringName = &"olympus"
 	var tint := Color(1.0, 0.84, 0.42)
 	var _cur_tint := Color(1.0, 0.84, 0.42)
@@ -457,11 +490,11 @@ class EditorialScrim extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_rng.seed = 20261130
-		for i in 44:
+		for i in 36:
 			_motes.append({
 				"pos": Vector2(_rng.randf_range(0.0, 1280.0), _rng.randf_range(0.0, 720.0)),
-				"spd": _rng.randf_range(16.0, 48.0),
-				"sz": _rng.randf_range(1.8, 3.2),
+				"spd": _rng.randf_range(16.0, 44.0),
+				"sz": _rng.randf_range(1.8, 3.0),
 				"ph": _rng.randf_range(0.0, TAU),
 			})
 
@@ -477,17 +510,13 @@ class EditorialScrim extends Control:
 			var spd: float = float(m["spd"])
 			var ph: float = float(m["ph"])
 			if mood == &"snow":
-				p.y += spd * 0.9 * delta
-				p.x += (sin(_time * 1.8 + ph) * 18.0 - 16.0) * delta
+				p.y += spd * 0.9 * delta; p.x += (sin(_time * 1.8 + ph) * 16.0 - 14.0) * delta
 			elif mood == &"sakura":
-				p.y += spd * 0.65 * delta
-				p.x += (sin(_time * 2.2 + ph) * 28.0 + 22.0) * delta
+				p.y += spd * 0.65 * delta; p.x += (sin(_time * 2.2 + ph) * 24.0 + 20.0) * delta
 			elif mood == &"sand":
-				p.x += spd * 1.0 * delta
-				p.y += sin(_time * 1.6 + ph) * 10.0 * delta
+				p.x += spd * 0.95 * delta; p.y += sin(_time * 1.6 + ph) * 9.0 * delta
 			else:
-				p.y -= spd * 0.72 * delta
-				p.x += sin(_time * 1.5 + ph) * 12.0 * delta
+				p.y -= spd * 0.70 * delta; p.x += sin(_time * 1.5 + ph) * 10.0 * delta
 			if p.y < -8.0: p.y = 728.0; p.x = _rng.randf_range(0.0, 1280.0)
 			elif p.y > 728.0: p.y = -8.0; p.x = _rng.randf_range(0.0, 1280.0)
 			if p.x < -8.0: p.x = 1288.0
@@ -498,31 +527,29 @@ class EditorialScrim extends Control:
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		# Clean filmic left-edge editorial gradient (keeps Mount Olympus & stages bright & crisp on right 65%!)
+		# Soft feather-edge left vignette ONLY — right 65%+ is 100% clear, bright, untouched pixel-art!
 		draw_polygon(
-			PackedVector2Array([Vector2(0.0, 0.0), Vector2(720.0, 0.0), Vector2(560.0, h), Vector2(0.0, h)]),
+			PackedVector2Array([Vector2(0.0, 0.0), Vector2(620.0, 0.0), Vector2(490.0, h), Vector2(0.0, h)]),
 			PackedColorArray([
-				Color(0.02, 0.022, 0.038, 0.80), Color(0.02, 0.022, 0.038, 0.0),
-				Color(0.02, 0.022, 0.038, 0.0), Color(0.02, 0.022, 0.038, 0.86),
+				Color(0.02, 0.022, 0.034, 0.62), Color(0.02, 0.022, 0.034, 0.0),
+				Color(0.02, 0.022, 0.034, 0.0), Color(0.02, 0.022, 0.034, 0.70),
 			])
 		)
-		# Subtle bottom cinema rail shadow for footer & stage name readability
+		# Feather-soft bottom shadow for footer & stage name legibility
 		draw_polygon(
-			PackedVector2Array([Vector2(0.0, h - 92.0), Vector2(w, h - 92.0), Vector2(w, h), Vector2(0.0, h)]),
+			PackedVector2Array([Vector2(0.0, h - 104.0), Vector2(w, h - 104.0), Vector2(w, h), Vector2(0.0, h)]),
 			PackedColorArray([
 				Color(0.015, 0.015, 0.025, 0.0), Color(0.015, 0.015, 0.025, 0.0),
-				Color(0.015, 0.015, 0.025, 0.68), Color(0.015, 0.015, 0.025, 0.68),
+				Color(0.015, 0.015, 0.025, 0.66), Color(0.015, 0.015, 0.025, 0.66),
 			])
 		)
-		# Fine crisp 2-3px pixel-art atmosphere motes (embers / snow / sakura / dust)
 		for m in _motes:
 			var p: Vector2 = m["pos"]
 			var sz: float = float(m["sz"])
-			var tw := 0.45 + 0.55 * sin(_time * 3.8 + float(m["ph"]))
-			var col := Color(_cur_tint.r, _cur_tint.g, _cur_tint.b, 0.55 * tw)
+			var tw := 0.45 + 0.55 * sin(_time * 3.6 + float(m["ph"]))
 			if mood == &"sakura":
-				draw_rect(Rect2(floorf(p.x), floorf(p.y), sz * 1.6, sz * 0.85), Color(1.0, 0.76, 0.86, 0.72 * tw))
+				draw_rect(Rect2(floorf(p.x), floorf(p.y), sz * 1.6, sz * 0.85), Color(1.0, 0.76, 0.86, 0.68 * tw))
 			elif mood == &"snow":
-				draw_rect(Rect2(floorf(p.x), floorf(p.y), sz, sz), Color(0.95, 0.98, 1.0, 0.65 * tw))
+				draw_rect(Rect2(floorf(p.x), floorf(p.y), sz, sz), Color(0.95, 0.98, 1.0, 0.60 * tw))
 			else:
-				draw_rect(Rect2(floorf(p.x), floorf(p.y), sz, sz), col)
+				draw_rect(Rect2(floorf(p.x), floorf(p.y), sz, sz), Color(_cur_tint.r, _cur_tint.g, _cur_tint.b, 0.50 * tw))
