@@ -55,6 +55,7 @@ var _home_turf_labels: Array[Label] = []
 var _tag_bench_boxes: Array[HBoxContainer] = []
 var _tag_bench_slots: Array = [[], []] # 2 bench slot dicts {panel, tex, hp_fill, ko_lbl} per side
 var _training_lbl: Label
+var _net_badge_lbl: Label
 var _stage_id_cached: StringName = &"ancient_arena"
 var _portrait_textures: Array[TextureRect] = []
 var _portrait_holders: Array[Control] = []
@@ -251,6 +252,10 @@ func _ready() -> void:
 		_build_combo_label(i)
 	_build_screen_flash()
 	_build_cutin_overlay()
+	_build_net_badge()
+	var net_mgr: Node = GameState.get_net()
+	if net_mgr != null and net_mgr.has_signal(&"telemetry_updated"):
+		net_mgr.connect(&"telemetry_updated", _on_net_telemetry_updated)
 
 
 func _process(delta: float) -> void:
@@ -298,6 +303,9 @@ func _apply_aaa_battle_typography() -> void:
 func _exit_tree() -> void:
 	if GameState.match_started.is_connected(_on_match_started):
 		GameState.match_started.disconnect(_on_match_started)
+	var net_mgr: Node = GameState.get_net()
+	if net_mgr != null and net_mgr.has_signal(&"telemetry_updated") and net_mgr.is_connected(&"telemetry_updated", _on_net_telemetry_updated):
+		net_mgr.disconnect(&"telemetry_updated", _on_net_telemetry_updated)
 
 
 func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorData) -> void:
@@ -335,6 +343,14 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	HudElements.fit_label_text(name_labels[1] as Label, opponent.display_name.to_upper(), 256.0, 21, 13)
 	info_label.text = GameState.match_label()
 	_ensure_training_and_tag_hud()
+	# In 3v3 Tag Team, shift side move labels & combo plates below the 2 bench champion squares (y=86..122) so nothing overlaps!
+	var is_tag := GameState.is_tag_team()
+	for side in 2:
+		if side < _move_labels.size():
+			_move_labels[side].offset_top = 128.0 if is_tag else 98.0
+			_move_labels[side].offset_bottom = 154.0 if is_tag else 124.0
+		if side < _combo_plates.size():
+			(_combo_plates[side] as Control).position.y = 158.0 if is_tag else 128.0
 	_ensure_simo_ammo_hud()
 	for si in 2:
 		(_simo_ammo_boxes[si] as Control).visible = (fighters_data[si].id == &"simo_hayha")
@@ -349,6 +365,44 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 		if _training_lbl != null:
 			_training_lbl.visible = false
 		_show_intro(p1, opponent)
+	if _net_badge_lbl != null:
+		_net_badge_lbl.visible = GameState.is_online()
+		if _net_badge_lbl.visible:
+			var nm: Node = GameState.get_net()
+			_on_net_telemetry_updated(int(nm.get("ping_ms")) if nm != null else 0, 0, false)
+
+
+func _build_net_badge() -> void:
+	_net_badge_lbl = Label.new()
+	_net_badge_lbl.offset_left = 480.0
+	_net_badge_lbl.offset_right = 800.0
+	_net_badge_lbl.offset_top = 86.0
+	_net_badge_lbl.offset_bottom = 108.0
+	_net_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_net_badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_net_badge_lbl.visible = false
+	_net_badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	SfxtUi.style_label(_net_badge_lbl, SfxtUi.font_meta(), 12, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
+	root.add_child(_net_badge_lbl)
+
+
+func _on_net_telemetry_updated(ping_ms: int, rb_depth: int, stalled: bool) -> void:
+	if _net_badge_lbl == null:
+		return
+	if not GameState.is_online():
+		_net_badge_lbl.visible = false
+		return
+	_net_badge_lbl.visible = true
+	if stalled:
+		_net_badge_lbl.text = "WAITING FOR OPPONENT...  (%d MS)" % ping_ms
+		_net_badge_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI)
+	else:
+		var nm: Node = GameState.get_net()
+		var mode_tag: String = "LAN" if (nm != null and int(nm.get("transport")) == 1) else "ONLINE"
+		var side_tag: String = "P1" if (nm == null or int(nm.get("local_player_index")) == 1) else "P2"
+		var d_frames: int = int(nm.get("input_delay")) if nm != null else 2
+		_net_badge_lbl.text = "%s (%s)  •  %d MS  •  RB %dF  •  D%dF" % [mode_tag, side_tag, ping_ms, rb_depth, d_frames]
+		_net_badge_lbl.add_theme_color_override("font_color", SfxtUi.GOLD_HI if ping_ms < 90 else SfxtUi.CRIMSON_HI)
 
 
 func _refresh_home_turf(i: int, stage_id: StringName, warrior: WarriorData) -> void:
@@ -570,6 +624,26 @@ func on_tag_switched(side: int, incoming: WarriorData, team: Array, team_hp: Arr
 		_show_callout("TAG IN!  %s" % incoming.display_name.to_upper(), 0.65, incoming.accent_color.lerp(Color.WHITE, 0.25))
 
 
+func _short_intro_name(w: WarriorData) -> String:
+	## Presents concise iconic/last names on the pre-round clash intro when a fighter's full name is long
+	## (e.g. "Ferdinand Magellan" -> "MAGELLAN", "Julius Caesar" -> "CAESAR", "Miyamoto Musashi" -> "MUSASHI").
+	if w == null:
+		return ""
+	var raw := w.display_name.strip_edges().to_upper()
+	if raw.length() <= 11:
+		return raw
+	match w.id:
+		&"joan_of_arc":
+			return "JOAN OF ARC"
+		&"jack_the_ripper":
+			return "JACK THE RIPPER"
+		&"nai_khanom_tom":
+			return "KHANOM TOM"
+		_:
+			var parts := raw.split(" ", false)
+			return parts[parts.size() - 1] if parts.size() >= 2 else raw
+
+
 func _show_intro(p1: WarriorData, opponent: WarriorData) -> void:
 	if GameState.is_god_rush():
 		var step := GameState.ladder_step
@@ -622,8 +696,8 @@ func _show_intro(p1: WarriorData, opponent: WarriorData) -> void:
 	_intro_p1_lbl.visible = true
 	_intro_vs_lbl.visible = true
 	_intro_p2_lbl.visible = true
-	SfxtUi.fit_text(_intro_p1_lbl, p1.display_name.to_upper(), 510.0, 52, 24)
-	SfxtUi.fit_text(_intro_p2_lbl, opponent.display_name.to_upper(), 510.0, 52, 24)
+	SfxtUi.fit_text(_intro_p1_lbl, _short_intro_name(p1), 510.0, 56, 26)
+	SfxtUi.fit_text(_intro_p2_lbl, _short_intro_name(opponent), 510.0, 56, 26)
 	SfxtUi.fit_text(intro_title, intro_title.text, 1080.0, 15, 12)
 	SfxtUi.fit_text(intro_origin, intro_origin.text, 1080.0, 14, 11)
 
@@ -1254,86 +1328,104 @@ func _announce(text: String, sub_text: String, duration: float, sound: StringNam
 	if _impact_fx != null:
 		_impact_fx.trigger(kind)
 
-	# Mathematically locked centering + razor-sharp Chakra Petch Bold Italic forged metallic callouts!
-	var is_big := (kind == &"fight" or kind == &"ko")
-	var base_sz := 144 if kind == &"ko" else (138 if kind == &"fight" else (114 if kind == &"set" else (106 if kind == &"ready" else 92)))
+	# Street Fighter-level heavyweight K.O. & READY / SET! / FIGHT! impact lettering!
+	var is_ko := (kind == &"ko")
+	var is_big := (is_ko or kind == &"fight")
+	var base_sz := 184 if is_ko else (164 if kind == &"fight" else (128 if kind == &"set" else (116 if kind == &"ready" else 98)))
 	var echo_col := SfxtUi.GOLD_HI
 
 	announcer.anchor_left = 0.0; announcer.anchor_right = 1.0
 	announcer.anchor_top = 0.0; announcer.anchor_bottom = 0.0
 	announcer.offset_left = 0.0; announcer.offset_right = 0.0
-	announcer.offset_top = 236.0; announcer.offset_bottom = 444.0
+	announcer.offset_top = 216.0; announcer.offset_bottom = 456.0
 	announcer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	announcer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	SfxtUi.style_label(announcer, SfxtUi.font_callout(), base_sz, Color.WHITE, 9 if is_big else 7, Vector2i(5, 7))
-	SfxtUi.fit_text(announcer, text, 1080.0, base_sz, 54)
+	var out_px := 16 if is_ko else (14 if kind == &"fight" else 10)
+	var sh_off := Vector2i(8, 10) if is_big else Vector2i(5, 7)
+	SfxtUi.style_label(announcer, SfxtUi.font_callout(), base_sz, Color.WHITE, out_px, sh_off)
+	SfxtUi.fit_text(announcer, text, 1100.0, base_sz, 58)
 	var fitted_sz: int = announcer.get_theme_font_size("font_size")
-	var y_off := maxf(0.0, (208.0 - float(fitted_sz)) * 0.5)
-	if kind == &"ko":
-		echo_col = Color(1.0, 0.42, 0.30)
-		HudElements.apply_metallic_sheen(announcer, Color(1.0, 0.94, 0.88), SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON_DARK, 2.2, 0.72, 0.04, float(fitted_sz), y_off)
-		flash_screen(Color(1.0, 0.34, 0.22), 0.34)
+	var y_off := maxf(0.0, (240.0 - float(fitted_sz)) * 0.5)
+	if is_ko:
+		echo_col = SfxtUi.GOLD_HI
+		# Iconic Street Fighter K.O. molten-gold-to-crimson chrome metallic gradient!
+		HudElements.apply_metallic_sheen(announcer, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.CRIMSON, 3.0, 0.88, 0.07, float(fitted_sz), y_off)
+		flash_screen(Color(1.0, 0.92, 0.72), 0.52)
 	elif kind == &"fight":
 		echo_col = SfxtUi.GOLD_HI
-		HudElements.apply_metallic_sheen(announcer, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, Color(0.76, 0.32, 0.05), 2.6, 0.78, 0.05, float(fitted_sz), y_off)
-		flash_screen(Color(1.0, 0.92, 0.68), 0.26)
+		HudElements.apply_metallic_sheen(announcer, Color.WHITE, SfxtUi.GOLD_HI, Color(0.84, 0.24, 0.06), 2.8, 0.85, 0.06, float(fitted_sz), y_off)
+		flash_screen(Color(1.0, 0.94, 0.74), 0.36)
 	elif kind == &"set":
 		echo_col = SfxtUi.GOLD
-		HudElements.apply_metallic_sheen(announcer, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.0, 0.62, 0.0, float(fitted_sz), y_off)
+		HudElements.apply_metallic_sheen(announcer, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.2, 0.68, 0.02, float(fitted_sz), y_off)
 	elif kind == &"time":
 		echo_col = SfxtUi.CRIMSON_HI
-		HudElements.apply_metallic_sheen(announcer, Color(1.0, 0.96, 0.88), SfxtUi.GOLD, SfxtUi.CRIMSON_DARK, 1.8, 0.58, 0.0, float(fitted_sz), y_off)
+		HudElements.apply_metallic_sheen(announcer, Color.WHITE, SfxtUi.GOLD, SfxtUi.CRIMSON_DARK, 1.9, 0.62, 0.0, float(fitted_sz), y_off)
 	else:
 		echo_col = SfxtUi.CHROME_HI
-		HudElements.apply_metallic_sheen(announcer, Color.WHITE, SfxtUi.CHROME_HI, SfxtUi.CHROME_MID, 1.6, 0.52, 0.0, float(fitted_sz), y_off)
+		HudElements.apply_metallic_sheen(announcer, Color.WHITE, SfxtUi.CHROME_HI, SfxtUi.CHROME_MID, 1.8, 0.58, 0.0, float(fitted_sz), y_off)
 
 	var vw := maxf(root.size.x, 1280.0)
-	announcer.size = Vector2(vw, 208.0)
-	announcer.pivot_offset = Vector2(vw * 0.5, 104.0)
+	announcer.size = Vector2(vw, 240.0)
+	announcer.pivot_offset = Vector2(vw * 0.5, 120.0)
 
 	announcer.visible = true
 	announcer.modulate.a = 1.0
-	announcer.scale = Vector2(1.26, 1.26) if is_big else Vector2(1.16, 1.16)
+	announcer.scale = Vector2(2.35, 2.35) if is_ko else (Vector2(2.10, 2.10) if kind == &"fight" else Vector2(1.48, 1.48))
 
 	_announcer_top_tag.visible = (top_badge != "")
 	if _announcer_top_tag.visible:
 		_announcer_top_tag.anchor_left = 0.0; _announcer_top_tag.anchor_right = 1.0
 		_announcer_top_tag.offset_left = 0.0; _announcer_top_tag.offset_right = 0.0
-		_announcer_top_tag.offset_top = 204.0; _announcer_top_tag.offset_bottom = 242.0
-		_announcer_top_tag.size = Vector2(vw, 38.0)
-		_announcer_top_tag.pivot_offset = Vector2(vw * 0.5, 19.0)
+		_announcer_top_tag.offset_top = 186.0; _announcer_top_tag.offset_bottom = 226.0
+		_announcer_top_tag.size = Vector2(vw, 40.0)
+		_announcer_top_tag.pivot_offset = Vector2(vw * 0.5, 20.0)
 		_announcer_top_tag.text = top_badge
 		_announcer_top_tag.modulate.a = 1.0
-		_announcer_top_tag.scale = Vector2(1.18, 1.18)
+		_announcer_top_tag.scale = Vector2(1.28, 1.28)
 
 	_announcer_echo.anchor_left = 0.0; _announcer_echo.anchor_right = 1.0
 	_announcer_echo.offset_left = 0.0; _announcer_echo.offset_right = 0.0
-	_announcer_echo.offset_top = 236.0; _announcer_echo.offset_bottom = 444.0
-	_announcer_echo.size = Vector2(vw, 208.0)
-	_announcer_echo.pivot_offset = Vector2(vw * 0.5, 104.0)
+	_announcer_echo.offset_top = 216.0; _announcer_echo.offset_bottom = 456.0
+	_announcer_echo.size = Vector2(vw, 240.0)
+	_announcer_echo.pivot_offset = Vector2(vw * 0.5, 120.0)
 	SfxtUi.style_label(_announcer_echo, SfxtUi.font_callout(), fitted_sz, echo_col, 0, Vector2i.ZERO)
 	_announcer_echo.text = text
 	_announcer_echo.visible = true
-	_announcer_echo.modulate.a = 0.44 if is_big else 0.28
-	_announcer_echo.scale = Vector2(1.02, 1.02)
+	_announcer_echo.modulate.a = 0.62 if is_big else 0.34
+	_announcer_echo.scale = Vector2(1.04, 1.04)
 
 	var has_sub := (sub_text != "")
 	sub_announcer.anchor_left = 0.0; sub_announcer.anchor_right = 1.0
 	sub_announcer.offset_left = 0.0; sub_announcer.offset_right = 0.0
-	sub_announcer.offset_top = 434.0; sub_announcer.offset_bottom = 472.0
+	sub_announcer.offset_top = 448.0; sub_announcer.offset_bottom = 486.0
 	sub_announcer.size = Vector2(vw, 38.0)
 	sub_announcer.pivot_offset = Vector2(vw * 0.5, 19.0)
 	sub_announcer.text = sub_text
-	SfxtUi.style_label(sub_announcer, SfxtUi.font_header(), 17, SfxtUi.BONE, 4, Vector2i(2, 2))
+	SfxtUi.style_label(sub_announcer, SfxtUi.font_header(), 18, SfxtUi.BONE, 4, Vector2i(2, 2))
 	sub_announcer.visible = has_sub
 	sub_announcer.modulate.a = 1.0
 
 	_announce_tween = create_tween()
-	_announce_tween.tween_property(announcer, "scale", Vector2.ONE, 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	if _announcer_top_tag.visible:
-		_announce_tween.parallel().tween_property(_announcer_top_tag, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	_announce_tween.parallel().tween_property(_announcer_echo, "scale", Vector2(1.32, 1.18), 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	_announce_tween.parallel().tween_property(_announcer_echo, "modulate:a", 0.0, 0.20)
+	if is_big:
+		# Heavy Street Fighter steel-stamp slam + crisp 4-tick impact shudder!
+		_announce_tween.tween_property(announcer, "scale", Vector2(0.93, 0.93), 0.09).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		if _announcer_top_tag.visible:
+			_announce_tween.parallel().tween_property(_announcer_top_tag, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_announce_tween.parallel().tween_property(_announcer_echo, "scale", Vector2(1.52, 1.30), 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_announce_tween.parallel().tween_property(_announcer_echo, "modulate:a", 0.0, 0.24)
+		_announce_tween.tween_property(announcer, "scale", Vector2(1.04, 1.04), 0.04)
+		_announce_tween.parallel().tween_property(announcer, "offset_top", 210.0, 0.025)
+		_announce_tween.tween_property(announcer, "offset_top", 222.0, 0.025)
+		_announce_tween.tween_property(announcer, "offset_top", 214.0, 0.025)
+		_announce_tween.tween_property(announcer, "offset_top", 216.0, 0.025)
+		_announce_tween.parallel().tween_property(announcer, "scale", Vector2.ONE, 0.06)
+	else:
+		_announce_tween.tween_property(announcer, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		if _announcer_top_tag.visible:
+			_announce_tween.parallel().tween_property(_announcer_top_tag, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_announce_tween.parallel().tween_property(_announcer_echo, "scale", Vector2(1.30, 1.18), 0.20).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_announce_tween.parallel().tween_property(_announcer_echo, "modulate:a", 0.0, 0.18)
 
 	AudioManager.play_round_end_sound(sound)
 	await _wait(maxf(0.15, duration - 0.13))
@@ -1823,12 +1915,13 @@ func _build_cutin_overlay() -> void:
 	_cutin_clash_label = Label.new()
 	_cutin_clash_label.z_index = 6
 	_cutin_clash_label.text = "ULTIMATE CLASH!"
-	_cutin_clash_label.position = Vector2(260, 96)
-	_cutin_clash_label.size = Vector2(760, 68)
-	_cutin_clash_label.pivot_offset = Vector2(380, 34)
+	_cutin_clash_label.position = Vector2(180, 88)
+	_cutin_clash_label.size = Vector2(920, 86)
+	_cutin_clash_label.pivot_offset = Vector2(460, 43)
 	_cutin_clash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	HudElements.apply_aaa_style(_cutin_clash_label, HudElements.kinetic_display(), 54, 13, Vector2(4, 5))
-	HudElements.apply_metallic_sheen(_cutin_clash_label, Color(1.0, 0.99, 0.80), Color(1.0, 0.50, 0.16), Color(0.76, 0.12, 0.08), 2.8, 0.80, 0.08, 58.0)
+	_cutin_clash_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	SfxtUi.style_label(_cutin_clash_label, SfxtUi.font_callout(), 66, Color.WHITE, 14, Vector2i(5, 7))
+	HudElements.apply_metallic_sheen(_cutin_clash_label, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.CRIMSON, 3.0, 0.86, 0.08, 66.0, 4.0)
 	_cutin_clash_label.visible = false
 	_cutin_root.add_child(_cutin_clash_label)
 
@@ -1924,98 +2017,94 @@ class ImpactCalloutFX extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		# Brand-new kinetic non-banner callout centerpiece (exact mathematical center cx=640, cy=340!)
+		# Clean AAA Tekken 8 / SF6 Broadcast Motion Graphics (ZERO spiky cartoon starbursts or wobbly blobs!)
 		var w := size.x
 		var cx := w * 0.5
-		var cy := 340.0
+		var cy := 336.0
 		var p := ease(clampf(_t * 6.5, 0.0, 1.0), 0.22)
 		var is_ko := (kind == &"ko")
 		var is_fight := (kind == &"fight")
 		var is_ready := (kind == &"ready" or kind == &"set")
 		var is_big := is_ko or is_fight
-		var accent := SfxtUi.CRIMSON if is_ko else (SfxtUi.GOLD_HI if (is_fight or kind == &"set") else SfxtUi.GOLD)
-		var hi_col := SfxtUi.CRIMSON_HI if is_ko else SfxtUi.CHROME_HI
+		var accent := SfxtUi.CRIMSON if is_ko else (SfxtUi.GOLD_HI if (is_fight or kind == &"set") else SfxtUi.CHROME_HI)
+		var hi_col := SfxtUi.CRIMSON_HI if is_ko else SfxtUi.GOLD_HI
 
-		# 1. Soft localized radial dark vignette strictly behind text (NO edge-to-edge black box banner!)
-		for si in 6:
-			var frac := 1.0 - float(si) / 6.0
-			draw_set_transform(Vector2(cx, cy), 0.0, Vector2(1.0, 0.32))
-			draw_circle(Vector2.ZERO, (460.0 if is_big else 360.0) * frac * p, Color(0.012, 0.012, 0.018, 0.16 if is_big else 0.12))
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		# 1. Soft feather-edged dark cinema contrast band strictly behind the lettering (guarantees readability over any stage)
+		var band_h := 112.0 if is_big else 76.0
+		var b_a := (0.64 if is_big else 0.48) * p
+		var c_mid := Color(0.012, 0.012, 0.018, b_a)
+		var c_out := Color(0.012, 0.012, 0.018, 0.0)
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, cy - band_h), Vector2(w, cy - band_h), Vector2(w, cy), Vector2(0.0, cy)]),
+			PackedColorArray([c_out, c_out, c_mid, c_mid])
+		)
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, cy), Vector2(w, cy), Vector2(w, cy + band_h), Vector2(0.0, cy + band_h)]),
+			PackedColorArray([c_mid, c_mid, c_out, c_out])
+		)
 
-		# 2. Animated geometric forged diamond shockwave crest behind text
+		# 2. Animated precision architectural framing hairlines (top & bottom) drawing smoothly outward from center
+		var rule_off := 88.0 if is_big else 60.0
+		var rule_reach := (420.0 if is_big else 290.0) * p
+		var r_a := 0.72 if is_big else 0.52
+		for sy in [cy - rule_off, cy + rule_off]:
+			draw_polygon(
+				PackedVector2Array([Vector2(cx, sy - 1.0), Vector2(cx - rule_reach, sy), Vector2(cx, sy + 1.0)]),
+				PackedColorArray([Color(accent.r, accent.g, accent.b, r_a), Color(accent.r, accent.g, accent.b, 0.0), Color(accent.r, accent.g, accent.b, r_a)])
+			)
+			draw_polygon(
+				PackedVector2Array([Vector2(cx, sy - 1.0), Vector2(cx + rule_reach, sy), Vector2(cx, sy + 1.0)]),
+				PackedColorArray([Color(accent.r, accent.g, accent.b, r_a), Color(accent.r, accent.g, accent.b, 0.0), Color(accent.r, accent.g, accent.b, r_a)])
+			)
+			# Crisp traveling brushed-silver catchlight glinting symmetrically along both framing rails
+			var gl := fposmod(_t * 1.6, 1.0)
+			var gx := rule_reach * gl
+			var ga := sin(gl * PI) * 0.75
+			if gx > 6.0 and ga > 0.02:
+				draw_line(Vector2(cx - gx - 18.0, sy), Vector2(cx - gx + 18.0, sy), Color(1.0, 0.99, 0.94, ga), 2.2, true)
+				draw_line(Vector2(cx + gx - 18.0, sy), Vector2(cx + gx + 18.0, sy), Color(1.0, 0.99, 0.94, ga), 2.2, true)
+
+		# 3. Impact-specific clean broadcast motion beat (NO cartoon starbursts!)
 		if is_big:
-			# Explosive expanding shockwave diamond rings (fading cleanly outward!)
-			var ring_p := clampf(_t * 2.8, 0.0, 1.0)
-			var ring_a := (1.0 - ring_p) * 0.85
+			# Edge-to-edge razor cinema light-shear flare collapsing cleanly from 32px -> 0px on impact
+			var sh_t := clampf(_t * 4.2, 0.0, 1.0)
+			var sh_a := (1.0 - sh_t)
+			if sh_a > 0.02:
+				var half_h := 28.0 * sh_a * sh_a
+				draw_polygon(
+					PackedVector2Array([Vector2(0.0, cy - half_h), Vector2(w, cy - half_h), Vector2(w, cy + half_h), Vector2(0.0, cy + half_h)]),
+					PackedColorArray([
+						Color(accent.r, accent.g, accent.b, 0.0), Color(accent.r, accent.g, accent.b, 0.0),
+						Color(accent.r, accent.g, accent.b, 0.0), Color(accent.r, accent.g, accent.b, 0.0),
+					])
+				)
+				draw_line(Vector2(0.0, cy), Vector2(w, cy), Color(accent.r, accent.g, accent.b, sh_a * 0.55), half_h * 2.0 + 4.0, true)
+				draw_line(Vector2(cx - 560.0 * (0.4 + 0.6 * sh_t), cy), Vector2(cx + 560.0 * (0.4 + 0.6 * sh_t), cy), Color(1.0, 0.99, 0.94, sh_a * 0.92), maxf(1.5, half_h * 0.65), true)
+
+			# Clean precision circular shockwave ring expanding smoothly outward and fading cleanly
+			var ring_t := clampf(_t * 2.4, 0.0, 1.0)
+			var ring_a := (1.0 - ring_t) * 0.78
 			if ring_a > 0.02:
-				var r_out := 70.0 + ring_p * 260.0
-				var dp := PackedVector2Array([
-					Vector2(cx, cy - r_out * 0.55), Vector2(cx + r_out, cy),
-					Vector2(cx, cy + r_out * 0.55), Vector2(cx - r_out, cy),
-				])
-				SfxtUi.draw_poly_outline(self, dp, Color(hi_col.r, hi_col.g, hi_col.b, ring_a), 3.0 * (1.0 - ring_p * 0.6))
+				var rad := 54.0 + ease(ring_t, 0.30) * 290.0
+				draw_arc(Vector2(cx, cy), rad, 0.0, TAU, 64, Color(hi_col.r, hi_col.g, hi_col.b, ring_a), 2.8 * (1.0 - ring_t * 0.6), true)
+				draw_arc(Vector2(cx, cy), rad * 0.82, 0.0, TAU, 48, Color(1.0, 0.99, 0.95, ring_a * 0.55), 1.4, true)
 
-			# Twin razor diagonal slash-blades crossing sharply behind FIGHT! / K.O.
-			var sl_p := ease(clampf(_t * 5.2, 0.0, 1.0), 0.18)
-			var sl_fade := clampf(1.3 - _t * 1.4, 0.25, 1.0)
-			var sl_w := 360.0 * sl_p
-			var sl_h := 112.0 * sl_p
-			var s1 := PackedVector2Array([
-				Vector2(cx - sl_w, cy + sl_h), Vector2(cx, cy - 10.0),
-				Vector2(cx + sl_w, cy - sl_h), Vector2(cx, cy + 10.0),
-			])
-			draw_polygon(s1, PackedColorArray([
-				Color(accent.r, accent.g, accent.b, 0.0),
-				Color(accent.r, accent.g, accent.b, 0.55 * sl_fade),
-				Color(accent.r, accent.g, accent.b, 0.0),
-				Color(hi_col.r, hi_col.g, hi_col.b, 0.65 * sl_fade),
-			]))
-			var s2 := PackedVector2Array([
-				Vector2(cx - sl_w * 0.82, cy - sl_h * 0.72), Vector2(cx, cy - 6.0),
-				Vector2(cx + sl_w * 0.82, cy + sl_h * 0.72), Vector2(cx, cy + 6.0),
-			])
-			draw_polygon(s2, PackedColorArray([
-				Color(hi_col.r, hi_col.g, hi_col.b, 0.0),
-				Color(hi_col.r, hi_col.g, hi_col.b, 0.35 * sl_fade),
-				Color(hi_col.r, hi_col.g, hi_col.b, 0.0),
-				Color(accent.r, accent.g, accent.b, 0.35 * sl_fade),
-			]))
-
-			# Radiating razor ember spark streaks (8 symmetric pairs)
-			var sp_t := clampf(_t * 3.4, 0.0, 1.0)
-			var sp_a := (1.0 - sp_t) * 0.90
+			# Fast horizontal micro-sparks zipping crisply past center (6 clean motion streaks)
+			var sp_t := clampf(_t * 3.0, 0.0, 1.0)
+			var sp_a := (1.0 - sp_t) * 0.85
 			if sp_a > 0.02:
-				for k in 8:
-					var ang := float(k) * TAU / 8.0 + 0.18
-					var dir := Vector2(cos(ang), sin(ang) * 0.52)
-					var p0 := Vector2(cx, cy) + dir * (64.0 + sp_t * 140.0)
-					var p1 := Vector2(cx, cy) + dir * (138.0 + sp_t * 250.0)
-					draw_line(p0, p1, Color(hi_col.r, hi_col.g, hi_col.b, sp_a), 2.2, true)
+				var y_offs := [-54.0, -28.0, -10.0, 14.0, 34.0, 58.0]
+				for idx in y_offs.size():
+					var dir_x := -1.0 if (idx % 2 == 0) else 1.0
+					var dist := 90.0 + sp_t * (240.0 + float(idx) * 32.0)
+					var ln := (42.0 + float(idx % 3) * 18.0) * (1.0 - sp_t * 0.5)
+					var py := cy + float(y_offs[idx])
+					draw_line(Vector2(cx + dir_x * dist, py), Vector2(cx + dir_x * (dist + ln), py), Color(1.0, 0.98, 0.90, sp_a), 1.8, true)
 		elif is_ready:
-			# Tightening focus diamond reticle snapping cleanly into center on READY / SET!
-			var snap := 1.0 - ease(clampf(_t * 5.0, 0.0, 1.0), 0.25)
-			var r_in := 78.0 + snap * 90.0
-			var dp := PackedVector2Array([
-				Vector2(cx, cy - r_in * 0.58), Vector2(cx + r_in * 1.35, cy),
-				Vector2(cx, cy + r_in * 0.58), Vector2(cx - r_in * 1.35, cy),
-			])
-			SfxtUi.draw_poly_outline(self, dp, Color(accent.r, accent.g, accent.b, 0.65), 2.0)
-		else:
-			# Clean sculpted forged diamond emblem for ROUND X / FINAL ROUND / TIME OVER
-			var dr := 68.0 * p
-			var dp := PackedVector2Array([
-				Vector2(cx, cy - dr), Vector2(cx + dr * 1.4, cy),
-				Vector2(cx, cy + dr), Vector2(cx - dr * 1.4, cy),
-			])
-			SfxtUi.draw_poly_outline(self, dp, Color(accent.r, accent.g, accent.b, 0.55), 1.8)
-
-		# 3. Clean short tapered spear needles flanking center horizontally (never a bulky banner!)
-		var sp_reach := (420.0 if is_big else 290.0) * p
-		var sp_th := 3.2 if is_big else 2.0
-		var l_sp := PackedVector2Array([Vector2(cx, cy - sp_th), Vector2(cx - sp_reach, cy), Vector2(cx, cy + sp_th)])
-		var r_sp := PackedVector2Array([Vector2(cx, cy - sp_th), Vector2(cx + sp_reach, cy), Vector2(cx, cy + sp_th)])
-		var c_in := Color(hi_col.r, hi_col.g, hi_col.b, 0.72 if is_big else 0.45)
-		var c_out := Color(accent.r, accent.g, accent.b, 0.0)
-		draw_polygon(l_sp, PackedColorArray([c_in, c_out, c_in]))
-		draw_polygon(r_sp, PackedColorArray([c_in, c_out, c_in]))
+			# Crisp tightening vertical bracket ticks snapping cleanly inward on READY / SET!
+			var snap := 1.0 - ease(clampf(_t * 5.2, 0.0, 1.0), 0.24)
+			var bx := 230.0 + snap * 120.0
+			var bh := 22.0
+			var bc := Color(accent.r, accent.g, accent.b, 0.78)
+			draw_line(Vector2(cx - bx, cy - bh), Vector2(cx - bx, cy + bh), bc, 2.2, true)
+			draw_line(Vector2(cx + bx, cy - bh), Vector2(cx + bx, cy + bh), bc, 2.2, true)

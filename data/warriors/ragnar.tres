@@ -14,6 +14,7 @@ special_name = "Berserker Cleave"
 damage_rating = 4
 reach_rating = 2
 speed_rating = 3
+max_health = 230
 weapon = &"axe"
 headgear = &"viking_helm"
 skin_color = Color(0.93, 0.78, 0.68, 1)

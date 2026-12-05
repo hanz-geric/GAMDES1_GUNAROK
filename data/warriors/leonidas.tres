@@ -14,6 +14,7 @@ special_name = "Phalanx Charge"
 damage_rating = 3
 reach_rating = 4
 speed_rating = 2
+max_health = 235
 weapon = &"spear"
 headgear = &"spartan_helmet"
 skin_color = Color(0.86, 0.66, 0.5, 1)

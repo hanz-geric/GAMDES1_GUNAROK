@@ -13,6 +13,7 @@ const HEAVY := 1 << 5
 const SEIZE := 1 << 6
 const BLOCK := 1 << 7
 const ULTIMATE := 1 << 8
+const TAG := 1 << 9
 
 var fighter: Fighter
 

@@ -62,12 +62,12 @@ var _arcade_preview_idx := 0
 var _controls_open := false
 
 var _backdrop: SelectBackdrop
-var _title_label: Label
-var _mode_label: Label
+var _return_btn: Button
 var _vs_label: Label
 var _hint_label: Label
 var _controls_btn: Button
 var _roster_grid: GridContainer
+var _sprite_cx_cache: Dictionary = {}
 
 # Hero showcase nodes [P1, P2]
 var _hero_watermarks: Array[Label] = []
@@ -106,6 +106,10 @@ var _stage_textures: Dictionary = {}
 func _ready() -> void:
 	warrior_selected.connect(GameState.on_warrior_selected)
 	GameState.dual_keyboard_changed.connect(_on_dual_keyboard_changed)
+	if GameState.is_online():
+		var nm: Node = GameState.get_net()
+		nm.connect(&"char_select_event", _on_remote_cs_event)
+		nm.connect(&"match_launch_received", _on_remote_match_launch)
 	_stage_index = maxi(0, GameState.STAGE_ORDER.find(GameState.versus_stage))
 
 	_backdrop = SelectBackdrop.new()
@@ -124,46 +128,104 @@ func _exit_tree() -> void:
 	AudioManager.stop_pick_voice()
 	if GameState.dual_keyboard_changed.is_connected(_on_dual_keyboard_changed):
 		GameState.dual_keyboard_changed.disconnect(_on_dual_keyboard_changed)
+	var nm: Node = GameState.get_net()
+	if nm != null:
+		if nm.is_connected(&"char_select_event", _on_remote_cs_event):
+			nm.disconnect(&"char_select_event", _on_remote_cs_event)
+		if nm.is_connected(&"match_launch_received", _on_remote_match_launch):
+			nm.disconnect(&"match_launch_received", _on_remote_match_launch)
+
+
+func _online_local_slot() -> int:
+	return 0 if bool(GameState.get_net().get("is_host")) else 1
+
+
+func _on_remote_cs_event(evt: Dictionary) -> void:
+	if not GameState.is_online():
+		return
+	var kind := String(evt.get("a", ""))
+	var slot := clampi(int(evt.get("s", 1 - _online_local_slot())), 0, 1)
+	match kind:
+		"move":
+			var idx := int(evt.get("idx", 0))
+			if idx >= 0 and idx < _cards.size():
+				_cursor[slot] = idx
+				AudioManager.play_sfx(&"ui_move")
+				_refresh(true, slot)
+		"lock":
+			var idx := int(evt.get("idx", _cursor[slot]))
+			if idx >= 0 and idx < _cards.size():
+				_cursor[slot] = idx
+				_apply_lock(slot, false)
+		"unlock":
+			_locked[slot] = false
+			if GameState.is_tag_team() and not (_tag_draft[slot] as Array).is_empty():
+				(_tag_draft[slot] as Array).pop_back()
+			AudioManager.play_sfx(&"ui_back")
+			_refresh(false)
+		"stage_move":
+			var s_idx := int(evt.get("idx", 0))
+			if s_idx >= 0 and s_idx < GameState.STAGE_ORDER.size():
+				_stage_index = s_idx
+				AudioManager.play_sfx(&"ui_move")
+				_update_stage_preview(false)
+		"stage_back":
+			_picking_stage = false
+			_locked = [false, false]
+			if GameState.is_tag_team():
+				for side in 2:
+					if not (_tag_draft[side] as Array).is_empty():
+						(_tag_draft[side] as Array).pop_back()
+			AudioManager.play_sfx(&"ui_back")
+			_refresh(false)
+
+
+func _on_remote_match_launch(payload: Dictionary) -> void:
+	if _starting and _picking_stage:
+		return
+	_starting = true
+	AudioManager.play_sfx(&"ui_confirm")
+	var sid := StringName(String(payload.get("stage", "ancient_arena")))
+	var p1_id := StringName(String(payload.get("p1", "leonidas")))
+	var p2_id := StringName(String(payload.get("p2", "ragnar")))
+	var t1: Array = payload.get("t1", [])
+	var t2: Array = payload.get("t2", [])
+	GameState.launch_online_match(sid, p1_id, p2_id, t1, t2)
 
 
 func _on_dual_keyboard_changed(_active: bool) -> void:
 	_refresh(false)
 
 
+func _make_return_button() -> Button:
+	var btn := Button.new()
+	btn.offset_left = 44.0; btn.offset_right = 176.0
+	btn.offset_top = 20.0; btn.offset_bottom = 58.0
+	btn.text = "‹  RETURN"
+	btn.focus_mode = Control.FOCUS_NONE
+	var sb_n := StyleBoxFlat.new()
+	sb_n.bg_color = Color(0.055, 0.058, 0.072, 0.92)
+	sb_n.set_border_width_all(1)
+	sb_n.border_color = Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.36)
+	var sb_h := StyleBoxFlat.new()
+	sb_h.bg_color = Color(0.12, 0.11, 0.095, 0.96)
+	sb_h.set_border_width_all(1)
+	sb_h.border_color = SfxtUi.GOLD_HI
+	btn.add_theme_stylebox_override("normal", sb_n)
+	btn.add_theme_stylebox_override("hover", sb_h)
+	btn.add_theme_stylebox_override("pressed", sb_h)
+	btn.add_theme_font_override("font", SfxtUi.font_header())
+	btn.add_theme_font_size_override("font_size", 14)
+	btn.add_theme_color_override("font_color", SfxtUi.BONE)
+	btn.add_theme_color_override("font_hover_color", SfxtUi.GOLD_HI)
+	return btn
+
+
 func _build_header_and_vs() -> void:
-	# Clean safe-zone top-left editorial header (Tekken 8 craft — zero boxes!)
-	var accent_bar := ColorRect.new()
-	accent_bar.offset_left = 44.0; accent_bar.offset_right = 49.0
-	accent_bar.offset_top = 20.0; accent_bar.offset_bottom = 64.0
-	accent_bar.color = SfxtUi.GOLD
-	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(accent_bar)
-
-	_title_label = Label.new()
-	_title_label.offset_left = 60.0; _title_label.offset_right = 600.0
-	_title_label.offset_top = 14.0; _title_label.offset_bottom = 48.0
-	_title_label.text = "CHARACTER SELECT"
-	SfxtUi.style_label(_title_label, SfxtUi.font_display(), 28, SfxtUi.BONE, 4, Vector2i(2, 2))
-	add_child(_title_label)
-
-	_mode_label = Label.new()
-	_mode_label.offset_left = 60.0; _mode_label.offset_right = 920.0
-	_mode_label.offset_top = 46.0; _mode_label.offset_bottom = 68.0
-	match GameState.mode:
-		GameState.ARCADE:
-			_mode_label.text = "ARCADE GAUNTLET  •  8 MATCHES  •  FIRST TO 3 ROUNDS"
-		GameState.GOD_RUSH:
-			_mode_label.text = "GOD RUSH  •  5 MYTHIC GODS BACK-TO-BACK"
-		GameState.SURVIVAL:
-			_mode_label.text = "ENDLESS SURVIVAL  •  BEST STREAK: %d" % GameState.survival_best_streak
-		GameState.TRAINING:
-			_mode_label.text = "TRAINING LAB  •  PICK YOUR FIGHTER & DUMMY"
-		GameState.TAG_TEAM:
-			_mode_label.text = "3V3 TAG BATTLE  •  DRAFT 3 WARRIORS EACH  (Q / \\ TO SWITCH)"
-		_:
-			_mode_label.text = "2-PLAYER VERSUS  •  FIRST TO 3 ROUNDS"
-	SfxtUi.style_label(_mode_label, SfxtUi.font_header(), 13, Color(0.88, 0.82, 0.68), 3, Vector2i(1, 1))
-	add_child(_mode_label)
+	# Clean top-left RETURN button ONLY (zero cluttered gamemode header text!)
+	_return_btn = _make_return_button()
+	_return_btn.pressed.connect(_return_to_main_menu)
+	add_child(_return_btn)
 
 	# Towering forged chrome-to-gold VS (Barlow Condensed Black Italic + crisp metallic bevel!)
 	_vs_label = Label.new()
@@ -179,14 +241,6 @@ func _build_header_and_vs() -> void:
 
 
 func _build_hero_showcases() -> void:
-	# Cleanly clipped upper showcase band so backdrop cut-in busts NEVER bleed behind the roster dock
-	var bust_clip := Control.new()
-	bust_clip.offset_left = 0.0; bust_clip.offset_right = 1280.0
-	bust_clip.offset_top = 0.0; bust_clip.offset_bottom = 480.0
-	bust_clip.clip_contents = true
-	bust_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bust_clip)
-
 	for i in 2:
 		var is_p2 := (i == 1)
 
@@ -195,23 +249,34 @@ func _build_hero_showcases() -> void:
 		add_child(wm)
 		_hero_watermarks.append(wm)
 
-		# Large atmospheric cut-in portrait behind each fighter's studio flank
+		# Half-screen clipped showcase container so P1/P2 cut-ins frame directly behind their own sprite
+		# and NEVER cross center or bleed into the roster dock!
+		var bust_clip := Control.new()
+		bust_clip.offset_left = 0.0 if not is_p2 else 640.0
+		bust_clip.offset_right = 640.0 if not is_p2 else 1280.0
+		bust_clip.offset_top = 0.0; bust_clip.offset_bottom = 480.0
+		bust_clip.clip_contents = true
+		bust_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(bust_clip)
+
+		# Large atmospheric cut-in portrait framed HIGH above & behind each fighter's live sprite
+		# (STRETCH_KEEP_ASPECT_COVERED + high top anchor keeps faces like Lapu-Lapu / Magellan clear above sprites!)
 		var bust := TextureRect.new()
-		bust.offset_left = -28.0 if not is_p2 else 828.0
-		bust.offset_right = 452.0 if not is_p2 else 1308.0
-		bust.offset_top = 24.0; bust.offset_bottom = 504.0
+		bust.offset_left = 110.0 if not is_p2 else 10.0
+		bust.offset_right = 630.0 if not is_p2 else 530.0
+		bust.offset_top = -22.0; bust.offset_bottom = 454.0
 		bust.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		bust.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		bust.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		bust.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		bust.flip_h = is_p2
-		bust.modulate = Color(1.0, 0.96, 0.90, 0.24) if not is_p2 else Color(1.0, 0.90, 0.92, 0.24)
+		bust.modulate = Color(1.0, 0.96, 0.90, 0.26) if not is_p2 else Color(1.0, 0.90, 0.92, 0.26)
 		bust.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bust_clip.add_child(bust)
 		_hero_busts.append(bust)
 
-		# Live animated fighter sprite strictly centered in its own clean inner arena lane (zero text overlap!)
+		# Live animated fighter sprite grounded cleanly in the foreground below the looming cut-in face
 		var spr := AnimatedSprite2D.new()
-		spr.position = Vector2(468.0 if not is_p2 else 812.0, 276.0)
+		spr.position = Vector2(468.0 if not is_p2 else 812.0, 296.0)
 		spr.scale = Vector2(3.05, 3.05)
 		spr.flip_h = is_p2
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -349,11 +414,12 @@ func _on_card_mouse_hovered(card: WarriorCard) -> void:
 	var idx := _cards.find(card)
 	if idx < 0 or not _is_card_navigable(idx):
 		return
-	var slot := 0
-	if GameState.is_training() and _locked[0]:
-		slot = 1
-	elif not GameState.is_single_pick_mode() and _locked[0] and not _locked[1]:
-		slot = 1
+	var slot := _online_local_slot() if GameState.is_online() else 0
+	if not GameState.is_online():
+		if GameState.is_training() and _locked[0]:
+			slot = 1
+		elif not GameState.is_single_pick_mode() and _locked[0] and not _locked[1]:
+			slot = 1
 	if not _locked[slot] and _cursor[slot] != idx:
 		_move(slot, idx)
 
@@ -364,11 +430,12 @@ func _on_card_mouse_clicked(card: WarriorCard) -> void:
 	var idx := _cards.find(card)
 	if idx < 0 or not _is_card_navigable(idx):
 		return
-	var slot := 0
-	if GameState.is_training() and _locked[0]:
-		slot = 1
-	elif not GameState.is_single_pick_mode() and _locked[0] and not _locked[1]:
-		slot = 1
+	var slot := _online_local_slot() if GameState.is_online() else 0
+	if not GameState.is_online():
+		if GameState.is_training() and _locked[0]:
+			slot = 1
+		elif not GameState.is_single_pick_mode() and _locked[0] and not _locked[1]:
+			slot = 1
 	if not _locked[slot]:
 		_cursor[slot] = idx
 		_lock(slot)
@@ -441,13 +508,10 @@ func _build_stage_overlay() -> void:
 	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_stage_overlay.add_child(scrim)
 
-	# Clean Floating Top-Left Title (ZERO box!)
-	var hdr := Label.new()
-	hdr.offset_left = 52.0; hdr.offset_right = 540.0
-	hdr.offset_top = 24.0; hdr.offset_bottom = 72.0
-	hdr.text = "STAGE SELECT"
-	SfxtUi.style_label(hdr, SfxtUi.font_display(), 36, SfxtUi.BONE, 4, Vector2i(3, 4))
-	_stage_overlay.add_child(hdr)
+	# Clean Top-Left RETURN Button (replaces redundant "STAGE SELECT" title!)
+	var st_ret := _make_return_button()
+	st_ret.pressed.connect(_exit_stage_select)
+	_stage_overlay.add_child(st_ret)
 
 	# Clean AAA Broadcast Top-Right Matchup Strip (P1 Thumb • Name  VS  Name • P2 Thumb)
 	var mu_row := HBoxContainer.new()
@@ -646,6 +710,9 @@ func _make_stage_fighter_thumb(flip_x: bool) -> TextureRect:
 	frame.add_theme_stylebox_override("panel", sb)
 
 	var clip := Control.new()
+	clip.custom_minimum_size = Vector2(42.0, 42.0)
+	clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	clip.clip_contents = true
 	frame.add_child(clip)
 
@@ -698,9 +765,9 @@ func _process(delta: float) -> void:
 		background_tex.scale = Vector2(bg_s, bg_s)
 	for i in 2:
 		if i < _hero_busts.size():
-			var bob := sin(_time * 1.45 + float(i) * 1.7) * 5.0
-			_hero_busts[i].offset_top = 22.0 + bob
-			_hero_busts[i].offset_bottom = 502.0 + bob
+			var bob := sin(_time * 1.45 + float(i) * 1.7) * 4.0
+			_hero_busts[i].offset_top = -22.0 + bob
+			_hero_busts[i].offset_bottom = 454.0 + bob
 	if _picking_stage:
 		var s := 1.05 + 0.022 * sin(_time * 0.30)
 		_stage_bg_cur.scale = Vector2(s, s)
@@ -718,6 +785,45 @@ func _process(delta: float) -> void:
 
 
 # --- Input & Cheat Handling -------------------------------------------------
+
+func _return_to_main_menu() -> void:
+	if _starting:
+		return
+	AudioManager.stop_pick_voice()
+	AudioManager.play_sfx(&"ui_back")
+	if GameState.is_online():
+		GameState.get_net().call("disconnect_session", true)
+		GameState.start_online_lobby()
+	else:
+		GameState.go_to_main_menu()
+
+
+func _exit_stage_select() -> void:
+	if _starting:
+		return
+	if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
+		return
+	_picking_stage = false
+	_locked = [false, false]
+	if GameState.is_tag_team():
+		for side in 2:
+			if not (_tag_draft[side] as Array).is_empty():
+				(_tag_draft[side] as Array).pop_back()
+	if GameState.is_online():
+		GameState.get_net().call("send_char_select_event", {"a": "stage_back"})
+	AudioManager.play_sfx(&"ui_back")
+	_refresh(false)
+
+
+func _is_escape_event(event: InputEvent) -> bool:
+	if event.is_action_pressed(&"menu_back") or event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"pause"):
+		return true
+	if event is InputEventKey and (event as InputEventKey).keycode in [KEY_ESCAPE, KEY_BACKSPACE]:
+		return true
+	if event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index in [JOY_BUTTON_B, JOY_BUTTON_BACK]:
+		return true
+	return false
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _controls_open:
@@ -745,15 +851,50 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _feed_dev_code(event):
 		get_viewport().set_input_as_handled()
 		return
-	var no_picks: bool = (not bool(_locked[0])) and (not bool(_locked[1])) and (_tag_draft[0] as Array).is_empty() and (_tag_draft[1] as Array).is_empty()
-	if event.is_action_pressed(&"menu_back") and no_picks and not _picking_stage:
-		get_viewport().set_input_as_handled()
-		AudioManager.stop_pick_voice()
-		AudioManager.play_sfx(&"ui_back")
-		GameState.go_to_main_menu()
-		return
 	if _picking_stage:
+		if _is_escape_event(event):
+			get_viewport().set_input_as_handled()
+			_exit_stage_select()
+			return
 		_handle_stage_input(event)
+		return
+	if GameState.is_online():
+		var my_slot := _online_local_slot()
+		if _is_escape_event(event):
+			get_viewport().set_input_as_handled()
+			if _locked[my_slot] or (GameState.is_tag_team() and not (_tag_draft[my_slot] as Array).is_empty()):
+				_locked[my_slot] = false
+				if GameState.is_tag_team() and not (_tag_draft[my_slot] as Array).is_empty():
+					(_tag_draft[my_slot] as Array).pop_back()
+				GameState.get_net().call("send_char_select_event", {"a": "unlock", "s": my_slot})
+				AudioManager.play_sfx(&"ui_back")
+				_refresh(false)
+			else:
+				_return_to_main_menu()
+			return
+		_handle_player_input(my_slot, event, true)
+		return
+	var no_picks: bool = (not bool(_locked[0])) and (not bool(_locked[1])) and (_tag_draft[0] as Array).is_empty() and (_tag_draft[1] as Array).is_empty()
+	if _is_escape_event(event):
+		get_viewport().set_input_as_handled()
+		if no_picks:
+			_return_to_main_menu()
+			return
+		# Undo last pick cleanly (in 3v3 ALWAYS pop the drafted slot when unlocking so a player can NEVER exceed 3!)
+		if _locked[1]:
+			_locked[1] = false
+			if GameState.is_tag_team() and not (_tag_draft[1] as Array).is_empty():
+				(_tag_draft[1] as Array).pop_back()
+		elif not (_tag_draft[1] as Array).is_empty():
+			(_tag_draft[1] as Array).pop_back()
+		elif _locked[0]:
+			_locked[0] = false
+			if GameState.is_tag_team() and not (_tag_draft[0] as Array).is_empty():
+				(_tag_draft[0] as Array).pop_back()
+		elif not (_tag_draft[0] as Array).is_empty():
+			(_tag_draft[0] as Array).pop_back()
+		AudioManager.play_sfx(&"ui_back")
+		_refresh(false)
 		return
 	if GameState.is_training():
 		var active_slot := 1 if _locked[0] else 0
@@ -765,7 +906,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _is_deselect_pressed(i: int, event: InputEvent, allow_ui_keys: bool) -> bool:
-	var p_num := 1 if (GameState.is_training() and i == 1) else (i + 1)
+	var p_num := 1 if (GameState.is_online() or (GameState.is_training() and i == 1)) else (i + 1)
 	var prefix := "p%d_" % p_num
 	if event.is_action_pressed(prefix + "block") or event.is_action_pressed(prefix + "seize") or event.is_action_pressed(prefix + "ultimate"):
 		return true
@@ -777,19 +918,23 @@ func _is_deselect_pressed(i: int, event: InputEvent, allow_ui_keys: bool) -> boo
 
 
 func _handle_player_input(i: int, event: InputEvent, allow_ui_keys: bool) -> void:
-	var p_num := 1 if (GameState.is_training() and i == 1) else (i + 1)
+	var p_num := 1 if (GameState.is_online() or (GameState.is_training() and i == 1)) else (i + 1)
 	var prefix := "p%d_" % p_num
 	if _locked[i]:
 		if _is_deselect_pressed(i, event, allow_ui_keys):
 			_locked[i] = false
 			if GameState.is_tag_team() and not (_tag_draft[i] as Array).is_empty():
 				(_tag_draft[i] as Array).pop_back()
+			if GameState.is_online():
+				GameState.get_net().call("send_char_select_event", {"a": "unlock", "s": i})
 			AudioManager.play_sfx(&"ui_back")
 			_refresh(false)
 		return
 	if GameState.is_tag_team() and not (_tag_draft[i] as Array).is_empty():
 		if _is_deselect_pressed(i, event, allow_ui_keys):
 			(_tag_draft[i] as Array).pop_back()
+			if GameState.is_online():
+				GameState.get_net().call("send_char_select_event", {"a": "unlock", "s": i})
 			AudioManager.play_sfx(&"ui_back")
 			_refresh(false)
 			return
@@ -893,25 +1038,38 @@ func _pressed(event: InputEvent, action: String, arcade: bool, ui_action: String
 
 func _move(i: int, index: int) -> void:
 	_cursor[i] = index
+	if GameState.is_online() and i == _online_local_slot():
+		GameState.get_net().call("send_char_select_event", {"a": "move", "s": i, "idx": index})
 	AudioManager.play_sfx(&"ui_move")
 	_refresh(true, i)
 
 
 func _lock(i: int) -> void:
+	_apply_lock(i, true)
+
+
+func _apply_lock(i: int, send_net: bool) -> void:
 	var card := _cards[_cursor[i]]
 	if not card.is_unlocked:
-		get_viewport().set_input_as_handled()
+		if send_net:
+			get_viewport().set_input_as_handled()
 		AudioManager.play_sfx(&"ui_back")
 		card.trigger_deny_shake()
 		return
-	get_viewport().set_input_as_handled()
+	if send_net:
+		get_viewport().set_input_as_handled()
 	if GameState.is_tag_team():
 		var draft: Array = _tag_draft[i]
+		if draft.size() >= 3:
+			_locked[i] = true
+			return
 		if card.warrior in draft:
 			AudioManager.play_sfx(&"ui_back")
 			card.trigger_deny_shake()
 			return
 		draft.append(card.warrior)
+		if send_net and GameState.is_online() and i == _online_local_slot():
+			GameState.get_net().call("send_char_select_event", {"a": "lock", "s": i, "idx": _cursor[i]})
 		AudioManager.play_sfx(&"ui_confirm")
 		AudioManager.play_pick_voice(card.warrior.id)
 		_backdrop.trigger_lock_flash(i)
@@ -931,6 +1089,8 @@ func _lock(i: int) -> void:
 		return
 
 	_locked[i] = true
+	if send_net and GameState.is_online() and i == _online_local_slot():
+		GameState.get_net().call("send_char_select_event", {"a": "lock", "s": i, "idx": _cursor[i]})
 	AudioManager.play_sfx(&"ui_confirm")
 	AudioManager.play_pick_voice(card.warrior.id)
 	_backdrop.trigger_lock_flash(i)
@@ -981,10 +1141,24 @@ func _play_hero_lock_flex(i: int) -> void:
 func _confirm_stage_pick() -> void:
 	if _starting:
 		return
+	if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
+		return
 	_starting = true
 	AudioManager.play_sfx(&"ui_confirm")
 	await AudioManager.wait_pick_voice_done()
-	GameState.set_versus_stage(GameState.STAGE_ORDER[_stage_index])
+	var chosen_stage: StringName = GameState.STAGE_ORDER[_stage_index]
+	GameState.set_versus_stage(chosen_stage)
+	if GameState.is_online():
+		var p1_w: WarriorData = (_tag_draft[0][0] as WarriorData) if GameState.is_tag_team() else _cards[_cursor[0]].warrior
+		var p2_w: WarriorData = (_tag_draft[1][0] as WarriorData) if GameState.is_tag_team() else _cards[_cursor[1]].warrior
+		var t1_ids: Array = []
+		var t2_ids: Array = []
+		if GameState.is_tag_team():
+			for w in (_tag_draft[0] as Array): t1_ids.append(String((w as WarriorData).id))
+			for w in (_tag_draft[1] as Array): t2_ids.append(String((w as WarriorData).id))
+		GameState.get_net().call("send_launch_match", chosen_stage, p1_w.id, p2_w.id, t1_ids, t2_ids)
+		GameState.launch_online_match(chosen_stage, p1_w.id, p2_w.id, t1_ids, t2_ids)
+		return
 	if GameState.is_tag_team():
 		var t1: Array[WarriorData] = []
 		var t2: Array[WarriorData] = []
@@ -997,6 +1171,8 @@ func _confirm_stage_pick() -> void:
 
 
 func _handle_stage_input(event: InputEvent) -> void:
+	if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
+		return
 	var count: int = GameState.STAGE_ORDER.size()
 	var moved := false
 	if event.is_action_pressed(&"p1_left") or event.is_action_pressed(&"p2_left") or event.is_action_pressed(&"ui_left"):
@@ -1012,14 +1188,7 @@ func _handle_stage_input(event: InputEvent) -> void:
 		_stage_index = (_stage_index + STAGE_COLS) % count
 		moved = true
 	elif event.is_action_pressed(&"p1_block") or event.is_action_pressed(&"p2_block") or event.is_action_pressed(&"p1_seize") or event.is_action_pressed(&"p2_seize") or event.is_action_pressed(&"menu_back") or GameState.joy_event_matches_action(1, event, &"seize") or GameState.joy_event_matches_action(2, event, &"seize"):
-		_picking_stage = false
-		_locked = [false, false]
-		if GameState.is_tag_team():
-			for side in 2:
-				if not (_tag_draft[side] as Array).is_empty():
-					(_tag_draft[side] as Array).pop_back()
-		AudioManager.play_sfx(&"ui_back")
-		_refresh(false)
+		_exit_stage_select()
 		return
 	elif event.is_action_pressed(&"p1_light") or event.is_action_pressed(&"p2_light") \
 			or event.is_action_pressed(&"p1_heavy") or event.is_action_pressed(&"p2_heavy") \
@@ -1028,6 +1197,8 @@ func _handle_stage_input(event: InputEvent) -> void:
 		_confirm_stage_pick()
 		return
 	if moved:
+		if GameState.is_online():
+			GameState.get_net().call("send_char_select_event", {"a": "stage_move", "idx": _stage_index})
 		AudioManager.play_sfx(&"ui_move")
 		_update_stage_preview(false)
 
@@ -1070,6 +1241,9 @@ func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 	var dual_kb := GameState.is_dual_keyboard_active()
 	if _picking_stage:
 		_update_stage_preview()
+	elif GameState.is_online():
+		var side_name := "P1 (HOST)" if bool(GameState.get_net().get("is_host")) else "P2 (CHALLENGER)"
+		_hint_label.text = "ONLINE %s   •   WASD / ARROWS  SELECT   •   U / I / ENTER  LOCK   •   ESC  UNLOCK / LOBBY" % side_name
 	elif single_pick:
 		_hint_label.text = "WASD / ARROWS  SELECT     •     U / I / ENTER  FIGHT     •     BACKSPACE  MAIN MENU"
 	elif GameState.is_training():
@@ -1080,6 +1254,46 @@ func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 		_hint_label.text = "DUAL KEYBOARD ACTIVE  •  BOTH P1 & P2: WASD + U/I (P BACK)" if dual_kb else "P1: WASD + U/I (P BACK)     •     P2: ARROWS + K/L (' BACK)"
 
 
+func _get_sprite_metrics(warrior: WarriorData) -> Dictionary:
+	## Computes exact visible torso horizontal center & foot bottom from the idle frame texture
+	## so EVERY champion stands at the exact same mathematical distance from VS and grounded on the floor!
+	if warrior == null or warrior.sprite_frames == null or not warrior.sprite_frames.has_animation(&"idle"):
+		return {"cx_off": 0.0, "scale": 3.05, "y": 296.0}
+	if _sprite_cx_cache.has(warrior.id):
+		return _sprite_cx_cache[warrior.id]
+	var tex := warrior.sprite_frames.get_frame_texture(&"idle", 0)
+	var out := {"cx_off": 0.0, "scale": 3.05, "y": 296.0}
+	if tex != null:
+		var img := tex.get_image()
+		if img != null:
+			var fw := img.get_width()
+			var fh := img.get_height()
+			var y_lo := int(float(fh) * 0.35)
+			var y_hi := int(float(fh) * 0.88)
+			var sum_x := 0.0
+			var cnt := 0
+			var max_y := 0
+			for y in range(0, fh, 2):
+				for x in range(0, fw, 2):
+					if img.get_pixel(x, y).a > 0.25:
+						if y > max_y:
+							max_y = y
+						if y >= y_lo and y <= y_hi:
+							sum_x += float(x)
+							cnt += 1
+			var base_sc := (128.0 / maxf(float(fh), 1.0)) * 3.05
+			if warrior.id == &"joan_of_arc":
+				base_sc *= 0.86
+			var body_cx := (sum_x / float(cnt)) if cnt > 0 else (float(fw) * 0.5)
+			var cx_off := -(body_cx - float(fw) * 0.5) * base_sc
+			# Glue actual pixel feet cleanly to floor y = 452.0!
+			var foot_from_center := (float(max_y) - float(fh) * 0.5) * base_sc
+			var target_y := 452.0 - foot_from_center
+			out = {"cx_off": cx_off, "scale": base_sc, "y": target_y}
+	_sprite_cx_cache[warrior.id] = out
+	return out
+
+
 func _update_hero_side(i: int, warrior: WarriorData, unlocked: bool, tag_text: String, slide_in: bool) -> void:
 	var is_p2 := (i == 1)
 	_backdrop.p1_accent = SfxtUi.GOLD
@@ -1088,22 +1302,22 @@ func _update_hero_side(i: int, warrior: WarriorData, unlocked: bool, tag_text: S
 	_hero_locks[i].visible = not unlocked
 	_hero_ready[i].visible = _locked[i] and unlocked
 
-	# Restore atmospheric cut-in portrait behind each flank
+	# Atmospheric cut-in portrait looming clearly ABOVE & behind each fighter's live sprite
 	var bust := _hero_busts[i]
 	if warrior.cutin_texture != null:
 		bust.visible = true
 		bust.texture = warrior.cutin_texture
-		bust.modulate = Color(0.06, 0.05, 0.08, 0.34) if not unlocked else (Color(1.0, 0.90, 0.92, 0.25) if is_p2 else Color(1.0, 0.96, 0.90, 0.25))
+		bust.modulate = Color(0.06, 0.05, 0.08, 0.30) if not unlocked else (Color(1.0, 0.90, 0.92, 0.26) if is_p2 else Color(1.0, 0.96, 0.90, 0.26))
 		if slide_in:
 			var old_ctw: Tween = _cutin_tweens[i]
 			if old_ctw != null: old_ctw.kill()
-			var base_l := -28.0 if not is_p2 else 828.0
-			var shift := -42.0 if not is_p2 else 42.0
+			var base_l := 110.0 if not is_p2 else 10.0
+			var shift := -36.0 if not is_p2 else 36.0
 			bust.offset_left = base_l + shift
-			bust.offset_right = base_l + 480.0 + shift
+			bust.offset_right = base_l + 520.0 + shift
 			var ctw := create_tween().set_parallel(true)
-			ctw.tween_property(bust, "offset_left", base_l, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-			ctw.tween_property(bust, "offset_right", base_l + 480.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+			ctw.tween_property(bust, "offset_left", base_l, 0.24).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+			ctw.tween_property(bust, "offset_right", base_l + 520.0, 0.24).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 			_cutin_tweens[i] = ctw
 	else:
 		bust.visible = false
@@ -1113,9 +1327,12 @@ func _update_hero_side(i: int, warrior: WarriorData, unlocked: bool, tag_text: S
 		spr.visible = true
 		if spr.sprite_frames != warrior.sprite_frames:
 			spr.sprite_frames = warrior.sprite_frames
-		var sc := 3.05 * (0.86 if warrior.id == &"joan_of_arc" else 1.0)
+		var m := _get_sprite_metrics(warrior)
+		var sc: float = float(m["scale"])
+		var cx_off: float = float(m["cx_off"]) * (-1.0 if is_p2 else 1.0)
+		var target_x := (468.0 if not is_p2 else 812.0) + cx_off
 		spr.scale = Vector2(sc, sc)
-		spr.position.y = 298.0 if warrior.id == &"joan_of_arc" else 276.0
+		spr.position.y = float(m["y"])
 		var anim := &"victory" if (_locked[i] and unlocked and spr.sprite_frames.has_animation(&"victory")) else &"idle"
 		if spr.sprite_frames.has_animation(anim):
 			if not unlocked:
@@ -1126,11 +1343,12 @@ func _update_hero_side(i: int, warrior: WarriorData, unlocked: bool, tag_text: S
 		if slide_in:
 			var old_tw: Tween = _bust_tweens[i]
 			if old_tw != null: old_tw.kill()
-			var target_x := 468.0 if not is_p2 else 812.0
 			spr.position.x = target_x + (-34.0 if not is_p2 else 34.0)
 			var tw := create_tween()
 			tw.tween_property(spr, "position:x", target_x, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 			_bust_tweens[i] = tw
+		else:
+			spr.position.x = target_x
 	else:
 		spr.visible = false
 
@@ -1160,9 +1378,10 @@ func _update_arcade_preview() -> void:
 	if rival.sprite_frames != null:
 		spr.visible = true
 		spr.sprite_frames = rival.sprite_frames
-		var rsc := 3.05 * (0.86 if rival.id == &"joan_of_arc" else 1.0)
+		var rm := _get_sprite_metrics(rival)
+		var rsc: float = float(rm["scale"])
 		spr.scale = Vector2(rsc, rsc)
-		spr.position.y = 298.0 if rival.id == &"joan_of_arc" else 276.0
+		spr.position = Vector2(812.0 - float(rm["cx_off"]), float(rm["y"]))
 		if spr.sprite_frames.has_animation(&"idle"): spr.play(&"idle")
 		spr.modulate = Color(0.07, 0.06, 0.11, 0.86)
 
@@ -1378,7 +1597,7 @@ class SelectBackdrop extends Control:
 
 		# Subtle grounded contact shadow directly beneath each fighter's feet (no ring!)
 		for fx in [468.0, 812.0]:
-			draw_set_transform(Vector2(fx, 434.0), 0.0, Vector2(1.0, 0.16))
+			draw_set_transform(Vector2(fx, 452.0), 0.0, Vector2(1.0, 0.16))
 			draw_circle(Vector2.ZERO, 84.0, Color(0.0, 0.0, 0.0, 0.42))
 			draw_circle(Vector2.ZERO, 48.0, Color(0.0, 0.0, 0.0, 0.48))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

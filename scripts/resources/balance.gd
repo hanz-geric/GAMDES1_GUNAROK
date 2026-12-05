@@ -227,55 +227,55 @@ const ATTACKS := {
 	# --- Seize / Tactical Arts (WASD + H — all 5 directions!) ---
 	&"seize": {
 		"base_damage": 19.0, "startup": 6, "active": 5, "recovery": 15,
-		"height": &"grab", "hitstun": 0, "reach_scale": 1.22,
+		"height": &"grab", "hitstun": 0, "reach_scale": 1.0,
 		"knockdown": true, "parriable": false, "is_grab": true,
 		"meter_gain": METER_GAIN_SEIZE, "category": &"normal",
 		"cancel_tier": 0, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 185.0, "anim": &"seize", "move_cooldown": 32,
+		"lunge_speed": 115.0, "anim": &"seize", "move_cooldown": 32,
 	},
 	&"grab_ground": {
 		"base_damage": 22.0, "startup": 8, "active": 5, "recovery": 20,
-		"height": &"grab", "hitstun": 0, "reach_scale": 1.24,
+		"height": &"grab", "hitstun": 0, "reach_scale": 1.0,
 		"knockdown": true, "parriable": false, "is_grab": true, "is_command_grab": true,
 		"meter_gain": METER_GAIN_SEIZE + 2.0, "category": &"skill",
 		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 210.0, "anim": &"seize", "move_cooldown": 80,
+		"lunge_speed": 130.0, "anim": &"seize", "move_cooldown": 80,
 	},
 	&"grab_forward": {
 		"base_damage": 23.0, "startup": 12, "active": 6, "recovery": 22,
-		"height": &"grab", "hitstun": 0, "reach_scale": 1.38,
+		"height": &"grab", "hitstun": 0, "reach_scale": 1.0,
 		"knockdown": true, "parriable": false, "is_grab": true, "is_command_grab": true,
 		"meter_gain": METER_GAIN_SEIZE + 2.0, "category": &"skill",
 		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY + 1,
-		"lunge_speed": 430.0, "anim": &"seize", "move_cooldown": 90,
+		"lunge_speed": 320.0, "anim": &"seize", "move_cooldown": 90,
 	},
 	&"grab_back": {
 		"base_damage": 18.0, "startup": 7, "active": 5, "recovery": 18,
-		"height": &"grab", "hitstun": 0, "reach_scale": 1.22,
+		"height": &"grab", "hitstun": 0, "reach_scale": 1.0,
 		"knockdown": true, "parriable": false, "is_grab": true, "is_command_grab": true,
 		"meter_gain": METER_GAIN_SEIZE, "category": &"skill",
 		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 140.0, "anim": &"seize", "move_cooldown": 80,
+		"lunge_speed": 95.0, "anim": &"seize", "move_cooldown": 80,
 	},
 	&"grab_low": {
 		"base_damage": 17.0, "startup": 9, "active": 5, "recovery": 20,
-		"height": &"grab", "hitstun": 38, "reach_scale": 1.28,
+		"height": &"grab", "hitstun": 38, "reach_scale": 1.0,
 		"knockdown": false, "launcher": true, "parriable": false, "is_grab": true, "is_command_grab": true,
 		"meter_gain": METER_GAIN_SEIZE, "category": &"skill",
 		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 220.0, "anim": &"seize", "move_cooldown": 95,
+		"lunge_speed": 140.0, "anim": &"seize", "move_cooldown": 95,
 	},
 	&"grab_air": {
-		"base_damage": 20.0, "startup": 5, "active": 8, "recovery": 12,
-		"height": &"grab", "hitstun": 0, "reach_scale": 1.52,
+		"base_damage": 20.0, "startup": 5, "active": 5, "recovery": 12,
+		"height": &"grab", "hitstun": 0, "reach_scale": 1.0,
 		"knockdown": true, "parriable": false, "is_grab": true, "is_command_grab": true,
 		"meter_gain": METER_GAIN_SEIZE + 2.0, "category": &"skill",
 		"cancel_tier": 4, "hitstop": HITSTOP_HEAVY,
-		"lunge_speed": 310.0, "landing_lag": 6, "anim": &"seize", "move_cooldown": 75,
+		"lunge_speed": 220.0, "landing_lag": 6, "anim": &"seize", "move_cooldown": 75,
 	},
 	&"forward_seize": {
-		"base_damage": 16.0, "startup": 15, "active": 6, "recovery": 18,
-		"height": &"mid", "hitstun": 30, "reach_scale": 1.26,
+		"base_damage": 16.0, "startup": 15, "active": 6, "recovery": 15,
+		"height": &"mid", "hitstun": 30, "reach_scale": 1.28,
 		"knockdown": true, "guard_crush": true, "wall_bounce": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_SEIZE, "category": &"normal",
 		"cancel_tier": 3, "hitstop": HITSTOP_HEAVY + 1,
@@ -283,7 +283,7 @@ const ATTACKS := {
 	},
 	&"back_seize": {
 		"base_damage": 10.5, "startup": 6, "active": 7, "recovery": 12,
-		"height": &"mid", "hitstun": 24, "reach_scale": 1.16,
+		"height": &"mid", "hitstun": 24, "reach_scale": 1.32,
 		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_LIGHT + 4.0, "category": &"normal",
 		"cancel_tier": 2, "hitstop": HITSTOP_LIGHT + 1,
@@ -291,16 +291,16 @@ const ATTACKS := {
 		"anim": &"parry", "move_cooldown": 24,
 	},
 	&"crouch_seize": {
-		"base_damage": 13.5, "startup": 8, "active": 7, "recovery": 16,
-		"height": &"low", "hitstun": 25, "reach_scale": 1.26,
+		"base_damage": 13.5, "startup": 8, "active": 7, "recovery": 13,
+		"height": &"low", "hitstun": 26, "reach_scale": 1.28,
 		"knockdown": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_HEAVY, "category": &"normal",
 		"cancel_tier": 3, "hitstop": HITSTOP_HEAVY,
 		"lunge_speed": 335.0, "anim": &"crouch_heavy", "move_cooldown": 20,
 	},
 	&"jump_seize": {
-		"base_damage": 15.0, "startup": 8, "active": 9, "recovery": 12,
-		"height": &"overhead", "hitstun": 28, "reach_scale": 1.24,
+		"base_damage": 15.0, "startup": 8, "active": 9, "recovery": 10,
+		"height": &"overhead", "hitstun": 28, "reach_scale": 1.28,
 		"knockdown": true, "wall_bounce": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_HEAVY, "category": &"normal",
 		"cancel_tier": 3, "hitstop": HITSTOP_HEAVY,
@@ -343,7 +343,7 @@ const ATTACKS := {
 	},
 	&"skill_back": {
 		"base_damage": 14.5, "startup": 7, "active": 8, "recovery": 14,
-		"height": &"mid", "hitstun": 26, "reach_scale": 1.30,
+		"height": &"mid", "hitstun": 26, "reach_scale": 1.46,
 		"knockdown": false, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_SKILL, "category": &"skill",
 		"cancel_tier": 4, "hitstop": HITSTOP_SKILL,
@@ -381,7 +381,7 @@ const ATTACKS := {
 const WALK_SPEED_BASE := 285.0
 const WALK_SPEED_PER_RATING := 42.0
 const BACKWALK_SCALE := 0.90
-const REACH_BASE := 46.0
+const REACH_BASE := 58.0
 const REACH_PER_RATING := 13.0
 const TIMING_SCALE_BY_SPEED := [1.06, 1.02, 0.98, 0.93, 0.88]
 const GRAVITY := 4100.0
@@ -399,8 +399,8 @@ const BACKDASH_INVULN_FRAMES := 6 # crisp Tekken backdash evade frames!
 const INPUT_BUFFER_FRAMES := 10 # generous SF6/Tekken 10-frame buffer (captures during hitstop too!)
 const GROUND_FRICTION := 3200.0
 const KNOCKDOWN_FRAMES := 30 # 0.50 s snappy knockdown (or instant Tekken Quick-Rise on button tap!)
-const GETUP_FRAMES := 18 # 0.30 s brisk recovery (or Back-Roll holding away!)
-const WAKEUP_INVULN_FRAMES := 12 # brief wakeup invulnerability without killing corner pressure
+const GETUP_FRAMES := 13 # 0.22 s brisk recovery (no ghost frames while already standing!)
+const WAKEUP_INVULN_FRAMES := 2 # crisp 2f anti-unblockable grace (immediately cleared on attack so meaty skills connect!)
 const BURST_METER_COST := 25.0 # Block+Seize (J+H) guard burst (FREE after 3 corner hits!)
 const BURST_PUSHBACK := 540.0
 const CORNER_WALL_BOUNCE_X := 240.0
@@ -422,7 +422,7 @@ const CHAMPION_KITS := {
 	&"leonidas": {
 		"skill_ground_lunge": 460.0, "skill_forward_lunge": 540.0, "skill_back_lunge": -320.0,
 		"skill_air_dive": 560.0, "skill_low_lunge": 220.0,
-		"forward_heavy_armor": true, "reach_bonus": 30.0,
+		"forward_heavy_armor": true, "damage_bonus": 1.04, "reach_bonus": 30.0,
 	},
 	&"julius_caesar": {
 		"skill_ground_lunge": 290.0, "skill_forward_lunge": 460.0, "skill_back_lunge": -420.0,
@@ -442,7 +442,7 @@ const CHAMPION_KITS := {
 	&"lapu_lapu": {
 		"skill_ground_lunge": 280.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -480.0,
 		"skill_air_dive": 520.0, "skill_low_lunge": 240.0,
-		"forward_heavy_armor": true, "timing_bonus": 0.96,
+		"timing_bonus": 0.96,
 	},
 	&"crazy_horse": {
 		"skill_ground_lunge": 380.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -480.0,
@@ -458,7 +458,7 @@ const CHAMPION_KITS := {
 	&"nai_khanom_tom": {
 		"skill_ground_lunge": 490.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -480.0,
 		"skill_air_dive": 560.0, "skill_low_lunge": 310.0,
-		"timing_bonus": 0.92,
+		"timing_bonus": 0.96,
 	},
 	&"thor": {
 		"skill_ground_lunge": 140.0, "skill_forward_lunge": 560.0, "skill_back_lunge": -440.0,
@@ -483,7 +483,7 @@ const CHAMPION_KITS := {
 	&"genghis_khan": {
 		"skill_ground_lunge": 360.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -460.0,
 		"skill_air_dive": 540.0, "skill_low_lunge": 240.0,
-		"forward_heavy_armor": true, "reach_bonus": 22.0,
+		"forward_heavy_armor": true, "reach_bonus": 14.0,
 	},
 	&"sun_tzu": {
 		"skill_ground_lunge": 220.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -540.0,
@@ -509,24 +509,24 @@ const CHAMPION_KITS := {
 
 # Signature Passive catalog (every champion has a distinct fighting-game passive!)
 const CHAMPION_PASSIVES := {
-	&"simo_hayha": {"name": "WHITE DEATH", "desc": "5-round Mosin mag (Double-Tap ↓ to reload +2); Long/Deadeye hits deal up to +28% dmg, refund +1 ammo & +6 Meter!"},
-	&"ragnar": {"name": "BERSERKER BLOOD", "desc": "True Grappler (+18% grab reach & armor); below 50% HP: +15% dmg, +25% Meter, & +4 HP on grabs"},
+	&"simo_hayha": {"name": "WHITE DEATH", "desc": "5-round Mosin mag (Double-Tap ↓ to reload); Deadeye/Long hits (≥520px) deal up to +28% dmg, refund +1 ammo & +4 Meter!"},
+	&"ragnar": {"name": "BERSERKER BLOOD", "desc": "True Grappler (+18% grab reach & armor); heals +4 HP on grabs & gains +15% dmg / +25% Meter below 50% HP"},
 	&"leonidas": {"name": "SPARTAN PHALANX", "desc": "-35% chip, +40% guard meter, & +18% Riposte (+4 HP on Shield Counter/Reflect)"},
 	&"julius_caesar": {"name": "IMPERIAL COMMAND", "desc": "Every 4th hit (+8 Meter, -1.0s CD) & Legionary Assist hits (+6 Meter, -0.8s CD) fuel setplay"},
 	&"musashi": {"name": "VOID PRECISION", "desc": "Counter-hits & Crumple Punishes deal +20% dmg, +4f stun, +8 Meter, & -0.75s skill CDs"},
-	&"lapu_lapu": {"name": "MACTAN DEFIANCE", "desc": "+20% aerial/anti-air dmg, swift dash recovery, & +6 Meter / -0.6s CD on aerial hits"},
-	&"nai_khanom_tom": {"name": "EIGHT LIMBS FLOW", "desc": "4+ hit combos gain +15% dmg & +4 Meter/hit; Spinning Back-Elbow heals +4 HP & -0.5s CD"},
-	&"crazy_horse": {"name": "UNBROKEN WIND", "desc": "+12% move speed, +16% advancing/cross-up dmg, & +6 Meter / -0.6s CD on Cross-Up Dash"},
-	&"zeus": {"name": "OLYMPUS SOVEREIGN", "desc": "Steady neutral meter charge and +16% Lightning Skill & Ultimate damage"},
-	&"thor": {"name": "STORMFORGED", "desc": "True Grappler (+18% grab reach & armor); +20% guard chip & +5 HP on Guard-Crush or Wall-Bounce"},
-	&"susanoo": {"name": "TEMPEST EDGE", "desc": "Landing Skills shaves 0.75s off other skill CDs & empowers follow-up combos (+14% dmg)"},
+	&"lapu_lapu": {"name": "MACTAN DEFIANCE", "desc": "+18% aerial/anti-air dmg, swift dash recovery, & +5 Meter / -0.4s CD on aerial hits"},
+	&"nai_khanom_tom": {"name": "EIGHT LIMBS FLOW", "desc": "4+ hit combos gain +12% dmg & +4 Meter/hit; Tiger Phantom Lunge heals +4 HP & -0.5s CD"},
+	&"crazy_horse": {"name": "UNBROKEN WIND", "desc": "+10% move speed, +14% advancing/cross-up dmg, & +6 Meter / -0.6s CD on Cross-Up Dash"},
+	&"zeus": {"name": "OLYMPUS SOVEREIGN", "desc": "Steady neutral meter charge and +14% Lightning Skill & Ultimate damage"},
+	&"thor": {"name": "STORMFORGED", "desc": "True Grappler (+18% grab reach & armor); +18% guard chip & +5 HP on Guard-Crush or Wall-Bounce"},
+	&"susanoo": {"name": "TEMPEST EDGE", "desc": "Landing Skills shaves 0.75s off other skill CDs & empowers follow-up combos (+12% dmg)"},
 	&"anubis": {"name": "SCALES OF MA'AT", "desc": "Siphons 16% of unblocked Skill & Ultimate damage as HP (up to +14 HP per hit)"},
 	&"magellan": {"name": "ARMADA SALVO", "desc": "Mid/long shots & strikes deal +14% dmg; Back-Hop Pistol hits grant +6 Meter & -0.6s CDs"},
-	&"genghis_khan": {"name": "KHAN'S MOMENTUM", "desc": "Advancing strikes & 3+ hit combos gain +14% dmg and +4 Meter per hit"},
-	&"sun_tzu": {"name": "ART OF WAR", "desc": "Counter-Hits & Skills shave 0.75s off other skill CDs and grant +8 Meter"},
-	&"jack_the_ripper": {"name": "WHITECHAPEL MIST", "desc": "4+ hit combos deal +16% bleed-burst dmg; Shadow-Blink Cross-Up hits shave 0.6s off CDs"},
-	&"joan_of_arc": {"name": "ORLEANS BANNER", "desc": "Landing Skills restores +4 HP and bolsters guard poise (-25% chip taken)"},
-	&"poseidon": {"name": "ABYSSAL TIDE", "desc": "True Grappler (+18% grab reach & armor); Trident & Wave skills deal +15% dmg & +20% guard chip"},
+	&"genghis_khan": {"name": "KHAN'S MOMENTUM", "desc": "Advancing strikes & 3+ hit combos gain +10% dmg and +3 Meter per hit"},
+	&"sun_tzu": {"name": "ART OF WAR", "desc": "Landing Skills (once per cast) shaves 0.5s off other skill CDs and grants +5 Meter"},
+	&"jack_the_ripper": {"name": "WHITECHAPEL MIST", "desc": "4+ hit combos deal +15% bleed-burst dmg; Shadow-Blink Cross-Up hits shave 0.6s off CDs"},
+	&"joan_of_arc": {"name": "ORLEANS BANNER", "desc": "Landing Skills/Ult restores +3 HP (once per cast), -25% chip taken, & Guard Riposte grants +8 Meter on hit"},
+	&"poseidon": {"name": "ABYSSAL TIDE", "desc": "True Grappler (+18% grab reach & armor); Trident & Wave skills deal +14% dmg & +18% guard chip"},
 	&"dev_kei": {"name": "CRIMSON OVERDRIVE", "desc": "+15% Crimson dmg, +3.5 HP skill siphon, homing blasts, & <35% HP Crimson Awakening (+45% instant Ult meter)!"},
 	&"dev_king": {"name": "PHANTOM SLIP + RHYTHM FLOW", "desc": "32% chance to auto-slip & counter-punch when comboed (2+ hits); 3+ hit combos keep 0.42 scaling floor!"},
 	&"dev_kharl": {"name": "TOPSPIN OVERDRIVE", "desc": "Homing ping-pong balls speed up +10% per hit (max +30%), refund +2 meter, and power WASD Paddle Rally Chains!"},
@@ -635,7 +635,7 @@ static func simo_distance_multiplier(dist: float) -> float:
 		return 1.15
 	if dist >= 220.0:
 		return 1.00
-	return 0.80
+	return 0.86
 
 
 const AIR_TECH_MIN_HITS := 4

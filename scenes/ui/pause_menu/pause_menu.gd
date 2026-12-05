@@ -345,6 +345,7 @@ var _movelist_view: Control
 
 # Main Pause UI
 var _main_blades: Array[PauseBlade] = []
+var _mu_strip: HBoxContainer
 var _p1_face: TextureRect
 var _p2_face: TextureRect
 var _matchup_lbl: Label
@@ -382,7 +383,7 @@ func _build_backdrop() -> void:
 
 
 func _build_main_pause_view() -> void:
-	# Brand-New Centered Cinematic AAA Pause Screen (animated cinema frame, zero cramped side-slab!)
+	# Slick Tekken 8 / SF6 Left-Anchored Editorial Pause Screen (leaves the paused fight visible on the right!)
 	_main_view = Control.new()
 	_main_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(_main_view)
@@ -392,52 +393,47 @@ func _build_main_pause_view() -> void:
 	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_main_view.add_child(frame)
 
-	# Centered Top Matchup Strip (Gold P1 vs Crimson P2, spacious & crisp)
-	var mu_row := HBoxContainer.new()
-	mu_row.offset_left = 340.0; mu_row.offset_right = 940.0
-	mu_row.offset_top = 66.0; mu_row.offset_bottom = 124.0
-	mu_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	mu_row.add_theme_constant_override("separation", 18)
-	_main_view.add_child(mu_row)
-
-	_p1_face = _make_portrait_box(SfxtUi.GOLD, 54.0)
-	_p2_face = _make_portrait_box(SfxtUi.CRIMSON, 54.0)
-	var mid_meta := VBoxContainer.new()
-	mid_meta.custom_minimum_size = Vector2(360.0, 54.0)
-	mid_meta.alignment = BoxContainer.ALIGNMENT_CENTER
-	mid_meta.add_theme_constant_override("separation", 3)
-
-	_matchup_lbl = Label.new()
-	_matchup_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_matchup_lbl.clip_text = true
-	_matchup_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	SfxtUi.style_label(_matchup_lbl, SfxtUi.font_display(), 24, SfxtUi.BONE, 4, Vector2i(2, 2))
-	mid_meta.add_child(_matchup_lbl)
+	# Quiet top kicker & stage/mode subtitle
+	var kicker := Label.new()
+	kicker.offset_left = 84.0; kicker.offset_right = 520.0
+	kicker.offset_top = 68.0; kicker.offset_bottom = 88.0
+	kicker.text = "MATCH PAUSED"
+	SfxtUi.style_label(kicker, SfxtUi.font_header(), 12, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
+	_main_view.add_child(kicker)
 
 	_stage_lbl = Label.new()
-	_stage_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage_lbl.offset_left = 84.0; _stage_lbl.offset_right = 560.0
+	_stage_lbl.offset_top = 86.0; _stage_lbl.offset_bottom = 108.0
 	_stage_lbl.clip_text = true
 	_stage_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	SfxtUi.style_label(_stage_lbl, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
-	mid_meta.add_child(_stage_lbl)
+	SfxtUi.style_label(_stage_lbl, SfxtUi.font_meta(), 13, Color(0.78, 0.78, 0.80), 2, Vector2i(1, 1))
+	_main_view.add_child(_stage_lbl)
 
-	mu_row.add_child(_p1_face.get_parent().get_parent())
-	mu_row.add_child(mid_meta)
-	mu_row.add_child(_p2_face.get_parent().get_parent())
-
-	# Sculptural Centered PAUSE Title
+	# Sharp Left-Aligned PAUSE Headline
 	var title := Label.new()
-	title.anchor_left = 0.0; title.anchor_right = 1.0
-	title.offset_left = 0.0; title.offset_right = 0.0
-	title.offset_top = 148.0; title.offset_bottom = 222.0
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.offset_left = 80.0; title.offset_right = 520.0
+	title.offset_top = 108.0; title.offset_bottom = 176.0
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.text = "PAUSE"
-	SfxtUi.style_label(title, SfxtUi.font_display(), 64, Color.WHITE, 6, Vector2i(4, 5))
-	HudElements.apply_metallic_sheen(title, SfxtUi.CHROME_HI, SfxtUi.BONE, SfxtUi.CHROME_MID, 1.4, 0.50, 0.0, 62.0, 6.0)
+	SfxtUi.style_label(title, SfxtUi.font_display(), 62, Color.WHITE, 5, Vector2i(3, 4))
+	HudElements.apply_metallic_sheen(title, SfxtUi.CHROME_HI, SfxtUi.BONE, SfxtUi.CHROME_MID, 1.4, 0.45, 0.0, 60.0, 4.0)
 	_main_view.add_child(title)
 
-	# 5 Spacious Centered Commands (432px wide, centered x=424..856, zero subtitles!)
+	# Sleek Machined Matchup Portrait Strip right beneath header rule:
+	# [Portrait] [Champion Name]  VS  [Champion Name] [Portrait] (and 3-portrait clusters in 3v3!)
+	_mu_strip = HBoxContainer.new()
+	_mu_strip.offset_left = 84.0; _mu_strip.offset_right = 1140.0
+	_mu_strip.offset_top = 192.0; _mu_strip.offset_bottom = 256.0
+	_mu_strip.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_mu_strip.add_theme_constant_override("separation", 12)
+	_main_view.add_child(_mu_strip)
+
+	# Keep hidden references for clean compatibility
+	_matchup_lbl = Label.new()
+	_matchup_lbl.visible = false
+	_main_view.add_child(_matchup_lbl)
+
+	# 5 Slick Rail Commands (unified with Main Menu Tekken 8 / SF6 rail design!)
 	var items := [
 		["RESUME FIGHT", SfxtUi.GOLD],
 		["COMMAND LIST", SfxtUi.GOLD],
@@ -445,27 +441,25 @@ func _build_main_pause_view() -> void:
 		["RESTART MATCH", SfxtUi.GOLD],
 		["MAIN MENU", SfxtUi.CRIMSON],
 	]
-	var y := 262.0
+	var y := 268.0
 	for i in items.size():
 		var item: Array = items[i]
 		var blade := PauseBlade.new(String(item[0]), item[1] as Color)
-		blade.offset_left = 424.0
-		blade.offset_right = 856.0
+		blade.offset_left = 84.0
+		blade.offset_right = 474.0
 		blade.offset_top = y
-		blade.offset_bottom = y + 54.0
+		blade.offset_bottom = y + 48.0
 		blade.gui_input.connect(_on_blade_gui_input.bind(i))
 		blade.mouse_entered.connect(_set_main_cursor.bind(i, true))
 		_main_view.add_child(blade)
 		_main_blades.append(blade)
-		y += 66.0
+		y += 56.0
 
 	var hint := Label.new()
-	hint.anchor_left = 0.0; hint.anchor_right = 1.0
-	hint.offset_left = 0.0; hint.offset_right = 0.0
-	hint.offset_top = 684.0; hint.offset_bottom = 714.0
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.offset_left = 84.0; hint.offset_right = 820.0
+	hint.offset_top = 672.0; hint.offset_bottom = 698.0
 	hint.text = "[↑↓] SELECT   •   [ENTER / A] CONFIRM   •   [ESC / B] RESUME"
-	SfxtUi.style_label(hint, SfxtUi.font_meta(), 13, Color(0.84, 0.82, 0.78), 2, Vector2i(1, 1))
+	SfxtUi.style_label(hint, SfxtUi.font_meta(), 13, Color(0.80, 0.80, 0.82), 2, Vector2i(1, 1))
 	_main_view.add_child(hint)
 
 
@@ -484,20 +478,20 @@ func _build_command_list_view() -> void:
 		var h := maxf(bg.size.y, 720.0)
 		bg.draw_rect(Rect2(0.0, 0.0, w, h), Color(0.030, 0.032, 0.044, 0.98))
 		# Clean header horizontal divider (y=86)
-		bg.draw_line(Vector2(48.0, 86.0), Vector2(w - 48.0, 86.0), Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.42), 1.4)
-		# Studio dark portrait backing plate on left dossier (x=48..356, y=104..314)
-		bg.draw_rect(Rect2(48.0, 104.0, 308.0, 210.0), Color(0.052, 0.054, 0.068, 0.96))
-		bg.draw_rect(Rect2(48.0, 104.0, 308.0, 210.0), Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.24), false, 1.0)
-		bg.draw_rect(Rect2(48.0, 311.0, 308.0, 3.0), SfxtUi.GOLD)
-		# Clean subtle vertical divider between Fighter Dossier & Move List (x=378)
-		bg.draw_line(Vector2(378.0, 104.0), Vector2(378.0, h - 54.0), Color(1.0, 1.0, 1.0, 0.12), 1.0)
-		# Clean bottom detail callout strip (x=396..w-48, y=570..666)
-		bg.draw_rect(Rect2(396.0, 570.0, w - 444.0, 96.0), Color(0.052, 0.054, 0.070, 0.94))
-		bg.draw_rect(Rect2(396.0, 570.0, 4.0, 96.0), SfxtUi.GOLD)
-		bg.draw_line(Vector2(396.0, 570.0), Vector2(w - 48.0, 570.0), Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.22), 1.0)
-		# Clean matte cinema footer bar
+		bg.draw_line(Vector2(48.0, 86.0), Vector2(w - 48.0, 86.0), Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.36), 1.2)
+		# Sleek dark portrait studio card on left dossier (x=48..324, y=104..294)
+		bg.draw_rect(Rect2(48.0, 104.0, 276.0, 190.0), Color(0.050, 0.052, 0.066, 0.96))
+		bg.draw_rect(Rect2(48.0, 104.0, 276.0, 190.0), Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.20), false, 1.0)
+		bg.draw_rect(Rect2(48.0, 291.0, 276.0, 3.0), SfxtUi.GOLD)
+		# Subtle vertical divider between Fighter Dossier & Move List (x=348)
+		bg.draw_line(Vector2(348.0, 104.0), Vector2(348.0, h - 54.0), Color(1.0, 1.0, 1.0, 0.10), 1.0)
+		# Clean bottom move detail bar (x=368..w-48, y=574..664)
+		bg.draw_rect(Rect2(368.0, 574.0, w - 416.0, 90.0), Color(0.048, 0.050, 0.064, 0.94))
+		bg.draw_rect(Rect2(368.0, 574.0, 3.0, 90.0), SfxtUi.GOLD)
+		bg.draw_line(Vector2(368.0, 574.0), Vector2(w - 48.0, 574.0), Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.18), 1.0)
+		# Clean matte footer bar
 		bg.draw_rect(Rect2(0.0, h - 42.0, w, 42.0), SfxtUi.INK)
-		bg.draw_line(Vector2(0.0, h - 42.0), Vector2(w, h - 42.0), Color(1.0, 1.0, 1.0, 0.14), 1.0)
+		bg.draw_line(Vector2(0.0, h - 42.0), Vector2(w, h - 42.0), Color(1.0, 1.0, 1.0, 0.12), 1.0)
 	)
 	_movelist_view.add_child(bg)
 
@@ -546,10 +540,10 @@ func _build_command_list_view() -> void:
 		_movelist_view.add_child(tb)
 		_tab_blades.append(tb)
 
-	# --- LEFT OPEN FIGHTER DOSSIER (x=48..356) ---
+	# --- LEFT OPEN FIGHTER DOSSIER (x=48..324) ---
 	var port_clip := Control.new()
-	port_clip.offset_left = 50.0; port_clip.offset_right = 354.0
-	port_clip.offset_top = 106.0; port_clip.offset_bottom = 311.0
+	port_clip.offset_left = 50.0; port_clip.offset_right = 322.0
+	port_clip.offset_top = 106.0; port_clip.offset_bottom = 291.0
 	port_clip.clip_contents = true
 	port_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_movelist_view.add_child(port_clip)
@@ -562,77 +556,77 @@ func _build_command_list_view() -> void:
 	port_clip.add_child(_cl_portrait)
 
 	_cl_champ_name = Label.new()
-	_cl_champ_name.offset_left = 48.0; _cl_champ_name.offset_right = 356.0
-	_cl_champ_name.offset_top = 326.0; _cl_champ_name.offset_bottom = 370.0
+	_cl_champ_name.offset_left = 48.0; _cl_champ_name.offset_right = 324.0
+	_cl_champ_name.offset_top = 306.0; _cl_champ_name.offset_bottom = 350.0
 	SfxtUi.style_label(_cl_champ_name, SfxtUi.font_display(), 32, SfxtUi.BONE, 4, Vector2i(2, 3))
 	_movelist_view.add_child(_cl_champ_name)
 
 	_cl_champ_style = Label.new()
-	_cl_champ_style.offset_left = 48.0; _cl_champ_style.offset_right = 356.0
-	_cl_champ_style.offset_top = 374.0; _cl_champ_style.offset_bottom = 418.0
+	_cl_champ_style.offset_left = 48.0; _cl_champ_style.offset_right = 324.0
+	_cl_champ_style.offset_top = 354.0; _cl_champ_style.offset_bottom = 400.0
 	_cl_champ_style.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	SfxtUi.style_label(_cl_champ_style, SfxtUi.font_header(), 13, SfxtUi.BONE_DIM, 2, Vector2i(1, 1))
+	SfxtUi.style_label(_cl_champ_style, SfxtUi.font_header(), 12, SfxtUi.BONE_DIM, 2, Vector2i(1, 1))
 	_movelist_view.add_child(_cl_champ_style)
 
-	# Clean open Signature Passive section (crisp gold rule + spacious text!)
+	# Clean open Signature Passive section
 	var pass_rule := ColorRect.new()
-	pass_rule.offset_left = 48.0; pass_rule.offset_right = 128.0
-	pass_rule.offset_top = 432.0; pass_rule.offset_bottom = 435.0
+	pass_rule.offset_left = 48.0; pass_rule.offset_right = 112.0
+	pass_rule.offset_top = 414.0; pass_rule.offset_bottom = 417.0
 	pass_rule.color = SfxtUi.GOLD
 	pass_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_movelist_view.add_child(pass_rule)
 
 	_cl_passive_name = Label.new()
-	_cl_passive_name.offset_left = 48.0; _cl_passive_name.offset_right = 356.0
-	_cl_passive_name.offset_top = 446.0; _cl_passive_name.offset_bottom = 472.0
+	_cl_passive_name.offset_left = 48.0; _cl_passive_name.offset_right = 324.0
+	_cl_passive_name.offset_top = 428.0; _cl_passive_name.offset_bottom = 454.0
 	_cl_passive_name.clip_text = true
-	SfxtUi.style_label(_cl_passive_name, SfxtUi.font_header(), 14, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
+	SfxtUi.style_label(_cl_passive_name, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
 	_movelist_view.add_child(_cl_passive_name)
 
 	_cl_passive_desc = Label.new()
-	_cl_passive_desc.offset_left = 48.0; _cl_passive_desc.offset_right = 356.0
-	_cl_passive_desc.offset_top = 476.0; _cl_passive_desc.offset_bottom = 660.0
+	_cl_passive_desc.offset_left = 48.0; _cl_passive_desc.offset_right = 324.0
+	_cl_passive_desc.offset_top = 458.0; _cl_passive_desc.offset_bottom = 660.0
 	_cl_passive_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	SfxtUi.style_label(_cl_passive_desc, SfxtUi.font_meta(), 14, Color(0.88, 0.87, 0.84), 2, Vector2i(1, 1))
+	SfxtUi.style_label(_cl_passive_desc, SfxtUi.font_meta(), 13, Color(0.86, 0.85, 0.82), 2, Vector2i(1, 1))
 	_movelist_view.add_child(_cl_passive_desc)
 
-	# --- RIGHT SPACIOUS MOVE LIST (x=396..1232, strictly aligned 3 columns) ---
+	# --- RIGHT SPACIOUS MOVE LIST (x=368..1232, strictly aligned 3 columns, uncluttered!) ---
 	var hdr_bar := Control.new()
-	hdr_bar.offset_left = 396.0; hdr_bar.offset_right = 1232.0
-	hdr_bar.offset_top = 98.0; hdr_bar.offset_bottom = 128.0
+	hdr_bar.offset_left = 368.0; hdr_bar.offset_right = 1232.0
+	hdr_bar.offset_top = 98.0; hdr_bar.offset_bottom = 126.0
 	hdr_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hdr_bar.draw.connect(func():
-		hdr_bar.draw_line(Vector2(0.0, hdr_bar.size.y - 1.0), Vector2(hdr_bar.size.x, hdr_bar.size.y - 1.0), Color(1.0, 1.0, 1.0, 0.16), 1.0)
+		hdr_bar.draw_line(Vector2(0.0, hdr_bar.size.y - 1.0), Vector2(hdr_bar.size.x, hdr_bar.size.y - 1.0), Color(1.0, 1.0, 1.0, 0.14), 1.0)
 	)
 	_movelist_view.add_child(hdr_bar)
 
-	_add_col_header(hdr_bar, "MOVE", 18.0, 360.0)
-	_add_col_header(hdr_bar, "COMMAND", 374.0, 678.0)
-	_add_col_header(hdr_bar, "TYPE", 690.0, 804.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	_add_col_header(hdr_bar, "MOVE", 18.0, 356.0)
+	_add_col_header(hdr_bar, "COMMAND", 374.0, 696.0)
+	_add_col_header(hdr_bar, "TYPE", 726.0, 836.0, HORIZONTAL_ALIGNMENT_CENTER)
 
 	_cl_scroll = ScrollContainer.new()
-	_cl_scroll.offset_left = 396.0; _cl_scroll.offset_right = 1232.0
-	_cl_scroll.offset_top = 132.0; _cl_scroll.offset_bottom = 558.0
+	_cl_scroll.offset_left = 368.0; _cl_scroll.offset_right = 1232.0
+	_cl_scroll.offset_top = 130.0; _cl_scroll.offset_bottom = 562.0
 	_cl_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_cl_scroll.focus_mode = Control.FOCUS_NONE
 	_movelist_view.add_child(_cl_scroll)
 
 	_cl_rows_box = VBoxContainer.new()
 	_cl_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_cl_rows_box.add_theme_constant_override("separation", 2)
+	_cl_rows_box.add_theme_constant_override("separation", 3)
 	_cl_scroll.add_child(_cl_rows_box)
 
-	# Clean framed bottom move detail area (x=414..1218, y=578..660)
+	# Clean framed bottom move detail area (x=384..1218, y=582..658)
 	_cl_detail_title = Label.new()
-	_cl_detail_title.offset_left = 414.0; _cl_detail_title.offset_right = 1218.0
-	_cl_detail_title.offset_top = 578.0; _cl_detail_title.offset_bottom = 604.0
+	_cl_detail_title.offset_left = 384.0; _cl_detail_title.offset_right = 1218.0
+	_cl_detail_title.offset_top = 582.0; _cl_detail_title.offset_bottom = 608.0
 	_cl_detail_title.clip_text = true
-	SfxtUi.style_label(_cl_detail_title, SfxtUi.font_display(), 20, SfxtUi.GOLD_HI, 3, Vector2i(1, 2))
+	SfxtUi.style_label(_cl_detail_title, SfxtUi.font_display(), 21, SfxtUi.GOLD_HI, 3, Vector2i(1, 2))
 	_movelist_view.add_child(_cl_detail_title)
 
 	_cl_detail_desc = Label.new()
-	_cl_detail_desc.offset_left = 414.0; _cl_detail_desc.offset_right = 1218.0
-	_cl_detail_desc.offset_top = 606.0; _cl_detail_desc.offset_bottom = 660.0
+	_cl_detail_desc.offset_left = 384.0; _cl_detail_desc.offset_right = 1218.0
+	_cl_detail_desc.offset_top = 610.0; _cl_detail_desc.offset_bottom = 660.0
 	_cl_detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	SfxtUi.style_label(_cl_detail_desc, SfxtUi.font_meta(), 14, SfxtUi.BONE, 2, Vector2i(1, 1))
 	_movelist_view.add_child(_cl_detail_desc)
@@ -659,29 +653,125 @@ func _add_col_header(parent: Control, text: String, x1: float, x2: float, align:
 	parent.add_child(lbl)
 
 
-func _make_portrait_box(border_col: Color, sz: float = 56.0) -> TextureRect:
-	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(sz, sz)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.07, 0.10, 1.0)
-	sb.set_border_width_all(2)
-	sb.border_color = border_col
-	frame.add_theme_stylebox_override("panel", sb)
+func _make_portrait_box(accent_col: Color, w_px: float = 54.0, h_px: float = 60.0, flip_x: bool = false, warrior: WarriorData = null) -> Control:
+	## Authentic AAA machined dark-metal recessed portrait card (solid ink casing, recessed inner shadow,
+	## face-focused crop, crisp top catchlight, and weighted bottom Gold/Crimson trim — ZERO AI wireframe!)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(w_px, h_px)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var casing := Control.new()
+	casing.set_anchors_preset(Control.PRESET_FULL_RECT)
+	casing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	casing.draw.connect(func():
+		var w := casing.size.x
+		var h := casing.size.y
+		casing.draw_rect(Rect2(2.0, 3.0, w, h), Color(0.0, 0.0, 0.0, 0.62))
+		casing.draw_rect(Rect2(0.0, 0.0, w, h), SfxtUi.INK)
+		casing.draw_rect(Rect2(2.0, 2.0, w - 4.0, h - 4.0), Color(0.085, 0.088, 0.104, 1.0))
+	)
+	holder.add_child(casing)
 
 	var clip := Control.new()
+	clip.set_anchors_preset(Control.PRESET_FULL_RECT)
+	clip.offset_left = 2.0; clip.offset_top = 2.0; clip.offset_right = -2.0; clip.offset_bottom = -4.0
 	clip.clip_contents = true
 	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_child(clip)
+	holder.add_child(clip)
 
 	var tr := TextureRect.new()
 	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tr.offset_bottom = 10.0
+	tr.offset_top = -3.0
+	tr.offset_bottom = 16.0
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.flip_h = flip_x
+	tr.texture = _portrait_tex_for(warrior)
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip.add_child(tr)
-	return tr
+
+	var trim := Control.new()
+	trim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	trim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	trim.draw.connect(func():
+		var w := trim.size.x
+		var h := trim.size.y
+		# Recessed inner shadow along top & left/right
+		trim.draw_rect(Rect2(2.0, 2.0, w - 4.0, 3.0), Color(0.0, 0.0, 0.0, 0.42))
+		trim.draw_rect(Rect2(2.0, 2.0, 2.0, h - 6.0), Color(0.0, 0.0, 0.0, 0.28))
+		trim.draw_rect(Rect2(w - 4.0, 2.0, 2.0, h - 6.0), Color(0.0, 0.0, 0.0, 0.28))
+		# Quiet steel bezel + crisp top catchlight + weighted 3px bottom faction trim
+		trim.draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.30), false, 1.0)
+		trim.draw_line(Vector2(2.0, 1.5), Vector2(w - 2.0, 1.5), Color(1.0, 1.0, 1.0, 0.26), 1.0)
+		trim.draw_rect(Rect2(0.0, h - 3.5, w, 3.5), accent_col)
+	)
+	holder.add_child(trim)
+	return holder
+
+
+func _make_matchup_name_label(warrior: WarriorData, accent_col: Color, align_h: HorizontalAlignment, h_px: float = 60.0, font_px: int = 16) -> Label:
+	var lbl := Label.new()
+	lbl.custom_minimum_size = Vector2(0.0, h_px)
+	lbl.horizontal_alignment = align_h
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.text = warrior.display_name.to_upper() if warrior != null else "FIGHTER"
+	SfxtUi.style_label(lbl, SfxtUi.font_header(), font_px, SfxtUi.BONE.lerp(accent_col, 0.24), 3, Vector2i(1, 2))
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return lbl
+
+
+func _rebuild_pause_matchup_strip(p1: WarriorData, opp: WarriorData) -> void:
+	if _mu_strip == null:
+		return
+	for ch in _mu_strip.get_children():
+		ch.queue_free()
+
+	var is_tag := GameState.is_tag_team() and GameState.team_picks.size() >= 2 and not (GameState.team_picks[0] as Array).is_empty() and not (GameState.team_picks[1] as Array).is_empty()
+	_mu_strip.add_theme_constant_override("separation", 8 if is_tag else 12)
+
+	if is_tag:
+		var t1: Array = GameState.team_picks[0]
+		var t2: Array = GameState.team_picks[1]
+		for k in mini(t1.size(), 3):
+			_mu_strip.add_child(_make_portrait_box(SfxtUi.GOLD, 44.0, 52.0, false, t1[k] as WarriorData))
+		var p1_lead: WarriorData = p1 if p1 != null else (t1[0] as WarriorData)
+		var p2_lead: WarriorData = opp if opp != null else (t2[0] as WarriorData)
+		_mu_strip.add_child(_make_matchup_name_label(p1_lead, SfxtUi.GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, 52.0, 14))
+		var vs_l := Label.new()
+		vs_l.custom_minimum_size = Vector2(36.0, 52.0)
+		vs_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vs_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		vs_l.text = "VS"
+		SfxtUi.style_label(vs_l, SfxtUi.font_display(), 24, Color.WHITE, 4, Vector2i(2, 2))
+		HudElements.apply_metallic_sheen(vs_l, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.4, 0.55, 0.0, 24.0, 12.0)
+		_mu_strip.add_child(vs_l)
+		_mu_strip.add_child(_make_matchup_name_label(p2_lead, SfxtUi.CRIMSON_HI, HORIZONTAL_ALIGNMENT_RIGHT, 52.0, 14))
+		for k in mini(t2.size(), 3):
+			_mu_strip.add_child(_make_portrait_box(SfxtUi.CRIMSON, 44.0, 52.0, true, t2[k] as WarriorData))
+	else:
+		_mu_strip.add_child(_make_portrait_box(SfxtUi.GOLD, 56.0, 60.0, false, p1))
+		_mu_strip.add_child(_make_matchup_name_label(p1, SfxtUi.GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, 60.0, 16))
+		var vs_l := Label.new()
+		vs_l.custom_minimum_size = Vector2(40.0, 60.0)
+		vs_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vs_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		vs_l.text = "VS"
+		SfxtUi.style_label(vs_l, SfxtUi.font_display(), 26, Color.WHITE, 4, Vector2i(2, 2))
+		HudElements.apply_metallic_sheen(vs_l, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.4, 0.55, 0.0, 26.0, 14.0)
+		_mu_strip.add_child(vs_l)
+		_mu_strip.add_child(_make_matchup_name_label(opp, SfxtUi.CRIMSON_HI, HORIZONTAL_ALIGNMENT_RIGHT, 60.0, 16))
+		_mu_strip.add_child(_make_portrait_box(SfxtUi.CRIMSON, 56.0, 60.0, true, opp))
+
+
+func _portrait_tex_for(w: WarriorData) -> Texture2D:
+	if w == null:
+		return null
+	if w.cutin_texture != null:
+		return w.cutin_texture
+	if w.sprite_frames != null and w.sprite_frames.has_animation(&"idle"):
+		return w.sprite_frames.get_frame_texture(&"idle", 0)
+	return null
 
 
 ## Connected to Main.pause_pressed (GDD 8.5).
@@ -694,14 +784,10 @@ func open() -> void:
 	if opp != null:
 		_fighters.append(opp)
 
-	if p1 != null and opp != null:
-		_matchup_lbl.text = "%s  VS  %s" % [p1.display_name.to_upper(), opp.display_name.to_upper()]
-		_p1_face.texture = p1.cutin_texture
-		_p2_face.texture = opp.cutin_texture
-		_p2_face.flip_h = true
-	else:
-		_matchup_lbl.text = "GUNAROK ARENA"
+	_rebuild_pause_matchup_strip(p1, opp)
 	_stage_lbl.text = GameState.match_label()
+	if _main_blades.size() >= 4:
+		_main_blades[3].set_title("DISCONNECT TO LOBBY" if GameState.is_online() else "RESTART MATCH")
 
 	_in_movelist = false
 	_main_cursor = 0
@@ -716,11 +802,11 @@ func open() -> void:
 	if pcf != null:
 		pcf.trigger_open()
 	_main_view.modulate.a = 0.0
-	_main_view.position = Vector2(0.0, 14.0)
+	_main_view.position = Vector2(-24.0, 0.0)
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw.tween_property(_main_view, "modulate:a", 1.0, 0.16)
-	tw.parallel().tween_property(_main_view, "position:y", 0.0, 0.20).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_main_view, "position:x", 0.0, 0.20).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	AudioManager.play_sfx(&"ui_confirm")
 
 
@@ -783,7 +869,7 @@ func _populate_command_list() -> void:
 	var passive: Dictionary = Balance.CHAMPION_PASSIVES.get(w.id, {"name": "WARRIOR SPIRIT", "desc": "Balanced arena combatant."})
 
 	_cl_portrait.texture = w.cutin_texture
-	SfxtUi.fit_text(_cl_champ_name, w.display_name.to_upper(), 308.0, 32, 18)
+	SfxtUi.fit_text(_cl_champ_name, w.display_name.to_upper(), 274.0, 32, 18)
 	_cl_champ_style.text = "%s  •  %s" % [w.homeland.to_upper(), String(kit["style"])]
 	_cl_passive_name.text = "PASSIVE:  %s" % String(passive["name"]).to_upper()
 	_cl_passive_desc.text = String(passive["desc"])
@@ -797,7 +883,7 @@ func _populate_command_list() -> void:
 
 	_move_entries.clear()
 	_move_entries.append({"section": "ULTIMATE ART"})
-	var ult_desc := "100% Super Meter. Unleashes %s's signature cinematic Ultimate Art! Trigger simultaneously against an enemy Ultimate for an ULTIMATE CLASH!" % w.display_name
+	var ult_desc := "100%% Super Meter. Unleashes %s's signature cinematic Ultimate Art! Trigger simultaneously against an enemy Ultimate for an ULTIMATE CLASH!" % w.display_name
 	if kit.has("ult"):
 		ult_desc = String((kit["ult"] as Array)[2])
 	_move_entries.append({
@@ -1060,14 +1146,12 @@ class PauseScrim extends Control:
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		draw_rect(Rect2(0.0, 0.0, w, h), Color(0.015, 0.016, 0.026, 0.72))
-		# Subtle slow diagonal cinema shimmer across paused backdrop
-		var sx := fmod(_time * 48.0, w + 400.0) - 200.0
+		# Left-weighted dark atmospheric veil (keeps the paused battle visible on the right!)
 		draw_polygon(
-			PackedVector2Array([Vector2(sx, 0.0), Vector2(sx + 120.0, 0.0), Vector2(sx - 160.0, h), Vector2(sx - 280.0, h)]),
+			PackedVector2Array([Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w, h), Vector2(0.0, h)]),
 			PackedColorArray([
-				Color(1.0, 0.90, 0.62, 0.025), Color(1.0, 0.90, 0.62, 0.0),
-				Color(1.0, 0.90, 0.62, 0.0), Color(1.0, 0.90, 0.62, 0.025),
+				Color(0.018, 0.020, 0.028, 0.90), Color(0.018, 0.020, 0.028, 0.42),
+				Color(0.014, 0.015, 0.022, 0.50), Color(0.014, 0.015, 0.022, 0.94),
 			])
 		)
 
@@ -1090,37 +1174,15 @@ class PauseCenterFrame extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var w := size.x
-		var h := size.y
-		var p := ease(clampf(_open_t * 5.0, 0.0, 1.0), 0.24)
-		var bar_h := 42.0 * p
-
-		# Top & bottom animated matte cinema bars
-		draw_rect(Rect2(0.0, 0.0, w, bar_h), SfxtUi.INK)
-		draw_rect(Rect2(0.0, h - bar_h, w, bar_h), SfxtUi.INK)
-		draw_line(Vector2(0.0, bar_h), Vector2(w, bar_h), Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.50), 1.4)
-		draw_line(Vector2(0.0, h - bar_h), Vector2(w, h - bar_h), Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.50), 1.4)
-
-		# Subtle centered vertical dark theater column framing the menu stack
-		var col_w := 560.0
-		var col_x := (w - col_w) * 0.5
+		var p := ease(clampf(_open_t * 5.5, 0.0, 1.0), 0.25)
+		# Crisp expanding Gold-to-Silver horizontal header underline beneath PAUSE
+		var rule_w := 380.0 * p
 		draw_polygon(
-			PackedVector2Array([Vector2(col_x, bar_h), Vector2(col_x + col_w, bar_h), Vector2(col_x + col_w, h - bar_h), Vector2(col_x, h - bar_h)]),
-			PackedColorArray([Color(0.025, 0.026, 0.036, 0.65), Color(0.025, 0.026, 0.036, 0.65), Color(0.015, 0.016, 0.024, 0.72), Color(0.015, 0.016, 0.024, 0.72)])
+			PackedVector2Array([Vector2(84.0, 182.0), Vector2(84.0 + rule_w, 182.0), Vector2(84.0 + rule_w, 184.0), Vector2(84.0, 184.0)]),
+			PackedColorArray([SfxtUi.GOLD_HI, Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.0), Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.0), SfxtUi.GOLD])
 		)
-		draw_line(Vector2(col_x, bar_h + 18.0), Vector2(col_x, h - bar_h - 18.0), Color(1.0, 1.0, 1.0, 0.08), 1.0)
-		draw_line(Vector2(col_x + col_w, bar_h + 18.0), Vector2(col_x + col_w, h - bar_h - 18.0), Color(1.0, 1.0, 1.0, 0.08), 1.0)
-
-		# Animated expanding Gold & Crimson spear-line beneath PAUSE title (y=230)
-		var cx := w * 0.5
-		var reach := 220.0 * p
-		var l_sp := PackedVector2Array([Vector2(cx, 228.5), Vector2(cx - reach, 230.0), Vector2(cx, 231.5)])
-		var r_sp := PackedVector2Array([Vector2(cx, 228.5), Vector2(cx + reach, 230.0), Vector2(cx, 231.5)])
-		draw_polygon(l_sp, PackedColorArray([SfxtUi.GOLD_HI, Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.0), SfxtUi.GOLD]))
-		draw_polygon(r_sp, PackedColorArray([SfxtUi.CRIMSON_HI, Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.0), SfxtUi.CRIMSON]))
-		# Center forged diamond knot
-		var d := PackedVector2Array([Vector2(cx, 224.0), Vector2(cx + 6.0, 230.0), Vector2(cx, 236.0), Vector2(cx - 6.0, 230.0)])
-		draw_colored_polygon(d, SfxtUi.GOLD_HI)
+		# Quiet 1px architectural brushed-silver rail guiding the 5 Pause commands
+		draw_line(Vector2(84.0, 270.0), Vector2(84.0, 270.0 + 276.0 * p), Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.22), 1.0)
 
 
 class PauseBlade extends Control:
@@ -1129,7 +1191,7 @@ class PauseBlade extends Control:
 	var focused := false
 	var _anim_t := 0.0
 	var _title_lbl: Label
-	var _scale_tw: Tween
+	var _slide_tw: Tween
 
 	func _init(title: String, acc: Color) -> void:
 		title_text = title
@@ -1137,14 +1199,14 @@ class PauseBlade extends Control:
 		process_mode = Node.PROCESS_MODE_ALWAYS
 
 	func _ready() -> void:
-		pivot_offset = Vector2(216.0, 27.0)
 		_title_lbl = Label.new()
-		_title_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-		_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_title_lbl.offset_left = 18.0; _title_lbl.offset_right = 388.0
+		_title_lbl.offset_top = 0.0; _title_lbl.offset_bottom = 48.0
+		_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_title_lbl.clip_text = true
 		_title_lbl.text = title_text
-		SfxtUi.style_label(_title_lbl, SfxtUi.font_display(), 26, Color(0.86, 0.85, 0.82), 4, Vector2i(2, 3))
+		SfxtUi.style_label(_title_lbl, SfxtUi.font_display(), 26, Color(0.84, 0.83, 0.80, 0.78), 4, Vector2i(2, 3))
 		_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_title_lbl)
 
@@ -1157,19 +1219,19 @@ class PauseBlade extends Control:
 		focused = is_on
 		if is_on:
 			_anim_t = 0.0
-		if _scale_tw != null:
-			_scale_tw.kill()
-		_scale_tw = create_tween()
-		_scale_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-		_scale_tw.tween_property(self, "scale", Vector2(1.03, 1.03) if is_on else Vector2.ONE, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if _slide_tw != null:
+			_slide_tw.kill()
 		if _title_lbl != null:
+			_slide_tw = create_tween()
+			_slide_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+			_slide_tw.tween_property(_title_lbl, "offset_left", 28.0 if is_on else 18.0, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 			var is_danger := (accent == SfxtUi.CRIMSON)
 			if is_on:
-				_title_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI.lerp(Color.WHITE, 0.40) if is_danger else Color(1.0, 0.99, 0.94))
-				_title_lbl.add_theme_font_size_override("font_size", 29)
+				_title_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI.lerp(Color.WHITE, 0.45) if is_danger else Color(1.0, 0.99, 0.96))
+				_title_lbl.add_theme_font_size_override("font_size", 32)
 			else:
-				_title_lbl.add_theme_color_override("font_color", Color(0.82, 0.81, 0.78))
-				_title_lbl.add_theme_font_size_override("font_size", 25)
+				_title_lbl.add_theme_color_override("font_color", Color(0.84, 0.83, 0.80, 0.74))
+				_title_lbl.add_theme_font_size_override("font_size", 26)
 		queue_redraw()
 
 	func _process(delta: float) -> void:
@@ -1178,18 +1240,39 @@ class PauseBlade extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
+		if not focused:
+			return
 		var w := size.x
 		var h := size.y
-		if not focused:
-			draw_line(Vector2(44.0, h - 1.0), Vector2(w - 44.0, h - 1.0), Color(1.0, 1.0, 1.0, 0.08), 1.0)
-			return
-		SfxtUi.draw_bevel_focus_bar(self, Rect2(0.0, 2.0, w, h - 4.0), accent, 14.0, 0.0, false, _anim_t)
-		# Symmetric animated flanking diamond pointers inside the centered bar
-		var cy := h * 0.5
-		var shift := sin(_anim_t * 5.0) * 2.0
-		var hi := accent.lerp(SfxtUi.CHROME_HI, 0.45)
-		draw_colored_polygon(PackedVector2Array([Vector2(20.0 + shift, cy - 5.0), Vector2(28.0 + shift, cy), Vector2(20.0 + shift, cy + 5.0)]), hi)
-		draw_colored_polygon(PackedVector2Array([Vector2(w - 30.0 - shift, cy - 5.0), Vector2(w - 38.0 - shift, cy), Vector2(w - 30.0 - shift, cy + 5.0)]), hi)
+		var hi := SfxtUi.CRIMSON_HI if accent == SfxtUi.CRIMSON else SfxtUi.GOLD_HI
+		var p := ease(clampf(_anim_t * 7.5, 0.0, 1.0), 0.25)
+		var reach := w * (0.28 + 0.72 * p)
+
+		# Sleek right-fading obsidian glass highlight strip (matches Main Menu DNA!)
+		var c_l := Color(0.045, 0.046, 0.060, 0.86).lerp(accent, 0.14)
+		var c_r := Color(0.045, 0.046, 0.060, 0.0)
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, 2.0), Vector2(reach, 2.0), Vector2(reach - 18.0, h - 2.0), Vector2(0.0, h - 2.0)]),
+			PackedColorArray([c_l, c_r, c_r, c_l])
+		)
+		var sheen_t := _anim_t * 2.8
+		if sheen_t < 1.0:
+			var sx := lerpf(4.0, reach * 0.78, sheen_t)
+			var sa := sin(sheen_t * PI) * 0.20
+			draw_polygon(
+				PackedVector2Array([Vector2(sx, 2.0), Vector2(sx + 38.0, 2.0), Vector2(sx + 24.0, h - 2.0), Vector2(sx - 14.0, h - 2.0)]),
+				PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, sa), Color(1, 1, 1, sa), Color(1, 1, 1, 0)])
+			)
+		var pulse := 0.5 + 0.5 * sin(_anim_t * 4.5)
+		draw_rect(Rect2(0.0, 2.0, 4.0, h - 4.0), accent.lerp(hi, 0.40 + 0.25 * pulse))
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, 2.0), Vector2(reach * 0.85, 2.0), Vector2(reach * 0.85, 3.2), Vector2(0.0, 3.2)]),
+			PackedColorArray([Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.55), Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.55)])
+		)
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, h - 3.2), Vector2(reach * 0.75, h - 3.2), Vector2(reach * 0.75, h - 2.0), Vector2(0.0, h - 2.0)]),
+			PackedColorArray([Color(accent.r, accent.g, accent.b, 0.75), Color(accent.r, accent.g, accent.b, 0), Color(accent.r, accent.g, accent.b, 0), Color(accent.r, accent.g, accent.b, 0.75)])
+		)
 
 
 class FighterTabBlade extends Control:
@@ -1336,10 +1419,116 @@ class MoveRow extends Control:
 				SfxtUi.draw_bevel_keycap(self, Rect2(cx, 8.0, kw, 26.0), k_str, SfxtUi.GOLD, selected, false, 12)
 				cx += kw + 6.0
 
-		# Strictly aligned TYPE column (right-aligned at x=804, matching header!)
+		# Strictly aligned TYPE Machined Emblem Box with custom-drawn vector weapon/icon + crisp label!
 		var btxt := String(data.get("badge", ""))
-		var icon := String(BADGE_ICONS.get(btxt, "◆"))
-		var full_txt := "%s  %s" % [icon, btxt]
-		var bsz := f.get_string_size(full_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+		var box_w := 104.0
+		var box_h := 26.0
+		var box_x := minf(w - 14.0, 836.0) - box_w
+		var box_y := (h - box_h) * 0.5
 		var col := badge_color.lerp(Color.WHITE, 0.22 if selected else 0.0)
-		draw_string(f, Vector2(minf(w - 14.0, 804.0) - bsz.x, h * 0.5 + 4.5), full_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+		# Solid dark ink outer casing + matte gunmetal interior + subtle recessed top highlight (ZERO AI glow!)
+		draw_rect(Rect2(box_x, box_y, box_w, box_h), SfxtUi.INK)
+		draw_rect(Rect2(box_x + 1.0, box_y + 1.0, box_w - 2.0, box_h - 2.0), Color(0.088, 0.090, 0.112, 0.98) if selected else Color(0.062, 0.064, 0.080, 0.96))
+		draw_rect(Rect2(box_x + 1.0, box_y + 1.0, 26.0, box_h - 2.0), Color(0.042, 0.044, 0.056, 0.98))
+		draw_line(Vector2(box_x + 27.0, box_y + 2.0), Vector2(box_x + 27.0, box_y + box_h - 2.0), Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.24), 1.0)
+		draw_rect(Rect2(box_x + 1.0, box_y + 1.0, box_w - 2.0, box_h - 2.0), Color(col.r, col.g, col.b, 0.68 if selected else 0.36), false, 1.0)
+		draw_line(Vector2(box_x + 2.0, box_y + 1.5), Vector2(box_x + box_w - 2.0, box_y + 1.5), Color(1.0, 1.0, 1.0, 0.20 if selected else 0.10), 1.0)
+
+		# Custom hand-crafted vector emblem inside left icon well (center = box_x + 14, box_y + 13)
+		_draw_type_emblem(Vector2(box_x + 14.0, box_y + box_h * 0.5), btxt, col)
+
+		var bsz := f.get_string_size(btxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+		var text_area_x := box_x + 28.0
+		var text_area_w := box_w - 30.0
+		draw_string(f, Vector2(text_area_x + (text_area_w - bsz.x) * 0.5, box_y + box_h * 0.5 + 4.0), btxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+
+
+	func _draw_type_emblem(c: Vector2, kind: String, col: Color) -> void:
+		var hi := col.lerp(Color.WHITE, 0.40)
+		match kind:
+			"MID", "HIGH":
+				# Crisp Angled Broadsword (blade + crossguard + hilt)
+				var blade := PackedVector2Array([
+					c + Vector2(6.5, -6.5), c + Vector2(3.2, -5.8),
+					c + Vector2(-3.5, 0.8), c + Vector2(-0.8, 3.5),
+					c + Vector2(5.8, -3.2),
+				])
+				draw_colored_polygon(blade, hi)
+				draw_line(c + Vector2(-4.5, -1.5), c + Vector2(1.5, 4.5), col, 2.2, true)
+				draw_line(c + Vector2(-2.2, 2.2), c + Vector2(-6.2, 6.2), col, 2.0, true)
+			"CRUSH":
+				# Chiseled Cracked Stone Boulder (stone hexagon + sharp fracture line)
+				var stone := PackedVector2Array([
+					c + Vector2(-3.5, -6.5), c + Vector2(4.0, -6.0),
+					c + Vector2(7.0, -0.5), c + Vector2(4.5, 6.0),
+					c + Vector2(-3.0, 6.5), c + Vector2(-6.8, 1.0),
+				])
+				draw_colored_polygon(stone, col)
+				draw_polyline(PackedVector2Array([
+					c + Vector2(1.5, -6.0), c + Vector2(-1.2, -1.0),
+					c + Vector2(2.0, 1.5), c + Vector2(-1.0, 6.0),
+				]), SfxtUi.INK, 1.8, true)
+			"ARMOR", "DEF":
+				# Heraldic Kite Shield (heater crest + central steel ridge)
+				var shield := PackedVector2Array([
+					c + Vector2(-5.5, -6.0), c + Vector2(5.5, -6.0),
+					c + Vector2(5.5, 0.5), c + Vector2(0.0, 7.0),
+					c + Vector2(-5.5, 0.5),
+				])
+				draw_colored_polygon(shield, col)
+				draw_line(c + Vector2(0.0, -5.0), c + Vector2(0.0, 5.2), SfxtUi.INK, 1.4, true)
+				draw_line(c + Vector2(-4.0, -1.5), c + Vector2(4.0, -1.5), hi, 1.4, true)
+			"PROJ":
+				# Feathered Flying Arrow (diagonal shaft + sharp broadhead + fletching)
+				draw_line(c + Vector2(-5.5, 5.5), c + Vector2(4.5, -4.5), col, 1.8, true)
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(6.8, -6.8), c + Vector2(1.0, -5.5), c + Vector2(5.5, -1.0),
+				]), hi)
+				draw_line(c + Vector2(-5.5, 5.5), c + Vector2(-6.8, 2.2), col, 1.4, true)
+				draw_line(c + Vector2(-5.5, 5.5), c + Vector2(-2.2, 6.8), col, 1.4, true)
+			"LOW":
+				# Sharp Downward Sweep Spear-Arrow
+				draw_line(c + Vector2(0.0, -6.0), c + Vector2(0.0, 3.0), col, 2.0, true)
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(0.0, 6.8), c + Vector2(-5.2, 1.0), c + Vector2(5.2, 1.0),
+				]), hi)
+			"AIR", "LAUNCH":
+				# Sharp Upward Rising Launch Arrow
+				draw_line(c + Vector2(0.0, 6.0), c + Vector2(0.0, -3.0), col, 2.0, true)
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(0.0, -6.8), c + Vector2(-5.2, -1.0), c + Vector2(5.2, -1.0),
+				]), hi)
+			"THROW":
+				# Interlocking Grapple Gauntlet / Clamp
+				draw_polyline(PackedVector2Array([
+					c + Vector2(-2.0, -5.5), c + Vector2(-6.2, -2.5),
+					c + Vector2(-6.2, 2.5), c + Vector2(-2.0, 5.5),
+				]), hi, 2.0, true)
+				draw_polyline(PackedVector2Array([
+					c + Vector2(2.0, -5.5), c + Vector2(6.2, -2.5),
+					c + Vector2(6.2, 2.5), c + Vector2(2.0, 5.5),
+				]), col, 2.0, true)
+				draw_circle(c, 2.2, hi)
+			"EVADE":
+				# Swift Twin Kinetic Dash Chevrons
+				draw_polyline(PackedVector2Array([
+					c + Vector2(-5.8, -4.8), c + Vector2(-1.2, 0.0), c + Vector2(-5.8, 4.8),
+				]), col, 1.8, true)
+				draw_polyline(PackedVector2Array([
+					c + Vector2(0.4, -4.8), c + Vector2(5.2, 0.0), c + Vector2(0.4, 4.8),
+				]), hi, 2.0, true)
+			"QTE":
+				# Sharp Lightning Bolt
+				var bolt := PackedVector2Array([
+					c + Vector2(2.2, -6.8), c + Vector2(-4.5, 0.5), c + Vector2(-0.5, 0.5),
+					c + Vector2(-2.2, 6.8), c + Vector2(4.5, -0.5), c + Vector2(0.5, -0.5),
+				])
+				draw_colored_polygon(bolt, hi)
+			_:
+				# ULT / FLEX: Crisp 5-Point Forged Star Crest
+				var pts := PackedVector2Array()
+				for k in 10:
+					var ang := -PI * 0.5 + float(k) * PI / 5.0
+					var r := 6.8 if (k % 2 == 0) else 2.8
+					pts.append(c + Vector2(cos(ang), sin(ang)) * r)
+				draw_colored_polygon(pts, hi)

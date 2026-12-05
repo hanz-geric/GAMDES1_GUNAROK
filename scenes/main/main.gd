@@ -7,6 +7,7 @@ signal pause_pressed
 
 const SCREENS := {
 	&"main_menu": preload("res://scenes/ui/main_menu/main_menu.tscn"),
+	&"online_lobby": preload("res://scenes/ui/online_lobby/online_lobby.tscn"),
 	&"character_select": preload("res://scenes/ui/character_select/character_select.tscn"),
 	&"match": preload("res://scenes/match/match.tscn"),
 	&"result": preload("res://scenes/ui/result_screen/result_screen.tscn"),
@@ -40,6 +41,7 @@ func _ready() -> void:
 	GameState.screen_requested.connect(_on_screen_requested)
 	GameState.run_completed.connect(_on_run_completed)
 	GameState.game_over.connect(_on_game_over)
+	GameState.get_net().connect(&"peer_disconnected_notice", _on_peer_disconnected_notice)
 	pause_pressed.connect(pause_menu.open)
 	pause_pressed.connect(_on_pause_pressed)
 	pause_menu.resume_chosen.connect(_resume)
@@ -58,7 +60,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"p1_light") or event.is_action_pressed(&"p2_light"):
 				_transition_layer.request_skip()
 		return
-	if event.is_action_pressed(&"pause") and _current_key == &"match" and not get_tree().paused:
+	if event.is_action_pressed(&"pause") and _current_key == &"match" and not pause_menu.visible:
 		get_viewport().set_input_as_handled()
 		pause_pressed.emit()
 
@@ -108,7 +110,9 @@ func _swap_screen_immediate(screen: StringName) -> void:
 
 
 func _on_pause_pressed() -> void:
-	get_tree().paused = true
+	# Never freeze the SceneTree during an online rollback match — peer must stay synced!
+	if not GameState.is_online():
+		get_tree().paused = true
 
 
 func _resume() -> void:
@@ -118,12 +122,23 @@ func _resume() -> void:
 
 func _on_restart_chosen() -> void:
 	_resume()
-	GameState.restart_match()
+	if GameState.is_online():
+		GameState.get_net().call("disconnect_session", true)
+		GameState.start_online_lobby()
+	else:
+		GameState.restart_match()
 
 
 func _on_menu_chosen() -> void:
 	_resume()
 	GameState.go_to_main_menu()
+
+
+func _on_peer_disconnected_notice(_reason: String) -> void:
+	if _current_key in [&"character_select", &"match", &"result"]:
+		if pause_menu.visible:
+			_resume()
+		GameState.start_online_lobby()
 
 
 class TransitionOverlay extends CanvasLayer:

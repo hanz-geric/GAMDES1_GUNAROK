@@ -1,0 +1,816 @@
+extends Node
+## Gunarok Unified Multiplayer & GGPO Rollback Manager (Autoload: NetworkManager)
+## Supports all 3 connectivity modes behind one deterministic packet + rollback API:
+##   1. LAN Play (ENetMultiplayerPeer + UDP LAN Discovery auto-broadcast)
+##   2. Direct IP (ENetMultiplayerPeer over LAN / Port Forward / ZeroTier / Tailscale)
+##   3. Online Room-Code Relay (PacketPeerUDP to Gunarok Relay Server, zero port-forwarding!)
+
+signal status_changed(status: String)
+signal room_code_received(code: String)
+signal peer_ready_changed(connected: bool, is_host: bool)
+signal peer_disconnected_notice(reason: String)
+signal lan_hosts_updated(hosts: Array)
+signal lobby_config_updated(config: Dictionary)
+signal char_select_event(evt: Dictionary)
+signal match_launch_received(payload: Dictionary)
+signal rematch_status_updated(local_ready: bool, remote_ready: bool)
+signal telemetry_updated(ping_ms: int, rollback_depth: int, is_stalled: bool)
+
+enum Transport { NONE, ENET_LAN, ENET_DIRECT, RELAY }
+
+const DEFAULT_GAME_PORT := 7777
+const LAN_DISCOVERY_PORT := 47292
+const DEFAULT_RELAY_HOST := "127.0.0.1"
+const DEFAULT_RELAY_PORT := 7778
+const ROLLBACK_SCRIPT := preload("res://scripts/net/rollback_session.gd")
+const RELAY_MAGIC := [0x47, 0x4E, 0x52, 0x4B] # "GNRK"
+const LAN_MAGIC := "GUNAROK_LAN_V1|"
+
+# Relay protocol opcodes
+const ROP_CREATE_ROOM := 1
+const ROP_ROOM_CREATED := 2
+const ROP_JOIN_ROOM := 3
+const ROP_ROOM_JOINED := 4
+const ROP_PEER_JOINED := 5
+const ROP_ROOM_ERROR := 6
+const ROP_RELAY_DATA := 7
+const ROP_LEAVE_ROOM := 8
+const ROP_PEER_LEFT := 9
+const ROP_KEEPALIVE := 10
+
+# Game packet opcodes (shared across ENet & Relay)
+const PKT_INPUT := 1
+const PKT_PING := 2
+const PKT_PONG := 3
+const PKT_CTRL := 4
+const PKT_CTRL_ACK := 5
+
+const NET_SETTINGS_PATH := "user://gunarok_net.cfg"
+
+var transport: Transport = Transport.NONE
+var online_active := false
+var is_host := false
+var peer_connected := false
+var local_player_index := 1   # 1 = Host (P1), 2 = Client (P2)
+var room_code := ""
+var status_text := "OFFLINE"
+
+# Synced match & lobby configuration
+var match_mode := 1           # GameState.VERSUS (1) or GameState.TAG_TEAM (5)
+var match_seed := 20260401
+var input_delay := 2          # 0..4 frames (default 2f)
+var host_name := "WARRIOR"
+var relay_host := DEFAULT_RELAY_HOST
+var relay_port := DEFAULT_RELAY_PORT
+var last_direct_ip := "127.0.0.1"
+var last_direct_port := DEFAULT_GAME_PORT
+
+# Rematch coordination
+var local_rematch_ready := false
+var remote_rematch_ready := false
+
+# Live telemetry
+var ping_ms := 0
+var _ping_accum := 0.0
+var _keepalive_accum := 0.0
+var _lan_bcast_accum := 0.0
+
+# Transport peers
+var _enet: ENetMultiplayerPeer
+var _enet_remote_id := 0
+var _relay_udp: PacketPeerUDP
+var _lan_broadcaster: PacketPeerUDP
+var _lan_listener: PacketPeerUDP
+var _lan_hosts: Dictionary = {} # "ip:port" -> {ip, port, name, mode, last_seen}
+
+# Reliable control channel over unreliable/relay UDP
+var _next_ctrl_seq := 1
+var _pending_ctrl: Dictionary = {} # seq -> {bytes: PackedByteArray, last_sent: int, retries: int}
+var _seen_ctrl_seqs: Dictionary = {}
+
+# Rollback session
+var rollback = ROLLBACK_SCRIPT.new()
+
+
+func _ready() -> void:
+	_load_net_settings()
+	var env_user := OS.get_environment("USERNAME")
+	if env_user.is_empty():
+		env_user = OS.get_environment("USER")
+	if not env_user.is_empty():
+		host_name = env_user.to_upper().left(14)
+
+
+func _exit_tree() -> void:
+	disconnect_session(false)
+	stop_lan_discovery()
+
+
+func _process(delta: float) -> void:
+	_poll_lan_listener()
+	if not online_active:
+		return
+	poll_network()
+
+	# Host LAN broadcast beacon while waiting for opponent
+	if transport == Transport.ENET_LAN and is_host and not peer_connected:
+		_lan_bcast_accum += delta
+		if _lan_bcast_accum >= 0.65:
+			_lan_bcast_accum = 0.0
+			_send_lan_beacon()
+
+	# Relay keepalive every 2.0s so NAT pinholes & room stay warm
+	if transport == Transport.RELAY and _relay_udp != null:
+		_keepalive_accum += delta
+		if _keepalive_accum >= 2.0:
+			_keepalive_accum = 0.0
+			_send_relay_frame(ROP_KEEPALIVE, PackedByteArray())
+
+	# Periodic RTT ping + reliable control resend
+	if peer_connected:
+		_ping_accum += delta
+		if _ping_accum >= 0.50:
+			_ping_accum = 0.0
+			_send_ping()
+		_pump_pending_ctrl()
+
+
+# =========================================================================
+# PUBLIC CONNECTION API (LAN / DIRECT IP / ROOM-CODE RELAY)
+# =========================================================================
+
+func host_lan(port: int = DEFAULT_GAME_PORT, p_mode: int = 1, p_delay: int = 2) -> Error:
+	return _host_enet(Transport.ENET_LAN, port, p_mode, p_delay)
+
+
+func host_direct(port: int = DEFAULT_GAME_PORT, p_mode: int = 1, p_delay: int = 2) -> Error:
+	last_direct_port = port
+	_save_net_settings()
+	return _host_enet(Transport.ENET_DIRECT, port, p_mode, p_delay)
+
+
+func _host_enet(mode_transport: Transport, port: int, p_mode: int, p_delay: int) -> Error:
+	disconnect_session(false)
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(port, 1)
+	if err != OK:
+		_set_status("FAILED TO BIND PORT %d (ERR %d)" % [port, err])
+		return err
+	_enet = peer
+	_enet.peer_connected.connect(_on_enet_peer_connected)
+	_enet.peer_disconnected.connect(_on_enet_peer_disconnected)
+	transport = mode_transport
+	online_active = true
+	is_host = true
+	local_player_index = 1
+	peer_connected = false
+	_enet_remote_id = 0
+	match_mode = p_mode
+	input_delay = clampi(p_delay, 0, 4)
+	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
+	last_direct_port = port
+	if mode_transport == Transport.ENET_LAN:
+		_start_lan_broadcaster()
+		_send_lan_beacon()
+		_set_status("HOSTING LAN ON %s:%d — WAITING FOR CHALLENGER..." % [get_local_lan_ip(), port])
+	else:
+		_set_status("HOSTING DIRECT IP ON %s:%d — WAITING FOR CHALLENGER..." % [get_local_lan_ip(), port])
+	return OK
+
+
+func join_enet(address: String, port: int = DEFAULT_GAME_PORT, is_lan: bool = false) -> Error:
+	disconnect_session(false)
+	var clean_addr := address.strip_edges()
+	if clean_addr.is_empty():
+		_set_status("ENTER A VALID IP ADDRESS")
+		return ERR_INVALID_PARAMETER
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client(clean_addr, port)
+	if err != OK:
+		_set_status("COULD NOT CONNECT TO %s:%d (ERR %d)" % [clean_addr, port, err])
+		return err
+	_enet = peer
+	_enet.peer_connected.connect(_on_enet_peer_connected)
+	_enet.peer_disconnected.connect(_on_enet_peer_disconnected)
+	transport = Transport.ENET_LAN if is_lan else Transport.ENET_DIRECT
+	online_active = true
+	is_host = false
+	local_player_index = 2
+	peer_connected = false
+	_enet_remote_id = 1
+	last_direct_ip = clean_addr
+	last_direct_port = port
+	_save_net_settings()
+	_set_status("CONNECTING TO %s:%d..." % [clean_addr, port])
+	return OK
+
+
+func host_relay_room(server_host: String = "", server_port: int = 0, p_mode: int = 1, p_delay: int = 2) -> Error:
+	disconnect_session(false)
+	if not server_host.strip_edges().is_empty():
+		relay_host = server_host.strip_edges()
+	if server_port > 0:
+		relay_port = server_port
+	_save_net_settings()
+	var err := _open_relay_socket()
+	if err != OK:
+		return err
+	transport = Transport.RELAY
+	online_active = true
+	is_host = true
+	local_player_index = 1
+	peer_connected = false
+	room_code = ""
+	match_mode = p_mode
+	input_delay = clampi(p_delay, 0, 4)
+	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
+	_send_relay_frame(ROP_CREATE_ROOM, PackedByteArray())
+	_set_status("CREATING ROOM ON RELAY %s:%d..." % [relay_host, relay_port])
+	return OK
+
+
+func join_relay_room(code: String, server_host: String = "", server_port: int = 0) -> Error:
+	disconnect_session(false)
+	var clean_code := code.strip_edges().to_upper()
+	if clean_code.length() != 4:
+		_set_status("ROOM CODE MUST BE 4 CHARACTERS")
+		return ERR_INVALID_PARAMETER
+	if not server_host.strip_edges().is_empty():
+		relay_host = server_host.strip_edges()
+	if server_port > 0:
+		relay_port = server_port
+	_save_net_settings()
+	var err := _open_relay_socket()
+	if err != OK:
+		return err
+	transport = Transport.RELAY
+	online_active = true
+	is_host = false
+	local_player_index = 2
+	peer_connected = false
+	room_code = clean_code
+	_send_relay_frame(ROP_JOIN_ROOM, clean_code.to_ascii_buffer())
+	_set_status("JOINING ROOM %s VIA %s:%d..." % [clean_code, relay_host, relay_port])
+	return OK
+
+
+func disconnect_session(notify_peer: bool = true) -> void:
+	if notify_peer and online_active:
+		if peer_connected:
+			send_ctrl({"t": "bye", "reason": "Opponent left the session."})
+		if transport == Transport.RELAY and _relay_udp != null:
+			_send_relay_frame(ROP_LEAVE_ROOM, PackedByteArray())
+	rollback.stop()
+	if _enet != null:
+		if _enet.peer_connected.is_connected(_on_enet_peer_connected):
+			_enet.peer_connected.disconnect(_on_enet_peer_connected)
+		if _enet.peer_disconnected.is_connected(_on_enet_peer_disconnected):
+			_enet.peer_disconnected.disconnect(_on_enet_peer_disconnected)
+		_enet.close()
+		_enet = null
+	if _relay_udp != null:
+		_relay_udp.close()
+		_relay_udp = null
+	_stop_lan_broadcaster()
+	transport = Transport.NONE
+	online_active = false
+	is_host = false
+	peer_connected = false
+	_enet_remote_id = 0
+	room_code = ""
+	ping_ms = 0
+	local_rematch_ready = false
+	remote_rematch_ready = false
+	_pending_ctrl.clear()
+	_seen_ctrl_seqs.clear()
+	_next_ctrl_seq = 1
+	_set_status("OFFLINE")
+
+
+# =========================================================================
+# LAN DISCOVERY (UDP BROADCAST ON PORT 47292)
+# =========================================================================
+
+func start_lan_discovery() -> void:
+	_lan_hosts.clear()
+	if _lan_listener != null:
+		_lan_listener.close()
+	_lan_listener = PacketPeerUDP.new()
+	var err := _lan_listener.bind(LAN_DISCOVERY_PORT)
+	if err != OK:
+		_lan_listener.close()
+		_lan_listener = null
+
+
+func stop_lan_discovery() -> void:
+	if _lan_listener != null:
+		_lan_listener.close()
+		_lan_listener = null
+	_lan_hosts.clear()
+
+
+func get_lan_hosts() -> Array:
+	var out: Array = []
+	for k in _lan_hosts.keys():
+		out.append(_lan_hosts[k])
+	return out
+
+
+func _start_lan_broadcaster() -> void:
+	_stop_lan_broadcaster()
+	_lan_broadcaster = PacketPeerUDP.new()
+	_lan_broadcaster.set_broadcast_enabled(true)
+	_lan_broadcaster.set_dest_address("255.255.255.255", LAN_DISCOVERY_PORT)
+
+
+func _stop_lan_broadcaster() -> void:
+	if _lan_broadcaster != null:
+		_lan_broadcaster.close()
+		_lan_broadcaster = null
+
+
+func _send_lan_beacon() -> void:
+	if _lan_broadcaster == null:
+		return
+	var payload := "%s%d|%d|%s" % [LAN_MAGIC, last_direct_port, match_mode, host_name]
+	_lan_broadcaster.put_packet(payload.to_utf8_buffer())
+
+
+func _poll_lan_listener() -> void:
+	if _lan_listener == null:
+		return
+	var changed := false
+	var now := Time.get_ticks_msec()
+	while _lan_listener.get_available_packet_count() > 0:
+		var pkt := _lan_listener.get_packet()
+		var sender_ip := _lan_listener.get_packet_ip()
+		var txt := pkt.get_string_from_utf8()
+		if not txt.begins_with(LAN_MAGIC):
+			continue
+		var parts := txt.substr(LAN_MAGIC.length()).split("|")
+		if parts.size() < 3:
+			continue
+		var p_port := int(parts[0])
+		var p_mode := int(parts[1])
+		var p_name := parts[2]
+		var key := "%s:%d" % [sender_ip, p_port]
+		_lan_hosts[key] = {
+			"ip": sender_ip,
+			"port": p_port,
+			"mode": p_mode,
+			"name": p_name,
+			"last_seen": now,
+		}
+		changed = true
+	# Expire stale LAN hosts (>3.5s silent)
+	var stale: Array = []
+	for k in _lan_hosts.keys():
+		if now - int((_lan_hosts[k] as Dictionary)["last_seen"]) > 3500:
+			stale.append(k)
+	for k in stale:
+		_lan_hosts.erase(k)
+		changed = true
+	if changed:
+		lan_hosts_updated.emit(get_lan_hosts())
+
+
+func get_local_lan_ip() -> String:
+	var addrs := IP.get_local_addresses()
+	for a: String in addrs:
+		if a.find(":") != -1:
+			continue # skip IPv6
+		if a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("172."):
+			return a
+	for a: String in addrs:
+		if a.find(":") == -1 and a != "127.0.0.1":
+			return a
+	return "127.0.0.1"
+
+
+# =========================================================================
+# LOBBY / CHARACTER SELECT / MATCH / REMATCH SYNC API
+# =========================================================================
+
+func sync_lobby_config(p_mode: int, p_delay: int) -> void:
+	match_mode = p_mode
+	input_delay = clampi(p_delay, 0, 4)
+	if is_host and peer_connected:
+		send_ctrl({
+			"t": "cfg",
+			"mode": match_mode,
+			"delay": input_delay,
+			"seed": match_seed,
+			"host_name": host_name,
+		})
+
+
+func send_enter_char_select() -> void:
+	if not is_host or not peer_connected:
+		return
+	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
+	send_ctrl({
+		"t": "goto_cs",
+		"mode": match_mode,
+		"delay": input_delay,
+		"seed": match_seed,
+	})
+
+
+func send_char_select_event(evt: Dictionary) -> void:
+	if not peer_connected:
+		return
+	var payload := evt.duplicate(true)
+	payload["t"] = "cs"
+	send_ctrl(payload)
+
+
+func send_launch_match(stage_id: StringName, p1_id: StringName, p2_id: StringName, t1_ids: Array = [], t2_ids: Array = []) -> void:
+	if not peer_connected:
+		return
+	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
+	send_ctrl({
+		"t": "launch",
+		"stage": String(stage_id),
+		"p1": String(p1_id),
+		"p2": String(p2_id),
+		"t1": t1_ids,
+		"t2": t2_ids,
+		"mode": match_mode,
+		"delay": input_delay,
+		"seed": match_seed,
+	})
+
+
+func request_rematch() -> void:
+	local_rematch_ready = true
+	if peer_connected:
+		send_ctrl({"t": "rematch"})
+	rematch_status_updated.emit(local_rematch_ready, remote_rematch_ready)
+	if local_rematch_ready and remote_rematch_ready and is_host:
+		_trigger_synced_rematch()
+
+
+func request_return_to_char_select() -> void:
+	local_rematch_ready = false
+	remote_rematch_ready = false
+	if peer_connected:
+		send_ctrl({"t": "back_cs"})
+
+
+func reset_rematch_flags() -> void:
+	local_rematch_ready = false
+	remote_rematch_ready = false
+
+
+func _trigger_synced_rematch() -> void:
+	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
+	send_ctrl({"t": "rematch_go", "seed": match_seed})
+	reset_rematch_flags()
+	GameState.restart_match()
+
+
+# =========================================================================
+# ROLLBACK MATCH TICK DRIVER
+# =========================================================================
+
+func start_match_rollback() -> void:
+	reset_rematch_flags()
+	rollback.start(local_player_index, input_delay)
+
+
+func stop_match_rollback() -> void:
+	rollback.stop()
+
+
+## Called once per 60 Hz physics tick from Match._physics_process when online.
+func tick_online_match(match_node: Match, local_input: InputSource) -> void:
+	if not online_active:
+		return
+	poll_network()
+	if not peer_connected:
+		return
+	if not rollback.active:
+		start_match_rollback()
+
+	var local_bits := local_input.sample_bits() if local_input != null else 0
+	var bundle: Array = rollback.record_local_input(local_bits)
+	_send_input_bundle(bundle)
+
+	rollback.tick(match_node, local_bits, ping_ms)
+	telemetry_updated.emit(ping_ms, rollback.last_rollback_depth, rollback.is_stalled)
+
+	if rollback.timed_out:
+		var reason := "Opponent connection timed out."
+		disconnect_session(false)
+		peer_disconnected_notice.emit(reason)
+
+
+# =========================================================================
+# PACKET POLLING, ENCODING & RELIABLE CONTROL CHANNEL
+# =========================================================================
+
+func poll_network() -> void:
+	if _enet != null:
+		_enet.poll()
+		while _enet != null and _enet.get_available_packet_count() > 0:
+			var pkt := _enet.get_packet()
+			if pkt.size() > 0:
+				_on_raw_game_packet(pkt)
+	elif _relay_udp != null:
+		while _relay_udp != null and _relay_udp.get_available_packet_count() > 0:
+			var pkt := _relay_udp.get_packet()
+			_on_relay_packet(pkt)
+
+
+func _on_enet_peer_connected(id: int) -> void:
+	_enet_remote_id = id if is_host else 1
+	peer_connected = true
+	_stop_lan_broadcaster()
+	_set_status("CHALLENGER CONNECTED! READY TO ENTER ARENA.")
+	peer_ready_changed.emit(true, is_host)
+	if is_host:
+		sync_lobby_config(match_mode, input_delay)
+
+
+func _on_enet_peer_disconnected(_id: int) -> void:
+	var was_conn := peer_connected
+	peer_connected = false
+	rollback.stop()
+	_set_status("OPPONENT DISCONNECTED")
+	peer_ready_changed.emit(false, is_host)
+	if was_conn:
+		peer_disconnected_notice.emit("Opponent disconnected.")
+
+
+func _open_relay_socket() -> Error:
+	_relay_udp = PacketPeerUDP.new()
+	var err := _relay_udp.bind(0)
+	if err != OK:
+		_relay_udp.close()
+		_relay_udp = null
+		_set_status("FAILED TO OPEN UDP SOCKET (ERR %d)" % err)
+		return err
+	err = _relay_udp.set_dest_address(relay_host, relay_port)
+	if err != OK:
+		_relay_udp.close()
+		_relay_udp = null
+		_set_status("INVALID RELAY ADDRESS %s:%d" % [relay_host, relay_port])
+		return err
+	return OK
+
+
+func _send_relay_frame(op: int, payload: PackedByteArray) -> void:
+	if _relay_udp == null:
+		return
+	var buf := PackedByteArray([RELAY_MAGIC[0], RELAY_MAGIC[1], RELAY_MAGIC[2], RELAY_MAGIC[3], op])
+	if payload.size() > 0:
+		buf.append_array(payload)
+	_relay_udp.put_packet(buf)
+
+
+func _on_relay_packet(pkt: PackedByteArray) -> void:
+	if pkt.size() < 5:
+		return
+	if pkt[0] != RELAY_MAGIC[0] or pkt[1] != RELAY_MAGIC[1] or pkt[2] != RELAY_MAGIC[2] or pkt[3] != RELAY_MAGIC[3]:
+		return
+	var op := pkt[4]
+	var body := pkt.slice(5)
+	match op:
+		ROP_ROOM_CREATED:
+			room_code = body.get_string_from_ascii().strip_edges().to_upper()
+			_set_status("ROOM %s CREATED — SHARE CODE WITH OPPONENT!" % room_code)
+			room_code_received.emit(room_code)
+		ROP_ROOM_JOINED:
+			room_code = body.get_string_from_ascii().strip_edges().to_upper()
+			peer_connected = true
+			_set_status("JOINED ROOM %s — CONNECTED TO HOST!" % room_code)
+			peer_ready_changed.emit(true, false)
+		ROP_PEER_JOINED:
+			peer_connected = true
+			_set_status("CHALLENGER JOINED ROOM %s!" % room_code)
+			peer_ready_changed.emit(true, true)
+			sync_lobby_config(match_mode, input_delay)
+		ROP_ROOM_ERROR:
+			var msg := body.get_string_from_utf8()
+			_set_status("RELAY ERROR: %s" % msg.to_upper())
+			disconnect_session(false)
+			_set_status("RELAY ERROR: %s" % msg.to_upper())
+		ROP_RELAY_DATA:
+			if body.size() > 0:
+				_on_raw_game_packet(body)
+		ROP_PEER_LEFT:
+			var was_conn := peer_connected
+			peer_connected = false
+			rollback.stop()
+			_set_status("OPPONENT LEFT ROOM %s" % room_code)
+			peer_ready_changed.emit(false, is_host)
+			if was_conn:
+				peer_disconnected_notice.emit("Opponent left the room.")
+
+
+func _send_raw_game_packet(bytes: PackedByteArray, reliable: bool) -> void:
+	if not online_active or not peer_connected:
+		return
+	if _enet != null:
+		if _enet.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+			return
+		var target := _enet_remote_id if is_host else 1
+		if target <= 0:
+			return
+		_enet.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE)
+		_enet.set_target_peer(target)
+		_enet.put_packet(bytes)
+	elif _relay_udp != null:
+		_send_relay_frame(ROP_RELAY_DATA, bytes)
+
+
+func _send_input_bundle(bundle: Array) -> void:
+	var spb := StreamPeerBuffer.new()
+	spb.put_u8(PKT_INPUT)
+	spb.put_u32(maxi(0, rollback.current_frame))
+	spb.put_u32(maxi(0, rollback.last_confirmed_remote))
+	var cnt := mini(bundle.size(), 8)
+	spb.put_u8(cnt)
+	for i in cnt:
+		var pair: Array = bundle[i]
+		spb.put_u32(int(pair[0]))
+		spb.put_u16(int(pair[1]) & 0xFFFF)
+	_send_raw_game_packet(spb.data_array, false)
+
+
+func _send_ping() -> void:
+	var spb := StreamPeerBuffer.new()
+	spb.put_u8(PKT_PING)
+	spb.put_u32(Time.get_ticks_msec() & 0xFFFFFFFF)
+	_send_raw_game_packet(spb.data_array, false)
+
+
+func send_ctrl(dict: Dictionary) -> void:
+	if not peer_connected:
+		return
+	var seq := _next_ctrl_seq
+	_next_ctrl_seq = (_next_ctrl_seq % 65000) + 1
+	var json_bytes := JSON.stringify(dict).to_utf8_buffer()
+	var spb := StreamPeerBuffer.new()
+	spb.put_u8(PKT_CTRL)
+	spb.put_u16(seq)
+	spb.put_u16(json_bytes.size())
+	spb.put_data(json_bytes)
+	var pkt := spb.data_array
+	_send_raw_game_packet(pkt, true)
+	if transport == Transport.RELAY:
+		_pending_ctrl[seq] = {"bytes": pkt, "last_sent": Time.get_ticks_msec(), "retries": 0}
+
+
+func _pump_pending_ctrl() -> void:
+	if _pending_ctrl.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	var expired: Array = []
+	for seq in _pending_ctrl.keys():
+		var item: Dictionary = _pending_ctrl[seq]
+		if now - int(item["last_sent"]) >= 120:
+			item["last_sent"] = now
+			item["retries"] = int(item["retries"]) + 1
+			if int(item["retries"]) > 25:
+				expired.append(seq)
+			else:
+				_send_raw_game_packet(item["bytes"] as PackedByteArray, true)
+	for seq in expired:
+		_pending_ctrl.erase(seq)
+
+
+func _on_raw_game_packet(pkt: PackedByteArray) -> void:
+	var spb := StreamPeerBuffer.new()
+	spb.data_array = pkt
+	var op := spb.get_u8()
+	match op:
+		PKT_INPUT:
+			if pkt.size() < 10:
+				return
+			var peer_latest := spb.get_u32()
+			var _peer_acked := spb.get_u32()
+			var cnt := spb.get_u8()
+			var entries: Array = []
+			for _i in cnt:
+				if spb.get_available_bytes() < 6:
+					break
+				var f := spb.get_u32()
+				var b := spb.get_u16()
+				entries.append([f, b])
+			rollback.receive_remote_bundle(peer_latest, entries)
+		PKT_PING:
+			if pkt.size() < 5:
+				return
+			var sent_ms := spb.get_u32()
+			var reply := StreamPeerBuffer.new()
+			reply.put_u8(PKT_PONG)
+			reply.put_u32(sent_ms)
+			_send_raw_game_packet(reply.data_array, false)
+		PKT_PONG:
+			if pkt.size() < 5:
+				return
+			var sent_ms := spb.get_u32()
+			var now_ms := Time.get_ticks_msec() & 0xFFFFFFFF
+			if now_ms >= sent_ms:
+				var rtt := int(now_ms - sent_ms)
+				ping_ms = rtt if ping_ms == 0 else int(round(lerpf(float(ping_ms), float(rtt), 0.35)))
+		PKT_CTRL:
+			if pkt.size() < 5:
+				return
+			var seq := spb.get_u16()
+			var jlen := spb.get_u16()
+			if spb.get_available_bytes() < jlen:
+				return
+			# Always ACK back (even on duplicate so sender stops retrying)
+			if transport == Transport.RELAY:
+				var ack := StreamPeerBuffer.new()
+				ack.put_u8(PKT_CTRL_ACK)
+				ack.put_u16(seq)
+				_send_raw_game_packet(ack.data_array, false)
+			if _seen_ctrl_seqs.has(seq):
+				return
+			_seen_ctrl_seqs[seq] = true
+			if _seen_ctrl_seqs.size() > 256:
+				_seen_ctrl_seqs.clear()
+				_seen_ctrl_seqs[seq] = true
+			var res := spb.get_data(jlen)
+			if res[0] != OK:
+				return
+			var txt := (res[1] as PackedByteArray).get_string_from_utf8()
+			var parsed: Variant = JSON.parse_string(txt)
+			if parsed is Dictionary:
+				_handle_ctrl_message(parsed as Dictionary)
+		PKT_CTRL_ACK:
+			if pkt.size() < 3:
+				return
+			var seq := spb.get_u16()
+			_pending_ctrl.erase(seq)
+
+
+func _handle_ctrl_message(msg: Dictionary) -> void:
+	var t := String(msg.get("t", ""))
+	match t:
+		"cfg":
+			match_mode = int(msg.get("mode", 1))
+			input_delay = clampi(int(msg.get("delay", 2)), 0, 4)
+			match_seed = int(msg.get("seed", match_seed))
+			lobby_config_updated.emit(msg)
+		"goto_cs":
+			match_mode = int(msg.get("mode", 1))
+			input_delay = clampi(int(msg.get("delay", 2)), 0, 4)
+			match_seed = int(msg.get("seed", match_seed))
+			GameState.start_online_character_select()
+		"cs":
+			char_select_event.emit(msg)
+		"launch":
+			match_mode = int(msg.get("mode", match_mode))
+			input_delay = clampi(int(msg.get("delay", input_delay)), 0, 4)
+			match_seed = int(msg.get("seed", match_seed))
+			match_launch_received.emit(msg)
+		"rematch":
+			remote_rematch_ready = true
+			rematch_status_updated.emit(local_rematch_ready, remote_rematch_ready)
+			if local_rematch_ready and remote_rematch_ready and is_host:
+				_trigger_synced_rematch()
+		"rematch_go":
+			match_seed = int(msg.get("seed", match_seed))
+			reset_rematch_flags()
+			GameState.restart_match()
+		"back_cs":
+			reset_rematch_flags()
+			GameState.start_online_character_select()
+		"bye":
+			var reason := String(msg.get("reason", "Opponent disconnected."))
+			disconnect_session(false)
+			peer_disconnected_notice.emit(reason)
+
+
+# =========================================================================
+# PERSISTED NET SETTINGS & HELPERS
+# =========================================================================
+
+func _set_status(txt: String) -> void:
+	status_text = txt
+	status_changed.emit(txt)
+
+
+func _load_net_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(NET_SETTINGS_PATH) != OK:
+		return
+	relay_host = String(cfg.get_value("net", "relay_host", DEFAULT_RELAY_HOST))
+	relay_port = int(cfg.get_value("net", "relay_port", DEFAULT_RELAY_PORT))
+	last_direct_ip = String(cfg.get_value("net", "direct_ip", "127.0.0.1"))
+	last_direct_port = int(cfg.get_value("net", "direct_port", DEFAULT_GAME_PORT))
+	input_delay = clampi(int(cfg.get_value("net", "input_delay", 2)), 0, 4)
+
+
+func _save_net_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("net", "relay_host", relay_host)
+	cfg.set_value("net", "relay_port", relay_port)
+	cfg.set_value("net", "direct_ip", last_direct_ip)
+	cfg.set_value("net", "direct_port", last_direct_port)
+	cfg.set_value("net", "input_delay", input_delay)
+	cfg.save(NET_SETTINGS_PATH)

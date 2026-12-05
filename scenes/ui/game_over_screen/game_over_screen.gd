@@ -30,25 +30,25 @@ func _ready() -> void:
 	var diag_mask := Polygon2D.new()
 	diag_mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
 	diag_mask.polygon = PackedVector2Array([
-		Vector2(0.0, 36.0), Vector2(572.0, 36.0),
-		Vector2(508.0, 684.0), Vector2(0.0, 684.0),
+		Vector2(0.0, 0.0), Vector2(588.0, 0.0),
+		Vector2(508.0, 720.0), Vector2(0.0, 720.0),
 	])
 	hero_clip.add_child(diag_mask)
 
 	var rival_shadow := TextureRect.new()
-	rival_shadow.offset_left = -126.0; rival_shadow.offset_top = 4.0
-	rival_shadow.offset_right = 654.0; rival_shadow.offset_bottom = 744.0
+	rival_shadow.position = Vector2(-132.0, 14.0)
+	rival_shadow.size = Vector2(820.0, 720.0)
 	rival_shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rival_shadow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rival_shadow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	rival_shadow.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	rival_shadow.modulate = Color(0.015, 0.010, 0.018, 0.88)
 	diag_mask.add_child(rival_shadow)
 
 	var rival_port := TextureRect.new()
-	rival_port.offset_left = -110.0; rival_port.offset_top = -10.0
-	rival_port.offset_right = 670.0; rival_port.offset_bottom = 730.0
+	rival_port.position = Vector2(-115.0, 0.0)
+	rival_port.size = Vector2(820.0, 720.0)
 	rival_port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rival_port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rival_port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	rival_port.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	rival_port.modulate = Color(0.95, 0.72, 0.70, 1.0)
 	diag_mask.add_child(rival_port)
@@ -158,7 +158,7 @@ func _ready() -> void:
 	col.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property(flash, "color:a", 0.0, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(rival_port, "position:x", -110.0, 0.34).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(rival_port, "position:x", -115.0, 0.34).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(rival_port, "modulate:a", 1.0, 0.24)
 	tw.parallel().tween_property(col, "position:x", 612.0, 0.32).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(col, "modulate:a", 1.0, 0.24)

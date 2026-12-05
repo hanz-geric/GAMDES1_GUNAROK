@@ -6,23 +6,23 @@ extends RefCounted
 ## Vertical centre (offset from feet y = 0) and vertical height per attack height.
 ## Calibrated 1:1 to 2x 192x128 pixel-art warriors (standing head y = -168, crouch head y = -112).
 const HEIGHT_Y := {
-	&"high": -132.0,
-	&"mid": -102.0,
-	&"low": -38.0,
-	&"overhead": -92.0,
-	&"anti_air": -164.0,
-	&"grab": -92.0,
+	&"high": -126.0,
+	&"mid": -92.0,
+	&"low": -42.0,
+	&"overhead": -68.0,
+	&"anti_air": -148.0,
+	&"grab": -90.0,
 }
 const HEIGHT_SIZE := {
-	&"high": 64.0,
-	&"mid": 108.0,
-	&"low": 68.0,
-	&"overhead": 148.0,
-	&"anti_air": 160.0,
-	&"grab": 112.0,
+	&"high": 78.0,
+	&"mid": 136.0,
+	&"low": 84.0,
+	&"overhead": 188.0,
+	&"anti_air": 192.0,
+	&"grab": 116.0,
 }
-## Tiny inner overlap so point-blank strikes never whiff without hitting behind the fighter's back.
-const INNER_OFFSET := -6.0
+## Clean inner overlap so point-blank strikes & close clinches never whiff without hitting far behind the back.
+const INNER_OFFSET := -14.0
 
 var active := false
 var has_hit := false
@@ -85,12 +85,11 @@ func deactivate() -> void:
 
 func get_rect(origin: Vector2) -> Rect2:
 	if attack_name == &"grab_air":
-		# Generous mid-air clinch catch box: covers slightly behind origin (no cross-up whiff)
-		# and spans wide vertically so air-juggled opponents slightly above/below connect smoothly!
-		var ag_inner := -28.0
-		var ag_span := maxf(length * 1.25, 205.0)
-		var ag_size_y := 220.0
-		var ag_centre_y := -112.0
+		# Tight, honest mid-air clinch catch box (no full-screen vacuum grabs or behind-the-back snatches!).
+		var ag_inner := -10.0
+		var ag_span := clampf((Balance.BODY_HALF_WIDTH - ag_inner) + length, 108.0, 132.0)
+		var ag_size_y := 136.0
+		var ag_centre_y := -98.0
 		var ag_left := origin.x + ag_inner if facing >= 0 else origin.x - ag_inner - ag_span
 		return Rect2(ag_left, origin.y + ag_centre_y - ag_size_y * 0.5, ag_span, ag_size_y)
 	if monster_hand_mode:
@@ -105,8 +104,9 @@ func get_rect(origin: Vector2) -> Rect2:
 		return Rect2(m_left, origin.y + m_centre_y - m_size_y * 0.5, hand_span, m_size_y)
 	var size_y: float = HEIGHT_SIZE[height]
 	var centre_y: float = HEIGHT_Y[height]
-	var span := (Balance.BODY_HALF_WIDTH - INNER_OFFSET) + length
-	var left := origin.x + INNER_OFFSET if facing >= 0 else origin.x - INNER_OFFSET - span
+	var inner_off := -8.0 if is_grab else (-24.0 if attack_name in [&"skill_air", &"jump_seize"] else INNER_OFFSET)
+	var span := (Balance.BODY_HALF_WIDTH - inner_off) + length
+	var left := origin.x + inner_off if facing >= 0 else origin.x - inner_off - span
 	return Rect2(left, origin.y + centre_y - size_y * 0.5, span, size_y)
 
 

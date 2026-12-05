@@ -23,6 +23,7 @@ const MODE_DESCS := [
 	"8-STAGE GAUNTLET  •  DEFEAT & UNLOCK THE 5 MYTHIC GODS",
 	"LOCAL 1V1 DUEL  •  CUSTOM FIGHTER & STAGE SELECT",
 	"3V3 TAG BATTLE  •  SWITCH FIGHTERS MID-MATCH (Q / \\)",
+	"ONLINE & LAN ROLLBACK MULTIPLAYER  •  LAN AUTO-DISCOVERY, DIRECT IP & ROOM CODES",
 	"5 MYTHIC GODS BACK-TO-BACK  •  ANUBIS, SUSANOO, POSEIDON, THOR, ZEUS",
 	"ONE CONTINUOUS LIFE  •  CLIMB THE ALL-TIME STREAK",
 	"INFINITE HP & METER  •  CUSTOM DUMMY & COMBO LAB",
@@ -75,6 +76,7 @@ var _default_footer := ""
 @onready var arcade_button: Button = $Buttons/ArcadeButton
 @onready var versus_button: Button = $Buttons/VersusButton
 @onready var tag_button: Button = $Buttons/TagButton
+@onready var online_button: Button = $Buttons/OnlineButton
 @onready var god_rush_button: Button = $Buttons/GodRushButton
 @onready var survival_button: Button = $Buttons/SurvivalButton
 @onready var training_button: Button = $Buttons/TrainingButton
@@ -172,20 +174,36 @@ func _setup_editorial_layout() -> void:
 	SfxtUi.style_label(tagline_lbl, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 3, Vector2i(1, 2))
 
 	buttons_box.offset_left = 54.0
-	buttons_box.offset_top = 248.0
-	buttons_box.offset_right = 436.0
-	buttons_box.offset_bottom = 616.0
-	buttons_box.add_theme_constant_override("separation", 5)
+	buttons_box.offset_top = 242.0
+	buttons_box.offset_right = 444.0
+	buttons_box.offset_bottom = 618.0
+	buttons_box.add_theme_constant_override("separation", 3)
 
-	# Single crisp mode description line (zero box!)
+	# Quiet 1px architectural brushed-silver rail behind the left edge of the menu list
+	var rail := ColorRect.new()
+	rail.offset_left = 54.0; rail.offset_right = 55.0
+	rail.offset_top = 250.0; rail.offset_bottom = 602.0
+	rail.color = Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.22)
+	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(rail)
+	move_child(rail, buttons_box.get_index())
+
+	# Clean editorial mode description caption with subtle vertical gold tick
+	var desc_tick := ColorRect.new()
+	desc_tick.offset_left = 54.0; desc_tick.offset_right = 57.0
+	desc_tick.offset_top = 626.0; desc_tick.offset_bottom = 646.0
+	desc_tick.color = SfxtUi.GOLD
+	desc_tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(desc_tick)
+
 	_desc_label = Label.new()
-	_desc_label.offset_left = 56.0
+	_desc_label.offset_left = 68.0
 	_desc_label.offset_right = 820.0
-	_desc_label.offset_top = 630.0
-	_desc_label.offset_bottom = 656.0
+	_desc_label.offset_top = 624.0
+	_desc_label.offset_bottom = 650.0
 	_desc_label.clip_text = true
 	_desc_label.text = MODE_DESCS[0]
-	SfxtUi.style_label(_desc_label, SfxtUi.font_header(), 14, SfxtUi.BONE, 3, Vector2i(1, 2))
+	SfxtUi.style_label(_desc_label, SfxtUi.font_header(), 13, Color(0.92, 0.90, 0.86), 3, Vector2i(1, 2))
 	add_child(_desc_label)
 
 	footer_lbl.offset_left = 56.0
@@ -221,9 +239,9 @@ func _setup_editorial_layout() -> void:
 
 
 func _setup_menu_items() -> void:
-	_buttons = [arcade_button, versus_button, tag_button, god_rush_button, survival_button, training_button, controls_button, quit_button]
+	_buttons = [arcade_button, versus_button, tag_button, online_button, god_rush_button, survival_button, training_button, controls_button, quit_button]
 	var titles: Array[String] = [
-		"ARCADE", "2-PLAYER VERSUS", "3V3 TAG BATTLE",
+		"ARCADE", "2-PLAYER VERSUS", "3V3 TAG BATTLE", "ONLINE / LAN",
 		"GOD RUSH", "ENDLESS SURVIVAL", "TRAINING LAB", "CONTROLS & PADS", "QUIT",
 	]
 	var empty_sb := StyleBoxEmpty.new()
@@ -232,12 +250,12 @@ func _setup_menu_items() -> void:
 		var btn: Button = _buttons[i]
 		btn.text = ""
 		btn.flat = true
-		btn.custom_minimum_size = Vector2(390.0, 41.0)
+		btn.custom_minimum_size = Vector2(390.0, 38.0)
 		btn.clip_contents = false
 		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 			btn.add_theme_stylebox_override(st, empty_sb)
 
-		var item := MenuItem.new(titles[i], i == _buttons.size() - 1)
+		var item := MenuItem.new(i + 1, titles[i], i == _buttons.size() - 1)
 		item.set_anchors_preset(Control.PRESET_FULL_RECT)
 		btn.add_child(item)
 		_items.append(item)
@@ -248,6 +266,7 @@ func _setup_menu_items() -> void:
 	arcade_button.pressed.connect(_confirm_mode.bind(GameState.ARCADE))
 	versus_button.pressed.connect(_confirm_mode.bind(GameState.VERSUS))
 	tag_button.pressed.connect(_confirm_mode.bind(GameState.TAG_TEAM))
+	online_button.pressed.connect(_on_online_pressed)
 	god_rush_button.pressed.connect(_confirm_mode.bind(GameState.GOD_RUSH))
 	survival_button.pressed.connect(_confirm_mode.bind(GameState.SURVIVAL))
 	training_button.pressed.connect(_confirm_mode.bind(GameState.TRAINING))
@@ -269,7 +288,7 @@ func _play_intro_sweep() -> void:
 		var btw := create_tween()
 		btw.tween_interval(0.06 + float(i) * 0.04)
 		btw.tween_property(item, "modulate:a", 1.0, 0.20)
-		btw.parallel().tween_property(item, "position:x", 14.0 if i == 0 else 0.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		btw.parallel().tween_property(item, "position:x", 0.0, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 
 
 func _process(delta: float) -> void:
@@ -372,6 +391,16 @@ func _on_versus_pressed() -> void:
 	_confirm_mode(GameState.VERSUS)
 
 
+func _on_online_pressed() -> void:
+	if _locked:
+		return
+	_locked = true
+	AudioManager.play_sfx(&"ui_confirm")
+	_items[_focused_idx].trigger_confirm_flash()
+	await get_tree().create_timer(0.15).timeout
+	GameState.start_online_lobby()
+
+
 func _on_controls_pressed() -> void:
 	if _locked:
 		return
@@ -398,28 +427,43 @@ func _on_quit_pressed() -> void:
 
 
 class MenuItem extends Control:
+	var item_num := 1
 	var title_text := ""
 	var is_quit := false
 	var focused := false
 	var _flash := 0.0
 	var _anim_t := 0.0
+	var _idx_lbl: Label
 	var _lbl: Label
 	var _slide_tw: Tween
 
-	func _init(text: String, quit_style: bool = false) -> void:
+	func _init(num: int, text: String, quit_style: bool = false) -> void:
+		item_num = num
 		title_text = text
 		is_quit = quit_style
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _ready() -> void:
+		# Crisp tactical index number (01..08) anchored to the architectural rail for AAA detail
+		_idx_lbl = Label.new()
+		_idx_lbl.offset_left = 12.0
+		_idx_lbl.offset_right = 36.0
+		_idx_lbl.offset_top = 0.0
+		_idx_lbl.offset_bottom = 42.0
+		_idx_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_idx_lbl.text = "%02d" % item_num
+		SfxtUi.style_label(_idx_lbl, SfxtUi.font_header(), 11, Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.52), 2, Vector2i(1, 1))
+		add_child(_idx_lbl)
+
+		# Sculpted bold fighting-game typography with crisp metallic gradient & sheen on focus
 		_lbl = Label.new()
-		_lbl.offset_left = 22.0
+		_lbl.offset_left = 38.0
 		_lbl.offset_right = 388.0
 		_lbl.offset_top = 0.0
 		_lbl.offset_bottom = 42.0
 		_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_lbl.text = title_text
-		SfxtUi.style_label(_lbl, SfxtUi.font_display(), 26, Color(0.92, 0.91, 0.88, 0.82), 4, Vector2i(2, 3))
+		SfxtUi.style_label(_lbl, SfxtUi.font_display(), 26, Color(0.92, 0.91, 0.88, 0.80), 5, Vector2i(3, 4))
 		add_child(_lbl)
 
 	func set_focused(is_on: bool) -> void:
@@ -428,14 +472,24 @@ class MenuItem extends Control:
 			_anim_t = 0.0
 		if _slide_tw != null:
 			_slide_tw.kill()
-		_slide_tw = create_tween()
-		_slide_tw.tween_property(self, "position:x", 16.0 if is_on else 0.0, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_slide_tw = create_tween().set_parallel(true)
+		_slide_tw.tween_property(_idx_lbl, "offset_left", 16.0 if is_on else 12.0, 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		_slide_tw.tween_property(_lbl, "offset_left", 46.0 if is_on else 38.0, 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		if is_on:
-			_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI.lerp(Color.WHITE, 0.35) if is_quit else SfxtUi.GOLD_HI.lerp(Color.WHITE, 0.35))
-			_lbl.add_theme_font_size_override("font_size", 31)
+			_idx_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if is_quit else SfxtUi.GOLD_HI)
+			_lbl.add_theme_color_override("font_color", Color.WHITE)
+			_lbl.add_theme_font_size_override("font_size", 32)
+			_lbl.add_theme_constant_override("outline_size", 6)
+			if is_quit:
+				HudElements.apply_metallic_sheen(_lbl, Color(1.0, 0.94, 0.90), SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON, 1.8, 0.55, 0.0, 34.0, 4.0)
+			else:
+				HudElements.apply_metallic_sheen(_lbl, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD, 1.6, 0.52, 0.0, 34.0, 4.0)
 		else:
-			_lbl.add_theme_color_override("font_color", Color(0.88, 0.87, 0.84, 0.76))
-			_lbl.add_theme_font_size_override("font_size", 25)
+			_idx_lbl.add_theme_color_override("font_color", Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.52))
+			_lbl.material = null
+			_lbl.add_theme_color_override("font_color", Color(0.90, 0.89, 0.86, 0.78))
+			_lbl.add_theme_font_size_override("font_size", 26)
+			_lbl.add_theme_constant_override("outline_size", 4)
 		queue_redraw()
 
 	func trigger_confirm_flash() -> void:
@@ -451,32 +505,46 @@ class MenuItem extends Control:
 	func _draw() -> void:
 		if not focused:
 			return
-		# Pure open AAA typography focus (ZERO select box!):
-		# Animated pulsing diamond pointer + expanding tapered Gold/Crimson underline spear!
+		# Slick Tekken 8 / SF6 Active Rail Strip (right-fading smoked glass + razor 4px vertical blade + subtle silver hairline)
+		var w := size.x
 		var h := size.y
-		var cy := h * 0.5
 		var accent := SfxtUi.CRIMSON if is_quit else SfxtUi.GOLD
 		var hi := SfxtUi.CRIMSON_HI if is_quit else SfxtUi.GOLD_HI
-		var p := ease(clampf(_anim_t * 6.5, 0.0, 1.0), 0.25)
-		var pulse := 0.5 + 0.5 * sin(_anim_t * 5.0)
+		var p := ease(clampf(_anim_t * 7.5, 0.0, 1.0), 0.25)
+		var reach := w * (0.28 + 0.72 * p)
 
-		# Leading animated diamond glyph
-		var dx := 6.0 + sin(_anim_t * 4.5) * 1.8
-		var dr := 5.5 + _flash * 2.5
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(dx, cy - dr), Vector2(dx + dr, cy),
-			Vector2(dx, cy + dr), Vector2(dx - dr, cy),
-		]), hi.lerp(Color.WHITE, 0.30 * pulse + _flash * 0.65))
+		# Soft dark obsidian glass wash fading cleanly to 0% alpha on the right (never blocks map preview!)
+		var c_l := Color(0.035, 0.036, 0.048, 0.84).lerp(accent, 0.14 + _flash * 0.35)
+		var c_r := Color(0.035, 0.036, 0.048, 0.0)
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, 2.0), Vector2(reach, 2.0), Vector2(reach - 18.0, h - 2.0), Vector2(0.0, h - 2.0)]),
+			PackedColorArray([c_l, c_r, c_r, c_l])
+		)
 
-		# Tapered metallic underline spear gliding smoothly beneath the focused text
-		var text_w := clampf(_lbl.get_theme_font("font").get_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 31).x + 34.0, 140.0, 340.0)
-		var reach := text_w * p
-		var uy := h - 3.0
-		var spear := PackedVector2Array([
-			Vector2(20.0, uy - 1.8), Vector2(20.0 + reach, uy),
-			Vector2(20.0, uy + 1.8),
-		])
-		draw_polygon(spear, PackedColorArray([hi.lerp(Color.WHITE, _flash * 0.6), Color(accent.r, accent.g, accent.b, 0.0), accent]))
+		# One-shot sleek metallic sheen glide across the strip when newly focused
+		var sheen_t := _anim_t * 2.8
+		if sheen_t < 1.0:
+			var sx := lerpf(4.0, reach * 0.78, sheen_t)
+			var sa := sin(sheen_t * PI) * 0.20
+			draw_polygon(
+				PackedVector2Array([Vector2(sx, 2.0), Vector2(sx + 38.0, 2.0), Vector2(sx + 24.0, h - 2.0), Vector2(sx - 14.0, h - 2.0)]),
+				PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, sa), Color(1, 1, 1, sa), Color(1, 1, 1, 0)])
+			)
+
+		# Razor 4px vertical anchor blade locked flush to the left architectural rail
+		var pulse := 0.5 + 0.5 * sin(_anim_t * 4.5)
+		var blade_c := accent.lerp(hi, 0.40 + 0.25 * pulse + _flash * 0.55)
+		draw_rect(Rect2(0.0, 2.0, 4.0, h - 4.0), blade_c)
+
+		# Whisper-thin top brushed-silver & bottom accent hairlines tapering cleanly to zero
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, 2.0), Vector2(reach * 0.85, 2.0), Vector2(reach * 0.85, 3.2), Vector2(0.0, 3.2)]),
+			PackedColorArray([Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.55), Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.55)])
+		)
+		draw_polygon(
+			PackedVector2Array([Vector2(0.0, h - 3.2), Vector2(reach * 0.75, h - 3.2), Vector2(reach * 0.75, h - 2.0), Vector2(0.0, h - 2.0)]),
+			PackedColorArray([Color(accent.r, accent.g, accent.b, 0.75), Color(accent.r, accent.g, accent.b, 0), Color(accent.r, accent.g, accent.b, 0), Color(accent.r, accent.g, accent.b, 0.75)])
+		)
 
 
 class OpenScrim extends Control:

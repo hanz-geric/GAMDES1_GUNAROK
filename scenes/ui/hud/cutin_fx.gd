@@ -99,41 +99,58 @@ func _draw() -> void:
 func _draw_single_cutin() -> void:
 	var is_left := (single_slot == 0)
 	var col := color_left if is_left else color_right
-	var flare_pos := Vector2(310.0, 345.0) if is_left else Vector2(970.0, 345.0)
 	var edge_top_x := 880.0 if is_left else 490.0
 	var edge_bot_x := 790.0 if is_left else 400.0
 	var edge_start := 0.0 if is_left else 1280.0
 
 	if not is_foreground:
-		# BEHIND the popping-out warrior bust: radial halo, scrolling speed lines, and top rail glow!
-		for k in range(6, 0, -1):
-			var r := 65.0 + float(k) * 52.0 + sin(_time * 14.0) * 10.0
-			var a := 0.055 * float(7 - k) / 6.0
-			draw_circle(flare_pos, r, Color(col.r, col.g, col.b, a))
-		draw_circle(flare_pos, 95.0, Color(1.0, 0.98, 0.92, 0.14))
+		# Strictly clipped energy wash INSIDE the slanted ribbon polygon (y=225..505 — ZERO border escape!)
+		var band_poly := PackedVector2Array([
+			Vector2(edge_start, 225.0), Vector2(edge_top_x, 225.0),
+			Vector2(edge_bot_x, 505.0), Vector2(edge_start, 505.0),
+		])
+		var pulse := 0.85 + 0.15 * sin(_time * 14.0)
+		var glow_near := Color(col.r, col.g, col.b, 0.22 * pulse)
+		var glow_far := Color(col.r, col.g, col.b, 0.04 * pulse)
+		draw_polygon(band_poly, PackedColorArray([glow_near, glow_far, glow_far, glow_near]))
 
-		var x_min := 0.0 if is_left else 430.0
-		var x_max := 850.0 if is_left else 1280.0
-		var span := x_max - x_min
+		# Subtle inner white-hot core stripe strictly inside y=268..462 and clamped to diagonal seam
+		var inner_top_x := lerpf(edge_top_x, edge_bot_x, (268.0 - 225.0) / 280.0)
+		var inner_bot_x := lerpf(edge_top_x, edge_bot_x, (462.0 - 225.0) / 280.0)
+		var inner_poly := PackedVector2Array([
+			Vector2(edge_start, 268.0), Vector2(inner_top_x, 268.0),
+			Vector2(inner_bot_x, 462.0), Vector2(edge_start, 462.0),
+		])
+		draw_polygon(inner_poly, PackedColorArray([
+			Color(1.0, 0.98, 0.92, 0.09 * pulse), Color(1.0, 0.98, 0.92, 0.0),
+			Color(1.0, 0.98, 0.92, 0.0), Color(1.0, 0.98, 0.92, 0.09 * pulse),
+		]))
+
+		# Scrolling speed-lines mathematically clamped to the slanted diagonal edge at every Y!
 		var dir := 1.0 if is_left else -1.0
 		for s in _streaks:
+			var y := clampf(float(s["y"]), 230.0, 500.0)
+			var ty := clampf((y - 225.0) / 280.0, 0.0, 1.0)
+			var seam_x := lerpf(edge_top_x, edge_bot_x, ty)
+			var x_min := 0.0 if is_left else (seam_x + 6.0)
+			var x_max := (seam_x - 6.0) if is_left else 1280.0
+			var span := maxf(x_max - x_min, 1.0)
 			var prog := fposmod(float(s["phase"]) + _time * float(s["speed"]), 1.0)
 			var x0 := x_min + prog * span if is_left else x_max - prog * span
 			var x1 := clampf(x0 + dir * float(s["len"]), x_min, x_max)
-			var y := float(s["y"])
 			var c: Color = Color(1.0, 0.98, 0.92, float(s["alpha"]) * 0.85) if bool(s["hot"]) else Color(col.r, col.g, col.b, float(s["alpha"]))
 			draw_line(Vector2(x0, y), Vector2(x1, y), c, float(s["thick"]), true)
 
 		# Glowing top rail strictly BEHIND the warrior so head/weapon pop out cleanly in front!
-		draw_line(Vector2(edge_start, 223.0), Vector2(edge_top_x, 223.0), Color(col.r, col.g, col.b, 0.72), 10.0, true)
-		draw_line(Vector2(edge_start, 223.0), Vector2(edge_top_x, 223.0), Color(1.0, 0.98, 0.92, 0.88), 3.0, true)
+		draw_line(Vector2(edge_start, 223.0), Vector2(edge_top_x, 223.0), Color(col.r, col.g, col.b, 0.72), 8.0, true)
+		draw_line(Vector2(edge_start, 223.0), Vector2(edge_top_x, 223.0), Color(1.0, 0.98, 0.92, 0.88), 2.6, true)
 		return
 
-	# IN FRONT of the lower waist only: glowing bottom rail + leading diagonal slash tip!
-	draw_line(Vector2(edge_start, 507.0), Vector2(edge_bot_x, 507.0), Color(col.r, col.g, col.b, 0.72), 10.0, true)
-	draw_line(Vector2(edge_start, 507.0), Vector2(edge_bot_x, 507.0), Color(1.0, 0.98, 0.92, 0.88), 3.0, true)
-	draw_line(Vector2(edge_top_x, 218.0), Vector2(edge_bot_x, 512.0), Color(col.r, col.g, col.b, 0.85), 14.0, true)
-	draw_line(Vector2(edge_top_x, 218.0), Vector2(edge_bot_x, 512.0), Color(1.0, 0.99, 0.92, 0.95), 4.0, true)
+	# IN FRONT of the lower waist only: crisp bottom rail + leading diagonal slash edge!
+	draw_line(Vector2(edge_start, 507.0), Vector2(edge_bot_x, 507.0), Color(col.r, col.g, col.b, 0.72), 8.0, true)
+	draw_line(Vector2(edge_start, 507.0), Vector2(edge_bot_x, 507.0), Color(1.0, 0.98, 0.92, 0.88), 2.6, true)
+	draw_line(Vector2(edge_top_x, 221.0), Vector2(edge_bot_x, 509.0), Color(col.r, col.g, col.b, 0.82), 10.0, true)
+	draw_line(Vector2(edge_top_x, 221.0), Vector2(edge_bot_x, 509.0), Color(1.0, 0.99, 0.92, 0.95), 3.2, true)
 
 
 func _draw_dual_clash() -> void:
@@ -189,8 +206,6 @@ func _draw_dual_clash() -> void:
 		var gr := 26.0 + float(k) * 28.0 + sin(_time * 24.0) * 8.0
 		draw_circle(nexus, gr, Color(1.0, 0.90, 0.38, 0.14 * float(6 - k) / 5.0))
 	draw_circle(nexus, 40.0, Color(1.0, 1.0, 0.95, 0.72))
-	draw_line(Vector2(300, 130), Vector2(980, 130), Color(1.0, 0.84, 0.25, 0.36), 28.0, true)
-	draw_line(Vector2(380, 130), Vector2(900, 130), Color(1.0, 0.98, 0.86, 0.52), 8.0, true)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _bolt_seed * 7919 + 13

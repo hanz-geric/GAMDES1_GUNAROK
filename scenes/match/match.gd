@@ -26,6 +26,10 @@ var _tag_teams: Array = [[], []]
 var _tag_hp: Array = [[], []]
 var _tag_active := [0, 0]
 var _tag_cd := [0, 0]
+var _prev_tag_bits := [0, 0]
+var _match_seed := 20260401
+var is_rollback_resim := false
+var _local_online_input: PlayerInput
 var _stage_id: StringName = &"ancient_arena"
 var _training_regen_timer := [0, 0]
 var _training_cpu_brain: CpuBrain
@@ -46,6 +50,9 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if GameState.match_started.is_connected(_on_match_started):
 		GameState.match_started.disconnect(_on_match_started)
+	var net_mgr: Node = GameState.get_net()
+	if net_mgr != null:
+		net_mgr.call("stop_match_rollback")
 
 
 func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorData) -> void:
@@ -66,6 +73,8 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	_tag_hp = [[], []]
 	_tag_active = [0, 0]
 	_tag_cd = [0, 0]
+	_prev_tag_bits = [0, 0]
+	is_rollback_resim = false
 	_training_regen_timer = [0, 0]
 	_training_cpu_brain = null
 	_clear_projectiles()
@@ -94,6 +103,15 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 		fighter.global_position = fighter.spawn_position
 		fighter.effects_layer = effects
 		fighter.set_home_turf(stage_id)
+	var net_mgr: Node = GameState.get_net()
+	if net_mgr != null and bool(net_mgr.get("online_active")):
+		_match_seed = int(net_mgr.get("match_seed"))
+		_local_online_input = PlayerInput.new(1)
+	else:
+		_match_seed = int(hash("%s_%s_%s_%d" % [String(stage_id), String(p1.id), String(opponent.id), GameState.ladder_step]))
+		_local_online_input = null
+	fighter1.seed_sim_rng(_match_seed ^ 0x517CC1B7)
+	fighter2.seed_sim_rng(_match_seed ^ 0x2F6E2B1)
 
 	if GameState.is_tag_team():
 		_init_tag_teams()
@@ -115,6 +133,8 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	camera_rig.follow(fighter1, fighter2, stage.arena_width)
 	AudioManager.play_music(stage.music)
 	round_manager.start_match(fighter1, fighter2)
+	if GameState.is_online():
+		GameState.get_net().call("start_match_rollback")
 
 
 func _init_tag_teams() -> void:
@@ -428,6 +448,9 @@ func _on_round_ended(winner: int, reason: StringName) -> void:
 func _physics_process(_delta: float) -> void:
 	if stage == null:
 		return
+	if GameState.is_online():
+		GameState.get_net().call("tick_online_match", self, _local_online_input)
+		return
 	var bits1 := fighter1.sample_input_bits()
 	var bits2 := fighter2.sample_input_bits()
 	step_simulation(bits1, bits2)
@@ -503,9 +526,11 @@ func step_simulation(bits1: int, bits2: int) -> void:
 	if final_slowmo_frames > 0:
 		final_slowmo_frames -= 1
 		_final_slowmo_tick += 1
-		if final_slowmo_frames == 0:
+		var still_clashing := _is_attack_committed(fighter1) or _is_attack_committed(fighter2) \
+			or _has_imminent_lethal_projectile(fighter1, fighter2) or _has_imminent_lethal_projectile(fighter2, fighter1)
+		if final_slowmo_frames == 0 or not still_clashing:
 			_end_final_slowmo()
-		elif _final_slowmo_tick % 4 != 0:
+		elif _final_slowmo_tick % 3 != 0:
 			fighter1.capture_hitstop_input(bits1)
 			fighter2.capture_hitstop_input(bits2)
 			return
@@ -526,7 +551,7 @@ func step_simulation(bits1: int, bits2: int) -> void:
 	_limit_separation()
 	if round_manager.phase == RoundManager.Phase.LIVE:
 		if GameState.is_tag_team():
-			_process_voluntary_tags()
+			_process_voluntary_tags(bits1, bits2)
 		_check_final_hit_slowmo()
 		_resolve_combat()
 		_resolve_projectile_clashes()
@@ -541,15 +566,18 @@ func step_simulation(bits1: int, bits2: int) -> void:
 	fighter2.sync_visuals()
 
 
-func _process_voluntary_tags() -> void:
-	var actions := [&"p1_tag", &"p2_tag"]
+func _process_voluntary_tags(bits1: int, bits2: int) -> void:
+	var bits_arr := [bits1, bits2]
 	var fighters_arr: Array[Fighter] = [fighter1, fighter2]
 	for side in 2:
+		var cur_tag: int = int(bits_arr[side]) & InputSource.TAG
+		var just_pressed: bool = (cur_tag != 0) and (int(_prev_tag_bits[side]) == 0)
+		_prev_tag_bits[side] = cur_tag
 		if _tag_cd[side] > 0:
 			_tag_cd[side] -= 1
 			continue
 		var f: Fighter = fighters_arr[side]
-		if f.can_voluntary_tag() and Input.is_action_just_pressed(actions[side]):
+		if f.can_voluntary_tag() and just_pressed:
 			var next_idx := _find_next_alive_teammate(side)
 			if next_idx >= 0:
 				_perform_tag_switch(side, next_idx, false)
@@ -590,17 +618,37 @@ func _perform_tag_switch(side: int, next_idx: int, forced_ko: bool) -> void:
 	var carry_hp: float = float(_tag_hp[side][next_idx])
 	var alt_pal := (side == 1 and incoming == other.data)
 
-	# Tekken Tag Tournament switch VFX & chime!
-	var fx_pt := f.sim_pos + Vector2(0.0, -96.0)
-	CombatVfx.spawn_shockwave_ring(effects, fx_pt, incoming.accent_color, 175.0, 0.30, 0.85, 10.0)
-	CombatVfx.spawn_radial_burst(effects, fx_pt, incoming.accent_color, 16, 460.0, 0.28)
-	CombatVfx.spawn_dust_puff(effects, f.sim_pos, f.facing, 14)
-	AudioManager.play_sfx(&"sfx_tag_switch", 0.5)
-	hud.flash_screen(incoming.accent_color, 0.16)
-	camera_rig.punch_zoom(0.08)
+	# Cancel any lingering/queued Ultimate projectiles & Showdown state belonging to the outgoing/KO'd fighter
+	# so the incoming teammate NEVER executes or inherits the dead teammate's Ultimate!
+	for p: Projectile in projectiles:
+		if p.finished or p.owner_fighter != f:
+			continue
+		if p.delay_frames > 0 or p.follow_owner_on_delay or (forced_ko and p.is_ultimate):
+			p.finished = true
+	f.clash_super_armor = false
+	if forced_ko:
+		if _cutin_owner == f:
+			_cutin_owner = null
+			cutin_frames = 0
+		if ultimate_showdown_frames > 0:
+			ultimate_showdown_frames = 0
+			fighter1.clash_super_armor = false
+			fighter2.clash_super_armor = false
+		camera_rig.clear_focus()
+
+	if not is_rollback_resim:
+		# Tekken Tag Tournament switch VFX & chime!
+		var fx_pt := f.sim_pos + Vector2(0.0, -96.0)
+		CombatVfx.spawn_shockwave_ring(effects, fx_pt, incoming.accent_color, 175.0, 0.30, 0.85, 10.0)
+		CombatVfx.spawn_radial_burst(effects, fx_pt, incoming.accent_color, 16, 460.0, 0.28)
+		CombatVfx.spawn_dust_puff(effects, f.sim_pos, f.facing, 14)
+		AudioManager.play_sfx(&"sfx_tag_switch", 0.5)
+		hud.flash_screen(incoming.accent_color, 0.16)
+		camera_rig.punch_zoom(0.08)
 
 	f.swap_warrior_mid_match(incoming, carry_hp, TAG_WARRIOR_HP, _stage_id, alt_pal)
-	hud.on_tag_switched(side, incoming, _tag_teams[side], _tag_hp[side], next_idx, TAG_WARRIOR_HP, true)
+	if not is_rollback_resim:
+		hud.on_tag_switched(side, incoming, _tag_teams[side], _tag_hp[side], next_idx, TAG_WARRIOR_HP, true)
 
 
 func _step_training_regen() -> void:
@@ -636,7 +684,7 @@ func _is_one_hit_danger(defender: Fighter, attacker: Fighter) -> bool:
 		return true
 	if _is_attack_committed(attacker):
 		var atk_data: Dictionary = Balance.ATTACKS.get(attacker.attack_name, {})
-		var est_dmg := float(atk_data.get("damage", 12.0)) * attacker.data.damage_multiplier() * 1.15
+		var est_dmg := float(atk_data.get("base_damage", 12.0)) * attacker.data.damage_multiplier() * 1.15
 		if est_dmg >= defender.health:
 			return true
 	return false
@@ -657,6 +705,9 @@ func _has_imminent_lethal_projectile(owner_f: Fighter, target_f: Fighter) -> boo
 func _check_final_hit_slowmo() -> void:
 	if final_slowmo_frames > 0 or final_slowmo_cooldown > 0 or ko_slowmo_frames > 0 or cutin_frames > 0:
 		return
+	# Never engage dramatic slow-mo while either fighter is invulnerable / waking up (prevents ghost slow-mo whiffs!)
+	if not fighter1.can_be_hit(true) or not fighter2.can_be_hit(true):
+		return
 	var f1_low := _is_one_hit_danger(fighter1, fighter2)
 	var f2_low := _is_one_hit_danger(fighter2, fighter1)
 	if not (f1_low or f2_low):
@@ -670,12 +721,15 @@ func _check_final_hit_slowmo() -> void:
 	if not (mutual_melee or proj_clash):
 		return
 
-	# Engage Tekken 7/8 Final-Hit Slow-Mo!
-	final_slowmo_frames = 56
+	# Engage Tekken 7/8 Final-Hit Slow-Mo (synced across both fighters AND active projectiles!)
+	final_slowmo_frames = 36
 	_final_slowmo_tick = 0
 	final_slowmo_cooldown = 170
-	fighter1.sprite.speed_scale = 0.25
-	fighter2.sprite.speed_scale = 0.25
+	fighter1.sprite.speed_scale = 0.33
+	fighter2.sprite.speed_scale = 0.33
+	for p: Projectile in projectiles:
+		if not p.finished:
+			p.set_slowmo_scale(0.33)
 	camera_rig.set_slowmo_zoom(0.22)
 	var mid := (fighter1.sim_pos + fighter2.sim_pos) * 0.5 + Vector2(0.0, -104.0)
 	CombatVfx.spawn_super_backdrop(effects, mid, Color(0.95, 0.24, 0.16), 0.72)
@@ -690,6 +744,9 @@ func _end_final_slowmo() -> void:
 	_final_slowmo_tick = 0
 	fighter1.sprite.speed_scale = 1.0
 	fighter2.sprite.speed_scale = 1.0
+	for p: Projectile in projectiles:
+		if not p.finished:
+			p.set_slowmo_scale(1.0)
 	camera_rig.set_slowmo_zoom(0.0)
 
 
@@ -802,11 +859,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	if id == &"simo_hayha" and attacker.simo_reload_frames > 0 and move_name in [&"heavy", &"forward_heavy", &"skill_ground", &"skill_forward", &"skill_air", &"skill_low"]:
 		return
 	if id == &"simo_hayha" and (move_name == &"heavy" or move_name == &"forward_heavy"):
-		var muzzle := attacker.sim_pos + Vector2(dir * 90.0, -106.0)
-		_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.35, 10)
+		var muzzle := attacker.sim_pos + Vector2(dir * 62.0, -98.0)
+		_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", attacker.sim_pos + Vector2(dir * 86.0, -104.0), attacker.facing, 1.35, 10)
 		_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-			muzzle, Vector2(dir * 960.0, 0.0), Vector2(108, 30), 6.5, move_name,
+			muzzle, Vector2(dir * 960.0, 0.0), Vector2(118, 54), 6.5, move_name,
 			{"scale": 1.28, "additive": true, "knockdown": move_name == &"forward_heavy",
+				"hits_otg": move_name == &"forward_heavy",
 				"hitstun": 13, "life_frames": 52, "meter_gain": 4.0,
 				"trail_type": &"frost", "trail_color": Color(0.84, 0.96, 1.0)})
 		attacker.sim_vel.x = -dir * 110.0
@@ -822,7 +880,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 16, Color(0.84, 0.96, 1.0, 0.92))
 			CombatVfx.spawn_shockwave_ring(effects, cloud_pt, Color(0.78, 0.95, 1.0), 160.0, 0.28, 0.85, 8.0)
 			CombatVfx.spawn_radial_burst(effects, cloud_pt, Color(0.86, 0.97, 1.0), 14, 380.0, 0.26)
-			if attacker.opponent != null and attacker.opponent.can_be_hit() \
+			if attacker.opponent != null and attacker.opponent.can_be_hit(true) \
 					and absf(attacker.opponent.sim_pos.x - attacker.sim_pos.x) <= 178.0:
 				var away := 1.0 if attacker.opponent.sim_pos.x >= attacker.sim_pos.x else -1.0
 				attacker.opponent.sim_vel.x = away * 460.0
@@ -1075,7 +1133,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			attacker.sim_vel.x = -dir * 440.0
 			attacker.evade_invuln_frames = maxi(attacker.evade_invuln_frames, 12)
 			attacker._reduce_skill_cooldowns(30)
-			attacker.gain_meter(5.0)
+			attacker.add_meter(5.0)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_king_glove_burst_frames.tres",
 				hand_pos + Vector2(dir * 42.0, 0.0), Vector2(dir * 520.0, 0.0),
 				Vector2(155, 115), 18.0, move_name,
@@ -1106,9 +1164,9 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	if id == &"magellan" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
 		if move_name == &"skill_ground":
 			# Flintlock Shot: crisp brass-gold flintlock shot (Batch 1/2 clean level)
-			var muzzle := attacker.sim_pos + Vector2(dir * 70.0, -104.0)
+			var muzzle := attacker.sim_pos + Vector2(dir * 54.0, -98.0)
 			_spawn_travel(attacker, "res://assets/sprites/fx/magellan_flintlock_gold_fx_frames.tres",
-				muzzle, Vector2(dir * 1060.0, 0.0), Vector2(108, 48), 12.5, move_name,
+				muzzle, Vector2(dir * 1060.0, 0.0), Vector2(114, 58), 12.5, move_name,
 				{"scale": 1.42, "additive": true, "life_frames": 46, "trail_type": &"fire", "trail_color": Color(1.0, 0.78, 0.26)})
 			AudioManager.play_sfx(&"rifle", -1.5, 0.88)
 		elif move_name == &"skill_forward":
@@ -1119,7 +1177,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			# Back-Hop Pistol: crisp retreating flintlock peel shot!
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, -attacker.facing, 10)
 			_spawn_travel(attacker, "res://assets/sprites/fx/magellan_flintlock_gold_fx_frames.tres",
-				attacker.sim_pos + Vector2(dir * 52.0, -96.0), Vector2(dir * 980.0, 0.0), Vector2(104, 48), 11.5, move_name,
+				attacker.sim_pos + Vector2(dir * 46.0, -94.0), Vector2(dir * 980.0, 0.0), Vector2(110, 58), 11.5, move_name,
 				{"scale": 1.42, "additive": true, "life_frames": 42, "trail_type": &"fire", "trail_color": Color(1.0, 0.78, 0.26)})
 			AudioManager.play_sfx(&"rifle", -2.0, 0.92)
 		elif move_name == &"skill_air":
@@ -1136,7 +1194,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		if move_name == &"skill_ground":
 			# Steppe Bow Shot: clean Mongol war-bow arrow!
 			_spawn_travel(attacker, "res://assets/sprites/fx/exp_genghis_arrows_frames.tres",
-				hand_pos, Vector2(dir * 1060.0, 0.0), Vector2(106, 46), 12.5, move_name,
+				hand_pos, Vector2(dir * 1060.0, 0.0), Vector2(112, 58), 12.5, move_name,
 				{"scale": 1.48, "additive": true, "life_frames": 50, "trail_type": &"fire", "trail_color": Color(1.0, 0.56, 0.18)})
 			AudioManager.play_sfx(&"whoosh_special", 1.12)
 		elif move_name == &"skill_forward":
@@ -1148,14 +1206,14 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			# Parthian Back-Hop Arrow: clean retreating bow shot!
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, -attacker.facing, 10)
 			_spawn_travel(attacker, "res://assets/sprites/fx/exp_genghis_arrows_frames.tres",
-				attacker.sim_pos + Vector2(dir * 42.0, -104.0), Vector2(dir * 980.0, 0.0), Vector2(104, 46), 11.5, move_name,
+				attacker.sim_pos + Vector2(dir * 42.0, -96.0), Vector2(dir * 980.0, 0.0), Vector2(110, 58), 11.5, move_name,
 				{"scale": 1.42, "additive": true, "life_frames": 48, "trail_type": &"fire", "trail_color": Color(1.0, 0.56, 0.18)})
 		elif move_name == &"skill_air":
 			# Hawk Arrow: clean angled Mongol bow shot!
 			var muzzle := attacker.sim_pos + Vector2(dir * 52.0, -90.0)
 			var avel := _aimed_air_vel(attacker, muzzle, 1080.0, 260.0)
 			_spawn_travel(attacker, "res://assets/sprites/fx/exp_genghis_arrows_frames.tres",
-				muzzle, avel, Vector2(104, 48), 12.0, move_name,
+				muzzle, avel, Vector2(112, 60), 12.0, move_name,
 				{"scale": 1.42, "additive": true, "rotation_deg": rad_to_deg(atan2(avel.y, absf(avel.x))), "life_frames": 52, "trail_type": &"fire", "trail_color": Color(1.0, 0.56, 0.18)})
 		else:
 			# Low Saber Sweep: clean curved crimson-bronze low slash!
@@ -1193,7 +1251,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			# Throwing Scalpel: sleek twin silver-crimson blades!
 			for b in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/exp_jack_scalpels_frames.tres",
-					hand_pos + Vector2(dir * 18.0, -8.0 + float(b) * 16.0), Vector2(dir * 880.0, 0.0), Vector2(96, 46), 6.2, move_name,
+					hand_pos + Vector2(dir * 18.0, -8.0 + float(b) * 16.0), Vector2(dir * 880.0, 0.0), Vector2(104, 56), 6.2, move_name,
 					{"scale": 1.38, "additive": true, "delay_frames": b * 5, "life_frames": 26, "knockdown": false, "hitstun": 17, "trail_type": &"slash", "trail_color": Color(0.95, 0.16, 0.22)})
 		elif move_name == &"skill_forward":
 			# Shadow-Blink Cross-Up: crisp crimson X-carve!
@@ -1285,12 +1343,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			&"simo_hayha":
 				# ARCTIC PIERCER: braced sniper slide firing an armor-piercing Guard-Crush frost-gold round that pierces projectiles!
 				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 14, Color(0.88, 0.96, 1.0, 0.9))
-				var muzzle := attacker.sim_pos + Vector2(dir * 86.0, -98.0)
-				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.65, 12)
+				var muzzle := attacker.sim_pos + Vector2(dir * 62.0, -96.0)
+				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", attacker.sim_pos + Vector2(dir * 86.0, -98.0), attacker.facing, 1.65, 12)
 				CombatVfx.spawn_sniper_beam(effects, muzzle, muzzle + Vector2(dir * 620.0, 0), Color(1.0, 0.86, 0.42), 0.22, 9.0)
 				_spawn_travel(attacker, "res://assets/sprites/fx/simo_arctic_piercer_fx_frames.tres",
-					muzzle, Vector2(dir * 1380.0, 0.0), Vector2(132, 54), 13.0, &"skill_forward",
-					{"scale": 1.48, "additive": true, "pierces_projectiles": true, "life_frames": 56, "meter_gain": 7.0, "hitstun": 24, "trail_type": &"frost", "trail_color": Color(1.0, 0.86, 0.42)})
+					muzzle, Vector2(dir * 1380.0, 0.0), Vector2(138, 60), 13.0, &"skill_forward",
+					{"scale": 1.48, "additive": true, "pierces_projectiles": true, "guard_crush": true, "hits_otg": true, "life_frames": 56, "meter_gain": 7.0, "hitstun": 24, "trail_type": &"frost", "trail_color": Color(1.0, 0.86, 0.42)})
 				AudioManager.play_sfx(&"rifle")
 			&"crazy_horse":
 				# Spirit Cross-Up Dash: ochre-gold prairie wind vortex cross-up!
@@ -1438,12 +1496,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				CombatVfx.spawn_slash_arc(effects, hand_pos + Vector2(dir * 16.0, -14.0), attacker.facing, Color(1.0, 0.56, 0.18), 122.0, -1.9, 0.95, 22.0, 0.24)
 				CombatVfx.spawn_ground_shatter(effects, floor_front, Color(1.0, 0.62, 0.24), 1.05)
 			&"simo_hayha":
-				var muzzle := attacker.sim_pos + Vector2(dir * 96.0, -108.0)
-				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.55, 12)
+				var muzzle := attacker.sim_pos + Vector2(dir * 64.0, -100.0)
+				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", attacker.sim_pos + Vector2(dir * 96.0, -108.0), attacker.facing, 1.55, 12)
 				CombatVfx.spawn_sniper_beam(effects, muzzle, muzzle + Vector2(dir * 540.0, 0), Color(0.84, 0.96, 1.0), 0.20, 7.0)
 				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-					muzzle, Vector2(dir * 1220.0, 0.0), Vector2(124, 40), 11.5, &"skill_ground",
-					{"scale": 1.48, "additive": true, "life_frames": 54, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
+					muzzle, Vector2(dir * 1220.0, 0.0), Vector2(130, 58), 11.5, &"skill_ground",
+					{"scale": 1.48, "additive": true, "hits_otg": true, "life_frames": 54, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"musashi":
 				_spawn_visual("res://assets/sprites/fx/musashi_ink_cross_fx_frames.tres", hand_pos + Vector2(dir * 28.0, 0.0), attacker.facing, 1.48, 16)
@@ -1585,11 +1643,11 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					Vector2.ZERO, Vector2(160, 128), 14.5, &"skill_low",
 					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -920.0), "scale": 1.48, "additive": false, "life_frames": 22, "trail_type": &"frost", "trail_color": Color(0.78, 0.94, 1.0)})
 			&"simo_hayha":
-				var muzzle := Vector2(attacker.sim_pos.x + dir * 72.0, Balance.FLOOR_Y - 36.0)
-				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", muzzle, attacker.facing, 1.38, 11)
+				var muzzle := Vector2(attacker.sim_pos.x + dir * 54.0, Balance.FLOOR_Y - 36.0)
+				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", Vector2(attacker.sim_pos.x + dir * 72.0, Balance.FLOOR_Y - 36.0), attacker.facing, 1.38, 11)
 				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-					muzzle, Vector2(dir * 1120.0, 0.0), Vector2(124, 42), 10.5, &"skill_low",
-					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(135.0, -800.0), "scale": 1.40, "additive": true, "life_frames": 48, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
+					muzzle, Vector2(dir * 1120.0, 0.0), Vector2(130, 60), 10.5, &"skill_low",
+					{"height": &"low", "hits_otg": true, "knockdown": false, "launcher": true, "launch_vel": Vector2(135.0, -800.0), "scale": 1.40, "additive": true, "life_frames": 48, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"musashi":
 				_spawn_visual("res://assets/sprites/fx/musashi_ink_cross_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 52.0, Balance.FLOOR_Y - 46.0), attacker.facing, 1.38, 15)
@@ -1685,7 +1743,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			CombatVfx.spawn_sniper_beam(effects, muzzle, end_pt, Color(0.84, 0.95, 1.0), 0.48, 22.0)
 			for i in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
-					muzzle, Vector2(dir * 1850.0, 0.0), Vector2(240, 110), 22.0, &"ultimate",
+					muzzle, Vector2(dir * 1850.0, 0.0), Vector2(240, 110), 25.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true, "scale": 2.2,
 						"delay_frames": i * 4, "life_frames": 60, "knockdown": i == 1, "hitstun": 28,
 						"trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0), "impact_shatter": i == 1})
@@ -1891,7 +1949,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_travel(attacker, "res://assets/sprites/fx/crazyhorse_spirit_charge_frames.tres",
 					attacker.sim_pos + Vector2(dir * 72.0, sy),
 					Vector2(dir * (620.0 if not is_finisher else 480.0), 0.0), Vector2(195, 175),
-					14.0 if not is_finisher else 22.0, &"ultimate",
+					16.0 if not is_finisher else 24.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": false,
 						"follow_owner_on_delay": true, "floor_locked": is_finisher, "spawn_offset": Vector2(74.0, sy),
 						"scale": 2.65 if is_finisher else 2.20, "delay_frames": i * 6 + (2 if is_finisher else 0),
@@ -2328,6 +2386,11 @@ func _spawn_overdrive_clash_bonus(attacker: Fighter) -> void:
 
 
 func _spawn_travel(attacker: Fighter, fx_path: String, pos: Vector2, vel: Vector2, size: Vector2, dmg: float, move_id: StringName, opts: Dictionary) -> void:
+	# Prevent point-blank Melee + Projectile double-dip damage spikes on projectile-spawning skills!
+	if attacker != null and Balance.SKILL_COOLDOWNS.has(move_id) and not bool(opts.get("is_ultimate", false)):
+		if attacker.hitbox.active and attacker._melee_proj_scaled_serial != attacker.attack_serial:
+			attacker._melee_proj_scaled_serial = attacker.attack_serial
+			attacker.hitbox.damage *= 0.52
 	var final_size := size
 	var final_dmg := dmg
 	var final_opts := opts
@@ -2724,9 +2787,15 @@ func _resolve_combat() -> void:
 		camera_rig.add_shake(0.25)
 		return
 	if res1 == &"grab" and res2 != &"":
-		res1 = &""
+		if fighter1.armor_active and fighter1.hitbox.is_grab and fighter2.hitbox.attack_name != &"ultimate":
+			res2 = &""
+		else:
+			res1 = &""
 	elif res2 == &"grab" and res1 != &"":
-		res2 = &""
+		if fighter2.armor_active and fighter2.hitbox.is_grab and fighter1.hitbox.attack_name != &"ultimate":
+			res1 = &""
+		else:
+			res2 = &""
 
 	if res1 != &"":
 		fighter1.consume_hitbox_hit()
@@ -2868,16 +2937,42 @@ func _limit_separation() -> void:
 	fighter2.nudge(-direction * excess * 0.5)
 
 
+func set_rollback_resim(active: bool) -> void:
+	is_rollback_resim = active
+	if fighter1 != null:
+		fighter1.suppress_rollback_fx = active
+	if fighter2 != null:
+		fighter2.suppress_rollback_fx = active
+
+
 func export_state() -> Dictionary:
+	var proj_states: Array = []
+	for p: Projectile in projectiles:
+		if p != null and is_instance_valid(p) and not p.finished and p.kind != Projectile.Kind.VISUAL_ONLY:
+			proj_states.append(p.export_state())
+	var cutin_owner_idx := 0
+	if _cutin_owner == fighter1:
+		cutin_owner_idx = 1
+	elif _cutin_owner == fighter2:
+		cutin_owner_idx = 2
 	return {
 		"sim_frame": sim_frame,
 		"hitstop_frames": hitstop_frames,
 		"cutin_frames": cutin_frames,
+		"cutin_owner_idx": cutin_owner_idx,
+		"dual_cutin_active": _dual_cutin_active,
 		"ultimate_showdown_frames": ultimate_showdown_frames,
+		"showdown_impact_cd": _showdown_impact_cd,
 		"ko_slowmo_frames": ko_slowmo_frames,
+		"slowmo_tick": _slowmo_tick,
 		"final_slowmo_frames": final_slowmo_frames,
 		"final_slowmo_tick": _final_slowmo_tick,
 		"final_slowmo_cooldown": final_slowmo_cooldown,
+		"prev_tag_bits": _prev_tag_bits.duplicate(),
+		"tag_hp": [(_tag_hp[0] as Array).duplicate(), (_tag_hp[1] as Array).duplicate()],
+		"tag_active": _tag_active.duplicate(),
+		"tag_cd": _tag_cd.duplicate(),
+		"projectiles": proj_states,
 		"round_manager": round_manager.export_state(),
 		"fighter1": fighter1.export_state(),
 		"fighter2": fighter2.export_state(),
@@ -2888,14 +2983,60 @@ func import_state(data: Dictionary) -> void:
 	sim_frame = data["sim_frame"]
 	hitstop_frames = data["hitstop_frames"]
 	cutin_frames = data["cutin_frames"]
+	var owner_idx := int(data.get("cutin_owner_idx", 0))
+	_cutin_owner = fighter1 if owner_idx == 1 else (fighter2 if owner_idx == 2 else null)
+	_dual_cutin_active = bool(data.get("dual_cutin_active", false))
 	ultimate_showdown_frames = int(data.get("ultimate_showdown_frames", 0))
+	_showdown_impact_cd = int(data.get("showdown_impact_cd", 0))
 	ko_slowmo_frames = data["ko_slowmo_frames"]
+	_slowmo_tick = int(data.get("slowmo_tick", 0))
 	final_slowmo_frames = int(data.get("final_slowmo_frames", 0))
 	_final_slowmo_tick = int(data.get("final_slowmo_tick", 0))
 	final_slowmo_cooldown = int(data.get("final_slowmo_cooldown", 0))
+	if data.has("prev_tag_bits"):
+		_prev_tag_bits = (data["prev_tag_bits"] as Array).duplicate()
+	if data.has("tag_active") and GameState.is_tag_team():
+		var saved_active: Array = data["tag_active"]
+		var saved_hp: Array = data["tag_hp"]
+		var saved_cd: Array = data["tag_cd"]
+		for side in 2:
+			var want_idx := int(saved_active[side])
+			if want_idx != int(_tag_active[side]) and side < _tag_teams.size() and want_idx < (_tag_teams[side] as Array).size():
+				var f: Fighter = fighter1 if side == 0 else fighter2
+				var other: Fighter = fighter2 if side == 0 else fighter1
+				var w_data: WarriorData = _tag_teams[side][want_idx]
+				var alt_pal := (side == 1 and w_data == other.data)
+				f.swap_warrior_mid_match(w_data, float(saved_hp[side][want_idx]), TAG_WARRIOR_HP, _stage_id, alt_pal)
+			_tag_active[side] = want_idx
+			_tag_hp[side] = (saved_hp[side] as Array).duplicate()
+			_tag_cd[side] = int(saved_cd[side])
+	# Restore active combat projectiles cleanly (remove current combat projectiles, rebuild saved ones)
+	var kept_visuals: Array[Projectile] = []
+	for p: Projectile in projectiles:
+		if p == null or not is_instance_valid(p):
+			continue
+		if p.kind == Projectile.Kind.VISUAL_ONLY and not p.finished:
+			kept_visuals.append(p)
+		else:
+			p.queue_free()
+	projectiles = kept_visuals
+	var proj_states: Array = data.get("projectiles", [])
+	for pd_var in proj_states:
+		var pd: Dictionary = pd_var
+		var p_node: Projectile = PROJECTILE_SCRIPT.new()
+		effects.add_child(p_node)
+		var o_idx := int(pd.get("owner_idx", 1))
+		var o_fighter: Fighter = fighter1 if o_idx == 1 else (fighter2 if o_idx == 2 else null)
+		p_node.import_state(pd, o_fighter)
+		projectiles.append(p_node)
 	round_manager.import_state(data["round_manager"])
 	fighter1.import_state(data["fighter1"])
 	fighter2.import_state(data["fighter2"])
+	if not is_rollback_resim and hud != null:
+		hud._on_health_changed(fighter1, fighter1.health)
+		hud._on_health_changed(fighter2, fighter2.health)
+		hud._on_meter_changed(fighter1, fighter1.meter)
+		hud._on_meter_changed(fighter2, fighter2.meter)
 
 
 class TrainingDummyInput extends InputSource:

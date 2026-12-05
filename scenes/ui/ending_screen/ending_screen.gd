@@ -90,28 +90,32 @@ func _ready() -> void:
 	continue_button.grab_focus.call_deferred()
 	AudioManager.play_sfx(&"win")
 
-	# True diagonal Polygon2D clip so champion portrait never bleeds over the diagonal blade!
+	# True full-height diagonal Polygon2D clip + FULL-BLEED portrait photo!
 	var champ_clip := champ_portrait.get_parent() as Control
 	if champ_clip != null:
 		champ_clip.offset_left = 0.0; champ_clip.offset_top = 0.0
-		champ_clip.offset_right = 600.0; champ_clip.offset_bottom = 720.0
+		champ_clip.offset_right = 620.0; champ_clip.offset_bottom = 720.0
 		champ_clip.clip_contents = false
 		var dmask := Polygon2D.new()
 		dmask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
 		dmask.polygon = PackedVector2Array([
-			Vector2(0.0, 36.0), Vector2(572.0, 36.0),
-			Vector2(508.0, 684.0), Vector2(0.0, 684.0),
+			Vector2(0.0, 0.0), Vector2(588.0, 0.0),
+			Vector2(508.0, 720.0), Vector2(0.0, 720.0),
 		])
 		champ_clip.add_child(dmask)
 		champ_shadow.reparent(dmask, false)
 		champ_portrait.reparent(dmask, false)
-		champ_shadow.offset_left = -126.0; champ_shadow.offset_right = 654.0
-		champ_shadow.offset_top = 4.0; champ_shadow.offset_bottom = 744.0
-		champ_portrait.offset_left = -110.0; champ_portrait.offset_right = 670.0
-		champ_portrait.offset_top = -10.0; champ_portrait.offset_bottom = 730.0
+		champ_shadow.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		champ_shadow.position = Vector2(-132.0, 14.0)
+		champ_shadow.size = Vector2(820.0, 720.0)
+		champ_shadow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		champ_portrait.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		champ_portrait.position = Vector2(-115.0, 0.0)
+		champ_portrait.size = Vector2(820.0, 720.0)
+		champ_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 
-	var target_px := -110.0
-	var target_sx := -126.0
+	var target_px := -115.0
+	var target_sx := -132.0
 
 	champ_portrait.position.x = target_px - 150.0
 	champ_shadow.position.x = target_sx - 150.0

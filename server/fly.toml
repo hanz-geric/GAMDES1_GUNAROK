@@ -1,0 +1,17 @@
+# Fly.io deployment config for Gunarok Room-Code Relay Server (UDP)
+# Deploy in 1 command: fly launch --no-deploy && fly ips allocate-v4 && fly deploy
+app = "gunarok-relay"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "7778"
+
+[[services]]
+  internal_port = 7778
+  protocol = "udp"
+
+  [[services.ports]]
+    port = 7778

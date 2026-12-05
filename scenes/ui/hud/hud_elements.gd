@@ -57,7 +57,7 @@ static func _load_font_or_fallback(path: String) -> Font:
 
 static func _get_display_font() -> Font:
 	if _font_display_res == null:
-		_font_display_res = _load_font_or_fallback("res://assets/fonts/NimbusSansNarrow-BoldOblique.otf")
+		_font_display_res = _load_font_or_fallback("res://assets/fonts/BarlowCondensed-BlackItalic.ttf")
 	return _font_display_res
 
 
@@ -84,7 +84,8 @@ static func kinetic_display() -> FontVariation:
 	if _display_font == null:
 		_display_font = FontVariation.new()
 		_display_font.base_font = _get_display_font()
-		_display_font.spacing_glyph = 1
+		_display_font.variation_embolden = 0.08
+		_display_font.spacing_glyph = 0
 	return _display_font
 
 
@@ -306,91 +307,120 @@ class SkillPip extends Control:
 
 
 class ComboPlate extends Control:
+	## Slick Street Fighter / Guilty Gear open arcade combo typography (ZERO AI box!)
 	var is_right := false
-	var tier_color := Color(0.95, 0.74, 0.22)
+	var tier_color := SfxtUi.GOLD
 	var combo_val := 0
 	var _time := 0.0
+	var _hit_t := 0.0
 	var num_label: Label
+	var hits_label: Label
 	var sub_label: Label
 
 	func _init(right_aligned: bool) -> void:
 		is_right = right_aligned
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		size = Vector2(236.0, 76.0)
-		pivot_offset = Vector2(236.0 if right_aligned else 0.0, 38.0)
+		size = Vector2(260.0, 96.0)
+		pivot_offset = Vector2(260.0 if right_aligned else 0.0, 48.0)
 
 		num_label = Label.new()
-		num_label.offset_left = 14.0
-		num_label.offset_right = 222.0
+		num_label.offset_left = 0.0
+		num_label.offset_right = 156.0 if not right_aligned else 196.0
 		num_label.offset_top = 0.0
-		num_label.offset_bottom = 50.0
+		num_label.offset_bottom = 64.0
 		num_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right_aligned else HORIZONTAL_ALIGNMENT_LEFT
 		num_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		HudElements.apply_aaa_style(num_label, HudElements.kinetic_display(), 40, 10, Vector2(3, 4))
-		HudElements.apply_metallic_sheen(num_label, Color(1.0, 0.98, 0.84), Color(1.0, 0.78, 0.24), Color(0.82, 0.34, 0.10), 2.2, 0.62, 0.06, 46.0)
+		SfxtUi.style_label(num_label, SfxtUi.font_callout(), 60, Color.WHITE, 9, Vector2i(4, 5))
+		HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.4, 0.72, 0.05, 60.0, 2.0)
 		add_child(num_label)
 
+		hits_label = Label.new()
+		hits_label.text = "HITS"
+		hits_label.offset_top = 26.0
+		hits_label.offset_bottom = 58.0
+		hits_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		SfxtUi.style_label(hits_label, SfxtUi.font_display(), 22, SfxtUi.BONE, 5, Vector2i(2, 3))
+		add_child(hits_label)
+
 		sub_label = Label.new()
-		sub_label.offset_left = 16.0
-		sub_label.offset_right = 220.0
-		sub_label.offset_top = 48.0
-		sub_label.offset_bottom = 70.0
+		sub_label.offset_left = 4.0
+		sub_label.offset_right = 256.0
+		sub_label.offset_top = 68.0
+		sub_label.offset_bottom = 92.0
 		sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right_aligned else HORIZONTAL_ALIGNMENT_LEFT
 		sub_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		HudElements.apply_aaa_style(sub_label, HudElements.studio_caps(), 13, 5, Vector2(2, 2))
-		sub_label.add_theme_color_override("font_color", Color(0.98, 0.94, 0.86))
+		SfxtUi.style_label(sub_label, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 4, Vector2i(2, 2))
 		add_child(sub_label)
 
 	func _process(delta: float) -> void:
 		if not visible:
 			return
 		_time += delta
-		if combo_val >= 4:
-			num_label.position.x = sin(_time * 42.0) * (1.8 if combo_val >= 6 else 0.9)
+		_hit_t = minf(1.0, _hit_t + delta * 5.0)
+		if combo_val >= 5:
+			num_label.position.y = sin(_time * 48.0) * (1.8 if combo_val >= 7 else 0.9)
 		else:
-			num_label.position.x = 0.0
+			num_label.position.y = 0.0
 		queue_redraw()
 
 	func set_combo(count: int) -> void:
 		combo_val = count
-		num_label.text = "%d HITS" % count
+		_hit_t = 0.0
+		var num_str := str(count)
+		num_label.text = num_str
+		var f := SfxtUi.font_callout()
+		var nw := f.get_string_size(num_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 60).x
+		if is_right:
+			hits_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			hits_label.offset_left = 186.0; hits_label.offset_right = 256.0
+			num_label.offset_left = 0.0; num_label.offset_right = 198.0
+		else:
+			num_label.offset_left = 0.0; num_label.offset_right = maxf(64.0, nw + 16.0)
+			hits_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			hits_label.offset_left = nw + 12.0; hits_label.offset_right = nw + 110.0
+
 		if count >= 6:
 			sub_label.text = "GODLIKE COMBO"
-			tier_color = Color(1.0, 0.30, 0.20)
+			tier_color = SfxtUi.CRIMSON_HI
+			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON_DARK, 2.8, 0.80, 0.08, 60.0, 2.0)
 		elif count >= 4:
 			sub_label.text = "SUPER COMBO"
-			tier_color = Color(1.0, 0.62, 0.18)
+			tier_color = SfxtUi.GOLD_HI
+			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.GOLD_HI, Color(0.84, 0.32, 0.06), 2.5, 0.74, 0.05, 60.0, 2.0)
 		elif count >= 3:
 			sub_label.text = "GREAT COMBO"
-			tier_color = Color(0.98, 0.82, 0.28)
+			tier_color = SfxtUi.GOLD
+			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.2, 0.65, 0.03, 60.0, 2.0)
 		else:
 			sub_label.text = "CHAIN"
-			tier_color = Color(0.86, 0.72, 0.34)
-		num_label.add_theme_color_override("font_color", tier_color.lerp(Color(1.0, 0.98, 0.84), 0.35))
+			tier_color = SfxtUi.CHROME_HI
+			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.CHROME_HI, SfxtUi.CHROME_MID, 1.8, 0.55, 0.0, 60.0, 2.0)
+		sub_label.add_theme_color_override("font_color", tier_color)
 		queue_redraw()
 
 	func _draw() -> void:
+		# ZERO box! Just a razor-sharp animated tapered metallic slash needle beneath the giant combo digits!
 		var w := size.x
-		var h := size.y
-		var slant := 14.0
-		var poly: PackedVector2Array
+		var p := ease(_hit_t, 0.22)
+		var reach := 196.0 * p
+		var sy := 64.0
+		var hi := tier_color.lerp(Color.WHITE, 0.35)
 		if is_right:
-			poly = PackedVector2Array([
-				Vector2(slant, 8), Vector2(w, 8), Vector2(w, h - 4), Vector2(0, h - 4),
+			var spear := PackedVector2Array([
+				Vector2(w, sy - 2.2), Vector2(w - reach, sy),
+				Vector2(w, sy + 2.2),
 			])
-			draw_polygon(poly, PackedColorArray([
-				Color(0.05, 0.04, 0.06, 0.10), Color(0.05, 0.04, 0.06, 0.88),
-				Color(0.05, 0.04, 0.06, 0.88), Color(0.05, 0.04, 0.06, 0.10),
-			]))
-			draw_line(Vector2(slant, 8), Vector2(w, 8), tier_color, 2.5, true)
-			draw_rect(Rect2(w - 5.0, 8.0, 5.0, h - 12.0), tier_color)
+			draw_polygon(spear, PackedColorArray([hi, Color(tier_color.r, tier_color.g, tier_color.b, 0.0), tier_color]))
+			draw_line(Vector2(w, sy - 2.6), Vector2(w - reach * 0.65, sy - 1.2), Color(1.0, 1.0, 1.0, 0.70), 1.2, true)
 		else:
-			poly = PackedVector2Array([
-				Vector2(0, 8), Vector2(w - slant, 8), Vector2(w, h - 4), Vector2(0, h - 4),
+			var spear := PackedVector2Array([
+				Vector2(0.0, sy - 2.2), Vector2(reach, sy),
+				Vector2(0.0, sy + 2.2),
 			])
-			draw_polygon(poly, PackedColorArray([
-				Color(0.05, 0.04, 0.06, 0.88), Color(0.05, 0.04, 0.06, 0.10),
-				Color(0.05, 0.04, 0.06, 0.10), Color(0.05, 0.04, 0.06, 0.88),
-			]))
-			draw_line(Vector2(0, 8), Vector2(w - slant, 8), tier_color, 2.5, true)
-			draw_rect(Rect2(0.0, 8.0, 5.0, h - 12.0), tier_color)
+			draw_polygon(spear, PackedColorArray([hi, Color(tier_color.r, tier_color.g, tier_color.b, 0.0), tier_color]))
+			draw_line(Vector2(0.0, sy - 2.6), Vector2(reach * 0.65, sy - 1.2), Color(1.0, 1.0, 1.0, 0.70), 1.2, true)
+		# Crisp fleeting diagonal slash flash right as each new hit lands
+		if _hit_t < 0.45:
+			var fa := (1.0 - _hit_t / 0.45) * 0.80
+			var sx := (w - 40.0) if is_right else 36.0
+			draw_line(Vector2(sx - 28.0, 54.0), Vector2(sx + 38.0, 10.0), Color(1.0, 0.98, 0.90, fa), 2.8, true)

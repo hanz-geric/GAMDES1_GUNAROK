@@ -43,28 +43,31 @@ static func _load_font(path: String) -> Font:
 
 
 static func font_display() -> FontVariation:
-	## Classic Gunarok heading/display font (Nimbus Sans Narrow Bold Oblique).
+	## Razor-sharp AAA fighting-game display font (Barlow Condensed Black Italic — Tekken 8 / SF6 punch!).
 	if _font_display_black == null:
 		_font_display_black = FontVariation.new()
-		_font_display_black.base_font = _load_font("res://assets/fonts/NimbusSansNarrow-BoldOblique.otf")
+		_font_display_black.base_font = _load_font("res://assets/fonts/BarlowCondensed-BlackItalic.ttf")
 		_font_display_black.spacing_glyph = 1
 	return _font_display_black
 
 
 static func font_impact() -> FontVariation:
-	## Bold narrow oblique impact font matching headings for VS, VICTORY, DEFEAT.
+	## Heavyweight condensed italic impact font for VICTORY, DEFEAT, VS, GAME OVER.
 	if _font_impact_tall == null:
 		_font_impact_tall = FontVariation.new()
-		_font_impact_tall.base_font = _load_font("res://assets/fonts/NimbusSansNarrow-BoldOblique.otf")
-		_font_impact_tall.spacing_glyph = 2
+		_font_impact_tall.base_font = _load_font("res://assets/fonts/BarlowCondensed-BlackItalic.ttf")
+		_font_impact_tall.variation_embolden = 0.08
+		_font_impact_tall.spacing_glyph = 0
 	return _font_impact_tall
 
 
 static func font_callout() -> FontVariation:
-	## Razor-sharp 45-degree chiseled angular font for READY / SET! / FIGHT! / K.O. callouts!
+	## Razor-sharp heavyweight fighting-game callout font for READY / SET! / FIGHT! / K.O. (ZERO sci-fi look!).
 	if _font_callout_sharp == null:
 		_font_callout_sharp = FontVariation.new()
-		_font_callout_sharp.base_font = _load_font("res://assets/fonts/ChakraPetch-BoldItalic.ttf")
+		_font_callout_sharp.base_font = _load_font("res://assets/fonts/BarlowCondensed-BlackItalic.ttf")
+		_font_callout_sharp.variation_embolden = 0.14
+		_font_callout_sharp.variation_transform = Transform2D(Vector2(1.0, 0.0), Vector2(-0.08, 1.0), Vector2.ZERO)
 		_font_callout_sharp.spacing_glyph = -2
 	return _font_callout_sharp
 

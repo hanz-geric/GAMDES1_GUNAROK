@@ -148,6 +148,11 @@ var joy_binds: Dictionary = {1: {}, 2: {}}
 
 
 var mode := ARCADE
+var online_mode := false
+var _net_instance: Node = null
+var net: Node:
+	get:
+		return get_net()
 var roster: Array[WarriorData] = []
 var mortal_roster: Array[WarriorData] = []
 var bosses: Array[WarriorData] = []
@@ -648,6 +653,36 @@ func is_tag_team() -> bool:
 	return mode == TAG_TEAM
 
 
+func get_net() -> Node:
+	if _net_instance != null and is_instance_valid(_net_instance):
+		return _net_instance
+	var existing: Node = get_node_or_null("/root/NetworkManager")
+	if existing != null:
+		_net_instance = existing
+		return _net_instance
+	var scr := load("res://scripts/autoload/network_manager.gd") as GDScript
+	if scr != null:
+		_net_instance = scr.new()
+		_net_instance.name = "NetworkManager"
+		add_child(_net_instance)
+	return _net_instance
+
+
+func is_online() -> bool:
+	var n: Node = get_net()
+	return online_mode and n != null and bool(n.get("online_active"))
+
+
+func find_warrior_by_id(warrior_id: StringName) -> WarriorData:
+	for w in roster:
+		if w != null and w.id == warrior_id:
+			return w
+	for d in dev_roster:
+		if d != null and d.id == warrior_id:
+			return d
+	return roster[0] if not roster.is_empty() else null
+
+
 func is_single_pick_mode() -> bool:
 	return mode == ARCADE or mode == GOD_RUSH or mode == SURVIVAL
 
@@ -667,8 +702,42 @@ func rounds_to_win_current() -> int:
 # --- Scene flow -------------------------------------------------------------
 
 func start_mode(new_mode: int) -> void:
+	online_mode = false
+	var n: Node = get_net()
+	if n != null and bool(n.get("online_active")):
+		n.call("disconnect_session", false)
 	mode = new_mode
 	open_character_select()
+
+
+func start_online_lobby() -> void:
+	online_mode = true
+	screen_requested.emit(&"online_lobby")
+
+
+func start_online_character_select() -> void:
+	online_mode = true
+	var n: Node = get_net()
+	if n != null:
+		mode = int(n.get("match_mode"))
+	open_character_select()
+
+
+func launch_online_match(stage_id: StringName, p1_id: StringName, p2_id: StringName, t1_ids: Array = [], t2_ids: Array = []) -> void:
+	online_mode = true
+	versus_stage = stage_id
+	if mode == TAG_TEAM and t1_ids.size() >= 3 and t2_ids.size() >= 3:
+		var t1: Array[WarriorData] = []
+		var t2: Array[WarriorData] = []
+		for id_s in t1_ids:
+			t1.append(find_warrior_by_id(StringName(id_s)))
+		for id_s in t2_ids:
+			t2.append(find_warrior_by_id(StringName(id_s)))
+		team_picks = [t1, t2]
+		picks = [t1[0], t2[0]]
+	else:
+		picks = [find_warrior_by_id(p1_id), find_warrior_by_id(p2_id)]
+	_load_match()
 
 
 func open_character_select() -> void:
@@ -680,6 +749,10 @@ func open_character_select() -> void:
 
 
 func go_to_main_menu() -> void:
+	online_mode = false
+	var n: Node = get_net()
+	if n != null and bool(n.get("online_active")):
+		n.call("disconnect_session", true)
 	cheat_gods_active = false
 	cheat_dev_active = false
 	screen_requested.emit(&"main_menu")
@@ -972,6 +1045,11 @@ func opponent_max_health() -> int:
 
 func match_label() -> String:
 	var name_text := stage_name(current_stage()).to_upper()
+	var net_prefix := ""
+	if is_online():
+		var n: Node = get_net()
+		var tr_val := int(n.get("transport")) if n != null else 0
+		net_prefix = "LAN " if tr_val == 1 else "ONLINE "
 	match mode:
 		ARCADE:
 			return "ARCADE %d/%d   •   %s" % [ladder_step + 1, LADDER.size(), name_text]
@@ -982,6 +1060,6 @@ func match_label() -> String:
 		TRAINING:
 			return "TRAINING LAB   •   %s" % name_text
 		TAG_TEAM:
-			return "3V3 TAG BATTLE   •   %s" % name_text
+			return "%s3V3 TAG BATTLE   •   %s" % [net_prefix, name_text]
 		_:
-			return "VERSUS   •   %s" % name_text
+			return "%sVERSUS   •   %s" % [net_prefix, name_text]

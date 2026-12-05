@@ -14,6 +14,7 @@ var _heavy: StringName
 var _seize: StringName
 var _block: StringName
 var _ultimate: StringName
+var _tag: StringName
 
 
 func _init(index: int = 1) -> void:
@@ -28,6 +29,7 @@ func _init(index: int = 1) -> void:
 	_seize = StringName(_prefix + "seize")
 	_block = StringName(_prefix + "block")
 	_ultimate = StringName(_prefix + "ultimate")
+	_tag = StringName(_prefix + "tag")
 
 
 func sample_bits() -> int:
@@ -51,6 +53,8 @@ func sample_bits() -> int:
 		bits |= BLOCK
 	if Input.is_action_pressed(_ultimate):
 		bits |= ULTIMATE
+	if InputMap.has_action(_tag) and Input.is_action_pressed(_tag):
+		bits |= TAG
 
 	var skill_kb := StringName(_prefix + "skill_macro")
 	if InputMap.has_action(skill_kb) and Input.is_action_pressed(skill_kb):
@@ -96,6 +100,8 @@ func _sample_joypad(dev: int) -> int:
 		jbits |= SEIZE
 	if GameState.is_joy_action_pressed(player_index, dev, &"ultimate"):
 		jbits |= ULTIMATE
+	if GameState.is_joy_action_pressed(player_index, dev, &"tag"):
+		jbits |= TAG
 	if GameState.is_joy_action_pressed(player_index, dev, &"skill_macro"):
 		jbits |= LIGHT | HEAVY
 	if GameState.is_joy_action_pressed(player_index, dev, &"burst_macro"):

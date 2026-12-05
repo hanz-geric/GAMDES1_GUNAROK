@@ -54,6 +54,8 @@ var floor_bounces := 0
 var pierces_projectiles := false
 var triggers_kharl_chain := false
 var ground_bounce_air := false
+var guard_crush := false
+var wall_bounce := false
 var homing_strength := 0.0
 var _active_started := false
 var kinetic_mode: StringName = &""
@@ -77,6 +79,12 @@ var _tick_count := 0
 
 var _sprite: AnimatedSprite2D
 var _telegraph_sprite: AnimatedSprite2D
+var _fx_frames_path: String = ""
+var _telegraph_frames_path: String = ""
+var _init_scale: float = 1.75
+var _init_additive: bool = true
+var _init_tint: Color = Color.WHITE
+var _init_rot_deg: float = 0.0
 
 
 func setup_travel(
@@ -100,7 +108,9 @@ func setup_travel(
 	move_name = move_id
 	height = opts.get("height", &"mid")
 	is_ultimate = bool(opts.get("is_ultimate", false))
-	hits_otg = bool(opts.get("hits_otg", false))
+	hits_otg = bool(opts.get("hits_otg", opts.get("otg", false)))
+	guard_crush = bool(opts.get("guard_crush", false))
+	wall_bounce = bool(opts.get("wall_bounce", false))
 	cancel_on_owner_hit = bool(opts.get("cancel_on_owner_hit", false))
 	knockdown = bool(opts.get("knockdown", is_ultimate))
 	launcher = bool(opts.get("launcher", false))
@@ -138,6 +148,11 @@ func setup_travel(
 	var additive: bool = bool(opts.get("additive", true))
 	var tint: Color = opts.get("tint", Color.WHITE)
 	var rot_deg: float = float(opts.get("rotation_deg", 0.0))
+	_fx_frames_path = fx_frames_path
+	_init_scale = scale_val
+	_init_additive = additive
+	_init_tint = tint
+	_init_rot_deg = rot_deg
 	_build_sprite(fx_frames_path, scale_val, additive, tint, rot_deg)
 	if not is_zero_approx(spin_dps) and _sprite != null:
 		_sprite.pause()
@@ -180,6 +195,12 @@ func setup_sky_strike(
 	target_x_offset = target_x - (attacker.opponent.sim_pos.x if attacker.opponent != null else target_x)
 	trail_color = Color(1.0, 0.94, 0.36)
 
+	_fx_frames_path = bolt_frames_path
+	_telegraph_frames_path = telegraph_frames_path
+	_init_scale = 2.65
+	_init_additive = true
+	_init_tint = Color.WHITE
+	_init_rot_deg = 0.0
 	if ResourceLoader.exists(telegraph_frames_path):
 		_telegraph_sprite = AnimatedSprite2D.new()
 		_telegraph_sprite.sprite_frames = load(telegraph_frames_path)
@@ -513,15 +534,29 @@ func is_active_combat() -> bool:
 func check_hit(defender: Fighter) -> StringName:
 	if not is_active_combat() or hit_cooldown > 0:
 		return &""
-	if defender == null or defender == owner_fighter or not defender.can_be_hit(is_ultimate or hits_otg or height == &"low" or move_name in [&"skill_low", &"skill_air"]):
+	var rect := get_rect()
+	var allow_otg := is_ultimate or hits_otg or height == &"low" \
+		or move_name in [&"skill_low", &"skill_ground", &"skill_neutral", &"skill_forward", &"skill_back", &"skill_air", &"crouch_light", &"crouch_heavy", &"crouch_seize"] \
+		or (rect.end.y >= Balance.FLOOR_Y - 48.0)
+	if defender == null or defender == owner_fighter or not defender.can_be_hit(allow_otg):
 		return &""
 	if height == &"high" and defender.is_crouching():
 		return &""
-	if height == &"low" and defender.is_airborne():
+	var def_in_combo := defender.state_machine.state in [StateMachine.State.HITSTUN, StateMachine.State.PARRIED, StateMachine.State.KNOCKDOWN]
+	if height == &"low" and defender.is_airborne() and not def_in_combo:
 		return &""
-	if not get_rect().intersects(defender.hurtbox.get_rect(defender.sim_pos)):
+	if def_in_combo and (is_ultimate or Balance.SKILL_COOLDOWNS.has(move_name)):
+		rect = Rect2(rect.position.x - 18.0, rect.position.y - 68.0, rect.size.x + 36.0, rect.size.y + 84.0)
+	if not rect.intersects(defender.hurtbox.get_rect(defender.sim_pos)):
 		return &""
 	return &"block" if defender.blocks_attack_height(height) else &"hit"
+
+
+func set_slowmo_scale(s: float) -> void:
+	if _sprite != null:
+		_sprite.speed_scale = s
+	if _telegraph_sprite != null:
+		_telegraph_sprite.speed_scale = s
 
 
 func reverse_visual(new_facing: int) -> void:
@@ -543,3 +578,154 @@ func register_contact() -> void:
 			CombatVfx.spawn_ground_shatter(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 1.25)
 	if hits_left <= 0 and kind == Kind.TRAVEL:
 		finished = true
+
+
+func export_state() -> Dictionary:
+	return {
+		"owner_idx": owner_fighter.player_index if owner_fighter != null else 0,
+		"kind": int(kind),
+		"sim_pos": sim_pos,
+		"sim_vel": sim_vel,
+		"gravity": gravity,
+		"facing": facing,
+		"box_size": box_size,
+		"damage": damage,
+		"height": height,
+		"is_ultimate": is_ultimate,
+		"hits_otg": hits_otg,
+		"cancel_on_owner_hit": cancel_on_owner_hit,
+		"knockdown": knockdown,
+		"launcher": launcher,
+		"launch_vel": launch_vel,
+		"hitstun_frames": hitstun_frames,
+		"hitstop_frames": hitstop_frames,
+		"meter_gain": meter_gain,
+		"chip_ratio": chip_ratio,
+		"move_name": move_name,
+		"delay_frames": delay_frames,
+		"life_frames": life_frames,
+		"hits_left": hits_left,
+		"hit_cooldown": hit_cooldown,
+		"hit_interval": hit_interval,
+		"clash_fx_cooldown": clash_fx_cooldown,
+		"finished": finished,
+		"trail_type": trail_type,
+		"trail_color": trail_color,
+		"impact_shatter": impact_shatter,
+		"launch_pillar": launch_pillar,
+		"launch_slash": launch_slash,
+		"launch_spear": launch_spear,
+		"launch_phalanx": launch_phalanx,
+		"phalanx_angle": phalanx_angle,
+		"phalanx_count": phalanx_count,
+		"spear_length": spear_length,
+		"spear_thickness": spear_thickness,
+		"follow_owner_on_delay": follow_owner_on_delay,
+		"floor_locked": floor_locked,
+		"spawn_offset": spawn_offset,
+		"track_target_x": track_target_x,
+		"target_x_offset": target_x_offset,
+		"spin_dps": spin_dps,
+		"floor_bounces": floor_bounces,
+		"pierces_projectiles": pierces_projectiles,
+		"triggers_kharl_chain": triggers_kharl_chain,
+		"ground_bounce_air": ground_bounce_air,
+		"guard_crush": guard_crush,
+		"wall_bounce": wall_bounce,
+		"homing_strength": homing_strength,
+		"active_started": _active_started,
+		"tick_count": _tick_count,
+		"fx_frames_path": _fx_frames_path,
+		"telegraph_frames_path": _telegraph_frames_path,
+		"init_scale": _init_scale,
+		"init_additive": _init_additive,
+		"init_tint": _init_tint,
+		"init_rot_deg": _init_rot_deg,
+		"z_index": z_index,
+	}
+
+
+func import_state(d: Dictionary, owner_f: Fighter) -> void:
+	owner_fighter = owner_f
+	kind = int(d["kind"]) as Kind
+	sim_pos = d["sim_pos"]
+	sim_vel = d["sim_vel"]
+	gravity = float(d["gravity"])
+	facing = int(d["facing"])
+	box_size = d["box_size"]
+	damage = float(d["damage"])
+	height = d["height"]
+	is_ultimate = bool(d["is_ultimate"])
+	hits_otg = bool(d["hits_otg"])
+	cancel_on_owner_hit = bool(d["cancel_on_owner_hit"])
+	knockdown = bool(d["knockdown"])
+	launcher = bool(d["launcher"])
+	launch_vel = d["launch_vel"]
+	hitstun_frames = int(d["hitstun_frames"])
+	hitstop_frames = int(d["hitstop_frames"])
+	meter_gain = float(d["meter_gain"])
+	chip_ratio = float(d["chip_ratio"])
+	move_name = d["move_name"]
+	delay_frames = int(d["delay_frames"])
+	life_frames = int(d["life_frames"])
+	hits_left = int(d["hits_left"])
+	hit_cooldown = int(d["hit_cooldown"])
+	hit_interval = int(d["hit_interval"])
+	clash_fx_cooldown = int(d["clash_fx_cooldown"])
+	finished = bool(d["finished"])
+	trail_type = d["trail_type"]
+	trail_color = d["trail_color"]
+	impact_shatter = bool(d["impact_shatter"])
+	launch_pillar = bool(d["launch_pillar"])
+	launch_slash = bool(d["launch_slash"])
+	launch_spear = bool(d["launch_spear"])
+	launch_phalanx = bool(d["launch_phalanx"])
+	phalanx_angle = float(d["phalanx_angle"])
+	phalanx_count = int(d["phalanx_count"])
+	spear_length = float(d["spear_length"])
+	spear_thickness = float(d["spear_thickness"])
+	follow_owner_on_delay = bool(d["follow_owner_on_delay"])
+	floor_locked = bool(d["floor_locked"])
+	spawn_offset = d["spawn_offset"]
+	track_target_x = bool(d["track_target_x"])
+	target_x_offset = float(d["target_x_offset"])
+	spin_dps = float(d["spin_dps"])
+	floor_bounces = int(d["floor_bounces"])
+	pierces_projectiles = bool(d["pierces_projectiles"])
+	triggers_kharl_chain = bool(d["triggers_kharl_chain"])
+	ground_bounce_air = bool(d["ground_bounce_air"])
+	guard_crush = bool(d["guard_crush"])
+	wall_bounce = bool(d["wall_bounce"])
+	homing_strength = float(d["homing_strength"])
+	_active_started = bool(d["active_started"])
+	_tick_count = int(d["tick_count"])
+	_fx_frames_path = String(d.get("fx_frames_path", ""))
+	_telegraph_frames_path = String(d.get("telegraph_frames_path", ""))
+	_init_scale = float(d.get("init_scale", 1.75))
+	_init_additive = bool(d.get("init_additive", true))
+	_init_tint = d.get("init_tint", Color.WHITE)
+	_init_rot_deg = float(d.get("init_rot_deg", 0.0))
+	z_index = int(d.get("z_index", 5))
+	if _sprite == null and not _fx_frames_path.is_empty():
+		if kind == Kind.SKY_STRIKE and not _telegraph_frames_path.is_empty() and ResourceLoader.exists(_telegraph_frames_path):
+			_telegraph_sprite = AnimatedSprite2D.new()
+			_telegraph_sprite.sprite_frames = load(_telegraph_frames_path)
+			_telegraph_sprite.scale = Vector2(2.2, 1.7)
+			_telegraph_sprite.position = Vector2(0, -48)
+			var tmat := CanvasItemMaterial.new()
+			tmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+			_telegraph_sprite.material = tmat
+			add_child(_telegraph_sprite)
+			_telegraph_sprite.play(&"default")
+		_build_sprite(_fx_frames_path, _init_scale, _init_additive, _init_tint, _init_rot_deg)
+		if kind == Kind.SKY_STRIKE and _sprite != null:
+			_sprite.position = Vector2(0, -295)
+	if kind == Kind.SKY_STRIKE:
+		if _telegraph_sprite != null:
+			_telegraph_sprite.visible = delay_frames > 0
+		if _sprite != null:
+			_sprite.visible = delay_frames <= 0
+		visible = true
+	else:
+		visible = delay_frames <= 0
+	global_position = sim_pos
