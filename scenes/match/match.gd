@@ -1937,13 +1937,13 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			for i in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/anubis_spirit_hand_frames.tres",
 					attacker.sim_pos + Vector2(dir * 34.0, -96.0 + float(i) * 18.0),
-					Vector2(dir * (740.0 + float(i) * 70.0), 0.0), Vector2(152, 148), 14.0, &"ultimate",
+					Vector2(dir * (740.0 + float(i) * 70.0), 0.0), Vector2(152, 148), 16.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
 						"follow_owner_on_delay": true, "spawn_offset": Vector2(34.0, -96.0 + float(i) * 18.0),
 						"scale": 1.85, "delay_frames": 4 + i * 7, "life_frames": 74, "knockdown": false, "hitstun": 28,
 						"trail_type": &"fire", "trail_color": an_col})
 			_spawn_travel(attacker, "res://assets/sprites/fx/anubis_duat_judgment_fx_frames.tres",
-				Vector2(tx_a, Balance.FLOOR_Y - 122.0), Vector2.ZERO, Vector2(195, 220), 25.0, &"ultimate",
+				Vector2(tx_a, Balance.FLOOR_Y - 122.0), Vector2.ZERO, Vector2(195, 220), 32.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
 					"scale": 2.15, "delay_frames": 18, "life_frames": 28, "knockdown": true, "hitstun": 30,
 					"trail_type": &"fire", "trail_color": an_col, "impact_shatter": true})
@@ -2021,7 +2021,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				var sy := -102.0 + float(i % 2) * 24.0 - 12.0
 				_spawn_travel(attacker, "res://assets/sprites/fx/suntzu_ult_strokes_fx_frames.tres",
 					attacker.sim_pos + Vector2(dir * 44.0, sy), Vector2(dir * 380.0, 0.0),
-					Vector2(198, 176), 22.0 if is_fin else 10.5, &"ultimate",
+					Vector2(198, 176), 20.0 if is_fin else 9.5, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": not is_fin, "additive": true,
 						"follow_owner_on_delay": true, "spawn_offset": Vector2(48.0, sy),
 						"scale": 2.20 if is_fin else 1.76, "rotation_deg": float(i % 2) * 24.0 - 12.0,

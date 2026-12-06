@@ -582,7 +582,7 @@ func can_destroy_projectile() -> bool:
 		return false
 	if attack_phase == Phase.RECOVERY:
 		return false
-	return attack_name == &"skill_forward" and data.id in [&"leonidas", &"musashi", &"ragnar", &"nai_khanom_tom"]
+	return attack_name == &"skill_forward" and data.id in [&"leonidas", &"musashi", &"ragnar", &"nai_khanom_tom", &"joan_of_arc"]
 
 
 func can_burst_escape() -> bool:
@@ -3155,7 +3155,7 @@ func _process_attack(bits: int, pressed: int) -> void:
 				if attack_name == &"skill_ground":
 					lunge = 35.0 # Crisp grounded signature skill (clearly distinct from D+U+I forward rush!)
 				elif attack_name == &"skill_forward":
-					lunge = 920.0 if data.id == &"musashi" else (880.0 if data.id in [&"jack_the_ripper", &"nai_khanom_tom"] else (820.0 if data.id == &"sun_tzu" else (800.0 if data.id in [&"leonidas", &"crazy_horse", &"zeus"] else (690.0 if data.id in [&"ragnar", &"lapu_lapu", &"genghis_khan", &"joan_of_arc", &"poseidon", &"thor", &"susanoo"] else 660.0))))
+					lunge = 920.0 if data.id == &"musashi" else (880.0 if data.id in [&"jack_the_ripper", &"nai_khanom_tom"] else (820.0 if data.id == &"sun_tzu" else (800.0 if data.id in [&"leonidas", &"crazy_horse", &"zeus"] else (760.0 if data.id == &"joan_of_arc" else (750.0 if data.id == &"julius_caesar" else (690.0 if data.id in [&"ragnar", &"lapu_lapu", &"genghis_khan", &"poseidon", &"thor", &"susanoo"] else 660.0))))))
 				elif data.id == &"nai_khanom_tom" and attack_name == &"skill_back":
 					lunge = 1040.0 # Tiger Phantom Lunge anti-zoning gap-closer!
 					# Brake cleanly at strike distance so Nai never overshoots past a hitstunned/close opponent!
@@ -4223,6 +4223,9 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 		if data.id == &"leonidas":
 			p_chip *= 0.65
 			_riposte_frames = 96
+		elif data.id == &"joan_of_arc":
+			p_chip *= 0.75
+			_riposte_frames = 96
 		damage = base_dmg * p_chip
 		attacker.register_chip_dealt(damage, sim_frame)
 		var same_active_move := attacker != null \
@@ -4494,6 +4497,21 @@ func apply_offensive_passive_mult(move_name: StringName, is_precision: bool, com
 				_emit_passive("ART OF WAR!", Color(0.32, 0.96, 0.68))
 			elif Balance.SKILL_COOLDOWNS.has(move_name) or is_ult:
 				mult *= 1.10
+		&"joan_of_arc":
+			if _riposte_frames > 0 or move_name == &"skill_back":
+				_riposte_frames = 0
+				mult *= 1.16
+				_emit_passive("HOLY RIPOSTE!", Color(1.0, 0.90, 0.45))
+			elif Balance.SKILL_COOLDOWNS.has(move_name) or is_ult:
+				mult *= 1.08
+		&"julius_caesar":
+			if _riposte_frames > 0 or (_passive_hits == 3):
+				_riposte_frames = 0
+				mult *= 1.14
+				_emit_passive("IMPERIAL STRIKE!", Color(0.92, 0.62, 1.0))
+		&"anubis":
+			if is_ult or Balance.SKILL_COOLDOWNS.has(move_name):
+				mult *= 1.12
 		&"zeus":
 			if is_ult or Balance.SKILL_COOLDOWNS.has(move_name):
 				mult *= 1.14
@@ -4552,6 +4570,7 @@ func on_passive_hit_landed(move_name: StringName, dealt_damage: float, _combo_nu
 			if move_name in [&"skill_back", &"skill_low"] and _passive_skill_serial != attack_serial:
 				_passive_skill_serial = attack_serial
 				add_meter(6.0)
+				_riposte_frames = 120
 				_reduce_skill_cooldowns(48)
 				_emit_passive("LEGION ASSIST!", Color(1.0, 0.82, 0.34))
 		&"lapu_lapu":
@@ -4605,6 +4624,7 @@ func on_passive_hit_landed(move_name: StringName, dealt_damage: float, _combo_nu
 				heal_hp(3.0, "ORLEANS BANNER!")
 				if move_name == &"skill_back":
 					add_meter(8.0)
+					_riposte_frames = 120
 		&"genghis_khan":
 			if _combo_num >= 3:
 				add_meter(3.0)
