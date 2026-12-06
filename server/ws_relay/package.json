@@ -1,0 +1,12 @@
+{
+  "name": "gunarok-ws-relay",
+  "version": "1.0.0",
+  "description": "Zero-dependency free-tier cloud WebSocket room-code relay server for Gunarok",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

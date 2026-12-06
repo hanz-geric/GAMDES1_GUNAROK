@@ -379,23 +379,24 @@ func _build_left_column() -> void:
 	var srv_hdr := Label.new()
 	srv_hdr.offset_left = 0.0; srv_hdr.offset_right = 492.0
 	srv_hdr.offset_top = 264.0; srv_hdr.offset_bottom = 286.0
-	srv_hdr.text = "RELAY SERVER  (OPTIONAL FOR INTERNET PLAY)"
+	srv_hdr.text = "RELAY SERVER  (WSS:// FOR INTERNET  •  127.0.0.1 FOR WI-FI)"
 	SfxtUi.style_label(srv_hdr, SfxtUi.font_meta(), 11, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
 	room_p.add_child(srv_hdr)
 
-	_relay_host_edit = _make_input(String(_nm().get("relay_host")), "127.0.0.1")
-	_relay_host_edit.offset_left = 0.0; _relay_host_edit.offset_right = 368.0
+	_relay_host_edit = _make_input(String(_nm().get("relay_host")), "wss://your-relay.onrender.com")
+	_relay_host_edit.offset_left = 0.0; _relay_host_edit.offset_right = 398.0
 	_relay_host_edit.offset_top = 292.0; _relay_host_edit.offset_bottom = 334.0
+	_relay_host_edit.add_theme_font_size_override("font_size", 14)
 	room_p.add_child(_relay_host_edit)
 
 	_relay_port_edit = _make_input(str(int(_nm().get("relay_port"))), "7778")
-	_relay_port_edit.offset_left = 382.0; _relay_port_edit.offset_right = 492.0
+	_relay_port_edit.offset_left = 408.0; _relay_port_edit.offset_right = 492.0
 	_relay_port_edit.offset_top = 292.0; _relay_port_edit.offset_bottom = 334.0
 	room_p.add_child(_relay_port_edit)
 
-	var srv_tip := _make_note("Keep 127.0.0.1 for same PC or same Wi-Fi (auto-connects by code).\nFor internet play across different networks, enter your deployed Relay URL.")
+	var srv_tip := _make_note("Internet / Wi-Fi ↔ Hotspot: paste your wss:// relay URL on both PCs (port ignored).\nSame Wi-Fi / Same PC: leave as 127.0.0.1 (auto-discovers room code on LAN).")
 	srv_tip.offset_left = 0.0; srv_tip.offset_right = 492.0
-	srv_tip.offset_top = 346.0; srv_tip.offset_bottom = 410.0
+	srv_tip.offset_top = 346.0; srv_tip.offset_bottom = 416.0
 	room_p.add_child(srv_tip)
 
 	# --- PAGE 2: DIRECT IP ---

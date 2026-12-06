@@ -19,10 +19,11 @@ signal match_launch_received(payload: Dictionary)
 signal rematch_status_updated(local_ready: bool, remote_ready: bool)
 signal telemetry_updated(ping_ms: int, rollback_depth: int, is_stalled: bool)
 
-enum Transport { NONE, ENET_LAN, ENET_DIRECT, RELAY }
+enum Transport { NONE, ENET_LAN, ENET_DIRECT, RELAY, WS_RELAY }
 
 const DEFAULT_GAME_PORT := 7777
 const LAN_DISCOVERY_PORT := 47292
+const DEFAULT_RELAY_URL := "" # Optional: set to your deployed "wss://your-relay.onrender.com" for automatic online Room Codes!
 const DEFAULT_RELAY_HOST := "127.0.0.1"
 const DEFAULT_RELAY_PORT := 7778
 const ROLLBACK_SCRIPT := preload("res://scripts/net/rollback_session.gd")
@@ -67,7 +68,7 @@ var input_delay := 2          # 0..4 frames (default 2f)
 var host_name := "WARRIOR"
 var player_name := "WARRIOR"
 var remote_player_name := "OPPONENT"
-var relay_host := DEFAULT_RELAY_HOST
+var relay_host := DEFAULT_RELAY_URL if not DEFAULT_RELAY_URL.is_empty() else DEFAULT_RELAY_HOST
 var relay_port := DEFAULT_RELAY_PORT
 var last_direct_ip := "127.0.0.1"
 var last_direct_port := DEFAULT_GAME_PORT
@@ -84,6 +85,8 @@ var _embedded_relay = null
 var _relay_pending_op := 0
 var _relay_retry_accum := 0.0
 var _relay_retry_count := 0
+var _ws_opened := false
+var _ws_connect_elapsed := 0.0
 
 # Live telemetry
 var ping_ms := 0
@@ -95,6 +98,7 @@ var _lan_bcast_accum := 0.0
 var _enet: ENetMultiplayerPeer
 var _enet_remote_id := 0
 var _relay_udp: PacketPeerUDP
+var _relay_ws: WebSocketPeer
 var _lan_broadcaster: PacketPeerUDP
 var _lan_listener: PacketPeerUDP
 var _lan_hosts: Dictionary = {} # "ip:port" -> {ip, port, name, mode, last_seen}
@@ -164,7 +168,23 @@ func _process(delta: float) -> void:
 				_send_room_code_beacon()
 
 	# Relay keepalive & pending CREATE/JOIN retry
-	if transport == Transport.RELAY and _relay_udp != null:
+	if transport == Transport.WS_RELAY and _relay_ws != null:
+		if not _ws_opened:
+			_ws_connect_elapsed += delta
+			if _ws_connect_elapsed >= 3.5 and _ws_connect_elapsed < 35.0:
+				if not status_text.begins_with("WAKING CLOUD RELAY"):
+					_set_status("WAKING CLOUD RELAY SERVER... (FREE TIER MAY TAKE ~20S)")
+			elif _ws_connect_elapsed >= 35.0:
+				var failed_url := relay_host
+				disconnect_session(false)
+				_set_status("RELAY TIMED OUT AT %s — CHECK SERVER URL" % failed_url)
+				return
+		else:
+			_keepalive_accum += delta
+			if _keepalive_accum >= 10.0:
+				_keepalive_accum = 0.0
+				_send_relay_frame(ROP_KEEPALIVE, PackedByteArray())
+	elif transport == Transport.RELAY and _relay_udp != null:
 		if _relay_pending_op != 0:
 			_relay_retry_accum += delta
 			if _relay_retry_accum >= 0.65:
@@ -174,7 +194,10 @@ func _process(delta: float) -> void:
 					var failed_host := "%s:%d" % [relay_host, relay_port]
 					_relay_pending_op = 0
 					disconnect_session(false)
-					_set_status("RELAY UNREACHABLE AT %s — CHECK SERVER OR USE LAN / DIRECT IP" % failed_host)
+					if failed_host.begins_with("127.0.0.1") or failed_host.begins_with("localhost"):
+						_set_status("ROOM NOT FOUND ON LOCAL WI-FI — FOR HOTSPOT/ONLINE ENTER A WSS:// RELAY URL")
+					else:
+						_set_status("RELAY UNREACHABLE AT %s — CHECK SERVER OR USE LAN / DIRECT IP" % failed_host)
 					return
 				if _relay_pending_op == ROP_CREATE_ROOM:
 					_send_relay_frame(ROP_CREATE_ROOM, PackedByteArray())
@@ -269,6 +292,26 @@ func join_enet(address: String, port: int = DEFAULT_GAME_PORT, is_lan: bool = fa
 	return OK
 
 
+func _normalize_ws_url(raw_host: String, raw_port: int = 0) -> String:
+	var s := raw_host.strip_edges()
+	var low := s.to_lower()
+	if low.begins_with("wss://") or low.begins_with("ws://"):
+		return s
+	if low.begins_with("https://"):
+		return "wss://" + s.substr(8)
+	if low.begins_with("http://"):
+		return "ws://" + s.substr(7)
+	# Auto-detect common free WebSocket cloud hosts pasted without wss://
+	if low.ends_with(".onrender.com") or low.ends_with(".trycloudflare.com") \
+			or low.ends_with(".up.railway.app") or low.ends_with(".railway.app") \
+			or low.ends_with(".fly.dev") or low.ends_with(".koyeb.app") \
+			or low.ends_with(".workers.dev") or low.ends_with(".ngrok-free.app"):
+		return "wss://" + s
+	if raw_port == 443 and not s.is_empty() and not s.is_valid_ip_address() and low != "localhost":
+		return "wss://" + s
+	return ""
+
+
 func host_relay_room(server_host: String = "", server_port: int = 0, p_mode: int = 1, p_delay: int = 2) -> Error:
 	disconnect_session(false)
 	if not server_host.strip_edges().is_empty():
@@ -276,6 +319,26 @@ func host_relay_room(server_host: String = "", server_port: int = 0, p_mode: int
 	if server_port > 0:
 		relay_port = server_port
 	_save_net_settings()
+
+	var ws_url := _normalize_ws_url(relay_host, relay_port)
+	if not ws_url.is_empty():
+		var werr := _open_ws_relay(ws_url)
+		if werr != OK:
+			return werr
+		transport = Transport.WS_RELAY
+		online_active = true
+		is_host = true
+		local_player_index = 1
+		peer_connected = false
+		room_code = ""
+		match_mode = p_mode
+		input_delay = clampi(p_delay, 0, 4)
+		match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
+		_relay_pending_op = ROP_CREATE_ROOM
+		_keepalive_accum = 0.0
+		_set_status("CONNECTING TO CLOUD RELAY...")
+		return OK
+
 	# If using default local relay (127.0.0.1 / localhost), automatically spin up an embedded
 	# GunarokRelayCore in-process if port isn't already held by an external server — instant code!
 	var lh := relay_host.to_lower()
@@ -322,6 +385,23 @@ func join_relay_room(code: String, server_host: String = "", server_port: int = 
 	if server_port > 0:
 		relay_port = server_port
 	_save_net_settings()
+
+	var ws_url := _normalize_ws_url(relay_host, relay_port)
+	if not ws_url.is_empty():
+		var werr := _open_ws_relay(ws_url)
+		if werr != OK:
+			return werr
+		transport = Transport.WS_RELAY
+		online_active = true
+		is_host = false
+		local_player_index = 2
+		peer_connected = false
+		room_code = clean_code
+		_relay_pending_op = ROP_JOIN_ROOM
+		_keepalive_accum = 0.0
+		_set_status("CONNECTING TO RELAY TO JOIN %s..." % clean_code)
+		return OK
+
 	# If joining via default local relay and we already discovered this 4-letter code on LAN,
 	# automatically route straight to the Host's LAN IP without requiring manual IP entry!
 	var target_host := relay_host
@@ -352,7 +432,7 @@ func disconnect_session(notify_peer: bool = true) -> void:
 	if notify_peer and online_active:
 		if peer_connected:
 			send_ctrl({"t": "bye", "reason": "Opponent left the session."})
-		if transport == Transport.RELAY and _relay_udp != null:
+		if (transport == Transport.RELAY and _relay_udp != null) or (transport == Transport.WS_RELAY and _relay_ws != null):
 			_send_relay_frame(ROP_LEAVE_ROOM, PackedByteArray())
 	rollback.stop()
 	if _enet != null:
@@ -365,6 +445,11 @@ func disconnect_session(notify_peer: bool = true) -> void:
 	if _relay_udp != null:
 		_relay_udp.close()
 		_relay_udp = null
+	if _relay_ws != null:
+		_relay_ws.close(1000, "disconnect")
+		_relay_ws = null
+	_ws_opened = false
+	_ws_connect_elapsed = 0.0
 	if _embedded_relay != null:
 		_embedded_relay.stop()
 		_embedded_relay = null
@@ -688,6 +773,34 @@ func poll_network() -> void:
 			var pkt := _enet.get_packet()
 			if pkt.size() > 0:
 				_on_raw_game_packet(pkt)
+	elif _relay_ws != null:
+		_relay_ws.poll()
+		if _relay_ws == null:
+			return
+		var st := _relay_ws.get_ready_state()
+		if st == WebSocketPeer.STATE_OPEN:
+			if not _ws_opened:
+				_ws_opened = true
+				_ws_connect_elapsed = 0.0
+				if _relay_pending_op == ROP_CREATE_ROOM:
+					_send_relay_frame(ROP_CREATE_ROOM, PackedByteArray())
+					_set_status("CREATING ONLINE ROOM...")
+				elif _relay_pending_op == ROP_JOIN_ROOM:
+					_send_relay_frame(ROP_JOIN_ROOM, room_code.to_ascii_buffer())
+					_set_status("JOINING ONLINE ROOM %s..." % room_code)
+			while _relay_ws != null and _relay_ws.get_ready_state() == WebSocketPeer.STATE_OPEN and _relay_ws.get_available_packet_count() > 0:
+				var pkt := _relay_ws.get_packet()
+				if pkt.size() > 0:
+					_on_relay_packet(pkt)
+		elif st == WebSocketPeer.STATE_CLOSED:
+			var was_conn := peer_connected
+			var failed_url := relay_host
+			disconnect_session(false)
+			if was_conn:
+				_set_status("DISCONNECTED FROM RELAY SERVER")
+				peer_disconnected_notice.emit("Disconnected from relay server.")
+			else:
+				_set_status("COULD NOT REACH RELAY AT %s — CHECK URL" % failed_url)
 	elif _relay_udp != null:
 		while _relay_udp != null and _relay_udp.get_available_packet_count() > 0:
 			var pkt := _relay_udp.get_packet()
@@ -727,6 +840,20 @@ func _resolve_ipv4(host_str: String) -> String:
 	return ""
 
 
+func _open_ws_relay(ws_url: String) -> Error:
+	_relay_ws = WebSocketPeer.new()
+	_relay_ws.inbound_buffer_size = 131072
+	_relay_ws.outbound_buffer_size = 131072
+	_ws_opened = false
+	_ws_connect_elapsed = 0.0
+	var err := _relay_ws.connect_to_url(ws_url)
+	if err != OK:
+		_relay_ws = null
+		_set_status("INVALID RELAY URL: %s (ERR %d)" % [ws_url, err])
+		return err
+	return OK
+
+
 func _open_relay_socket(target_host: String = "", target_port: int = 0) -> Error:
 	var use_host := relay_host if target_host.is_empty() else target_host
 	var use_port := relay_port if target_port <= 0 else target_port
@@ -751,12 +878,14 @@ func _open_relay_socket(target_host: String = "", target_port: int = 0) -> Error
 
 
 func _send_relay_frame(op: int, payload: PackedByteArray) -> void:
-	if _relay_udp == null:
-		return
 	var buf := PackedByteArray([RELAY_MAGIC[0], RELAY_MAGIC[1], RELAY_MAGIC[2], RELAY_MAGIC[3], op])
 	if payload.size() > 0:
 		buf.append_array(payload)
-	_relay_udp.put_packet(buf)
+	if _relay_ws != null:
+		if _relay_ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+			_relay_ws.put_packet(buf)
+	elif _relay_udp != null:
+		_relay_udp.put_packet(buf)
 
 
 func _on_relay_packet(pkt: PackedByteArray) -> void:
@@ -816,7 +945,7 @@ func _send_raw_game_packet(bytes: PackedByteArray, reliable: bool) -> void:
 		_enet.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE)
 		_enet.set_target_peer(target)
 		_enet.put_packet(bytes)
-	elif _relay_udp != null:
+	elif _relay_ws != null or _relay_udp != null:
 		_send_relay_frame(ROP_RELAY_DATA, bytes)
 
 
