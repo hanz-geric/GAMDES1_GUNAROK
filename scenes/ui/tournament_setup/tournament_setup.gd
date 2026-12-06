@@ -265,7 +265,8 @@ func _build_split_screen() -> void:
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	foot.offset_top = -36.0; foot.offset_bottom = -10.0
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	foot.text = "EITHER CONTROLLER CAN SLIDE LEFT (P1) OR RIGHT (P2) AND LOCK IN   •   [ESC] BACK" if not GameState.is_online() else "SIDES RANDOMLY ASSIGNED BY COIN FLIP   •   BOTH PLAYERS CONFIRM READY   •   [ESC] BACK"
+	var is_rq := GameState.is_online() and bool(_nm().get("is_random_queue_match"))
+	foot.text = "EITHER CONTROLLER CAN SLIDE LEFT (P1) OR RIGHT (P2) AND LOCK IN   •   [ESC] BACK" if not GameState.is_online() else ("RANDOM QUEUE TOURNAMENT  •  RACE TO 3  •  2 BANS EACH  •  BOTH READY TO BEGIN" if is_rq else "SIDES RANDOMLY ASSIGNED BY COIN FLIP   •   BOTH PLAYERS CONFIRM READY   •   [ESC] BACK")
 	SfxtUi.style_label(foot, SfxtUi.font_meta(), 12, SfxtUi.BONE_DIM, 2, Vector2i(1, 1))
 	add_child(foot)
 
@@ -621,6 +622,14 @@ func _set_online_ready(side: int, val: bool, send_net: bool) -> void:
 
 func _check_both_ready() -> void:
 	if _is_side_locked(0) and _is_side_locked(1):
+		if GameState.is_online() and bool(_nm().get("is_random_queue_match")):
+			# Standard Random Queue Tournament rules: Race to 3, 2 Bans Each (auto-launch draft!)
+			_rounds_target = 3
+			_bans_per_player = 2
+			if bool(_nm().get("is_host")):
+				_nm().call("send_tournament_event", {"a": "start_draft", "r": 3, "b": 2})
+				GameState.start_tournament_draft(3, 2)
+			return
 		if not GameState.is_online():
 			# Record whether CTRL 1 chose P2 (Right) and CTRL 2 chose P1 (Left)!
 			GameState.tournament_swap_controls = (int(_ctrl_pos[0]) == 1)

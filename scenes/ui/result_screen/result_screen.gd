@@ -186,7 +186,8 @@ func _ready() -> void:
 	retry_chosen.connect(GameState.on_retry_chosen)
 	quit_chosen.connect(GameState.on_quit_chosen)
 	if GameState.is_online():
-		GameState.get_net().connect(&"rematch_status_updated", _on_online_rematch_updated)
+		var nm_r: Node = GameState.get_net()
+		nm_r.connect(&"rematch_status_updated", _on_online_rematch_updated)
 
 	# True full-height diagonal Polygon2D clip matching VictoryFx's forged divider (ZERO bleed into right column!)
 	hero_clip.offset_left = 0.0; hero_clip.offset_top = 0.0
@@ -304,6 +305,9 @@ func _ready() -> void:
 	primary_button.focus_entered.connect(_on_focus_changed)
 	secondary_button.focus_entered.connect(_on_focus_changed)
 	_show(GameState.last_result)
+	if GameState.is_online():
+		var nm_s: Node = GameState.get_net()
+		_on_online_rematch_updated(bool(nm_s.get("local_rematch_ready")), bool(nm_s.get("remote_rematch_ready")))
 	_play_entrance_anim()
 	primary_button.grab_focus.call_deferred()
 
@@ -883,21 +887,18 @@ func _on_online_rematch_updated(local_ready: bool, remote_ready: bool) -> void:
 		primary_button.text = "WAITING FOR OPPONENT..."
 		primary_button.disabled = true
 	elif remote_ready and not local_ready:
-		primary_button.text = "OPPONENT WANTS REMATCH!"
+		primary_button.text = "ACCEPT NEW TOURNAMENT!" if _outcome == &"tournament" else "ACCEPT REMATCH!"
+		primary_button.disabled = false
 
 
 func _on_primary_pressed() -> void:
 	AudioManager.stop_champion_line()
 	AudioManager.play_sfx(&"ui_confirm")
-	if _outcome == &"tournament":
-		if GameState.is_online():
-			GameState.get_net().call("request_return_to_char_select")
-			GameState.start_online_character_select()
-		else:
-			GameState.start_tournament_setup()
-		return
 	if GameState.is_online():
 		GameState.get_net().call("request_rematch")
+		return
+	if _outcome == &"tournament":
+		GameState.start_tournament_setup()
 		return
 	if _outcome == &"lose":
 		retry_chosen.emit()
@@ -909,6 +910,8 @@ func _on_secondary_pressed() -> void:
 	AudioManager.stop_champion_line()
 	AudioManager.play_sfx(&"ui_back")
 	if _outcome == &"tournament":
+		if GameState.is_online():
+			GameState.get_net().call("disconnect_session", true)
 		GameState.go_to_main_menu()
 		return
 	if GameState.is_online():

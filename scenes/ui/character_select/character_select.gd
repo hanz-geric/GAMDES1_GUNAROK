@@ -81,6 +81,8 @@ var _cutin_tweens: Array = [null, null]
 
 # Clean Open Panoramic Stage Showcase Carousel
 var _stage_overlay: Control
+var _stage_return_btn: Button
+var _stage_hint_lbl: Label
 var _stage_bg_cur: TextureRect
 var _stage_bg_next: TextureRect
 var _stage_bg_tween: Tween
@@ -555,10 +557,10 @@ func _build_stage_overlay() -> void:
 	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_stage_overlay.add_child(scrim)
 
-	# Clean Top-Left RETURN Button (replaces redundant "STAGE SELECT" title!)
-	var st_ret := _make_return_button()
-	st_ret.pressed.connect(_exit_stage_select)
-	_stage_overlay.add_child(st_ret)
+	# Clean Top-Left RETURN Button (hidden in Tournament Mode since locked picks cannot be undone!)
+	_stage_return_btn = _make_return_button()
+	_stage_return_btn.pressed.connect(_exit_stage_select)
+	_stage_overlay.add_child(_stage_return_btn)
 
 	# Clean AAA Broadcast Top-Right Matchup Strip (P1 Thumb • Name  VS  Name • P2 Thumb)
 	var mu_row := HBoxContainer.new()
@@ -754,13 +756,13 @@ func _build_stage_overlay() -> void:
 		rnd_glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(rnd_glyph)
 
-	var shint := Label.new()
-	shint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	shint.offset_top = -34.0; shint.offset_bottom = -8.0
-	shint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shint.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   [ESC / B] BACK"
-	SfxtUi.style_label(shint, SfxtUi.font_meta(), 13, Color(0.86, 0.84, 0.80), 3, Vector2i(1, 1))
-	_stage_overlay.add_child(shint)
+	_stage_hint_lbl = Label.new()
+	_stage_hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_stage_hint_lbl.offset_top = -34.0; _stage_hint_lbl.offset_bottom = -8.0
+	_stage_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage_hint_lbl.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   [ESC / B] BACK"
+	SfxtUi.style_label(_stage_hint_lbl, SfxtUi.font_meta(), 13, Color(0.86, 0.84, 0.80), 3, Vector2i(1, 1))
+	_stage_overlay.add_child(_stage_hint_lbl)
 
 
 func _make_stage_fighter_thumb(flip_x: bool) -> TextureRect:
@@ -862,7 +864,7 @@ func _return_to_main_menu() -> void:
 
 
 func _exit_stage_select() -> void:
-	if _starting:
+	if _starting or GameState.is_tournament():
 		return
 	_picking_stage = false
 	_locked = [false, false]
@@ -932,7 +934,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _picking_stage:
 		if _is_escape_event(event):
 			get_viewport().set_input_as_handled()
-			_exit_stage_select()
+			if not GameState.is_tournament():
+				_exit_stage_select()
 			return
 		_handle_stage_input(event)
 		return
@@ -1248,6 +1251,10 @@ func _apply_lock(i: int, send_net: bool) -> void:
 func _open_stage_select() -> void:
 	_picking_stage = true
 	_stage_overlay.visible = true
+	if _stage_return_btn != null:
+		_stage_return_btn.visible = not GameState.is_tournament()
+	if _stage_hint_lbl != null:
+		_stage_hint_lbl.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   PICKS LOCKED" if GameState.is_tournament() else "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   [ESC / B] BACK"
 	_stage_overlay.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property(_stage_overlay, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -1306,7 +1313,8 @@ func _confirm_stage_pick() -> void:
 func _handle_stage_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"p1_block") or event.is_action_pressed(&"p2_block") or event.is_action_pressed(&"p1_seize") or event.is_action_pressed(&"p2_seize") or event.is_action_pressed(&"menu_back") or GameState.joy_event_matches_action(1, event, &"seize") or GameState.joy_event_matches_action(2, event, &"seize"):
 		get_viewport().set_input_as_handled()
-		_exit_stage_select()
+		if not GameState.is_tournament():
+			_exit_stage_select()
 		return
 	if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
 		return

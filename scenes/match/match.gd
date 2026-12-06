@@ -102,8 +102,10 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 		fighter.arena_width = stage.arena_width
 		fighter.sim_pos = fighter.spawn_position
 		fighter.global_position = fighter.spawn_position
+		fighter.facing = 1 if fighter.player_index == 1 else -1
 		fighter.effects_layer = effects
 		fighter.set_home_turf(stage_id)
+		fighter.sync_visuals()
 	var net_mgr: Node = GameState.get_net()
 	if net_mgr != null and bool(net_mgr.get("online_active")):
 		_match_seed = int(net_mgr.get("match_seed"))
@@ -1226,27 +1228,31 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 
 	if id == &"sun_tzu" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
 		if move_name == &"skill_ground":
-			# Jade Fan Gust: sleek emerald-jade war-fan wave!
+			# Jade Fan Gust: sleek emerald-jade war-fan wave that disperses enemy light projectiles!
 			_spawn_travel(attacker, "res://assets/sprites/fx/suntzu_jade_fan_fx_frames.tres",
-				hand_pos + Vector2(dir * 18.0, 0.0), Vector2(dir * 660.0, 0.0), Vector2(108, 114), 12.0, move_name,
-				{"scale": 1.48, "additive": true, "life_frames": 40, "trail_type": &"slash", "trail_color": Color(0.28, 0.96, 0.66)})
+				hand_pos + Vector2(dir * 18.0, 0.0), Vector2(dir * 820.0, 0.0), Vector2(116, 120), 13.5, move_name,
+				{"scale": 1.54, "additive": true, "life_frames": 56, "pierces_projectiles": true, "trail_type": &"slash", "trail_color": Color(0.28, 0.96, 0.66)})
 		elif move_name == &"skill_forward":
 			# Gliding Jian Thrust: crisp emerald-jade sword pierce + Guard-Crush ring!
-			CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(0.28, 0.96, 0.66), 220.0, 0.22, 0.0, 1.22)
-			CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 34.0, 0.0), Color(1.0, 0.68, 0.22), 124.0, 0.22, 1.0, 8.0)
+			CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(0.28, 0.96, 0.66), 228.0, 0.22, 0.0, 1.24)
+			CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 34.0, 0.0), Color(1.0, 0.68, 0.22), 128.0, 0.22, 1.0, 8.0)
 		elif move_name == &"skill_back":
 			# Empty Fort Counter: clean subtle jade-ink ripple!
-			_spawn_visual("res://assets/sprites/fx/suntzu_jade_fan_fx_frames.tres", attacker.sim_pos + Vector2(dir * 18.0, -98.0), attacker.facing, 1.38, 18)
+			_spawn_visual("res://assets/sprites/fx/suntzu_jade_fan_fx_frames.tres", attacker.sim_pos + Vector2(dir * 18.0, -98.0), attacker.facing, 1.42, 20)
 		elif move_name == &"skill_air":
 			# Hovering Fan Cut: crisp downward jade fan arc!
-			_spawn_visual("res://assets/sprites/fx/suntzu_jade_fan_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28.0, -72.0), attacker.facing, 1.42, 16)
-			CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 22.0, -78.0), attacker.facing, Color(0.28, 0.96, 0.66), 116.0, -1.7, 1.2, 18.0, 0.20)
+			_spawn_visual("res://assets/sprites/fx/suntzu_jade_fan_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28.0, -72.0), attacker.facing, 1.46, 16)
+			CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 22.0, -78.0), attacker.facing, Color(0.28, 0.96, 0.66), 120.0, -1.7, 1.2, 18.0, 0.20)
 		else:
-			# Low Serpent Sweep: clean subtle jade seal eruption!
-			var sx := clampf(attacker.sim_pos.x + dir * 102.0, 72.0, stage.arena_width - 72.0)
+			# Low Jade Seal: tactical mid-range ground eruption that catches footsies into a launcher!
+			var opp := fighter2 if attacker == fighter1 else fighter1
+			var seal_dx := dir * 140.0
+			if opp != null and signf(opp.sim_pos.x - attacker.sim_pos.x) == dir:
+				seal_dx = dir * clampf(absf(opp.sim_pos.x - attacker.sim_pos.x), 92.0, 270.0)
+			var sx := clampf(attacker.sim_pos.x + seal_dx, 72.0, stage.arena_width - 72.0)
 			_spawn_travel(attacker, "res://assets/sprites/fx/suntzu_jade_seal_fx_frames.tres",
-				Vector2(sx, Balance.FLOOR_Y - 58.0), Vector2.ZERO, Vector2(138, 112), 13.0, move_name,
-				{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(105.0, -920.0), "scale": 1.25, "additive": false, "life_frames": 20, "trail_type": &"slash", "trail_color": Color(0.28, 0.96, 0.66)})
+				Vector2(sx, Balance.FLOOR_Y - 58.0), Vector2.ZERO, Vector2(154, 118), 14.5, move_name,
+				{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(95.0, -940.0), "scale": 1.36, "additive": false, "life_frames": 22, "trail_type": &"slash", "trail_color": Color(0.28, 0.96, 0.66)})
 		return
 
 	if id == &"jack_the_ripper" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
@@ -1444,7 +1450,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_travel(attacker, "res://assets/sprites/fx/caesar_legionary_frames.tres",
 					Vector2(attacker.sim_pos.x + dir * 24.0, Balance.FLOOR_Y - 76.0),
 					Vector2(dir * 520.0, 0.0), Vector2(96, 132), 12.0, &"skill_back",
-					{"hits_otg": true, "additive": false, "scale": 1.55, "life_frames": 75, "trail_type": &"dust"})
+					{"hits_otg": true, "pierces_projectiles": true, "additive": false, "scale": 1.55, "life_frames": 75, "trail_type": &"dust"})
 			&"ragnar":
 				_spawn_travel(attacker, "res://assets/sprites/fx/ragnar_axe_spin_frames.tres",
 					Vector2(attacker.sim_pos.x + dir * 92.0, Balance.FLOOR_Y - 56.0), Vector2(dir * 38.0, 0.0), Vector2(92, 92), 13.0, &"skill_back",
@@ -1513,11 +1519,11 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					hand_pos + Vector2(dir * 24.0, 0.0), Vector2(dir * 520.0, 0.0), Vector2(102, 118), 6.5, &"skill_ground",
 					{"scale": 1.42, "additive": true, "delay_frames": 6, "life_frames": 14, "knockdown": false, "hitstun": 18, "trail_type": &"slash", "trail_color": Color(0.84, 0.94, 1.0)})
 			&"lapu_lapu":
-				# Kampilan Wave: fast coastal crescent wave!
+				# Kampilan Wave: fast coastal crescent wave that slices through light projectiles!
 				CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(0.28, 0.98, 0.92), 110.0, -1.35, 1.25, 18.0, 0.22)
 				_spawn_travel(attacker, "res://assets/sprites/fx/lapulapu_kampilan_wave_fx_frames.tres",
-					hand_pos + Vector2(dir * 16.0, 0.0), Vector2(dir * 640.0, 0.0), Vector2(106, 118), 12.5, &"skill_ground",
-					{"scale": 1.55, "additive": true, "life_frames": 44, "trail_type": &"slash", "trail_color": Color(0.3, 0.98, 0.92)})
+					hand_pos + Vector2(dir * 16.0, 0.0), Vector2(dir * 780.0, 0.0), Vector2(108, 118), 12.5, &"skill_ground",
+					{"scale": 1.55, "pierces_projectiles": true, "additive": true, "life_frames": 44, "trail_type": &"slash", "trail_color": Color(0.3, 0.98, 0.92)})
 			&"nai_khanom_tom":
 				# Tiger Elbow Rush: explosive 2-hit Muay Boran fiery elbow blitz!
 				_spawn_visual("res://assets/sprites/fx/tom_tiger_elbow_fx_frames.tres", hand_pos + Vector2(dir * 22.0, -4.0), attacker.facing, 1.55, 16)
@@ -1635,16 +1641,18 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			&"julius_caesar":
 				_spawn_travel(attacker, "res://assets/sprites/fx/caesar_legionary_frames.tres",
 					Vector2(attacker.sim_pos.x + dir * 32.0, Balance.FLOOR_Y - 76.0),
-					Vector2(dir * 540.0, 0.0), Vector2(96, 128), 13.0, &"skill_low",
-					{"height": &"low", "hits_otg": true, "knockdown": false, "launcher": true, "launch_vel": Vector2(110.0, -900.0), "additive": false, "scale": 1.55, "life_frames": 68, "trail_type": &"dust"})
+					Vector2(dir * 560.0, 0.0), Vector2(96, 128), 13.0, &"skill_low",
+					{"height": &"low", "hits_otg": true, "pierces_projectiles": true, "knockdown": false, "launcher": true, "launch_vel": Vector2(110.0, -900.0), "additive": false, "scale": 1.55, "life_frames": 68, "trail_type": &"dust"})
 			&"ragnar":
-				# Tundra Quake: stationary floor-anchored Nordic frost eruption (zero sliding, flush on ground!)
-				var quake_x := clampf(attacker.sim_pos.x + dir * 114.0, 72.0, stage.arena_width - 72.0)
-				CombatVfx.spawn_ground_shatter(effects, Vector2(quake_x, Balance.FLOOR_Y), Color(0.76, 0.94, 1.0), 1.20)
+				# REVAMPED Tundra Quake: telegraphed Nordic frost-pillar summoned directly UNDERNEATH the enemy (anti-zoning launcher!)
+				var target_x := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 180.0)
+				var quake_x := clampf(target_x, 76.0, stage.arena_width - 76.0)
+				CombatVfx.spawn_ground_shatter(effects, Vector2(quake_x, Balance.FLOOR_Y), Color(0.76, 0.94, 1.0), 1.15)
+				CombatVfx.spawn_shockwave_ring(effects, Vector2(quake_x, Balance.FLOOR_Y - 12.0), Color(0.62, 0.92, 1.0), 148.0, 0.24, 0.34, 8.0)
 				_spawn_travel(attacker, "res://assets/sprites/fx/ragnar_tundra_quake_fx_frames.tres",
 					Vector2(quake_x, Balance.FLOOR_Y - 102.0),
-					Vector2.ZERO, Vector2(160, 128), 14.5, &"skill_low",
-					{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -920.0), "scale": 1.48, "additive": false, "life_frames": 22, "trail_type": &"frost", "trail_color": Color(0.78, 0.94, 1.0)})
+					Vector2.ZERO, Vector2(156, 148), 14.5, &"skill_low",
+					{"height": &"low", "delay_frames": 12, "knockdown": false, "launcher": true, "launch_vel": Vector2(dir * 95.0, -930.0), "scale": 1.52, "additive": false, "life_frames": 22, "trail_type": &"frost", "trail_color": Color(0.78, 0.94, 1.0)})
 			&"simo_hayha":
 				var muzzle := Vector2(attacker.sim_pos.x + dir * 54.0, Balance.FLOOR_Y - 36.0)
 				_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", Vector2(attacker.sim_pos.x + dir * 72.0, Balance.FLOOR_Y - 36.0), attacker.facing, 1.38, 11)
@@ -2005,19 +2013,19 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		&"sun_tzu":
 			# ART OF WAR: NINE STROKES: Rapid 5-Beat Jade Calligraphy Lattice Blitz + 9-Stroke Starburst Finisher!
 			attacker.hitbox.deactivate()
-			attacker.sim_vel.x = dir * 600.0
+			attacker.sim_vel.x = dir * 740.0
 			var s_col := Color(0.28, 0.96, 0.66)
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 12)
 			for i in 5:
 				var is_fin := (i == 4)
 				var sy := -102.0 + float(i % 2) * 24.0 - 12.0
 				_spawn_travel(attacker, "res://assets/sprites/fx/suntzu_ult_strokes_fx_frames.tres",
-					attacker.sim_pos + Vector2(dir * 44.0, sy), Vector2(dir * 320.0, 0.0),
-					Vector2(185, 168), 20.0 if is_fin else 9.5, &"ultimate",
-					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
+					attacker.sim_pos + Vector2(dir * 44.0, sy), Vector2(dir * 380.0, 0.0),
+					Vector2(198, 176), 22.0 if is_fin else 10.5, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": not is_fin, "additive": true,
 						"follow_owner_on_delay": true, "spawn_offset": Vector2(48.0, sy),
-						"scale": 2.15 if is_fin else 1.72, "rotation_deg": float(i % 2) * 24.0 - 12.0,
-						"delay_frames": i * 4 + (3 if is_fin else 0), "life_frames": 22,
+						"scale": 2.20 if is_fin else 1.76, "rotation_deg": float(i % 2) * 24.0 - 12.0,
+						"delay_frames": i * 4 + (3 if is_fin else 0), "life_frames": 26,
 						"knockdown": is_fin, "hitstun": 28, "trail_type": &"slash", "trail_color": s_col,
 						"impact_shatter": is_fin})
 		&"jack_the_ripper":
@@ -2689,9 +2697,26 @@ func _resolve_projectile_hits() -> void:
 		if final_slowmo_frames > 0:
 			_end_final_slowmo()
 		var blocked := res == &"block"
+		if not p.is_ultimate and target.proj_invuln_frames > 0:
+			# Forward-dash projectile graze or anti-zoning slip-through!
+			if not is_rollback_resim and effects != null:
+				CombatVfx.spawn_shockwave_ring(effects, target.sim_pos + Vector2(0.0, -92.0), Color(0.55, 0.92, 1.0), 92.0, 0.16, 0.75, 5.0)
+			continue
+		if not p.is_ultimate and target.can_destroy_projectile():
+			# Melee anti-zoning charge shatters incoming non-Ultimate projectile cleanly!
+			p.finished = true
+			if not is_rollback_resim:
+				CombatVfx.spawn_radial_burst(effects, p.sim_pos, Color(1.0, 0.92, 0.55), 12, 360.0, 0.22)
+				AudioManager.play_sfx(&"parry_clang", -2.0, 1.18)
+				hitstop_frames = maxi(hitstop_frames, 4)
+			continue
 		if not blocked and not p.is_ultimate and target.can_reflect_projectile():
+			var is_suntzu_reflect := (target.data != null and target.data.id == &"sun_tzu")
 			target.trigger_shield_reflect(p)
-			_spawn_visual("res://assets/sprites/fx/leonidas_shield_counter_fx_frames.tres", target.sim_pos + Vector2(float(target.facing) * 32.0, -98.0), target.facing, 1.65, 16)
+			if is_suntzu_reflect:
+				_spawn_visual("res://assets/sprites/fx/suntzu_jade_fan_fx_frames.tres", target.sim_pos + Vector2(float(target.facing) * 32.0, -98.0), target.facing, 1.68, 16)
+			else:
+				_spawn_visual("res://assets/sprites/fx/leonidas_shield_counter_fx_frames.tres", target.sim_pos + Vector2(float(target.facing) * 32.0, -98.0), target.facing, 1.65, 16)
 			hitstop_frames = maxi(hitstop_frames, 8)
 			camera_rig.add_shake(0.32)
 			continue

@@ -66,6 +66,7 @@ var peer_connected := false
 var host_is_p1 := true
 var tournament_paused := false
 var is_queuing := false
+var is_random_queue_match := false
 var queue_elapsed := 0.0
 var queue_waiting_count := 0
 var persist_settings := true
@@ -512,7 +513,8 @@ func disconnect_session(notify_peer: bool = true) -> void:
 			_send_relay_frame(ROP_QUEUE_LEAVE, PackedByteArray())
 		elif (transport == Transport.RELAY and _relay_udp != null) or (transport == Transport.WS_RELAY and _relay_ws != null):
 			_send_relay_frame(ROP_LEAVE_ROOM, PackedByteArray())
-	rollback.stop()
+	if rollback != null:
+		rollback.stop()
 	if _enet != null:
 		if _enet.peer_connected.is_connected(_on_enet_peer_connected):
 			_enet.peer_connected.disconnect(_on_enet_peer_connected)
@@ -539,6 +541,7 @@ func disconnect_session(notify_peer: bool = true) -> void:
 	host_is_p1 = true
 	tournament_paused = false
 	is_queuing = false
+	is_random_queue_match = false
 	queue_elapsed = 0.0
 	queue_waiting_count = 0
 	local_player_index = 1
@@ -716,6 +719,7 @@ func send_enter_char_select() -> void:
 			"delay": input_delay,
 			"seed": match_seed,
 			"host_p1": host_is_p1,
+			"rq": is_random_queue_match,
 		})
 	else:
 		set_online_side_assignment(true)
@@ -796,9 +800,21 @@ func _trigger_synced_rematch() -> void:
 	local_match_ready = false
 	remote_match_ready = false
 	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
-	send_ctrl({"t": "rematch_go", "seed": match_seed})
 	reset_rematch_flags()
-	GameState.restart_match()
+	if match_mode == GameState.TOURNAMENT:
+		var coin_host_p1 := (randi() % 2) == 0
+		set_online_side_assignment(coin_host_p1)
+		send_ctrl({
+			"t": "rematch_go",
+			"seed": match_seed,
+			"t_new": true,
+			"host_p1": host_is_p1,
+			"rq": is_random_queue_match,
+		})
+		GameState.start_online_tournament_setup()
+	else:
+		send_ctrl({"t": "rematch_go", "seed": match_seed, "t_new": false})
+		GameState.restart_match()
 
 
 # =========================================================================
@@ -823,7 +839,8 @@ func stop_match_rollback() -> void:
 	tournament_paused = false
 	_active_match = null
 	_last_sync_hash_frame = -1
-	rollback.stop()
+	if rollback != null:
+		rollback.stop()
 
 
 ## Called once per 60 Hz physics tick from Match._physics_process when online.
@@ -941,7 +958,8 @@ func _on_enet_peer_connected(id: int) -> void:
 func _on_enet_peer_disconnected(_id: int) -> void:
 	var was_conn := peer_connected
 	peer_connected = false
-	rollback.stop()
+	if rollback != null:
+		rollback.stop()
 	_set_status("OPPONENT DISCONNECTED")
 	peer_ready_changed.emit(false, is_host)
 	if was_conn:
@@ -1037,6 +1055,7 @@ func _on_relay_packet(pkt: PackedByteArray) -> void:
 			peer_ready_changed.emit(true, false)
 			send_ctrl({"t": "hello", "name": player_name})
 			if was_q:
+				is_random_queue_match = true
 				queue_matched.emit(false, match_mode)
 		ROP_PEER_JOINED:
 			var was_q := is_queuing
@@ -1050,6 +1069,7 @@ func _on_relay_packet(pkt: PackedByteArray) -> void:
 			send_ctrl({"t": "hello", "name": player_name})
 			sync_lobby_config(match_mode, input_delay)
 			if was_q:
+				is_random_queue_match = true
 				queue_matched.emit(true, match_mode)
 		ROP_QUEUE_STATUS:
 			_relay_pending_op = 0
@@ -1066,7 +1086,8 @@ func _on_relay_packet(pkt: PackedByteArray) -> void:
 		ROP_PEER_LEFT:
 			var was_conn := peer_connected
 			peer_connected = false
-			rollback.stop()
+			if rollback != null:
+				rollback.stop()
 			_set_status("OPPONENT LEFT ROOM %s" % room_code)
 			peer_ready_changed.emit(false, is_host)
 			if was_conn:
@@ -1283,6 +1304,7 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 			match_mode = int(msg.get("mode", GameState.TOURNAMENT))
 			input_delay = clampi(int(msg.get("delay", 2)), 0, 4)
 			match_seed = int(msg.get("seed", match_seed))
+			is_random_queue_match = bool(msg.get("rq", is_random_queue_match))
 			set_online_side_assignment(bool(msg.get("host_p1", true)))
 			GameState.start_online_tournament_setup()
 		"cs":
@@ -1321,7 +1343,12 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 			remote_match_ready = false
 			match_seed = int(msg.get("seed", match_seed))
 			reset_rematch_flags()
-			GameState.restart_match()
+			if bool(msg.get("t_new", false)):
+				is_random_queue_match = bool(msg.get("rq", is_random_queue_match))
+				set_online_side_assignment(bool(msg.get("host_p1", true)))
+				GameState.start_online_tournament_setup()
+			else:
+				GameState.restart_match()
 		"back_cs":
 			reset_rematch_flags()
 			GameState.start_online_character_select()

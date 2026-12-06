@@ -38,17 +38,17 @@ const ULTIMATE_COST := 100.0
 ## Kei's Monster Form (King Crimson) damage boost: applies to his melee, his skills/projectiles AND the Ultimate Clash cleaves.
 const KEI_MONSTER_DAMAGE_MULT := 1.5
 const RUSH_CANCEL_COST := 25.0 # SF6 Drive-Rush-style forward dash-cancel on hit!
-const METER_GAIN_LIGHT := 9.0
-const METER_GAIN_HEAVY := 15.0
-const METER_GAIN_SEIZE := 18.0
-const METER_GAIN_SKILL := 14.0
-const METER_GAIN_PARRY := 18.0
-const METER_GAIN_BLOCKED_ATTACKER := 3.5
-const METER_GAIN_BLOCKED_DEFENDER := 5.0
-const METER_PER_DAMAGE_TAKEN := 0.34 # comeback meter on damage taken (scaled for 220 HP rounds)
+const METER_GAIN_LIGHT := 5.5
+const METER_GAIN_HEAVY := 9.5
+const METER_GAIN_SEIZE := 12.0
+const METER_GAIN_SKILL := 9.0
+const METER_GAIN_PARRY := 16.0
+const METER_GAIN_BLOCKED_ATTACKER := 2.5
+const METER_GAIN_BLOCKED_DEFENDER := 5.5
+const METER_PER_DAMAGE_TAKEN := 0.22 # comeback meter on damage taken (scaled for 220 HP rounds)
 
 # Damage, chip, combos & counter-hits (balanced for 220 HP Mortals / 280 HP Gods)
-const CHIP_RATIO := 0.20
+const CHIP_RATIO := 0.14
 const ULTIMATE_CHIP_RATIO := 0.35
 const DAMAGE_BY_RATING := [0.90, 0.95, 1.00, 1.04, 1.08]
 const COMBO_SCALING := [1.0, 0.86, 0.72, 0.58, 0.46, 0.36, 0.28]
@@ -91,13 +91,13 @@ const SEIZE_TECH_WINDOW_FRAMES := 11 # ~0.18 s fair SF/Tekken throw-tech window
 const SEIZE_TECH_RECOVERY_FRAMES := 10
 const SEIZE_TECH_PUSHBACK := 320.0
 
-# Skill cooldowns in frames (5 directional F+G skills: 3.0s-4.0s for lively SF/Tekken flow!)
+# Skill cooldowns in frames (5 directional F+G skills: 4.5s-5.5s tactical SF6/Tekken pacing!)
 const SKILL_COOLDOWNS := {
-	&"skill_ground": 180,
-	&"skill_forward": 210,
-	&"skill_back": 210,
-	&"skill_air": 225,
-	&"skill_low": 225,
+	&"skill_ground": 270,
+	&"skill_forward": 300,
+	&"skill_back": 330,
+	&"skill_air": 300,
+	&"skill_low": 300,
 }
 
 ## Frame data for directional normals, seize, skills, and ultimate (60 Hz frames
@@ -401,7 +401,7 @@ const GROUND_FRICTION := 3200.0
 const KNOCKDOWN_FRAMES := 30 # 0.50 s snappy knockdown (or instant Tekken Quick-Rise on button tap!)
 const GETUP_FRAMES := 13 # 0.22 s brisk recovery (no ghost frames while already standing!)
 const WAKEUP_INVULN_FRAMES := 2 # crisp 2f anti-unblockable grace (immediately cleared on attack so meaty skills connect!)
-const BURST_METER_COST := 25.0 # Block+Seize (J+H) guard burst (FREE after 3 corner hits!)
+const BURST_METER_COST := 50.0 # High-stakes Burst Escape / Guard Reversal (10s CD, 50% Meter!)
 const BURST_PUSHBACK := 540.0
 const CORNER_WALL_BOUNCE_X := 240.0
 const JUMP_LAND_GRACE_FRAMES := 3 # 0.05 s
@@ -488,7 +488,7 @@ const CHAMPION_KITS := {
 	&"sun_tzu": {
 		"skill_ground_lunge": 220.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -540.0,
 		"skill_air_dive": 480.0, "skill_low_lunge": 180.0,
-		"timing_bonus": 1.00, "reach_bonus": 6.0,
+		"timing_bonus": 1.00, "reach_bonus": 12.0,
 	},
 	&"jack_the_ripper": {
 		"skill_ground_lunge": 480.0, "skill_forward_lunge": 660.0, "skill_back_lunge": -580.0,
@@ -509,7 +509,7 @@ const CHAMPION_KITS := {
 
 # Signature Passive catalog (every champion has a distinct fighting-game passive!)
 const CHAMPION_PASSIVES := {
-	&"simo_hayha": {"name": "WHITE DEATH", "desc": "5-round Mosin mag (Double-Tap ↓ to reload); Deadeye/Long hits (≥520px) deal up to +28% dmg, refund +1 ammo & +4 Meter!"},
+	&"simo_hayha": {"name": "WHITE DEATH", "desc": "5-round Mosin mag (Double-Tap ↓ to reload); Long/Deadeye hits (≥420px) deal up to +28% dmg!"},
 	&"ragnar": {"name": "BERSERKER BLOOD", "desc": "True Grappler (+18% grab reach & armor); heals +4 HP on grabs & gains +15% dmg / +25% Meter below 50% HP"},
 	&"leonidas": {"name": "SPARTAN PHALANX", "desc": "-35% chip, +40% guard meter, & +18% Riposte (+4 HP on Shield Counter/Reflect)"},
 	&"julius_caesar": {"name": "IMPERIAL COMMAND", "desc": "Every 4th hit (+8 Meter, -1.0s CD) & Legionary Assist hits (+6 Meter, -0.8s CD) fuel setplay"},
@@ -523,8 +523,8 @@ const CHAMPION_PASSIVES := {
 	&"anubis": {"name": "SCALES OF MA'AT", "desc": "Siphons 16% of unblocked Skill & Ultimate damage as HP (up to +14 HP per hit)"},
 	&"magellan": {"name": "ARMADA SALVO", "desc": "Mid/long shots & strikes deal +14% dmg; Back-Hop Pistol hits grant +6 Meter & -0.6s CDs"},
 	&"genghis_khan": {"name": "KHAN'S MOMENTUM", "desc": "Advancing strikes & 3+ hit combos gain +10% dmg and +3 Meter per hit"},
-	&"sun_tzu": {"name": "ART OF WAR", "desc": "Landing Skills (once per cast) shaves 0.5s off other skill CDs and grants +5 Meter"},
-	&"jack_the_ripper": {"name": "WHITECHAPEL MIST", "desc": "4+ hit combos deal +15% bleed-burst dmg; Shadow-Blink Cross-Up hits shave 0.6s off CDs"},
+	&"sun_tzu": {"name": "ART OF WAR", "desc": "+18% dmg on Counter-Hits & Empty Fort Ripostes (+10% Skills/Ult); landing Skills shaves 0.75s CD & +7 Meter"},
+	&"jack_the_ripper": {"name": "WHITECHAPEL MIST", "desc": "Glass Cannon (175 HP): +8% speed, higher combo floor, 3+ hit combos deal +14% bleed-burst dmg; Shadow-Blink shaves 0.6s off CDs"},
 	&"joan_of_arc": {"name": "ORLEANS BANNER", "desc": "Landing Skills/Ult restores +3 HP (once per cast), -25% chip taken, & Guard Riposte grants +8 Meter on hit"},
 	&"poseidon": {"name": "ABYSSAL TIDE", "desc": "True Grappler (+18% grab reach & armor); Trident & Wave skills deal +14% dmg & +18% guard chip"},
 	&"dev_kei": {"name": "CRIMSON OVERDRIVE", "desc": "+15% Crimson dmg, +3.5 HP skill siphon, homing blasts, & <35% HP Crimson Awakening (+45% instant Ult meter)!"},
