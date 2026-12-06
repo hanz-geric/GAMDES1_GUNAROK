@@ -38,6 +38,9 @@ const ROP_RELAY_DATA = 7;
 const ROP_LEAVE_ROOM = 8;
 const ROP_PEER_LEFT = 9;
 const ROP_KEEPALIVE = 10;
+const ROP_QUEUE_JOIN = 11;
+const ROP_QUEUE_LEAVE = 12;
+const ROP_QUEUE_STATUS = 13;
 
 const ROOM_IDLE_MS = 5 * 60 * 1000;
 const MAX_FRAME_LEN = 64 * 1024;
@@ -46,6 +49,8 @@ const MAX_FRAME_LEN = 64 * 1024;
 const rooms = new Map();
 /** @type {Map<WsClient, { code: string, role: "host" | "guest" }>} */
 const clientMeta = new Map();
+/** @type {Map<number, WsClient[]>} */
+const queues = new Map();
 
 function encodeWsFrame(opcode, payloadBuf) {
   const len = payloadBuf.length;
@@ -209,7 +214,24 @@ function genCode() {
   return "GN99";
 }
 
+function removeFromQueues(client) {
+  for (const [mode, list] of queues.entries()) {
+    const idx = list.indexOf(client);
+    if (idx !== -1) {
+      list.splice(idx, 1);
+      if (list.length === 0) {
+        queues.delete(mode);
+      } else {
+        for (const waiter of list) {
+          sendFrame(waiter, ROP_QUEUE_STATUS, Buffer.from([Math.min(255, list.length)]));
+        }
+      }
+    }
+  }
+}
+
 function detachClient(client, notifyPeer = true) {
+  removeFromQueues(client);
   const meta = clientMeta.get(client);
   if (!meta) return;
   clientMeta.delete(client);
@@ -314,13 +336,54 @@ function handleGnrkMessage(client, buf) {
 
   if (op === ROP_LEAVE_ROOM) {
     detachClient(client, true);
+    return;
+  }
+
+  if (op === ROP_QUEUE_LEAVE) {
+    removeFromQueues(client);
+    return;
+  }
+
+  if (op === ROP_QUEUE_JOIN) {
+    const mode = payload.length >= 1 ? payload[0] : 1;
+    detachClient(client, true);
+
+    let list = queues.get(mode);
+    if (!list) {
+      list = [];
+      queues.set(mode, list);
+    }
+    // Prune closed sockets before matching
+    while (list.length > 0 && (!list[0] || !list[0].open || list[0] === client)) {
+      list.shift();
+    }
+
+    if (list.length > 0) {
+      const hostClient = list.shift();
+      if (list.length === 0) queues.delete(mode);
+      const code = genCode();
+      rooms.set(code, { code, host: hostClient, guest: client, lastActive: now });
+      clientMeta.set(hostClient, { code, role: "host" });
+      clientMeta.set(client, { code, role: "guest" });
+      sendFrame(hostClient, ROP_ROOM_CREATED, Buffer.from(code, "ascii"));
+      sendFrame(hostClient, ROP_PEER_JOINED, Buffer.from(code, "ascii"));
+      sendFrame(client, ROP_ROOM_JOINED, Buffer.from(code, "ascii"));
+      console.log(`[QUEUE] Matched mode=${mode} into room ${code}. Active rooms: ${rooms.size}`);
+    } else {
+      list.push(client);
+      sendFrame(client, ROP_QUEUE_STATUS, Buffer.from([Math.min(255, list.length)]));
+      console.log(`[QUEUE] Client queued for mode=${mode}. Waiting: ${list.length}`);
+    }
+    return;
   }
 }
 
 const server = http.createServer((req, res) => {
   if (req.url === "/health" || req.url === "/") {
+    let queued = 0;
+    for (const list of queues.values()) queued += list.length;
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end(`Gunarok WebSocket Relay Online | Active Rooms: ${rooms.size}\n`);
+    res.end(`Gunarok WebSocket Relay Online | Active Rooms: ${rooms.size} | Queued: ${queued}\n`);
     return;
   }
   res.writeHead(404);

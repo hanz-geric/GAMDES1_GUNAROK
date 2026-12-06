@@ -5,7 +5,7 @@ extends Control
 ##   Right = Live Room Stage (giant 4-letter Room Code, status, Ping & Enter Match CTA)
 ## - Top bar: crisp Format pills (1V1 / 3V3 / TOURNAMENT) & Delay pills (0F-4F)
 
-enum Tab { LAN, ROOM_CODE, DIRECT_IP }
+enum Tab { LAN, ROOM_CODE, RANDOM_QUEUE }
 
 var _tab: Tab = Tab.LAN
 var _selected_mode: int = GameState.VERSUS
@@ -18,6 +18,7 @@ var _tab_lines: Array[ColorRect] = []
 var _tab_pages: Array[Control] = []
 var _mode_btns: Array[Button] = []
 var _delay_btns: Array[Button] = []
+var _queue_mode_btns: Array[Button] = []
 
 # LAN tab
 var _lan_rooms_box: VBoxContainer
@@ -28,9 +29,9 @@ var _code_input: LineEdit
 var _relay_host_edit: LineEdit
 var _relay_port_edit: LineEdit
 
-# Direct IP tab
-var _direct_ip_edit: LineEdit
-var _direct_port_edit: LineEdit
+# Random Queue tab
+var _queue_btn: Button
+var _queue_info_lbl: Label
 
 # Custom Online Username
 var _name_edit: LineEdit
@@ -78,6 +79,7 @@ func _ready() -> void:
 	nm.connect(&"lobby_config_updated", _on_lobby_config_updated)
 	nm.connect(&"peer_disconnected_notice", _on_peer_disconnected_notice)
 	nm.connect(&"remote_name_updated", _on_remote_name_updated)
+	nm.connect(&"queue_matched", _on_queue_matched)
 
 	nm.call("start_lan_discovery")
 	_switch_tab(Tab.LAN)
@@ -103,6 +105,7 @@ func _exit_tree() -> void:
 		[&"lobby_config_updated", _on_lobby_config_updated],
 		[&"peer_disconnected_notice", _on_peer_disconnected_notice],
 		[&"remote_name_updated", _on_remote_name_updated],
+		[&"queue_matched", _on_queue_matched],
 	]:
 		if nm.is_connected(pair[0], pair[1]):
 			nm.disconnect(pair[0], pair[1])
@@ -116,8 +119,14 @@ func _process(delta: float) -> void:
 
 	var nm: Node = _nm()
 	var mode_name := _mode_display_name(_selected_mode)
-	if nm != null and bool(nm.get("peer_connected")):
-		_stage_meta.text = "%s   •   PING %d MS   •   DELAY %dF   •   ROLLBACK 8F" % [mode_name, int(nm.get("ping_ms")), _selected_delay]
+	if nm != null and bool(nm.get("is_queuing")):
+		var secs := int(float(nm.get("queue_elapsed")))
+		var mm_s := secs / 60
+		var ss_s := secs % 60
+		_stage_headline.text = "%02d:%02d" % [mm_s, ss_s]
+		_stage_meta.text = "RANDOM QUEUE   •   %s   •   SEARCHING..." % mode_name
+	elif nm != null and bool(nm.get("peer_connected")):
+		_stage_meta.text = "%s   •   PING %d MS   •   DELAY %dF   •   ROLLBACK 12F" % [mode_name, int(nm.get("ping_ms")), _selected_delay]
 	else:
 		_stage_meta.text = "%s   •   INPUT DELAY %dF   •   60 HZ ROLLBACK" % [mode_name, _selected_delay]
 
@@ -250,7 +259,7 @@ func _build_left_column() -> void:
 	tab_row.add_theme_constant_override("separation", 18)
 	add_child(tab_row)
 
-	var tab_names := ["LAN PLAY", "ROOM CODE", "DIRECT IP"]
+	var tab_names := ["LAN PLAY", "ROOM CODE", "RANDOM QUEUE"]
 	for i in tab_names.size():
 		var holder := Control.new()
 		holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -402,59 +411,55 @@ func _build_left_column() -> void:
 	srv_tip.offset_top = 346.0; srv_tip.offset_bottom = 416.0
 	room_p.add_child(srv_tip)
 
-	# --- PAGE 2: DIRECT IP ---
-	var dip_p := Control.new()
-	dip_p.offset_left = 56.0; dip_p.offset_right = 548.0
-	dip_p.offset_top = 172.0; dip_p.offset_bottom = 630.0
-	dip_p.visible = false
-	add_child(dip_p)
-	_tab_pages.append(dip_p)
+	# --- PAGE 2: RANDOM QUEUE (Matchmaking by Gamemode) ---
+	var q_p := Control.new()
+	q_p.offset_left = 56.0; q_p.offset_right = 548.0
+	q_p.offset_top = 172.0; q_p.offset_bottom = 630.0
+	q_p.visible = false
+	add_child(q_p)
+	_tab_pages.append(q_p)
 
-	var dip_sub := _make_note("Connect directly via LAN IP, port-forwarding, ZeroTier, Radmin VPN, or Tailscale.")
-	dip_sub.offset_left = 0.0; dip_sub.offset_right = 492.0
-	dip_sub.offset_top = 0.0; dip_sub.offset_bottom = 36.0
-	dip_p.add_child(dip_sub)
+	var q_sub := _make_note("Match automatically with a random player queuing for the same gamemode over the Gunarok Cloud Relay.")
+	q_sub.offset_left = 0.0; q_sub.offset_right = 492.0
+	q_sub.offset_top = 0.0; q_sub.offset_bottom = 40.0
+	q_p.add_child(q_sub)
 
-	var host_dip_btn := _make_primary_btn("HOST DIRECT SERVER  (PORT 7777)", 20, true)
-	host_dip_btn.offset_left = 0.0; host_dip_btn.offset_right = 492.0
-	host_dip_btn.offset_top = 46.0; host_dip_btn.offset_bottom = 100.0
-	host_dip_btn.pressed.connect(func():
-		AudioManager.play_sfx(&"ui_confirm")
-		var p := int(_direct_port_edit.text.strip_edges())
-		if p <= 0 or p > 65535: p = 7777
-		_nm().call("host_direct", p, _selected_mode, _selected_delay)
-		_refresh_status()
-	)
-	dip_p.add_child(host_dip_btn)
+	var qm_hdr := Label.new()
+	qm_hdr.offset_left = 0.0; qm_hdr.offset_right = 492.0
+	qm_hdr.offset_top = 56.0; qm_hdr.offset_bottom = 80.0
+	qm_hdr.text = "SELECT QUEUE GAMEMODE"
+	SfxtUi.style_label(qm_hdr, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
+	q_p.add_child(qm_hdr)
 
-	var ip_hdr := Label.new()
-	ip_hdr.offset_left = 0.0; ip_hdr.offset_right = 492.0
-	ip_hdr.offset_top = 132.0; ip_hdr.offset_bottom = 156.0
-	ip_hdr.text = "JOIN HOST BY IP ADDRESS"
-	SfxtUi.style_label(ip_hdr, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
-	dip_p.add_child(ip_hdr)
+	var q_mode_row := HBoxContainer.new()
+	q_mode_row.offset_left = 0.0; q_mode_row.offset_right = 492.0
+	q_mode_row.offset_top = 86.0; q_mode_row.offset_bottom = 132.0
+	q_mode_row.add_theme_constant_override("separation", 10)
+	q_p.add_child(q_mode_row)
+	var q_modes := [
+		["1V1 VERSUS", GameState.VERSUS],
+		["3V3 TAG TEAM", GameState.TAG_TEAM],
+		["TOURNAMENT", GameState.TOURNAMENT],
+	]
+	for qm in q_modes:
+		var qb := _make_pill_btn(String(qm[0]), 14)
+		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		qb.custom_minimum_size = Vector2(0, 44)
+		var qm_id: int = int(qm[1])
+		qb.pressed.connect(func(): _on_mode_picked(qm_id))
+		q_mode_row.add_child(qb)
+		_queue_mode_btns.append(qb)
 
-	_direct_ip_edit = _make_input(String(_nm().get("last_direct_ip")), "192.168.1.50")
-	_direct_ip_edit.offset_left = 0.0; _direct_ip_edit.offset_right = 368.0
-	_direct_ip_edit.offset_top = 162.0; _direct_ip_edit.offset_bottom = 208.0
-	dip_p.add_child(_direct_ip_edit)
+	_queue_btn = _make_primary_btn("FIND RANDOM OPPONENT", 22, true)
+	_queue_btn.offset_left = 0.0; _queue_btn.offset_right = 492.0
+	_queue_btn.offset_top = 160.0; _queue_btn.offset_bottom = 220.0
+	_queue_btn.pressed.connect(_on_queue_btn_pressed)
+	q_p.add_child(_queue_btn)
 
-	_direct_port_edit = _make_input(str(int(_nm().get("last_direct_port"))), "7777")
-	_direct_port_edit.offset_left = 382.0; _direct_port_edit.offset_right = 492.0
-	_direct_port_edit.offset_top = 162.0; _direct_port_edit.offset_bottom = 208.0
-	dip_p.add_child(_direct_port_edit)
-
-	var conn_btn := _make_primary_btn("CONNECT TO HOST", 20, false)
-	conn_btn.offset_left = 0.0; conn_btn.offset_right = 492.0
-	conn_btn.offset_top = 224.0; conn_btn.offset_bottom = 278.0
-	conn_btn.pressed.connect(func():
-		AudioManager.play_sfx(&"ui_confirm")
-		var p := int(_direct_port_edit.text.strip_edges())
-		if p <= 0 or p > 65535: p = 7777
-		_nm().call("join_enet", _direct_ip_edit.text.strip_edges(), p, false)
-		_refresh_status()
-	)
-	dip_p.add_child(conn_btn)
+	_queue_info_lbl = _make_note("You will only be paired with players searching for the exact gamemode selected above.\nTournament matches randomize P1 / P2 sides automatically.")
+	_queue_info_lbl.offset_left = 0.0; _queue_info_lbl.offset_right = 492.0
+	_queue_info_lbl.offset_top = 240.0; _queue_info_lbl.offset_bottom = 310.0
+	q_p.add_child(_queue_info_lbl)
 
 
 # =========================================================================
@@ -660,6 +665,32 @@ func _on_peer_disconnected_notice(_reason: String) -> void:
 	_refresh_status()
 
 
+func _on_queue_btn_pressed() -> void:
+	var nm: Node = _nm()
+	if bool(nm.get("is_queuing")):
+		AudioManager.play_sfx(&"ui_back")
+		nm.call("cancel_quick_match")
+		_refresh_status()
+		return
+	AudioManager.play_sfx(&"ui_confirm")
+	var rh := _relay_host_edit.text.strip_edges() if _relay_host_edit != null else ""
+	nm.call("start_quick_match", _selected_mode, _selected_delay, rh)
+	_refresh_status()
+
+
+func _on_queue_matched(host_flag: bool, matched_mode: int) -> void:
+	_selected_mode = matched_mode
+	AudioManager.play_sfx(&"special_ready", 0.0)
+	_refresh_status()
+	if host_flag:
+		await get_tree().create_timer(0.85).timeout
+		if not is_inside_tree():
+			return
+		var nm: Node = _nm()
+		if nm != null and bool(nm.get("peer_connected")) and bool(nm.get("is_host")):
+			_on_start_pressed()
+
+
 func _on_remote_name_updated(_rname: String) -> void:
 	_refresh_status()
 
@@ -697,12 +728,17 @@ func _mode_display_name(m: int) -> String:
 
 func _refresh_pills() -> void:
 	var nm: Node = _nm()
-	var can_edit: bool = (not bool(nm.get("online_active"))) or bool(nm.get("is_host"))
+	var can_edit: bool = (not bool(nm.get("online_active"))) or (bool(nm.get("is_host")) and not bool(nm.get("is_queuing")))
 	var modes := [GameState.VERSUS, GameState.TAG_TEAM, GameState.TOURNAMENT]
 	for i in _mode_btns.size():
 		_style_pill(_mode_btns[i], _selected_mode == modes[i], can_edit)
+	for i in _queue_mode_btns.size():
+		_style_pill(_queue_mode_btns[i], _selected_mode == modes[i], not bool(nm.get("is_queuing")))
 	for i in _delay_btns.size():
 		_style_pill(_delay_btns[i], _selected_delay == i, can_edit)
+	if _queue_btn != null:
+		var q_on := bool(nm.get("is_queuing"))
+		_queue_btn.text = "CANCEL SEARCH" if q_on else ("FIND RANDOM %s" % _mode_display_name(_selected_mode))
 
 
 func _refresh_status() -> void:
@@ -710,27 +746,36 @@ func _refresh_status() -> void:
 	var is_on: bool = bool(nm.get("online_active"))
 	var host_flag: bool = bool(nm.get("is_host"))
 	var conn_flag: bool = bool(nm.get("peer_connected"))
+	var q_flag: bool = bool(nm.get("is_queuing"))
 	var rc: String = String(nm.get("room_code"))
 	var st_txt: String = String(nm.get("status_text"))
 
 	_refresh_pills()
 	_disconnect_btn.visible = is_on
-	_copy_code_btn.visible = is_on and not rc.is_empty()
-	_start_btn.visible = is_on and conn_flag and host_flag
+	_disconnect_btn.text = "CANCEL QUEUE" if q_flag else "DISCONNECT"
+	_copy_code_btn.visible = is_on and not q_flag and not rc.is_empty()
+	_start_btn.visible = is_on and conn_flag and host_flag and not q_flag
 	_start_btn.text = "ENTER TOURNAMENT SETUP" if _selected_mode == GameState.TOURNAMENT else "ENTER CHARACTER SELECT"
 
 	if not is_on:
-		var is_err := st_txt.find("ERROR") != -1 or st_txt.find("UNREACHABLE") != -1 or st_txt.find("FAILED") != -1 or st_txt.find("RESOLVE") != -1 or st_txt.find("INVALID") != -1
+		var is_err := st_txt.find("ERROR") != -1 or st_txt.find("UNREACHABLE") != -1 or st_txt.find("FAILED") != -1 \
+			or st_txt.find("RESOLVE") != -1 or st_txt.find("INVALID") != -1 or st_txt.find("COULD NOT") != -1 \
+			or st_txt.find("TIMED OUT") != -1 or st_txt.find("NOT FOUND") != -1 or st_txt.find("FULL") != -1 \
+			or st_txt.find("DISCONNECTED") != -1
 		_stage_kicker.text = "CONNECTION ERROR" if is_err else "MULTIPLAYER LOBBY"
 		_stage_headline.text = "OFFLINE" if not is_err else "FAILED"
-		_stage_sub.text = st_txt if is_err else "Host a room or join an opponent on the left to begin."
+		_stage_sub.text = st_txt if is_err else "Host a room, join by code, or enter Random Queue on the left."
 		_stage_sub.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if is_err else SfxtUi.BONE_DIM)
 		return
 
 	var my_name: String = String(nm.get("player_name"))
 	var opp_name: String = String(nm.get("remote_player_name"))
 	_stage_sub.add_theme_color_override("font_color", SfxtUi.BONE)
-	if not rc.is_empty():
+	if q_flag:
+		_stage_kicker.text = "RANDOM QUEUE  •  %s" % _mode_display_name(_selected_mode)
+		_stage_headline.text = "00:00"
+		_stage_sub.text = st_txt
+	elif not rc.is_empty():
 		var spaced := ""
 		for i in rc.length():
 			if i > 0: spaced += " "

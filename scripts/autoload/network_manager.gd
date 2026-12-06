@@ -18,6 +18,7 @@ signal tournament_pause_event(evt: Dictionary)
 signal match_launch_received(payload: Dictionary)
 signal rematch_status_updated(local_ready: bool, remote_ready: bool)
 signal telemetry_updated(ping_ms: int, rollback_depth: int, is_stalled: bool)
+signal queue_matched(is_host: bool, mode: int)
 
 enum Transport { NONE, ENET_LAN, ENET_DIRECT, RELAY, WS_RELAY }
 
@@ -43,6 +44,9 @@ const ROP_RELAY_DATA := 7
 const ROP_LEAVE_ROOM := 8
 const ROP_PEER_LEFT := 9
 const ROP_KEEPALIVE := 10
+const ROP_QUEUE_JOIN := 11
+const ROP_QUEUE_LEAVE := 12
+const ROP_QUEUE_STATUS := 13
 
 # Game packet opcodes (shared across ENet & Relay)
 const PKT_INPUT := 1
@@ -61,6 +65,10 @@ var is_host := false
 var peer_connected := false
 var host_is_p1 := true
 var tournament_paused := false
+var is_queuing := false
+var queue_elapsed := 0.0
+var queue_waiting_count := 0
+var persist_settings := true
 var local_player_index := 1   # 1 = P1, 2 = P2 (randomized in Online Tournament!)
 var room_code := ""
 var status_text := "OFFLINE"
@@ -120,13 +128,25 @@ var _last_sync_hash_frame := -1
 var _resync_cooldown_msec := 0
 
 
+const DEFAULT_TAG_WORDS := [
+	"RONIN", "TITAN", "VANGUARD", "STRIKER", "BLADE", "PALADIN",
+	"APEX", "SHOGUN", "FALCON", "DRAGOON", "SPARTAN", "KENSEI",
+	"VIKING", "SENTINEL", "WARDEN", "TEMPEST", "VALKYRIE", "SHADOW",
+]
+const STALE_TEST_NAMES := ["HOTSPOT_P2", "WIFI_HOST", "PRINCE_99", "RIVAL7", "WARRIOR", "HOST_ACE", "GUEST_PRO"]
+
+
+static func _generate_default_nickname() -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var word: String = DEFAULT_TAG_WORDS[rng.randi_range(0, DEFAULT_TAG_WORDS.size() - 1)]
+	var num := rng.randi_range(10, 99)
+	return "%s_%d" % [word, num]
+
+
 func _ready() -> void:
-	var env_user := OS.get_environment("USERNAME")
-	if env_user.is_empty():
-		env_user = OS.get_environment("USER")
-	if not env_user.is_empty():
-		player_name = env_user.to_upper().left(14)
-		host_name = player_name
+	player_name = _generate_default_nickname()
+	host_name = player_name
 	_load_net_settings()
 	host_name = player_name
 
@@ -134,7 +154,7 @@ func _ready() -> void:
 func set_player_name(new_name: String) -> void:
 	var clean := new_name.strip_edges().to_upper().left(14)
 	if clean.is_empty():
-		clean = "WARRIOR"
+		clean = _generate_default_nickname()
 	player_name = clean
 	host_name = clean
 	_save_net_settings()
@@ -195,6 +215,8 @@ func _process(delta: float) -> void:
 				_set_status("RELAY TIMED OUT AT %s — CHECK SERVER URL" % failed_url)
 				return
 		else:
+			if is_queuing:
+				queue_elapsed += delta
 			_keepalive_accum += delta
 			if _keepalive_accum >= 10.0:
 				_keepalive_accum = 0.0
@@ -443,11 +465,52 @@ func join_relay_room(code: String, server_host: String = "", server_port: int = 
 	return OK
 
 
+func start_quick_match(p_mode: int = 1, p_delay: int = 2, server_host: String = "") -> Error:
+	disconnect_session(false)
+	var use_url := server_host.strip_edges()
+	if use_url.is_empty():
+		use_url = relay_host.strip_edges()
+	var ws_url := _normalize_ws_url(use_url, relay_port)
+	if ws_url.is_empty():
+		ws_url = _normalize_ws_url(DEFAULT_RELAY_URL, 443)
+		relay_host = DEFAULT_RELAY_URL
+	else:
+		relay_host = use_url
+	_save_net_settings()
+	var werr := _open_ws_relay(ws_url)
+	if werr != OK:
+		return werr
+	transport = Transport.WS_RELAY
+	online_active = true
+	is_queuing = true
+	queue_elapsed = 0.0
+	queue_waiting_count = 1
+	is_host = false
+	local_player_index = 2
+	peer_connected = false
+	room_code = ""
+	match_mode = p_mode
+	input_delay = clampi(p_delay, 0, 4)
+	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
+	_relay_pending_op = ROP_QUEUE_JOIN
+	_keepalive_accum = 0.0
+	_set_status("CONNECTING TO MATCHMAKING QUEUE...")
+	return OK
+
+
+func cancel_quick_match() -> void:
+	if is_queuing and _relay_ws != null and _relay_ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		_send_relay_frame(ROP_QUEUE_LEAVE, PackedByteArray())
+	disconnect_session(false)
+
+
 func disconnect_session(notify_peer: bool = true) -> void:
 	if notify_peer and online_active:
 		if peer_connected:
 			send_ctrl({"t": "bye", "reason": "Opponent left the session."})
-		if (transport == Transport.RELAY and _relay_udp != null) or (transport == Transport.WS_RELAY and _relay_ws != null):
+		if is_queuing and _relay_ws != null:
+			_send_relay_frame(ROP_QUEUE_LEAVE, PackedByteArray())
+		elif (transport == Transport.RELAY and _relay_udp != null) or (transport == Transport.WS_RELAY and _relay_ws != null):
 			_send_relay_frame(ROP_LEAVE_ROOM, PackedByteArray())
 	rollback.stop()
 	if _enet != null:
@@ -475,6 +538,9 @@ func disconnect_session(notify_peer: bool = true) -> void:
 	peer_connected = false
 	host_is_p1 = true
 	tournament_paused = false
+	is_queuing = false
+	queue_elapsed = 0.0
+	queue_waiting_count = 0
 	local_player_index = 1
 	_enet_remote_id = 0
 	room_code = ""
@@ -839,6 +905,9 @@ func poll_network() -> void:
 				elif _relay_pending_op == ROP_JOIN_ROOM:
 					_send_relay_frame(ROP_JOIN_ROOM, room_code.to_ascii_buffer())
 					_set_status("JOINING ONLINE ROOM %s..." % room_code)
+				elif _relay_pending_op == ROP_QUEUE_JOIN:
+					_send_relay_frame(ROP_QUEUE_JOIN, PackedByteArray([match_mode & 0xFF]))
+					_set_status("SEARCHING FOR OPPONENT...")
 			while _relay_ws != null and _relay_ws.get_ready_state() == WebSocketPeer.STATE_OPEN and _relay_ws.get_available_packet_count() > 0:
 				var pkt := _relay_ws.get_packet()
 				if pkt.size() > 0:
@@ -851,7 +920,7 @@ func poll_network() -> void:
 				_set_status("DISCONNECTED FROM RELAY SERVER")
 				peer_disconnected_notice.emit("Disconnected from relay server.")
 			else:
-				_set_status("COULD NOT REACH RELAY AT %s — CHECK URL" % failed_url)
+				_set_status("RELAY ERROR: COULD NOT REACH %s — CHECK URL OR INTERNET" % failed_url)
 	elif _relay_udp != null:
 		while _relay_udp != null and _relay_udp.get_available_packet_count() > 0:
 			var pkt := _relay_udp.get_packet()
@@ -950,22 +1019,42 @@ func _on_relay_packet(pkt: PackedByteArray) -> void:
 		ROP_ROOM_CREATED:
 			_relay_pending_op = 0
 			room_code = body.get_string_from_ascii().strip_edges().to_upper()
-			_set_status("ROOM %s READY — SHARE CODE WITH OPPONENT" % room_code)
-			room_code_received.emit(room_code)
+			if is_queuing:
+				is_host = true
+				local_player_index = 1
+			else:
+				_set_status("ROOM %s READY — SHARE CODE WITH OPPONENT" % room_code)
+				room_code_received.emit(room_code)
 		ROP_ROOM_JOINED:
+			var was_q := is_queuing
 			_relay_pending_op = 0
+			is_queuing = false
+			is_host = false
+			local_player_index = 2
 			room_code = body.get_string_from_ascii().strip_edges().to_upper()
 			peer_connected = true
-			_set_status("JOINED ROOM %s — CONNECTED TO HOST!" % room_code)
+			_set_status("MATCH FOUND! CONNECTED TO OPPONENT!" if was_q else ("JOINED ROOM %s — CONNECTED TO HOST!" % room_code))
 			peer_ready_changed.emit(true, false)
 			send_ctrl({"t": "hello", "name": player_name})
+			if was_q:
+				queue_matched.emit(false, match_mode)
 		ROP_PEER_JOINED:
+			var was_q := is_queuing
 			_relay_pending_op = 0
+			is_queuing = false
+			is_host = true
+			local_player_index = 1
 			peer_connected = true
-			_set_status("CHALLENGER JOINED ROOM %s!" % room_code)
+			_set_status("MATCH FOUND! OPPONENT JOINED!" if was_q else ("CHALLENGER JOINED ROOM %s!" % room_code))
 			peer_ready_changed.emit(true, true)
 			send_ctrl({"t": "hello", "name": player_name})
 			sync_lobby_config(match_mode, input_delay)
+			if was_q:
+				queue_matched.emit(true, match_mode)
+		ROP_QUEUE_STATUS:
+			_relay_pending_op = 0
+			queue_waiting_count = int(body[0]) if body.size() >= 1 else 1
+			_set_status("IN RANDOM QUEUE (%d WAITING) — SEARCHING FOR OPPONENT..." % queue_waiting_count)
 		ROP_ROOM_ERROR:
 			_relay_pending_op = 0
 			var msg := body.get_string_from_utf8()
@@ -1253,12 +1342,18 @@ func _set_status(txt: String) -> void:
 
 func _load_net_settings() -> void:
 	var cfg := ConfigFile.new()
+	var dirty := false
 	if cfg.load(NET_SETTINGS_PATH) != OK:
 		relay_host = DEFAULT_RELAY_URL
+		_save_net_settings()
 		return
 	var saved_relay := String(cfg.get_value("net", "relay_host", DEFAULT_RELAY_URL)).strip_edges()
-	if saved_relay.is_empty() or saved_relay == "127.0.0.1" or saved_relay.to_lower() == "localhost":
+	var low_r := saved_relay.to_lower()
+	if saved_relay.is_empty() or low_r == "127.0.0.1" or low_r == "localhost" \
+			or low_r.begins_with("ws://127.0.0.1") or low_r.begins_with("ws://localhost") \
+			or low_r.find("gamedes1-gunarok-relay") != -1:
 		relay_host = DEFAULT_RELAY_URL
+		dirty = true
 	else:
 		relay_host = saved_relay
 	relay_port = int(cfg.get_value("net", "relay_port", DEFAULT_RELAY_PORT))
@@ -1266,12 +1361,19 @@ func _load_net_settings() -> void:
 	last_direct_port = int(cfg.get_value("net", "direct_port", DEFAULT_GAME_PORT))
 	input_delay = clampi(int(cfg.get_value("net", "input_delay", 2)), 0, 4)
 	var saved_name := String(cfg.get_value("net", "player_name", "")).strip_edges().to_upper().left(14)
-	if not saved_name.is_empty():
+	if saved_name.is_empty() or saved_name in STALE_TEST_NAMES:
+		player_name = _generate_default_nickname()
+		dirty = true
+	else:
 		player_name = saved_name
-		host_name = saved_name
+	host_name = player_name
+	if dirty:
+		_save_net_settings()
 
 
 func _save_net_settings() -> void:
+	if not persist_settings:
+		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("net", "relay_host", relay_host)
 	cfg.set_value("net", "relay_port", relay_port)
