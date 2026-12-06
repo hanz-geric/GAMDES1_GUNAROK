@@ -72,9 +72,14 @@ layout_mode = 2
 text = "3V3 TAG BATTLE"
 
 [node name="OnlineButton" type="Button" parent="Buttons"]
-custom_minimum_size = Vector2(430, 40)
+custom_minimum_size = Vector2(430, 36)
 layout_mode = 2
 text = "ONLINE / LAN"
+
+[node name="TournamentButton" type="Button" parent="Buttons"]
+custom_minimum_size = Vector2(430, 36)
+layout_mode = 2
+text = "TOURNAMENT"
 
 [node name="GodRushButton" type="Button" parent="Buttons"]
 custom_minimum_size = Vector2(430, 44)

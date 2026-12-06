@@ -100,6 +100,16 @@ var _carousel_lbls: Array[Label] = []
 var _carousel_turfs: Array[Label] = []
 var _stage_textures: Dictionary = {}
 
+# Tournament Mode Ban / Pick Draft state
+enum DraftPhase { NONE, BAN, PICK_P1, PICK_P2, DONE }
+var _draft_phase: DraftPhase = DraftPhase.NONE
+var _draft_turn := 0 # 0=P1, 1=P2
+var _t_bans: Array = [[], []] # WarriorData banned by P1 and P2
+var _t_ban_thumbs: Array = [[], []]
+var _t_ban_banner: Panel
+var _t_ban_phase_lbl: Label
+var _t_ban_turn_lbl: Label
+
 @onready var background_tex: TextureRect = $Background
 
 
@@ -121,6 +131,8 @@ func _ready() -> void:
 	_build_roster_dock()
 	_build_stage_overlay()
 	_build_footer()
+	if GameState.is_tournament():
+		_init_tournament_draft()
 	_refresh(true)
 
 
@@ -163,6 +175,11 @@ func _on_remote_cs_event(evt: Dictionary) -> void:
 				(_tag_draft[slot] as Array).pop_back()
 			AudioManager.play_sfx(&"ui_back")
 			_refresh(false)
+		"t_ban":
+			var idx := int(evt.get("idx", _cursor[slot]))
+			if idx >= 0 and idx < _cards.size():
+				_cursor[slot] = idx
+				_apply_tournament_ban(slot, false)
 		"stage_move":
 			var s_idx := int(evt.get("idx", 0))
 			if s_idx >= 0 and s_idx < GameState.STAGE_ORDER.size():
@@ -172,6 +189,10 @@ func _on_remote_cs_event(evt: Dictionary) -> void:
 		"stage_back":
 			_picking_stage = false
 			_locked = [false, false]
+			if GameState.is_tournament():
+				_draft_phase = DraftPhase.PICK_P1
+				_draft_turn = 0
+				_advance_cursor_past_banned(0)
 			if GameState.is_tag_team():
 				for side in 2:
 					if not (_tag_draft[side] as Array).is_empty():
@@ -414,6 +435,14 @@ func _on_card_mouse_hovered(card: WarriorCard) -> void:
 	var idx := _cards.find(card)
 	if idx < 0 or not _is_card_navigable(idx):
 		return
+	if GameState.is_tournament():
+		if _draft_phase == DraftPhase.DONE:
+			return
+		if GameState.is_online() and _draft_turn != _online_local_slot():
+			return
+		if _cursor[_draft_turn] != idx:
+			_move(_draft_turn, idx)
+		return
 	var slot := _online_local_slot() if GameState.is_online() else 0
 	if not GameState.is_online():
 		if GameState.is_training() and _locked[0]:
@@ -429,6 +458,17 @@ func _on_card_mouse_clicked(card: WarriorCard) -> void:
 		return
 	var idx := _cards.find(card)
 	if idx < 0 or not _is_card_navigable(idx):
+		return
+	if GameState.is_tournament():
+		if _draft_phase == DraftPhase.DONE:
+			return
+		if GameState.is_online() and _draft_turn != _online_local_slot():
+			return
+		_cursor[_draft_turn] = idx
+		if _draft_phase == DraftPhase.BAN:
+			_apply_tournament_ban(_draft_turn, true)
+		else:
+			_lock(_draft_turn)
 		return
 	var slot := _online_local_slot() if GameState.is_online() else 0
 	if not GameState.is_online():
@@ -803,6 +843,10 @@ func _exit_stage_select() -> void:
 		return
 	_picking_stage = false
 	_locked = [false, false]
+	if GameState.is_tournament():
+		_draft_phase = DraftPhase.PICK_P1
+		_draft_turn = 0
+		_advance_cursor_past_banned(0)
 	if GameState.is_tag_team():
 		for side in 2:
 			if not (_tag_draft[side] as Array).is_empty():
@@ -868,6 +912,28 @@ func _unhandled_input(event: InputEvent) -> void:
 			_exit_stage_select()
 			return
 		_handle_stage_input(event)
+		return
+	if GameState.is_tournament():
+		if _draft_phase == DraftPhase.DONE:
+			return
+		var turn := _draft_turn
+		if GameState.is_online():
+			var my_slot := _online_local_slot()
+			if _is_escape_event(event):
+				get_viewport().set_input_as_handled()
+				if (_t_bans[0] as Array).is_empty() and (_t_bans[1] as Array).is_empty() and not _locked[0] and not _locked[1]:
+					_return_to_main_menu()
+				return
+			if turn != my_slot:
+				return
+			_handle_tournament_turn_input(my_slot, event, true)
+			return
+		if _is_escape_event(event):
+			get_viewport().set_input_as_handled()
+			if (_t_bans[0] as Array).is_empty() and (_t_bans[1] as Array).is_empty() and not _locked[0] and not _locked[1]:
+				GameState.start_tournament_setup()
+			return
+		_handle_tournament_turn_input(turn, event, true)
 		return
 	if GameState.is_online():
 		var my_slot := _online_local_slot()
@@ -996,6 +1062,8 @@ func _move_step(i: int, step: int) -> void:
 
 
 func _feed_dev_code(event: InputEvent) -> bool:
+	if GameState.is_tournament():
+		return false
 	if not (event is InputEventKey) or not GameState.dev_selectable() or GameState.cheat_dev_active:
 		return false
 	var kc := (event as InputEventKey).keycode
@@ -1021,6 +1089,8 @@ func _feed_dev_code(event: InputEvent) -> bool:
 
 
 func _feed_god_code(event: InputEvent) -> void:
+	if GameState.is_tournament():
+		return
 	if not (event is InputEventKey):
 		return
 	var kev := event as InputEventKey
@@ -1061,7 +1131,7 @@ func _lock(i: int) -> void:
 
 func _apply_lock(i: int, send_net: bool) -> void:
 	var card := _cards[_cursor[i]]
-	if not card.is_unlocked:
+	if not card.is_unlocked or card.is_banned:
 		if send_net:
 			get_viewport().set_input_as_handled()
 		AudioManager.play_sfx(&"ui_back")
@@ -1069,6 +1139,32 @@ func _apply_lock(i: int, send_net: bool) -> void:
 		return
 	if send_net:
 		get_viewport().set_input_as_handled()
+	if GameState.is_tournament():
+		_locked[i] = true
+		if send_net and GameState.is_online() and i == _online_local_slot():
+			GameState.get_net().call("send_char_select_event", {"a": "lock", "s": i, "idx": _cursor[i]})
+		AudioManager.play_sfx(&"ui_confirm")
+		AudioManager.play_pick_voice(card.warrior.id)
+		_backdrop.trigger_lock_flash(i)
+		_play_hero_lock_flex(i)
+		if _draft_phase == DraftPhase.PICK_P1 and i == 0:
+			_draft_phase = DraftPhase.PICK_P2
+			_draft_turn = 1
+			_advance_cursor_past_banned(1)
+			_refresh(false)
+			return
+		elif _draft_phase == DraftPhase.PICK_P2 and i == 1:
+			_draft_phase = DraftPhase.DONE
+			_refresh(false)
+			_skip_announcer = false
+			_starting = true
+			await get_tree().create_timer(0.32).timeout
+			if _skip_announcer: return
+			await AudioManager.wait_pick_voice_done()
+			if _skip_announcer: return
+			_starting = false
+			_open_stage_select()
+			return
 	if GameState.is_tag_team():
 		var draft: Array = _tag_draft[i]
 		if draft.size() >= 3:
@@ -1251,8 +1347,18 @@ func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 
 	_stage_overlay.visible = _picking_stage
 	var dual_kb := GameState.is_dual_keyboard_active()
+	if GameState.is_tournament():
+		_refresh_tournament_banner()
 	if _picking_stage:
 		_update_stage_preview()
+	elif GameState.is_tournament():
+		var active_p := "PLAYER 1" if _draft_turn == 0 else "PLAYER 2"
+		if GameState.is_online() and _draft_turn != _online_local_slot():
+			_hint_label.text = "TOURNAMENT DRAFT   •   WAITING FOR %s..." % active_p
+		elif _draft_phase == DraftPhase.BAN:
+			_hint_label.text = "TOURNAMENT BAN PHASE (%s)   •   SELECT CHAMPION TO BAN   •   [U / ENTER / CLICK] BAN" % active_p
+		else:
+			_hint_label.text = "TOURNAMENT PICK PHASE (%s)   •   SELECT YOUR CHAMPION   •   [U / ENTER / CLICK] LOCK IN" % active_p
 	elif GameState.is_online():
 		var side_name := "P1 (HOST)" if bool(GameState.get_net().get("is_host")) else "P2 (CHALLENGER)"
 		_hint_label.text = "ONLINE %s   •   WASD / ARROWS  SELECT   •   U / I / ENTER  LOCK   •   ESC  UNLOCK / LOBBY" % side_name
@@ -1478,6 +1584,196 @@ func _update_stage_preview(immediate: bool = false) -> void:
 
 
 # --- Minimal Open Components (Zero Box Clutter!) ----------------------------
+
+# --- Tournament Mode Draft (Alternating Bans -> P1 Pick -> P2 Pick) ---------
+
+func _init_tournament_draft() -> void:
+	_draft_phase = DraftPhase.BAN
+	_draft_turn = 0
+	_t_bans = [[], []]
+	GameState.tournament_banned_ids.clear()
+
+	# Crisp esports Tournament Draft Banner at top-center (between RETURN & CONTROLS)
+	_t_ban_banner = Panel.new()
+	_t_ban_banner.offset_left = 360.0; _t_ban_banner.offset_right = 920.0
+	_t_ban_banner.offset_top = 14.0; _t_ban_banner.offset_bottom = 78.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.038, 0.040, 0.052, 0.92)
+	sb.border_width_top = 2; sb.border_width_bottom = 2
+	sb.border_width_left = 1; sb.border_width_right = 1
+	sb.border_color = SfxtUi.GOLD
+	_t_ban_banner.add_theme_stylebox_override("panel", sb)
+	add_child(_t_ban_banner)
+
+	_t_ban_phase_lbl = Label.new()
+	_t_ban_phase_lbl.offset_left = 12.0; _t_ban_phase_lbl.offset_right = 548.0
+	_t_ban_phase_lbl.offset_top = 4.0; _t_ban_phase_lbl.offset_bottom = 26.0
+	_t_ban_phase_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	SfxtUi.style_label(_t_ban_phase_lbl, SfxtUi.font_header(), 12, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
+	_t_ban_banner.add_child(_t_ban_phase_lbl)
+
+	_t_ban_turn_lbl = Label.new()
+	_t_ban_turn_lbl.offset_left = 12.0; _t_ban_turn_lbl.offset_right = 548.0
+	_t_ban_turn_lbl.offset_top = 22.0; _t_ban_turn_lbl.offset_bottom = 60.0
+	_t_ban_turn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_t_ban_turn_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	SfxtUi.style_label(_t_ban_turn_lbl, SfxtUi.font_display(), 28, Color.WHITE, 4, Vector2i(2, 2))
+	_t_ban_banner.add_child(_t_ban_turn_lbl)
+
+	# Compact Banned-Champion portrait slots beneath both flanks (y=364..426)
+	var per_p := clampi(GameState.tournament_bans_per_player, 1, 4)
+	for side in 2:
+		var is_p2 := (side == 1)
+		var row := HBoxContainer.new()
+		row.offset_left = 44.0 if not is_p2 else 948.0
+		row.offset_right = 332.0 if not is_p2 else 1236.0
+		row.offset_top = 368.0; row.offset_bottom = 426.0
+		row.alignment = BoxContainer.ALIGNMENT_END if is_p2 else BoxContainer.ALIGNMENT_BEGIN
+		row.add_theme_constant_override("separation", 6)
+		add_child(row)
+		var thumbs: Array = []
+		for _b in per_p:
+			var slot_p := Panel.new()
+			slot_p.custom_minimum_size = Vector2(64.0, 56.0)
+			var ssb := StyleBoxFlat.new()
+			ssb.bg_color = Color(0.055, 0.032, 0.038, 0.92)
+			ssb.set_border_width_all(1)
+			ssb.border_color = Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.65)
+			slot_p.add_theme_stylebox_override("panel", ssb)
+			var clip := Control.new()
+			clip.set_anchors_preset(Control.PRESET_FULL_RECT)
+			clip.offset_left = 2.0; clip.offset_top = 2.0; clip.offset_right = -2.0; clip.offset_bottom = -2.0
+			clip.clip_contents = true
+			slot_p.add_child(clip)
+			var tr := TextureRect.new()
+			tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			tr.modulate = Color(0.45, 0.30, 0.34, 0.95)
+			tr.flip_h = is_p2
+			clip.add_child(tr)
+			var bl := Label.new()
+			bl.set_anchors_preset(Control.PRESET_FULL_RECT)
+			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			bl.text = "BAN"
+			SfxtUi.style_label(bl, SfxtUi.font_header(), 10, Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, 0.72), 2, Vector2i(1, 1))
+			slot_p.add_child(bl)
+			row.add_child(slot_p)
+			thumbs.append([tr, bl])
+		_t_ban_thumbs[side] = thumbs
+	_refresh_tournament_banner()
+
+
+func _handle_tournament_turn_input(i: int, event: InputEvent, allow_ui_keys: bool) -> void:
+	var p_num := 1 if GameState.is_online() else (i + 1)
+	var prefix := "p%d_" % p_num
+	if _pressed(event, prefix + "left", allow_ui_keys, &"ui_left") or GameState.joy_event_matches_action(p_num, event, &"left"):
+		_move_step(i, -1)
+	elif _pressed(event, prefix + "right", allow_ui_keys, &"ui_right") or GameState.joy_event_matches_action(p_num, event, &"right"):
+		_move_step(i, 1)
+	elif _pressed(event, prefix + "jump", allow_ui_keys, &"ui_up") or GameState.joy_event_matches_action(p_num, event, &"jump"):
+		_move_step(i, -_grid_cols)
+	elif _pressed(event, prefix + "crouch", allow_ui_keys, &"ui_down") or GameState.joy_event_matches_action(p_num, event, &"crouch"):
+		_move_step(i, _grid_cols)
+	elif event.is_action_pressed(prefix + "light") or event.is_action_pressed(prefix + "heavy") \
+			or GameState.joy_event_matches_action(p_num, event, &"light") \
+			or GameState.joy_event_matches_action(p_num, event, &"heavy") \
+			or (allow_ui_keys and event.is_action_pressed(&"ui_accept")):
+		if _draft_phase == DraftPhase.BAN:
+			_apply_tournament_ban(i, true)
+		else:
+			_lock(i)
+
+
+func _apply_tournament_ban(i: int, send_net: bool) -> void:
+	if _draft_phase != DraftPhase.BAN or i != _draft_turn:
+		return
+	var card := _cards[_cursor[i]]
+	if card == null or not card.is_unlocked or card.is_banned:
+		if send_net:
+			get_viewport().set_input_as_handled()
+		AudioManager.play_sfx(&"ui_back")
+		if card != null:
+			card.trigger_deny_shake()
+		return
+	if send_net:
+		get_viewport().set_input_as_handled()
+		if GameState.is_online() and i == _online_local_slot():
+			GameState.get_net().call("send_char_select_event", {"a": "t_ban", "s": i, "idx": _cursor[i]})
+
+	card.set_banned(true)
+	(_t_bans[i] as Array).append(card.warrior)
+	GameState.tournament_banned_ids.append(card.warrior.id)
+	AudioManager.play_sfx(&"hit_heavy", -1.0, 0.85)
+	_backdrop.trigger_lock_flash(i)
+
+	var per_p := clampi(GameState.tournament_bans_per_player, 1, 4)
+	var total_done := (_t_bans[0] as Array).size() + (_t_bans[1] as Array).size()
+	if total_done >= per_p * 2:
+		_draft_phase = DraftPhase.PICK_P1
+		_draft_turn = 0
+		_advance_cursor_past_banned(0)
+		_advance_cursor_past_banned(1)
+		AudioManager.play_sfx(&"special_ready", -2.0)
+	else:
+		_draft_turn = 1 - i
+		_advance_cursor_past_banned(_draft_turn)
+	_refresh(false)
+
+
+func _advance_cursor_past_banned(side: int) -> void:
+	var total := _cards.size()
+	for step in total:
+		var idx := (int(_cursor[side]) + step) % total
+		if _is_card_navigable(idx) and not _cards[idx].is_banned:
+			_cursor[side] = idx
+			return
+
+
+func _refresh_tournament_banner() -> void:
+	if _t_ban_banner == null:
+		return
+	_t_ban_banner.visible = not _picking_stage
+	var per_p := clampi(GameState.tournament_bans_per_player, 1, 4)
+	var is_p1_turn := (_draft_turn == 0)
+	var acc := SfxtUi.GOLD_HI if is_p1_turn else SfxtUi.CRIMSON_HI
+	var sb := _t_ban_banner.get_theme_stylebox("panel") as StyleBoxFlat
+	if sb != null:
+		sb.border_color = acc
+	_t_ban_phase_lbl.add_theme_color_override("font_color", acc)
+
+	match _draft_phase:
+		DraftPhase.BAN:
+			var ban_no := (_t_bans[_draft_turn] as Array).size() + 1
+			_t_ban_phase_lbl.text = "TOURNAMENT DRAFT  •  RACE TO %d  •  BAN PHASE" % GameState.tournament_rounds_to_win
+			_t_ban_turn_lbl.text = "PLAYER %d BANNING  (%d / %d)" % [_draft_turn + 1, mini(ban_no, per_p), per_p]
+		DraftPhase.PICK_P1:
+			_t_ban_phase_lbl.text = "TOURNAMENT DRAFT  •  BANS LOCKED  •  PICK PHASE"
+			_t_ban_turn_lbl.text = "PLAYER 1 PICKS FIRST"
+		DraftPhase.PICK_P2:
+			_t_ban_phase_lbl.text = "TOURNAMENT DRAFT  •  PICK PHASE"
+			_t_ban_turn_lbl.text = "PLAYER 2 COUNTER-PICKS"
+		_:
+			_t_ban_phase_lbl.text = "TOURNAMENT DRAFT COMPLETE"
+			_t_ban_turn_lbl.text = "SELECT STAGE"
+
+	for side in 2:
+		var list: Array = _t_bans[side]
+		var thumbs: Array = _t_ban_thumbs[side]
+		for k in thumbs.size():
+			var tr: TextureRect = thumbs[k][0]
+			var bl: Label = thumbs[k][1]
+			if k < list.size():
+				tr.texture = (list[k] as WarriorData).cutin_texture
+				bl.text = "X"
+				bl.add_theme_font_size_override("font_size", 22)
+			else:
+				tr.texture = null
+				bl.text = "BAN"
+				bl.add_theme_font_size_override("font_size", 10)
+
 
 class OpenFighterFlank extends Control:
 	var is_right := false

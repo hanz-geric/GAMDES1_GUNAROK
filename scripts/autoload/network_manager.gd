@@ -12,6 +12,8 @@ signal peer_disconnected_notice(reason: String)
 signal lan_hosts_updated(hosts: Array)
 signal lobby_config_updated(config: Dictionary)
 signal char_select_event(evt: Dictionary)
+signal tournament_event(evt: Dictionary)
+signal tournament_pause_event(evt: Dictionary)
 signal match_launch_received(payload: Dictionary)
 signal rematch_status_updated(local_ready: bool, remote_ready: bool)
 signal telemetry_updated(ping_ms: int, rollback_depth: int, is_stalled: bool)
@@ -26,6 +28,7 @@ const ROLLBACK_SCRIPT := preload("res://scripts/net/rollback_session.gd")
 const RELAY_CORE_SCRIPT := preload("res://server/relay_core.gd")
 const RELAY_MAGIC := [0x47, 0x4E, 0x52, 0x4B] # "GNRK"
 const LAN_MAGIC := "GUNAROK_LAN_V1|"
+const ROOM_MAGIC := "GUNAROK_ROOM_V1|"
 
 # Relay protocol opcodes
 const ROP_CREATE_ROOM := 1
@@ -92,6 +95,7 @@ var _relay_udp: PacketPeerUDP
 var _lan_broadcaster: PacketPeerUDP
 var _lan_listener: PacketPeerUDP
 var _lan_hosts: Dictionary = {} # "ip:port" -> {ip, port, name, mode, last_seen}
+var _lan_room_codes: Dictionary = {} # "K7XM" -> {ip, port, last_seen}
 
 # Reliable control channel over unreliable/relay UDP
 var _next_ctrl_seq := 1
@@ -122,12 +126,18 @@ func _process(delta: float) -> void:
 		return
 	poll_network()
 
-	# Host LAN broadcast beacon while waiting for opponent
-	if transport == Transport.ENET_LAN and is_host and not peer_connected:
-		_lan_bcast_accum += delta
-		if _lan_bcast_accum >= 0.65:
-			_lan_bcast_accum = 0.0
-			_send_lan_beacon()
+	# Host LAN / Embedded Room Code broadcast beacon while waiting for opponent
+	if is_host and not peer_connected:
+		if transport == Transport.ENET_LAN:
+			_lan_bcast_accum += delta
+			if _lan_bcast_accum >= 0.65:
+				_lan_bcast_accum = 0.0
+				_send_lan_beacon()
+		elif transport == Transport.RELAY and _embedded_relay != null and not room_code.is_empty():
+			_lan_bcast_accum += delta
+			if _lan_bcast_accum >= 0.65:
+				_lan_bcast_accum = 0.0
+				_send_room_code_beacon()
 
 	# Relay keepalive & pending CREATE/JOIN retry
 	if transport == Transport.RELAY and _relay_udp != null:
@@ -264,10 +274,14 @@ func host_relay_room(server_host: String = "", server_port: int = 0, p_mode: int
 	_relay_pending_op = ROP_CREATE_ROOM
 	_relay_retry_accum = 0.0
 	_relay_retry_count = 0
+	if _embedded_relay != null:
+		_start_lan_broadcaster()
 	_send_relay_frame(ROP_CREATE_ROOM, PackedByteArray())
 	if _embedded_relay != null:
 		_embedded_relay.poll()
 		poll_network()
+		if not room_code.is_empty():
+			_send_room_code_beacon()
 	if room_code.is_empty():
 		_set_status("CREATING ROOM ON %s:%d..." % [relay_host, relay_port])
 	return OK
@@ -284,7 +298,16 @@ func join_relay_room(code: String, server_host: String = "", server_port: int = 
 	if server_port > 0:
 		relay_port = server_port
 	_save_net_settings()
-	var err := _open_relay_socket()
+	# If joining via default local relay and we already discovered this 4-letter code on LAN,
+	# automatically route straight to the Host's LAN IP without requiring manual IP entry!
+	var target_host := relay_host
+	var target_port := relay_port
+	var lh := relay_host.to_lower()
+	if (lh == "127.0.0.1" or lh == "localhost") and _lan_room_codes.has(clean_code):
+		var info: Dictionary = _lan_room_codes[clean_code]
+		target_host = String(info["ip"])
+		target_port = int(info["port"])
+	var err := _open_relay_socket(target_host, target_port)
 	if err != OK:
 		return err
 	transport = Transport.RELAY
@@ -297,7 +320,7 @@ func join_relay_room(code: String, server_host: String = "", server_port: int = 
 	_relay_retry_accum = 0.0
 	_relay_retry_count = 0
 	_send_relay_frame(ROP_JOIN_ROOM, clean_code.to_ascii_buffer())
-	_set_status("JOINING ROOM %s VIA %s:%d..." % [clean_code, relay_host, relay_port])
+	_set_status("JOINING ROOM %s VIA %s:%d..." % [clean_code, target_host, target_port])
 	return OK
 
 
@@ -391,6 +414,13 @@ func _send_lan_beacon() -> void:
 	_lan_broadcaster.put_packet(payload.to_utf8_buffer())
 
 
+func _send_room_code_beacon() -> void:
+	if _lan_broadcaster == null or room_code.is_empty():
+		return
+	var payload := "%s%s|%d|%d|%s" % [ROOM_MAGIC, room_code, relay_port, match_mode, host_name]
+	_lan_broadcaster.put_packet(payload.to_utf8_buffer())
+
+
 func _poll_lan_listener() -> void:
 	if _lan_listener == null:
 		return
@@ -400,6 +430,20 @@ func _poll_lan_listener() -> void:
 		var pkt := _lan_listener.get_packet()
 		var sender_ip := _lan_listener.get_packet_ip()
 		var txt := pkt.get_string_from_utf8()
+		if txt.begins_with(ROOM_MAGIC):
+			var rparts := txt.substr(ROOM_MAGIC.length()).split("|")
+			if rparts.size() >= 2:
+				var rcode := rparts[0].strip_edges().to_upper()
+				var rport := int(rparts[1])
+				_lan_room_codes[rcode] = {"ip": sender_ip, "port": rport, "last_seen": now}
+				# If we are currently trying to join THIS exact room code via default localhost relay,
+				# automatically redirect our UDP socket to the discovered Host IP immediately!
+				if transport == Transport.RELAY and not is_host and _relay_pending_op == ROP_JOIN_ROOM and room_code == rcode and _relay_udp != null:
+					var lh := relay_host.to_lower()
+					if lh == "127.0.0.1" or lh == "localhost":
+						_relay_udp.set_dest_address(sender_ip, rport)
+						_send_relay_frame(ROP_JOIN_ROOM, rcode.to_ascii_buffer())
+			continue
 		if not txt.begins_with(LAN_MAGIC):
 			continue
 		var parts := txt.substr(LAN_MAGIC.length()).split("|")
@@ -417,7 +461,7 @@ func _poll_lan_listener() -> void:
 			"last_seen": now,
 		}
 		changed = true
-	# Expire stale LAN hosts (>3.5s silent)
+	# Expire stale LAN hosts & room codes (>3.5s silent)
 	var stale: Array = []
 	for k in _lan_hosts.keys():
 		if now - int((_lan_hosts[k] as Dictionary)["last_seen"]) > 3500:
@@ -425,6 +469,12 @@ func _poll_lan_listener() -> void:
 	for k in stale:
 		_lan_hosts.erase(k)
 		changed = true
+	var stale_r: Array = []
+	for rc_k in _lan_room_codes.keys():
+		if now - int((_lan_room_codes[rc_k] as Dictionary)["last_seen"]) > 4500:
+			stale_r.append(rc_k)
+	for rc_k in stale_r:
+		_lan_room_codes.erase(rc_k)
 	if changed:
 		lan_hosts_updated.emit(get_lan_hosts())
 
@@ -463,12 +513,36 @@ func send_enter_char_select() -> void:
 	if not is_host or not peer_connected:
 		return
 	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
-	send_ctrl({
-		"t": "goto_cs",
-		"mode": match_mode,
-		"delay": input_delay,
-		"seed": match_seed,
-	})
+	if match_mode == GameState.TOURNAMENT:
+		send_ctrl({
+			"t": "goto_t_setup",
+			"mode": match_mode,
+			"delay": input_delay,
+			"seed": match_seed,
+		})
+	else:
+		send_ctrl({
+			"t": "goto_cs",
+			"mode": match_mode,
+			"delay": input_delay,
+			"seed": match_seed,
+		})
+
+
+func send_tournament_event(evt: Dictionary) -> void:
+	if not peer_connected:
+		return
+	var payload := evt.duplicate(true)
+	payload["t"] = "t_ev"
+	send_ctrl(payload)
+
+
+func send_tournament_pause(evt: Dictionary) -> void:
+	if not peer_connected:
+		return
+	var payload := evt.duplicate(true)
+	payload["t"] = "t_pause"
+	send_ctrl(payload)
 
 
 func send_char_select_event(evt: Dictionary) -> void:
@@ -615,7 +689,25 @@ func _on_enet_peer_disconnected(_id: int) -> void:
 		peer_disconnected_notice.emit("Opponent disconnected.")
 
 
-func _open_relay_socket() -> Error:
+func _resolve_ipv4(host_str: String) -> String:
+	var h := host_str.strip_edges()
+	if h.is_empty() or h.to_lower() == "localhost":
+		return "127.0.0.1"
+	if h.is_valid_ip_address():
+		return h
+	var resolved := IP.resolve_hostname(h, IP.TYPE_IPV4)
+	if not resolved.is_empty() and resolved.is_valid_ip_address():
+		return resolved
+	return ""
+
+
+func _open_relay_socket(target_host: String = "", target_port: int = 0) -> Error:
+	var use_host := relay_host if target_host.is_empty() else target_host
+	var use_port := relay_port if target_port <= 0 else target_port
+	var ip_v4 := _resolve_ipv4(use_host)
+	if ip_v4.is_empty():
+		_set_status("COULD NOT RESOLVE RELAY HOST: %s" % use_host.to_upper())
+		return ERR_CANT_RESOLVE
 	_relay_udp = PacketPeerUDP.new()
 	var err := _relay_udp.bind(0)
 	if err != OK:
@@ -623,11 +715,11 @@ func _open_relay_socket() -> Error:
 		_relay_udp = null
 		_set_status("FAILED TO OPEN UDP SOCKET (ERR %d)" % err)
 		return err
-	err = _relay_udp.set_dest_address(relay_host, relay_port)
+	err = _relay_udp.set_dest_address(ip_v4, use_port)
 	if err != OK:
 		_relay_udp.close()
 		_relay_udp = null
-		_set_status("INVALID RELAY ADDRESS %s:%d" % [relay_host, relay_port])
+		_set_status("INVALID RELAY ADDRESS %s:%d" % [use_host, use_port])
 		return err
 	return OK
 
@@ -840,8 +932,17 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 			input_delay = clampi(int(msg.get("delay", 2)), 0, 4)
 			match_seed = int(msg.get("seed", match_seed))
 			GameState.start_online_character_select()
+		"goto_t_setup":
+			match_mode = int(msg.get("mode", GameState.TOURNAMENT))
+			input_delay = clampi(int(msg.get("delay", 2)), 0, 4)
+			match_seed = int(msg.get("seed", match_seed))
+			GameState.start_online_tournament_setup()
 		"cs":
 			char_select_event.emit(msg)
+		"t_ev":
+			tournament_event.emit(msg)
+		"t_pause":
+			tournament_pause_event.emit(msg)
 		"launch":
 			local_match_ready = false
 			remote_match_ready = false

@@ -637,6 +637,46 @@ func _show(result: Dictionary) -> void:
 			primary_button.text = "REMATCH"
 			secondary_button.text = "CHARACTER SELECT"
 			AudioManager.play_sfx(&"win")
+		&"tournament":
+			var winner: int = int(result.get("winner", 1))
+			var champion: WarriorData = GameState.picks[winner - 1] if winner >= 1 and winner <= 2 else p1
+			var scores: Array = result.get("scores", GameState.tournament_last_scores)
+			var s1: int = int(scores[0]) if scores.size() >= 2 else 0
+			var s2: int = int(scores[1]) if scores.size() >= 2 else 0
+			var tgt: int = int(result.get("target_rounds", GameState.tournament_rounds_to_win))
+			var perfect: bool = bool(result.get("perfect", false)) or (winner == 1 and s2 == 0) or (winner == 2 and s1 == 0)
+			featured = champion
+			accent = SfxtUi.GOLD
+			mode_tag.text = "TOURNAMENT GRAND FINALS   •   RACE TO %d   •   %s" % [tgt, GameState.stage_name(GameState.current_stage()).to_upper()]
+			mode_tag.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
+			title_label.text = "TOURNAMENT CHAMPION"
+			title_label.add_theme_color_override("font_color", Color.WHITE)
+			HudElements.apply_metallic_sheen(title_label, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.0, 0.72, 0.04, 68.0, 2.0)
+			SfxtUi.fit_text(title_label, "TOURNAMENT CHAMPION", 610.0, 66, 40)
+			_watermark.text = "CHAMPION"
+			rank_badge.text = "S+" if perfect else "WIN"
+			rank_badge.add_theme_font_size_override("font_size", 32 if perfect else 24)
+			_grade_crest.is_perfect = true
+			_grade_crest.is_defeat = false
+			_grade_crest.queue_redraw()
+			rank_panel.visible = true
+			subtitle_label.text = "PLAYER %d TAKES THE CROWN   •   FINAL SCORE  %d  —  %d" % [winner, s1, s2]
+			subtitle_label.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
+			var ban_ids: Array = result.get("banned_ids", GameState.tournament_banned_ids)
+			var ban_names: Array[String] = []
+			for bid in ban_ids:
+				var bw := GameState.find_warrior_by_id(StringName(bid))
+				if bw != null:
+					ban_names.append(bw.display_name.to_upper())
+			if not ban_names.is_empty():
+				detail_label.text = "BANNED THIS SET:  %s" % "  •  ".join(ban_names)
+			else:
+				detail_label.text = "★ FLAWLESS TOURNAMENT SWEEP ★" if perfect else "OFFICIAL COMPETITIVE RULESET"
+			_build_versus_lower_card(winner, perfect)
+			primary_button.text = "NEW TOURNAMENT"
+			secondary_button.text = "MAIN MENU"
+			AudioManager.play_sfx(&"special_ready", 1.0)
+			AudioManager.play_sfx(&"win")
 		_:
 			featured = p1
 			mode_tag.text = "VERSUS"
@@ -648,7 +688,7 @@ func _show(result: Dictionary) -> void:
 			secondary_button.text = "CHARACTER SELECT"
 			AudioManager.play_sfx(&"lose")
 
-	if featured != null and (_outcome == &"win" or _outcome == &"lose" or _outcome == &"versus"):
+	if featured != null and (_outcome == &"win" or _outcome == &"lose" or _outcome == &"versus" or _outcome == &"tournament"):
 		AudioManager.play_champion_line(featured.id, &"win", 0.55)
 
 	_set_portrait(hero_portrait, featured)
@@ -736,6 +776,13 @@ func _on_online_rematch_updated(local_ready: bool, remote_ready: bool) -> void:
 func _on_primary_pressed() -> void:
 	AudioManager.stop_champion_line()
 	AudioManager.play_sfx(&"ui_confirm")
+	if _outcome == &"tournament":
+		if GameState.is_online():
+			GameState.get_net().call("request_return_to_char_select")
+			GameState.start_online_character_select()
+		else:
+			GameState.start_tournament_setup()
+		return
 	if GameState.is_online():
 		GameState.get_net().call("request_rematch")
 		return
@@ -748,6 +795,9 @@ func _on_primary_pressed() -> void:
 func _on_secondary_pressed() -> void:
 	AudioManager.stop_champion_line()
 	AudioManager.play_sfx(&"ui_back")
+	if _outcome == &"tournament":
+		GameState.go_to_main_menu()
+		return
 	if GameState.is_online():
 		GameState.get_net().call("request_return_to_char_select")
 		GameState.start_online_character_select()

@@ -140,6 +140,7 @@ func _end_round(winner: int, reason: StringName) -> void:
 
 
 func _finish_round_end() -> void:
+	GameState.tournament_last_scores = rounds_won.duplicate()
 	if _pending_no_contest:
 		phase = Phase.MATCH_OVER
 		match_ended.emit(0, false, 0)

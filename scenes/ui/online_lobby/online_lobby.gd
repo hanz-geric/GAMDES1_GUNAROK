@@ -1,67 +1,45 @@
 extends Control
-## Editorial AAA Online & LAN Multiplayer Lobby (Matches Gunarok MainMenu & PauseMenu craft)
-## - Full-bleed Mount Olympus backdrop with slow Ken Burns drift & feather-soft left vignette
-## - Left-anchored forged metallic display header, expanding gold-to-silver rule & 1px silver rail
-## - Clean gliding typographic blades (ZERO cluttered gray dashboards or nested boxes!)
-## - 2-Step flow: Home Rail (LAN / Room Code / Direct IP / Return) -> focused open sub-view
+## Clean Editorial Online & LAN Multiplayer Lobby (Matches Gunarok MainMenu / PauseMenu aesthetic)
+## - Full-bleed Mount Olympus backdrop with feather-soft obsidian veil + subtle embers
+## - Clear 2-column open layout: Left = Connection Controls (LAN / Room Code / Direct IP),
+##   Right = Live Room Stage (giant 4-letter Room Code, status, Ping & Enter Match CTA)
+## - Top bar: crisp Format pills (1V1 / 3V3 / TOURNAMENT) & Delay pills (0F-4F)
 
-enum View { HOME, LAN, ROOM_CODE, DIRECT_IP }
+enum Tab { LAN, ROOM_CODE, DIRECT_IP }
 
-var _view: View = View.HOME
+var _tab: Tab = Tab.LAN
 var _selected_mode: int = GameState.VERSUS
 var _selected_delay: int = 2
 var _time := 0.0
-var _home_focus := 0
 var _sounds_on := false
 
-var _scrim: LobbyScrim
-var _kicker_lbl: Label
-var _title_lbl: Label
-var _rule_bar: Control
-var _desc_lbl: Label
-var _footer_lbl: Label
-var _ip_kicker: Label
-var _ip_value: Label
+var _tab_btns: Array[Button] = []
+var _tab_lines: Array[ColorRect] = []
+var _tab_pages: Array[Control] = []
+var _mode_btns: Array[Button] = []
+var _delay_btns: Array[Button] = []
 
-# Left-rail views
-var _home_view: Control
-var _home_btns: Array[Button] = []
-var _home_blades: Array[LobbyBlade] = []
-var _format_val_lbl: Label
-var _delay_val_lbl: Label
-
-var _lan_view: Control
-var _lan_host_blade: LobbyBlade
+# LAN tab
 var _lan_rooms_box: VBoxContainer
 var _lan_empty_lbl: Label
 
-var _room_view: Control
+# Room Code tab
 var _code_input: LineEdit
 var _relay_host_edit: LineEdit
 var _relay_port_edit: LineEdit
 
-var _direct_view: Control
+# Direct IP tab
 var _direct_ip_edit: LineEdit
 var _direct_port_edit: LineEdit
 
-# Right open stage (live connection status / giant room code / start match CTA)
-var _stage_panel: Control
+# Right open stage
 var _stage_kicker: Label
 var _stage_headline: Label
 var _stage_sub: Label
-var _stage_ping: Label
+var _stage_meta: Label
 var _copy_code_btn: Button
-var _enter_cs_btn: Button
-var _enter_cs_blade: LobbyBlade
+var _start_btn: Button
 var _disconnect_btn: Button
-var _disconnect_blade: LobbyBlade
-
-const HOME_DESCS := [
-	"SAME WI-FI OR LOCAL NETWORK   •   AUTO-DISCOVERS NEARBY HOSTS ON PORT 47292",
-	"INSTANT 4-LETTER ROOM CODE   •   WORKS LOCALLY OUT OF THE BOX OR OVER A CLOUD RELAY",
-	"DIRECT IP CONNECTION   •   FOR LAN, PORT-FORWARDING, ZEROTIER, RADMIN VPN & TAILSCALE",
-	"RETURN TO THE MAIN MENU",
-]
 
 @onready var background_tex: TextureRect = $Background
 
@@ -73,24 +51,22 @@ func _nm() -> Node:
 func _ready() -> void:
 	var nm: Node = _nm()
 	var mm: int = int(nm.get("match_mode"))
-	_selected_mode = mm if mm in [GameState.VERSUS, GameState.TAG_TEAM] else GameState.VERSUS
+	_selected_mode = mm if mm in [GameState.VERSUS, GameState.TAG_TEAM, GameState.TOURNAMENT] else GameState.VERSUS
 	_selected_delay = clampi(int(nm.get("input_delay")), 0, 4)
 
 	background_tex.pivot_offset = Vector2(640.0, 360.0)
 	background_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	background_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	_scrim = LobbyScrim.new()
-	_scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_scrim)
-	move_child(_scrim, background_tex.get_index() + 1)
+	var scrim := LobbyScrim.new()
+	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(scrim)
+	move_child(scrim, background_tex.get_index() + 1)
 
-	_build_header_and_footer()
-	_build_home_view()
-	_build_lan_view()
-	_build_room_view()
-	_build_direct_view()
-	_build_open_stage_status()
+	_build_top_bar()
+	_build_left_column()
+	_build_right_stage()
+	_build_footer()
 
 	nm.connect(&"status_changed", _on_status_changed)
 	nm.connect(&"room_code_received", _on_room_code_received)
@@ -100,7 +76,8 @@ func _ready() -> void:
 	nm.connect(&"peer_disconnected_notice", _on_peer_disconnected_notice)
 
 	nm.call("start_lan_discovery")
-	_set_view(View.HOME)
+	_switch_tab(Tab.LAN)
+	_refresh_pills()
 	_refresh_status()
 	_enable_sounds.call_deferred()
 
@@ -114,467 +91,394 @@ func _exit_tree() -> void:
 	if nm == null:
 		return
 	nm.call("stop_lan_discovery")
-	if nm.is_connected(&"status_changed", _on_status_changed):
-		nm.disconnect(&"status_changed", _on_status_changed)
-	if nm.is_connected(&"room_code_received", _on_room_code_received):
-		nm.disconnect(&"room_code_received", _on_room_code_received)
-	if nm.is_connected(&"peer_ready_changed", _on_peer_ready_changed):
-		nm.disconnect(&"peer_ready_changed", _on_peer_ready_changed)
-	if nm.is_connected(&"lan_hosts_updated", _on_lan_hosts_updated):
-		nm.disconnect(&"lan_hosts_updated", _on_lan_hosts_updated)
-	if nm.is_connected(&"lobby_config_updated", _on_lobby_config_updated):
-		nm.disconnect(&"lobby_config_updated", _on_lobby_config_updated)
-	if nm.is_connected(&"peer_disconnected_notice", _on_peer_disconnected_notice):
-		nm.disconnect(&"peer_disconnected_notice", _on_peer_disconnected_notice)
+	for pair in [
+		[&"status_changed", _on_status_changed],
+		[&"room_code_received", _on_room_code_received],
+		[&"peer_ready_changed", _on_peer_ready_changed],
+		[&"lan_hosts_updated", _on_lan_hosts_updated],
+		[&"lobby_config_updated", _on_lobby_config_updated],
+		[&"peer_disconnected_notice", _on_peer_disconnected_notice],
+	]:
+		if nm.is_connected(pair[0], pair[1]):
+			nm.disconnect(pair[0], pair[1])
 
 
 func _process(delta: float) -> void:
 	_time += delta
-	var kb_s := 1.04 + 0.022 * sin(_time * 0.20)
+	var kb_s := 1.04 + 0.018 * sin(_time * 0.20)
 	background_tex.scale = Vector2(kb_s, kb_s)
-	background_tex.position = Vector2(sin(_time * 0.14) * 14.0, cos(_time * 0.12) * 4.0)
+	background_tex.position = Vector2(sin(_time * 0.14) * 12.0, cos(_time * 0.12) * 4.0)
 
 	var nm: Node = _nm()
+	var mode_name := _mode_display_name(_selected_mode)
 	if nm != null and bool(nm.get("peer_connected")):
-		_stage_ping.text = "PING %d MS   •   ROLLBACK 8F   •   DELAY %dF" % [int(nm.get("ping_ms")), _selected_delay]
+		_stage_meta.text = "%s   •   PING %d MS   •   DELAY %dF   •   ROLLBACK 8F" % [mode_name, int(nm.get("ping_ms")), _selected_delay]
 	else:
-		_stage_ping.text = "FORMAT: %s   •   DELAY: %dF" % ["3V3 TAG" if _selected_mode == GameState.TAG_TEAM else "1V1 VERSUS", _selected_delay]
+		_stage_meta.text = "%s   •   INPUT DELAY %dF   •   60 HZ ROLLBACK" % [mode_name, _selected_delay]
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event.is_pressed() and not event.is_echo()):
 		return
-	# Don't hijack Backspace/WASD while typing inside a LineEdit
 	var focused_ctrl := get_viewport().gui_get_focus_owner()
 	if focused_ctrl is LineEdit:
 		if event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE:
 			focused_ctrl.release_focus()
 			get_viewport().set_input_as_handled()
 		return
-
 	if event is InputEventKey and (event as InputEventKey).keycode in [KEY_ESCAPE, KEY_BACKSPACE]:
 		get_viewport().set_input_as_handled()
-		_go_back()
-		return
-	if event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index in [JOY_BUTTON_B, JOY_BUTTON_BACK]:
+		_on_back_pressed()
+	elif event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index in [JOY_BUTTON_B, JOY_BUTTON_BACK]:
 		get_viewport().set_input_as_handled()
-		_go_back()
-		return
-
-	if _view == View.HOME:
-		if event.is_action_pressed(&"p1_jump") or (event is InputEventKey and (event as InputEventKey).keycode == KEY_W):
-			get_viewport().set_input_as_handled()
-			_home_btns[(_home_focus - 1 + _home_btns.size()) % _home_btns.size()].grab_focus()
-		elif event.is_action_pressed(&"p1_crouch") or (event is InputEventKey and (event as InputEventKey).keycode == KEY_S):
-			get_viewport().set_input_as_handled()
-			_home_btns[(_home_focus + 1) % _home_btns.size()].grab_focus()
-		elif event.is_action_pressed(&"ui_left") or event.is_action_pressed(&"p1_left"):
-			get_viewport().set_input_as_handled()
-			_toggle_mode()
-		elif event.is_action_pressed(&"ui_right") or event.is_action_pressed(&"p1_right"):
-			get_viewport().set_input_as_handled()
-			_cycle_delay(1)
+		_on_back_pressed()
 
 
 # =========================================================================
-# HEADER, FOOTER & FLOATING IP INDICATOR (Matches MainMenu Exact Coordinates)
+# TOP BAR (Return + Title + Format & Delay Selector Strip)
 # =========================================================================
 
-func _build_header_and_footer() -> void:
-	_kicker_lbl = Label.new()
-	_kicker_lbl.offset_left = 68.0; _kicker_lbl.offset_right = 640.0
-	_kicker_lbl.offset_top = 48.0; _kicker_lbl.offset_bottom = 70.0
-	_kicker_lbl.text = "MULTIPLAYER   •   60 HZ GGPO ROLLBACK"
-	SfxtUi.style_label(_kicker_lbl, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 3, Vector2i(1, 2))
-	add_child(_kicker_lbl)
+func _build_top_bar() -> void:
+	var ret := _make_pill_btn("‹  MENU", 13)
+	ret.offset_left = 56.0; ret.offset_right = 158.0
+	ret.offset_top = 34.0; ret.offset_bottom = 72.0
+	ret.pressed.connect(_on_back_pressed)
+	add_child(ret)
 
-	_title_lbl = Label.new()
-	_title_lbl.offset_left = 64.0; _title_lbl.offset_right = 760.0
-	_title_lbl.offset_top = 66.0; _title_lbl.offset_bottom = 136.0
-	_title_lbl.text = "ONLINE / LAN"
-	SfxtUi.style_label(_title_lbl, SfxtUi.font_display(), 58, Color.WHITE, 6, Vector2i(3, 4))
-	HudElements.apply_metallic_sheen(_title_lbl, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.5, 0.54, 0.0, 58.0, 2.0)
-	add_child(_title_lbl)
+	var title := Label.new()
+	title.offset_left = 178.0; title.offset_right = 560.0
+	title.offset_top = 24.0; title.offset_bottom = 82.0
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.text = "ONLINE / LAN"
+	SfxtUi.style_label(title, SfxtUi.font_display(), 48, Color.WHITE, 5, Vector2i(2, 3))
+	HudElements.apply_metallic_sheen(title, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.4, 0.52, 0.0, 48.0, 2.0)
+	add_child(title)
 
-	_rule_bar = Control.new()
-	_rule_bar.offset_left = 68.0; _rule_bar.offset_right = 490.0
-	_rule_bar.offset_top = 140.0; _rule_bar.offset_bottom = 148.0
-	_rule_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_rule_bar.draw.connect(func():
-		_rule_bar.draw_polygon(
-			PackedVector2Array([Vector2(0, 2), Vector2(420, 2), Vector2(420, 4), Vector2(0, 4)]),
-			PackedColorArray([SfxtUi.GOLD_HI, Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.0), Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.0), SfxtUi.GOLD])
-		)
-		_rule_bar.draw_rect(Rect2(0, 1, 92, 4), SfxtUi.GOLD_HI)
-	)
-	add_child(_rule_bar)
+	# Format pills (top-right, super clear and always accessible!)
+	var fmt_lbl := Label.new()
+	fmt_lbl.offset_left = 590.0; fmt_lbl.offset_right = 930.0
+	fmt_lbl.offset_top = 14.0; fmt_lbl.offset_bottom = 32.0
+	fmt_lbl.text = "MATCH FORMAT"
+	SfxtUi.style_label(fmt_lbl, SfxtUi.font_meta(), 11, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
+	add_child(fmt_lbl)
 
-	# Quiet 1px architectural brushed-silver rail behind left blades
-	var rail := ColorRect.new()
-	rail.offset_left = 68.0; rail.offset_right = 69.0
-	rail.offset_top = 178.0; rail.offset_bottom = 556.0
-	rail.color = Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.22)
-	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(rail)
+	var fmt_row := HBoxContainer.new()
+	fmt_row.offset_left = 590.0; fmt_row.offset_right = 958.0
+	fmt_row.offset_top = 34.0; fmt_row.offset_bottom = 70.0
+	fmt_row.add_theme_constant_override("separation", 6)
+	add_child(fmt_row)
 
-	# Editorial description caption with vertical gold tick (exact MainMenu rhythm)
-	var tick := ColorRect.new()
-	tick.offset_left = 68.0; tick.offset_right = 71.0
-	tick.offset_top = 626.0; tick.offset_bottom = 646.0
-	tick.color = SfxtUi.GOLD
-	tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(tick)
-
-	_desc_lbl = Label.new()
-	_desc_lbl.offset_left = 82.0; _desc_lbl.offset_right = 840.0
-	_desc_lbl.offset_top = 624.0; _desc_lbl.offset_bottom = 650.0
-	_desc_lbl.text = HOME_DESCS[0]
-	SfxtUi.style_label(_desc_lbl, SfxtUi.font_header(), 13, Color(0.92, 0.90, 0.86), 3, Vector2i(1, 2))
-	add_child(_desc_lbl)
-
-	_footer_lbl = Label.new()
-	_footer_lbl.offset_left = 68.0; _footer_lbl.offset_right = 860.0
-	_footer_lbl.offset_top = 680.0; _footer_lbl.offset_bottom = 706.0
-	_footer_lbl.text = "[↑↓] SELECT   •   [ENTER] CONFIRM   •   [ESC / BACKSPACE] BACK"
-	SfxtUi.style_label(_footer_lbl, SfxtUi.font_meta(), 12, Color(0.82, 0.80, 0.76, 0.84), 3, Vector2i(1, 1))
-	add_child(_footer_lbl)
-
-	# Floating bottom-right Local IP readout (matches MainMenu stage preview spot)
-	_ip_kicker = Label.new()
-	_ip_kicker.offset_left = 880.0; _ip_kicker.offset_right = 1222.0
-	_ip_kicker.offset_top = 622.0; _ip_kicker.offset_bottom = 644.0
-	_ip_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_ip_kicker.text = "YOUR LOCAL LAN IP"
-	SfxtUi.style_label(_ip_kicker, SfxtUi.font_header(), 12, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
-	add_child(_ip_kicker)
-
-	_ip_value = Label.new()
-	_ip_value.offset_left = 840.0; _ip_value.offset_right = 1222.0
-	_ip_value.offset_top = 644.0; _ip_value.offset_bottom = 686.0
-	_ip_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_ip_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_ip_value.text = String(_nm().call("get_local_lan_ip"))
-	SfxtUi.style_label(_ip_value, SfxtUi.font_display(), 26, SfxtUi.BONE, 4, Vector2i(2, 3))
-	add_child(_ip_value)
-
-
-# =========================================================================
-# VIEW 0: HOME RAIL (4 Clean Blades + Inline Format & Delay Strip)
-# =========================================================================
-
-func _build_home_view() -> void:
-	_home_view = Control.new()
-	_home_view.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_home_view)
-
-	var vbox := VBoxContainer.new()
-	vbox.offset_left = 68.0; vbox.offset_right = 478.0
-	vbox.offset_top = 186.0; vbox.offset_bottom = 414.0
-	vbox.add_theme_constant_override("separation", 6)
-	_home_view.add_child(vbox)
-
-	var specs := [
-		["LAN PLAY", false, func(): _set_view(View.LAN)],
-		["ONLINE ROOM CODE", false, func(): _set_view(View.ROOM_CODE)],
-		["DIRECT IP", false, func(): _set_view(View.DIRECT_IP)],
-		["BACK TO MENU", true, func(): _return_to_main_menu()],
+	var mode_specs := [
+		["1V1 VERSUS", GameState.VERSUS],
+		["3V3 TAG", GameState.TAG_TEAM],
+		["TOURNAMENT", GameState.TOURNAMENT],
 	]
-	for i in specs.size():
-		var sp: Array = specs[i]
-		var pair := _make_blade_button(i + 1, String(sp[0]), bool(sp[1]))
-		var btn: Button = pair[0]
-		var blade: LobbyBlade = pair[1]
-		btn.focus_entered.connect(_on_home_focused.bind(i))
-		btn.mouse_entered.connect(btn.grab_focus)
-		btn.pressed.connect(func():
-			AudioManager.play_sfx(&"ui_back" if bool(sp[1]) else &"ui_confirm")
-			blade.trigger_flash()
-			(sp[2] as Callable).call()
-		)
-		vbox.add_child(btn)
-		_home_btns.append(btn)
-		_home_blades.append(blade)
+	for ms in mode_specs:
+		var mb := _make_pill_btn(String(ms[0]), 12)
+		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mb.pressed.connect(_on_mode_picked.bind(int(ms[1])))
+		fmt_row.add_child(mb)
+		_mode_btns.append(mb)
 
-	# Open, airy inline Match Settings (NO heavy panel box!)
-	var set_kicker := Label.new()
-	set_kicker.offset_left = 84.0; set_kicker.offset_right = 460.0
-	set_kicker.offset_top = 444.0; set_kicker.offset_bottom = 466.0
-	set_kicker.text = "MATCH SETTINGS"
-	SfxtUi.style_label(set_kicker, SfxtUi.font_header(), 12, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
-	_home_view.add_child(set_kicker)
+	# Delay pills (far top-right)
+	var del_lbl := Label.new()
+	del_lbl.offset_left = 980.0; del_lbl.offset_right = 1224.0
+	del_lbl.offset_top = 14.0; del_lbl.offset_bottom = 32.0
+	del_lbl.text = "INPUT DELAY"
+	SfxtUi.style_label(del_lbl, SfxtUi.font_meta(), 11, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
+	add_child(del_lbl)
 
-	_format_val_lbl = _make_inline_toggle("FORMAT", "‹  1V1 VERSUS  ›", 472.0, _toggle_mode)
-	_delay_val_lbl = _make_inline_toggle("INPUT DELAY", "‹  2 FRAMES  ›", 510.0, func(): _cycle_delay(1))
-	_refresh_settings_labels()
+	var del_row := HBoxContainer.new()
+	del_row.offset_left = 980.0; del_row.offset_right = 1224.0
+	del_row.offset_top = 34.0; del_row.offset_bottom = 70.0
+	del_row.add_theme_constant_override("separation", 4)
+	add_child(del_row)
 
+	for d in range(5):
+		var db := _make_pill_btn("%dF" % d, 12)
+		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		db.pressed.connect(_on_delay_picked.bind(d))
+		del_row.add_child(db)
+		_delay_btns.append(db)
 
-func _make_inline_toggle(lbl_text: String, val_text: String, y: float, on_click: Callable) -> Label:
-	var k := Label.new()
-	k.offset_left = 84.0; k.offset_right = 212.0
-	k.offset_top = y; k.offset_bottom = y + 32.0
-	k.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	k.text = lbl_text
-	SfxtUi.style_label(k, SfxtUi.font_header(), 13, SfxtUi.BONE_DIM, 2, Vector2i(1, 1))
-	_home_view.add_child(k)
-
-	var v := Label.new()
-	v.offset_left = 216.0; v.offset_right = 460.0
-	v.offset_top = y; v.offset_bottom = y + 32.0
-	v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	v.text = val_text
-	v.mouse_filter = Control.MOUSE_FILTER_STOP
-	v.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	SfxtUi.style_label(v, SfxtUi.font_display(), 22, SfxtUi.GOLD_HI, 4, Vector2i(2, 2))
-	v.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			on_click.call()
+	# Forged architectural top rule
+	var rule := Control.new()
+	rule.offset_left = 56.0; rule.offset_right = 1224.0
+	rule.offset_top = 88.0; rule.offset_bottom = 94.0
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule.draw.connect(func():
+		rule.draw_line(Vector2(0, 2), Vector2(1168, 2), Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.22), 1.0)
+		rule.draw_rect(Rect2(0, 1, 160, 3), SfxtUi.GOLD)
 	)
-	_home_view.add_child(v)
-	return v
+	add_child(rule)
 
 
 # =========================================================================
-# VIEW 1: LAN PLAY
+# LEFT COLUMN (Clean Tab Strip + Focused Connection Controls)
 # =========================================================================
 
-func _build_lan_view() -> void:
-	_lan_view = Control.new()
-	_lan_view.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_lan_view.visible = false
-	add_child(_lan_view)
+func _build_left_column() -> void:
+	# Clean underline tab strip (no bulky gray tab boxes!)
+	var tab_row := HBoxContainer.new()
+	tab_row.offset_left = 56.0; tab_row.offset_right = 548.0
+	tab_row.offset_top = 110.0; tab_row.offset_bottom = 152.0
+	tab_row.add_theme_constant_override("separation", 18)
+	add_child(tab_row)
 
-	var vbox := VBoxContainer.new()
-	vbox.offset_left = 68.0; vbox.offset_right = 468.0
-	vbox.offset_top = 186.0; vbox.offset_bottom = 350.0
-	vbox.add_theme_constant_override("separation", 6)
-	_lan_view.add_child(vbox)
+	var tab_names := ["LAN PLAY", "ROOM CODE", "DIRECT IP"]
+	for i in tab_names.size():
+		var holder := Control.new()
+		holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		holder.custom_minimum_size = Vector2(0, 42)
+		var tb := Button.new()
+		tb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tb.flat = true
+		tb.text = tab_names[i]
+		tb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var empty := StyleBoxEmpty.new()
+		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+			tb.add_theme_stylebox_override(st, empty)
+		tb.add_theme_font_override("font", SfxtUi.font_display())
+		tb.add_theme_font_size_override("font_size", 24)
+		tb.pressed.connect(_switch_tab.bind(i as Tab))
+		holder.add_child(tb)
+		var ul := ColorRect.new()
+		ul.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		ul.offset_top = -3.0
+		ul.color = SfxtUi.GOLD_HI
+		ul.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(ul)
+		tab_row.add_child(holder)
+		_tab_btns.append(tb)
+		_tab_lines.append(ul)
 
-	var h_pair := _make_blade_button(1, "HOST LAN ARENA", false)
-	_lan_host_blade = h_pair[1]
-	(h_pair[0] as Button).pressed.connect(func():
+	# Quiet hairline under tabs
+	var tl := ColorRect.new()
+	tl.offset_left = 56.0; tl.offset_right = 548.0
+	tl.offset_top = 152.0; tl.offset_bottom = 153.0
+	tl.color = Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.18)
+	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(tl)
+
+	# --- PAGE 0: LAN PLAY ---
+	var lan_p := Control.new()
+	lan_p.offset_left = 56.0; lan_p.offset_right = 548.0
+	lan_p.offset_top = 172.0; lan_p.offset_bottom = 630.0
+	add_child(lan_p)
+	_tab_pages.append(lan_p)
+
+	var lan_sub := _make_note("Same Wi-Fi or local network. Host on one PC and join in one click.")
+	lan_sub.offset_left = 0.0; lan_sub.offset_right = 492.0
+	lan_sub.offset_top = 0.0; lan_sub.offset_bottom = 26.0
+	lan_p.add_child(lan_sub)
+
+	var host_lan_btn := _make_primary_btn("HOST LAN ARENA", 22, true)
+	host_lan_btn.offset_left = 0.0; host_lan_btn.offset_right = 492.0
+	host_lan_btn.offset_top = 38.0; host_lan_btn.offset_bottom = 92.0
+	host_lan_btn.pressed.connect(func():
 		AudioManager.play_sfx(&"ui_confirm")
-		_lan_host_blade.trigger_flash()
 		_nm().call("host_lan", 7777, _selected_mode, _selected_delay)
 		_refresh_status()
 	)
-	vbox.add_child(h_pair[0])
+	lan_p.add_child(host_lan_btn)
 
-	var s_pair := _make_blade_button(2, "SCAN LOCAL ROOMS", false)
-	(s_pair[0] as Button).pressed.connect(func():
+	var rooms_hdr := Label.new()
+	rooms_hdr.offset_left = 0.0; rooms_hdr.offset_right = 340.0
+	rooms_hdr.offset_top = 122.0; rooms_hdr.offset_bottom = 148.0
+	rooms_hdr.text = "NEARBY LAN ROOMS"
+	SfxtUi.style_label(rooms_hdr, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
+	lan_p.add_child(rooms_hdr)
+
+	var scan_btn := _make_pill_btn("SCAN", 12)
+	scan_btn.offset_left = 408.0; scan_btn.offset_right = 492.0
+	scan_btn.offset_top = 116.0; scan_btn.offset_bottom = 148.0
+	scan_btn.pressed.connect(func():
 		AudioManager.play_sfx(&"ui_move")
-		(s_pair[1] as LobbyBlade).trigger_flash()
 		_nm().call("start_lan_discovery")
 		_rebuild_lan_rooms(_nm().call("get_lan_hosts"))
 	)
-	vbox.add_child(s_pair[0])
+	lan_p.add_child(scan_btn)
 
-	var b_pair := _make_blade_button(3, "BACK", true)
-	(b_pair[0] as Button).pressed.connect(_go_back)
-	vbox.add_child(b_pair[0])
-
-	# Clean open list of discovered LAN hosts below the left rail
-	var rh := Label.new()
-	rh.offset_left = 84.0; rh.offset_right = 490.0
-	rh.offset_top = 366.0; rh.offset_bottom = 388.0
-	rh.text = "NEARBY LAN ROOMS"
-	SfxtUi.style_label(rh, SfxtUi.font_header(), 12, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
-	_lan_view.add_child(rh)
-
-	_lan_empty_lbl = Label.new()
-	_lan_empty_lbl.offset_left = 84.0; _lan_empty_lbl.offset_right = 510.0
-	_lan_empty_lbl.offset_top = 398.0; _lan_empty_lbl.offset_bottom = 468.0
-	_lan_empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lan_empty_lbl.text = "Listening for hosts on your Wi-Fi / LAN...\nClick HOST LAN ARENA on one PC and it appears here."
-	SfxtUi.style_label(_lan_empty_lbl, SfxtUi.font_meta(), 13, SfxtUi.BONE_DIM, 2, Vector2i(1, 1))
-	_lan_view.add_child(_lan_empty_lbl)
+	_lan_empty_lbl = _make_note("Listening for nearby hosts on port 47292...\nStart HOST LAN ARENA on another PC to see it appear here.")
+	_lan_empty_lbl.offset_left = 0.0; _lan_empty_lbl.offset_right = 492.0
+	_lan_empty_lbl.offset_top = 162.0; _lan_empty_lbl.offset_bottom = 224.0
+	lan_p.add_child(_lan_empty_lbl)
 
 	_lan_rooms_box = VBoxContainer.new()
-	_lan_rooms_box.offset_left = 84.0; _lan_rooms_box.offset_right = 520.0
-	_lan_rooms_box.offset_top = 396.0; _lan_rooms_box.offset_bottom = 590.0
-	_lan_rooms_box.add_theme_constant_override("separation", 6)
-	_lan_view.add_child(_lan_rooms_box)
+	_lan_rooms_box.offset_left = 0.0; _lan_rooms_box.offset_right = 492.0
+	_lan_rooms_box.offset_top = 160.0; _lan_rooms_box.offset_bottom = 440.0
+	_lan_rooms_box.add_theme_constant_override("separation", 8)
+	lan_p.add_child(_lan_rooms_box)
 
+	# --- PAGE 1: ONLINE ROOM CODE ---
+	var room_p := Control.new()
+	room_p.offset_left = 56.0; room_p.offset_right = 548.0
+	room_p.offset_top = 172.0; room_p.offset_bottom = 630.0
+	room_p.visible = false
+	add_child(room_p)
+	_tab_pages.append(room_p)
 
-# =========================================================================
-# VIEW 2: ONLINE ROOM CODE
-# =========================================================================
+	var rm_sub := _make_note("Create a 4-letter Room Code and share it. Works instantly on Wi-Fi or via a Relay Server.")
+	rm_sub.offset_left = 0.0; rm_sub.offset_right = 492.0
+	rm_sub.offset_top = 0.0; rm_sub.offset_bottom = 36.0
+	room_p.add_child(rm_sub)
 
-func _build_room_view() -> void:
-	_room_view = Control.new()
-	_room_view.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_room_view.visible = false
-	add_child(_room_view)
+	var create_btn := _make_primary_btn("CREATE ROOM CODE", 22, true)
+	create_btn.offset_left = 0.0; create_btn.offset_right = 492.0
+	create_btn.offset_top = 46.0; create_btn.offset_bottom = 100.0
+	create_btn.pressed.connect(_on_create_room_pressed)
+	room_p.add_child(create_btn)
 
-	var c_pair := _make_blade_button(1, "CREATE ROOM CODE", false)
-	var c_btn: Button = c_pair[0]
-	c_btn.offset_left = 68.0; c_btn.offset_right = 468.0
-	c_btn.offset_top = 186.0; c_btn.offset_bottom = 234.0
-	c_btn.pressed.connect(_on_create_room_pressed)
-	_room_view.add_child(c_btn)
+	var join_hdr := Label.new()
+	join_hdr.offset_left = 0.0; join_hdr.offset_right = 492.0
+	join_hdr.offset_top = 132.0; join_hdr.offset_bottom = 156.0
+	join_hdr.text = "JOIN WITH 4-LETTER CODE"
+	SfxtUi.style_label(join_hdr, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
+	room_p.add_child(join_hdr)
 
-	var jl := Label.new()
-	jl.offset_left = 84.0; jl.offset_right = 460.0
-	jl.offset_top = 262.0; jl.offset_bottom = 284.0
-	jl.text = "OR ENTER 4-LETTER CODE TO JOIN"
-	SfxtUi.style_label(jl, SfxtUi.font_header(), 12, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
-	_room_view.add_child(jl)
-
-	_code_input = _make_editorial_input("", "E.G. K7XM")
+	_code_input = _make_input("", "E.G. K7XM")
 	_code_input.max_length = 4
+	_code_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_code_input.add_theme_font_size_override("font_size", 26)
-	_code_input.offset_left = 84.0; _code_input.offset_right = 270.0
-	_code_input.offset_top = 290.0; _code_input.offset_bottom = 338.0
+	_code_input.offset_left = 0.0; _code_input.offset_right = 216.0
+	_code_input.offset_top = 162.0; _code_input.offset_bottom = 214.0
 	_code_input.text_submitted.connect(func(_t): _on_join_room_pressed())
-	_room_view.add_child(_code_input)
+	room_p.add_child(_code_input)
 
-	var j_pair := _make_blade_button(2, "JOIN ROOM", false)
-	var j_btn: Button = j_pair[0]
-	j_btn.offset_left = 68.0; j_btn.offset_right = 468.0
-	j_btn.offset_top = 350.0; j_btn.offset_bottom = 398.0
-	j_btn.pressed.connect(_on_join_room_pressed)
-	_room_view.add_child(j_btn)
+	var join_rm_btn := _make_primary_btn("JOIN ROOM", 20, false)
+	join_rm_btn.offset_left = 232.0; join_rm_btn.offset_right = 492.0
+	join_rm_btn.offset_top = 162.0; join_rm_btn.offset_bottom = 214.0
+	join_rm_btn.pressed.connect(_on_join_room_pressed)
+	room_p.add_child(join_rm_btn)
 
-	var b_pair := _make_blade_button(3, "BACK", true)
-	var b_btn: Button = b_pair[0]
-	b_btn.offset_left = 68.0; b_btn.offset_right = 468.0
-	b_btn.offset_top = 408.0; b_btn.offset_bottom = 456.0
-	b_btn.pressed.connect(_go_back)
-	_room_view.add_child(b_btn)
+	var srv_hdr := Label.new()
+	srv_hdr.offset_left = 0.0; srv_hdr.offset_right = 492.0
+	srv_hdr.offset_top = 264.0; srv_hdr.offset_bottom = 286.0
+	srv_hdr.text = "RELAY SERVER  (OPTIONAL FOR INTERNET PLAY)"
+	SfxtUi.style_label(srv_hdr, SfxtUi.font_meta(), 11, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
+	room_p.add_child(srv_hdr)
 
-	# Quiet, unobtrusive Relay Server strip tucked cleanly below
-	var rl := Label.new()
-	rl.offset_left = 84.0; rl.offset_right = 468.0
-	rl.offset_top = 492.0; rl.offset_bottom = 512.0
-	rl.text = "RELAY SERVER  (DEFAULT 127.0.0.1 AUTO-HOSTS LOCALLY)"
-	SfxtUi.style_label(rl, SfxtUi.font_meta(), 11, SfxtUi.BONE_DIM, 2, Vector2i(1, 1))
-	_room_view.add_child(rl)
+	_relay_host_edit = _make_input(String(_nm().get("relay_host")), "127.0.0.1")
+	_relay_host_edit.offset_left = 0.0; _relay_host_edit.offset_right = 368.0
+	_relay_host_edit.offset_top = 292.0; _relay_host_edit.offset_bottom = 334.0
+	room_p.add_child(_relay_host_edit)
 
-	_relay_host_edit = _make_editorial_input(String(_nm().get("relay_host")), "127.0.0.1")
-	_relay_host_edit.offset_left = 84.0; _relay_host_edit.offset_right = 344.0
-	_relay_host_edit.offset_top = 518.0; _relay_host_edit.offset_bottom = 556.0
-	_room_view.add_child(_relay_host_edit)
+	_relay_port_edit = _make_input(str(int(_nm().get("relay_port"))), "7778")
+	_relay_port_edit.offset_left = 382.0; _relay_port_edit.offset_right = 492.0
+	_relay_port_edit.offset_top = 292.0; _relay_port_edit.offset_bottom = 334.0
+	room_p.add_child(_relay_port_edit)
 
-	_relay_port_edit = _make_editorial_input(str(int(_nm().get("relay_port"))), "7778")
-	_relay_port_edit.offset_left = 356.0; _relay_port_edit.offset_right = 456.0
-	_relay_port_edit.offset_top = 518.0; _relay_port_edit.offset_bottom = 556.0
-	_room_view.add_child(_relay_port_edit)
+	var srv_tip := _make_note("Keep 127.0.0.1 for same PC or same Wi-Fi (auto-connects by code).\nFor internet play across different networks, enter your deployed Relay URL.")
+	srv_tip.offset_left = 0.0; srv_tip.offset_right = 492.0
+	srv_tip.offset_top = 346.0; srv_tip.offset_bottom = 410.0
+	room_p.add_child(srv_tip)
 
+	# --- PAGE 2: DIRECT IP ---
+	var dip_p := Control.new()
+	dip_p.offset_left = 56.0; dip_p.offset_right = 548.0
+	dip_p.offset_top = 172.0; dip_p.offset_bottom = 630.0
+	dip_p.visible = false
+	add_child(dip_p)
+	_tab_pages.append(dip_p)
 
-# =========================================================================
-# VIEW 3: DIRECT IP
-# =========================================================================
+	var dip_sub := _make_note("Connect directly via LAN IP, port-forwarding, ZeroTier, Radmin VPN, or Tailscale.")
+	dip_sub.offset_left = 0.0; dip_sub.offset_right = 492.0
+	dip_sub.offset_top = 0.0; dip_sub.offset_bottom = 36.0
+	dip_p.add_child(dip_sub)
 
-func _build_direct_view() -> void:
-	_direct_view = Control.new()
-	_direct_view.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_direct_view.visible = false
-	add_child(_direct_view)
-
-	var h_pair := _make_blade_button(1, "HOST DIRECT SERVER", false)
-	var h_btn: Button = h_pair[0]
-	h_btn.offset_left = 68.0; h_btn.offset_right = 468.0
-	h_btn.offset_top = 186.0; h_btn.offset_bottom = 234.0
-	h_btn.pressed.connect(func():
+	var host_dip_btn := _make_primary_btn("HOST DIRECT SERVER  (PORT 7777)", 20, true)
+	host_dip_btn.offset_left = 0.0; host_dip_btn.offset_right = 492.0
+	host_dip_btn.offset_top = 46.0; host_dip_btn.offset_bottom = 100.0
+	host_dip_btn.pressed.connect(func():
 		AudioManager.play_sfx(&"ui_confirm")
-		(h_pair[1] as LobbyBlade).trigger_flash()
 		var p := int(_direct_port_edit.text.strip_edges())
 		if p <= 0 or p > 65535: p = 7777
 		_nm().call("host_direct", p, _selected_mode, _selected_delay)
 		_refresh_status()
 	)
-	_direct_view.add_child(h_btn)
+	dip_p.add_child(host_dip_btn)
 
-	var ipl := Label.new()
-	ipl.offset_left = 84.0; ipl.offset_right = 468.0
-	ipl.offset_top = 262.0; ipl.offset_bottom = 284.0
-	ipl.text = "HOST IP ADDRESS  &  PORT"
-	SfxtUi.style_label(ipl, SfxtUi.font_header(), 12, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
-	_direct_view.add_child(ipl)
+	var ip_hdr := Label.new()
+	ip_hdr.offset_left = 0.0; ip_hdr.offset_right = 492.0
+	ip_hdr.offset_top = 132.0; ip_hdr.offset_bottom = 156.0
+	ip_hdr.text = "JOIN HOST BY IP ADDRESS"
+	SfxtUi.style_label(ip_hdr, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
+	dip_p.add_child(ip_hdr)
 
-	_direct_ip_edit = _make_editorial_input(String(_nm().get("last_direct_ip")), "192.168.1.50")
-	_direct_ip_edit.offset_left = 84.0; _direct_ip_edit.offset_right = 344.0
-	_direct_ip_edit.offset_top = 290.0; _direct_ip_edit.offset_bottom = 334.0
-	_direct_view.add_child(_direct_ip_edit)
+	_direct_ip_edit = _make_input(String(_nm().get("last_direct_ip")), "192.168.1.50")
+	_direct_ip_edit.offset_left = 0.0; _direct_ip_edit.offset_right = 368.0
+	_direct_ip_edit.offset_top = 162.0; _direct_ip_edit.offset_bottom = 208.0
+	dip_p.add_child(_direct_ip_edit)
 
-	_direct_port_edit = _make_editorial_input(str(int(_nm().get("last_direct_port"))), "7777")
-	_direct_port_edit.offset_left = 356.0; _direct_port_edit.offset_right = 456.0
-	_direct_port_edit.offset_top = 290.0; _direct_port_edit.offset_bottom = 334.0
-	_direct_view.add_child(_direct_port_edit)
+	_direct_port_edit = _make_input(str(int(_nm().get("last_direct_port"))), "7777")
+	_direct_port_edit.offset_left = 382.0; _direct_port_edit.offset_right = 492.0
+	_direct_port_edit.offset_top = 162.0; _direct_port_edit.offset_bottom = 208.0
+	dip_p.add_child(_direct_port_edit)
 
-	var j_pair := _make_blade_button(2, "CONNECT TO HOST", false)
-	var j_btn: Button = j_pair[0]
-	j_btn.offset_left = 68.0; j_btn.offset_right = 468.0
-	j_btn.offset_top = 348.0; j_btn.offset_bottom = 396.0
-	j_btn.pressed.connect(func():
+	var conn_btn := _make_primary_btn("CONNECT TO HOST", 20, false)
+	conn_btn.offset_left = 0.0; conn_btn.offset_right = 492.0
+	conn_btn.offset_top = 224.0; conn_btn.offset_bottom = 278.0
+	conn_btn.pressed.connect(func():
 		AudioManager.play_sfx(&"ui_confirm")
-		(j_pair[1] as LobbyBlade).trigger_flash()
 		var p := int(_direct_port_edit.text.strip_edges())
 		if p <= 0 or p > 65535: p = 7777
 		_nm().call("join_enet", _direct_ip_edit.text.strip_edges(), p, false)
 		_refresh_status()
 	)
-	_direct_view.add_child(j_btn)
-
-	var b_pair := _make_blade_button(3, "BACK", true)
-	var b_btn: Button = b_pair[0]
-	b_btn.offset_left = 68.0; b_btn.offset_right = 468.0
-	b_btn.offset_top = 406.0; b_btn.offset_bottom = 454.0
-	b_btn.pressed.connect(_go_back)
-	_direct_view.add_child(b_btn)
+	dip_p.add_child(conn_btn)
 
 
 # =========================================================================
-# RIGHT OPEN STAGE (Floating Metallic Status, Giant 4-Letter Code & Start CTA)
+# RIGHT OPEN STAGE (Clean Status, Giant 4-Letter Code & Primary Start CTA)
 # =========================================================================
 
-func _build_open_stage_status() -> void:
-	_stage_panel = Control.new()
-	_stage_panel.offset_left = 590.0; _stage_panel.offset_right = 1222.0
-	_stage_panel.offset_top = 180.0; _stage_panel.offset_bottom = 580.0
-	add_child(_stage_panel)
+func _build_right_stage() -> void:
+	# Quiet 1px architectural brushed-silver divider separating controls from live status
+	var div := ColorRect.new()
+	div.offset_left = 582.0; div.offset_right = 583.0
+	div.offset_top = 114.0; div.offset_bottom = 626.0
+	div.color = Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.20)
+	div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(div)
+
+	var rx := 624.0
+	var rw := 600.0
 
 	_stage_kicker = Label.new()
-	_stage_kicker.offset_left = 0.0; _stage_kicker.offset_right = 632.0
-	_stage_kicker.offset_top = 12.0; _stage_kicker.offset_bottom = 36.0
-	_stage_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_stage_kicker.text = ""
+	_stage_kicker.offset_left = rx; _stage_kicker.offset_right = rx + rw
+	_stage_kicker.offset_top = 176.0; _stage_kicker.offset_bottom = 202.0
+	_stage_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	SfxtUi.style_label(_stage_kicker, SfxtUi.font_header(), 14, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
-	_stage_panel.add_child(_stage_kicker)
+	add_child(_stage_kicker)
 
 	_stage_headline = Label.new()
-	_stage_headline.offset_left = 0.0; _stage_headline.offset_right = 632.0
-	_stage_headline.offset_top = 40.0; _stage_headline.offset_bottom = 148.0
-	_stage_headline.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_stage_headline.offset_left = rx; _stage_headline.offset_right = rx + rw
+	_stage_headline.offset_top = 204.0; _stage_headline.offset_bottom = 312.0
+	_stage_headline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stage_headline.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_stage_headline.text = ""
-	SfxtUi.style_label(_stage_headline, SfxtUi.font_display(), 78, Color.WHITE, 6, Vector2i(3, 5))
-	HudElements.apply_metallic_sheen(_stage_headline, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.8, 0.62, 0.0, 78.0, 2.0)
-	_stage_panel.add_child(_stage_headline)
+	SfxtUi.style_label(_stage_headline, SfxtUi.font_display(), 80, Color.WHITE, 6, Vector2i(3, 4))
+	HudElements.apply_metallic_sheen(_stage_headline, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.7, 0.58, 0.0, 80.0, 2.0)
+	add_child(_stage_headline)
 
 	_stage_sub = Label.new()
-	_stage_sub.offset_left = 40.0; _stage_sub.offset_right = 632.0
-	_stage_sub.offset_top = 152.0; _stage_sub.offset_bottom = 204.0
-	_stage_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_stage_sub.offset_left = rx + 24.0; _stage_sub.offset_right = rx + rw - 24.0
+	_stage_sub.offset_top = 318.0; _stage_sub.offset_bottom = 374.0
+	_stage_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stage_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stage_sub.text = ""
 	SfxtUi.style_label(_stage_sub, SfxtUi.font_header(), 14, SfxtUi.BONE, 3, Vector2i(1, 2))
-	_stage_panel.add_child(_stage_sub)
+	add_child(_stage_sub)
 
-	_stage_ping = Label.new()
-	_stage_ping.offset_left = 40.0; _stage_ping.offset_right = 632.0
-	_stage_ping.offset_top = 208.0; _stage_ping.offset_bottom = 234.0
-	_stage_ping.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_stage_ping.text = ""
-	SfxtUi.style_label(_stage_ping, SfxtUi.font_meta(), 13, SfxtUi.CHROME_HI, 3, Vector2i(1, 1))
-	_stage_panel.add_child(_stage_ping)
+	_stage_meta = Label.new()
+	_stage_meta.offset_left = rx; _stage_meta.offset_right = rx + rw
+	_stage_meta.offset_top = 382.0; _stage_meta.offset_bottom = 408.0
+	_stage_meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	SfxtUi.style_label(_stage_meta, SfxtUi.font_meta(), 12, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
+	add_child(_stage_meta)
 
-	_copy_code_btn = Button.new()
-	_copy_code_btn.text = "COPY ROOM CODE"
+	_copy_code_btn = _make_pill_btn("COPY ROOM CODE", 13)
+	_copy_code_btn.offset_left = rx + 204.0; _copy_code_btn.offset_right = rx + rw - 204.0
+	_copy_code_btn.offset_top = 420.0; _copy_code_btn.offset_bottom = 456.0
 	_copy_code_btn.visible = false
-	_copy_code_btn.offset_left = 442.0; _copy_code_btn.offset_right = 632.0
-	_copy_code_btn.offset_top = 246.0; _copy_code_btn.offset_bottom = 282.0
-	_copy_code_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	UiStyle.style_button(_copy_code_btn, 13)
 	_copy_code_btn.pressed.connect(func():
 		var rc := String(_nm().get("room_code"))
 		if not rc.is_empty():
@@ -582,105 +486,79 @@ func _build_open_stage_status() -> void:
 			AudioManager.play_sfx(&"ui_confirm")
 			_copy_code_btn.text = "COPIED  %s" % rc
 	)
-	_stage_panel.add_child(_copy_code_btn)
+	add_child(_copy_code_btn)
 
-	var e_pair := _make_blade_button(0, "ENTER CHARACTER SELECT", false)
-	_enter_cs_btn = e_pair[0]
-	_enter_cs_blade = e_pair[1]
-	_enter_cs_btn.visible = false
-	_enter_cs_btn.offset_left = 232.0; _enter_cs_btn.offset_right = 632.0
-	_enter_cs_btn.offset_top = 292.0; _enter_cs_btn.offset_bottom = 342.0
-	_enter_cs_btn.pressed.connect(_on_enter_cs_pressed)
-	_stage_panel.add_child(_enter_cs_btn)
+	_start_btn = _make_primary_btn("ENTER CHARACTER SELECT", 22, true)
+	_start_btn.offset_left = rx + 70.0; _start_btn.offset_right = rx + rw - 70.0
+	_start_btn.offset_top = 472.0; _start_btn.offset_bottom = 530.0
+	_start_btn.visible = false
+	_start_btn.pressed.connect(_on_start_pressed)
+	add_child(_start_btn)
 
-	var d_pair := _make_blade_button(0, "DISCONNECT", true)
-	_disconnect_btn = d_pair[0]
-	_disconnect_blade = d_pair[1]
+	_disconnect_btn = _make_primary_btn("DISCONNECT", 16, false, true)
+	_disconnect_btn.offset_left = rx + 180.0; _disconnect_btn.offset_right = rx + rw - 180.0
+	_disconnect_btn.offset_top = 544.0; _disconnect_btn.offset_bottom = 588.0
 	_disconnect_btn.visible = false
-	_disconnect_btn.offset_left = 232.0; _disconnect_btn.offset_right = 632.0
-	_disconnect_btn.offset_top = 348.0; _disconnect_btn.offset_bottom = 396.0
 	_disconnect_btn.pressed.connect(_on_disconnect_pressed)
-	_stage_panel.add_child(_disconnect_btn)
+	add_child(_disconnect_btn)
+
+
+func _build_footer() -> void:
+	var left_f := Label.new()
+	left_f.offset_left = 56.0; left_f.offset_right = 840.0
+	left_f.offset_top = 676.0; left_f.offset_bottom = 702.0
+	left_f.text = "BOTH PLAYERS USE P1 CONTROLS (WASD + U I O P / PAD 1)   •   [ESC] BACK TO MENU"
+	SfxtUi.style_label(left_f, SfxtUi.font_meta(), 12, Color(0.80, 0.78, 0.74, 0.85), 3, Vector2i(1, 1))
+	add_child(left_f)
+
+	var ip_lbl := Label.new()
+	ip_lbl.offset_left = 860.0; ip_lbl.offset_right = 1224.0
+	ip_lbl.offset_top = 670.0; ip_lbl.offset_bottom = 702.0
+	ip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ip_lbl.text = "YOUR LAN IP  •  %s" % String(_nm().call("get_local_lan_ip"))
+	SfxtUi.style_label(ip_lbl, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
+	add_child(ip_lbl)
 
 
 # =========================================================================
-# VIEW SWITCHING & ACTIONS
+# ACTIONS & NETWORK CALLBACKS
 # =========================================================================
 
-func _set_view(v: View) -> void:
-	_view = v
-	_home_view.visible = (v == View.HOME)
-	_lan_view.visible = (v == View.LAN)
-	_room_view.visible = (v == View.ROOM_CODE)
-	_direct_view.visible = (v == View.DIRECT_IP)
-
-	match v:
-		View.HOME:
-			_title_lbl.text = "ONLINE / LAN"
-			_desc_lbl.text = HOME_DESCS[_home_focus]
-			_home_btns[_home_focus].grab_focus.call_deferred()
-		View.LAN:
-			_title_lbl.text = "LAN PLAY"
-			_desc_lbl.text = "HOST ON ONE PC OR CLICK ANY DISCOVERED ROOM ON YOUR LOCAL NETWORK"
-			_rebuild_lan_rooms(_nm().call("get_lan_hosts"))
-		View.ROOM_CODE:
-			_title_lbl.text = "ONLINE ROOM CODE"
-			_desc_lbl.text = "CREATE A 4-LETTER ROOM CODE OR ENTER YOUR OPPONENT'S CODE TO JOIN"
-		View.DIRECT_IP:
-			_title_lbl.text = "DIRECT IP"
-			_desc_lbl.text = "HOST ON PORT 7777 OR ENTER HOST'S IP (LAN, ZEROTIER, RADMIN VPN, TAILSCALE)"
-	_refresh_status()
-
-
-func _go_back() -> void:
-	AudioManager.play_sfx(&"ui_back")
-	if _view != View.HOME:
-		_set_view(View.HOME)
-	else:
-		_return_to_main_menu()
-
-
-func _return_to_main_menu() -> void:
-	GameState.go_to_main_menu()
-
-
-func _on_home_focused(idx: int) -> void:
-	_home_focus = idx
-	if _view == View.HOME:
-		_desc_lbl.text = HOME_DESCS[idx]
-	for i in _home_blades.size():
-		_home_blades[i].set_focused(i == idx)
+func _switch_tab(t: Tab) -> void:
+	_tab = t
 	if _sounds_on:
 		AudioManager.play_sfx(&"ui_move")
+	for i in _tab_pages.size():
+		var active := (i == int(t))
+		_tab_pages[i].visible = active
+		_tab_lines[i].visible = active
+		_tab_btns[i].add_theme_color_override("font_color", SfxtUi.GOLD_HI if active else Color(0.76, 0.75, 0.72, 0.62))
+		_tab_btns[i].add_theme_color_override("font_hover_color", Color.WHITE)
+	if t == Tab.LAN:
+		_rebuild_lan_rooms(_nm().call("get_lan_hosts"))
 
 
-func _toggle_mode() -> void:
+func _on_mode_picked(m: int) -> void:
 	var nm: Node = _nm()
 	if bool(nm.get("online_active")) and not bool(nm.get("is_host")):
 		return
-	_selected_mode = GameState.TAG_TEAM if _selected_mode == GameState.VERSUS else GameState.VERSUS
+	_selected_mode = m
 	AudioManager.play_sfx(&"ui_move")
-	_refresh_settings_labels()
+	_refresh_pills()
+	_refresh_status()
 	if bool(nm.get("online_active")) and bool(nm.get("is_host")):
 		nm.call("sync_lobby_config", _selected_mode, _selected_delay)
 
 
-func _cycle_delay(step: int) -> void:
+func _on_delay_picked(d: int) -> void:
 	var nm: Node = _nm()
 	if bool(nm.get("online_active")) and not bool(nm.get("is_host")):
 		return
-	_selected_delay = (_selected_delay + step + 5) % 5
+	_selected_delay = clampi(d, 0, 4)
 	AudioManager.play_sfx(&"ui_move")
-	_refresh_settings_labels()
+	_refresh_pills()
 	if bool(nm.get("online_active")) and bool(nm.get("is_host")):
 		nm.call("sync_lobby_config", _selected_mode, _selected_delay)
-
-
-func _refresh_settings_labels() -> void:
-	if _format_val_lbl != null:
-		_format_val_lbl.text = "‹  3V3 TAG BATTLE  ›" if _selected_mode == GameState.TAG_TEAM else "‹  1V1 VERSUS  ›"
-	if _delay_val_lbl != null:
-		_delay_val_lbl.text = "‹  %d FRAME%s  ›" % [_selected_delay, "" if _selected_delay == 1 else "S"]
 
 
 func _on_create_room_pressed() -> void:
@@ -703,15 +581,17 @@ func _on_join_room_pressed() -> void:
 	_refresh_status()
 
 
-func _on_enter_cs_pressed() -> void:
+func _on_start_pressed() -> void:
 	var nm: Node = _nm()
 	if not bool(nm.get("is_host")) or not bool(nm.get("peer_connected")):
 		return
 	AudioManager.play_sfx(&"ui_confirm")
-	_enter_cs_blade.trigger_flash()
 	nm.call("sync_lobby_config", _selected_mode, _selected_delay)
 	nm.call("send_enter_char_select")
-	GameState.start_online_character_select()
+	if _selected_mode == GameState.TOURNAMENT:
+		GameState.start_online_tournament_setup()
+	else:
+		GameState.start_online_character_select()
 
 
 func _on_disconnect_pressed() -> void:
@@ -720,9 +600,10 @@ func _on_disconnect_pressed() -> void:
 	_refresh_status()
 
 
-# =========================================================================
-# NETWORK CALLBACKS & STATUS RENDERING
-# =========================================================================
+func _on_back_pressed() -> void:
+	AudioManager.play_sfx(&"ui_back")
+	GameState.go_to_main_menu()
+
 
 func _on_status_changed(_txt: String) -> void:
 	_refresh_status()
@@ -742,7 +623,8 @@ func _on_peer_ready_changed(connected: bool, _host_flag: bool) -> void:
 func _on_lobby_config_updated(cfg: Dictionary) -> void:
 	_selected_mode = int(cfg.get("mode", _selected_mode))
 	_selected_delay = clampi(int(cfg.get("delay", _selected_delay)), 0, 4)
-	_refresh_settings_labels()
+	_refresh_pills()
+	_refresh_status()
 
 
 func _on_peer_disconnected_notice(_reason: String) -> void:
@@ -757,23 +639,37 @@ func _rebuild_lan_rooms(hosts: Array) -> void:
 	for c in _lan_rooms_box.get_children():
 		c.queue_free()
 	_lan_empty_lbl.visible = hosts.is_empty()
-	for idx in hosts.size():
-		var h: Dictionary = hosts[idx]
-		var mode_txt := "3V3" if int(h.get("mode", 1)) == GameState.TAG_TEAM else "1V1"
+	for h_var in hosts:
+		var h: Dictionary = h_var
+		var m_id := int(h.get("mode", 1))
 		var ip_val := String(h.get("ip", ""))
 		var port_val := int(h.get("port", 7777))
-		var row := Button.new()
-		row.text = "JOIN   %s   •   %s   •   %s" % [String(h.get("name", "HOST")), mode_txt, ip_val]
-		row.custom_minimum_size = Vector2(420, 38)
-		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		UiStyle.style_button(row, 13)
+		var row := _make_primary_btn("JOIN  %s  •  %s  •  %s" % [String(h.get("name", "HOST")), _mode_display_name(m_id), ip_val], 15, false)
+		row.custom_minimum_size = Vector2(492, 42)
 		row.pressed.connect(func():
 			AudioManager.play_sfx(&"ui_confirm")
 			_nm().call("join_enet", ip_val, port_val, true)
 			_refresh_status()
 		)
 		_lan_rooms_box.add_child(row)
+
+
+func _mode_display_name(m: int) -> String:
+	if m == GameState.TAG_TEAM:
+		return "3V3 TAG"
+	if m == GameState.TOURNAMENT:
+		return "TOURNAMENT"
+	return "1V1 VERSUS"
+
+
+func _refresh_pills() -> void:
+	var nm: Node = _nm()
+	var can_edit: bool = (not bool(nm.get("online_active"))) or bool(nm.get("is_host"))
+	var modes := [GameState.VERSUS, GameState.TAG_TEAM, GameState.TOURNAMENT]
+	for i in _mode_btns.size():
+		_style_pill(_mode_btns[i], _selected_mode == modes[i], can_edit)
+	for i in _delay_btns.size():
+		_style_pill(_delay_btns[i], _selected_delay == i, can_edit)
 
 
 func _refresh_status() -> void:
@@ -784,15 +680,18 @@ func _refresh_status() -> void:
 	var rc: String = String(nm.get("room_code"))
 	var st_txt: String = String(nm.get("status_text"))
 
+	_refresh_pills()
 	_disconnect_btn.visible = is_on
 	_copy_code_btn.visible = is_on and not rc.is_empty()
-	_enter_cs_btn.visible = is_on and conn_flag and host_flag
+	_start_btn.visible = is_on and conn_flag and host_flag
+	_start_btn.text = "ENTER TOURNAMENT SETUP" if _selected_mode == GameState.TOURNAMENT else "ENTER CHARACTER SELECT"
 
 	if not is_on:
-		_stage_kicker.text = "READY" if st_txt == "OFFLINE" else "NOTICE"
-		_stage_headline.text = ""
-		_stage_sub.text = "" if st_txt == "OFFLINE" else st_txt
-		_stage_sub.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if st_txt.find("ERROR") != -1 or st_txt.find("UNREACHABLE") != -1 or st_txt.find("FAILED") != -1 else SfxtUi.BONE)
+		var is_err := st_txt.find("ERROR") != -1 or st_txt.find("UNREACHABLE") != -1 or st_txt.find("FAILED") != -1 or st_txt.find("RESOLVE") != -1 or st_txt.find("INVALID") != -1
+		_stage_kicker.text = "CONNECTION ERROR" if is_err else "MULTIPLAYER LOBBY"
+		_stage_headline.text = "OFFLINE" if not is_err else "FAILED"
+		_stage_sub.text = st_txt if is_err else "Host a room or join an opponent on the left to begin."
+		_stage_sub.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if is_err else SfxtUi.BONE_DIM)
 		return
 
 	_stage_sub.add_theme_color_override("font_color", SfxtUi.BONE)
@@ -801,169 +700,108 @@ func _refresh_status() -> void:
 		for i in rc.length():
 			if i > 0: spaced += " "
 			spaced += rc[i]
-		_stage_kicker.text = "ONLINE ROOM CODE  •  %s" % ("CHALLENGER JOINED" if conn_flag else "SHARE WITH OPPONENT")
+		_stage_kicker.text = "ROOM CODE  •  %s" % ("CHALLENGER JOINED!" if conn_flag else "SHARE THIS CODE")
 		_stage_headline.text = spaced
-		_stage_sub.text = "HOST READY — ENTER CHARACTER SELECT!" if (conn_flag and host_flag) else ("CONNECTED — WAITING FOR HOST TO START..." if conn_flag else st_txt)
+		_stage_sub.text = "Both players connected — press Enter to start!" if (conn_flag and host_flag) else ("Connected! Waiting for Host to start..." if conn_flag else "Waiting for opponent to enter code %s..." % rc)
 	elif conn_flag:
 		_stage_kicker.text = "HOST  •  PLAYER 1" if host_flag else "CHALLENGER  •  PLAYER 2"
-		_stage_headline.text = "CONNECTED"
-		_stage_sub.text = "BOTH PLAYERS READY — CLICK ENTER CHARACTER SELECT!" if host_flag else "WAITING FOR HOST TO ENTER CHARACTER SELECT..."
+		_stage_headline.text = "READY"
+		_stage_sub.text = "Opponent connected — press Enter to begin!" if host_flag else "Connected! Waiting for Host to start..."
 	else:
 		_stage_kicker.text = "HOST  •  PLAYER 1" if host_flag else "CHALLENGER  •  PLAYER 2"
-		_stage_headline.text = "HOSTING" if host_flag else "CONNECTING"
+		_stage_headline.text = "WAITING" if host_flag else "JOINING"
 		_stage_sub.text = st_txt
 
 
 # =========================================================================
-# HANDCRAFTED EDITORIAL WIDGETS (Exact MainMenu / PauseMenu Language)
+# CLEAN EDITORIAL STYLE HELPERS (Zero Generic AI Boxes!)
 # =========================================================================
 
-func _make_editorial_input(initial: String, placeholder: String) -> LineEdit:
+func _make_note(txt: String) -> Label:
+	var l := Label.new()
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.text = txt
+	SfxtUi.style_label(l, SfxtUi.font_meta(), 12, Color(0.78, 0.77, 0.74, 0.88), 2, Vector2i(1, 1))
+	return l
+
+
+func _make_input(initial: String, placeholder: String) -> LineEdit:
 	var le := LineEdit.new()
 	le.text = initial
 	le.placeholder_text = placeholder
 	le.add_theme_font_override("font", SfxtUi.font_header())
 	le.add_theme_font_size_override("font_size", 16)
 	le.add_theme_color_override("font_color", SfxtUi.BONE)
-	le.add_theme_color_override("font_placeholder_color", Color(0.56, 0.54, 0.52, 0.65))
+	le.add_theme_color_override("font_placeholder_color", Color(0.56, 0.55, 0.52, 0.65))
 	var sb_n := StyleBoxFlat.new()
-	sb_n.bg_color = Color(0.03, 0.032, 0.042, 0.72)
+	sb_n.bg_color = Color(0.035, 0.037, 0.048, 0.84)
 	sb_n.border_width_bottom = 2
 	sb_n.border_color = Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.45)
-	sb_n.content_margin_left = 10; sb_n.content_margin_right = 10
+	sb_n.content_margin_left = 12; sb_n.content_margin_right = 12
 	var sb_f := sb_n.duplicate() as StyleBoxFlat
 	sb_f.border_color = SfxtUi.GOLD_HI
-	sb_f.bg_color = Color(0.055, 0.052, 0.064, 0.90)
+	sb_f.bg_color = Color(0.06, 0.056, 0.072, 0.94)
 	le.add_theme_stylebox_override("normal", sb_n)
 	le.add_theme_stylebox_override("focus", sb_f)
 	return le
 
 
-func _make_blade_button(num: int, title: String, danger: bool) -> Array:
-	var btn := Button.new()
-	btn.text = ""
-	btn.flat = true
-	btn.custom_minimum_size = Vector2(390.0, 46.0)
-	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var empty_sb := StyleBoxEmpty.new()
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-		btn.add_theme_stylebox_override(st, empty_sb)
-
-	var blade := LobbyBlade.new(num, title, danger)
-	blade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	btn.add_child(blade)
-	btn.focus_entered.connect(func(): blade.set_focused(true))
-	btn.focus_exited.connect(func(): blade.set_focused(false))
-	btn.mouse_entered.connect(func():
-		blade.set_focused(true)
-		if _sounds_on:
-			AudioManager.play_sfx(&"ui_move")
-	)
-	btn.mouse_exited.connect(func():
-		if not btn.has_focus():
-			blade.set_focused(false)
-	)
-	return [btn, blade]
+func _make_pill_btn(txt: String, font_sz: int) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_override("font", SfxtUi.font_header())
+	b.add_theme_font_size_override("font_size", font_sz)
+	_style_pill(b, false, true)
+	return b
 
 
-class LobbyBlade extends Control:
-	var item_num := 0
-	var title_text := ""
-	var is_danger := false
-	var focused := false
-	var _flash := 0.0
-	var _anim_t := 0.0
-	var _idx_lbl: Label
-	var _lbl: Label
-	var _tw: Tween
+func _style_pill(b: Button, active: bool, enabled: bool) -> void:
+	b.disabled = not enabled
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.18, 0.13, 0.04, 0.94) if active else Color(0.045, 0.047, 0.060, 0.80)
+	sb.border_width_bottom = 2 if active else 1
+	sb.border_width_top = 1; sb.border_width_left = 1; sb.border_width_right = 1
+	sb.border_color = SfxtUi.GOLD_HI if active else Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.28)
+	sb.content_margin_left = 8; sb.content_margin_right = 8
+	var h := sb.duplicate() as StyleBoxFlat
+	h.border_color = SfxtUi.GOLD_HI
+	h.bg_color = Color(0.22, 0.16, 0.06, 0.96) if active else Color(0.09, 0.092, 0.115, 0.92)
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", h)
+	b.add_theme_stylebox_override("focus", h)
+	b.add_theme_stylebox_override("pressed", h)
+	b.add_theme_stylebox_override("disabled", sb)
+	b.add_theme_color_override("font_color", SfxtUi.GOLD_HI if active else SfxtUi.BONE)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_disabled_color", Color(0.55, 0.54, 0.50, 0.60))
 
-	func _init(num: int, title: String, danger: bool = false) -> void:
-		item_num = num
-		title_text = title
-		is_danger = danger
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	func _ready() -> void:
-		var text_left := 42.0 if item_num > 0 else 18.0
-		if item_num > 0:
-			_idx_lbl = Label.new()
-			_idx_lbl.offset_left = 14.0; _idx_lbl.offset_right = 38.0
-			_idx_lbl.offset_top = 0.0; _idx_lbl.offset_bottom = 46.0
-			_idx_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			_idx_lbl.text = "%02d" % item_num
-			SfxtUi.style_label(_idx_lbl, SfxtUi.font_header(), 11, Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.54), 2, Vector2i(1, 1))
-			add_child(_idx_lbl)
-
-		_lbl = Label.new()
-		_lbl.offset_left = text_left; _lbl.offset_right = 396.0
-		_lbl.offset_top = 0.0; _lbl.offset_bottom = 46.0
-		_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_lbl.text = title_text
-		SfxtUi.style_label(_lbl, SfxtUi.font_display(), 26, Color(0.92, 0.91, 0.88, 0.84), 5, Vector2i(3, 4))
-		add_child(_lbl)
-
-	func set_focused(is_on: bool) -> void:
-		focused = is_on
-		if is_on:
-			_anim_t = 0.0
-		if _tw != null:
-			_tw.kill()
-		var base_x := 42.0 if item_num > 0 else 18.0
-		_tw = create_tween().set_parallel(true)
-		if _idx_lbl != null:
-			_tw.tween_property(_idx_lbl, "offset_left", 18.0 if is_on else 14.0, 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		_tw.tween_property(_lbl, "offset_left", base_x + (10.0 if is_on else 0.0), 0.13).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		if is_on:
-			if _idx_lbl != null:
-				_idx_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if is_danger else SfxtUi.GOLD_HI)
-			_lbl.add_theme_color_override("font_color", Color.WHITE)
-			_lbl.add_theme_font_size_override("font_size", 30)
-			if is_danger:
-				HudElements.apply_metallic_sheen(_lbl, Color(1.0, 0.94, 0.90), SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON, 1.8, 0.55, 0.0, 32.0, 4.0)
-			else:
-				HudElements.apply_metallic_sheen(_lbl, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD, 1.6, 0.52, 0.0, 32.0, 4.0)
-		else:
-			if _idx_lbl != null:
-				_idx_lbl.add_theme_color_override("font_color", Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.54))
-			_lbl.material = null
-			_lbl.add_theme_color_override("font_color", Color(0.92, 0.91, 0.88, 0.82))
-			_lbl.add_theme_font_size_override("font_size", 26)
-		queue_redraw()
-
-	func trigger_flash() -> void:
-		_flash = 1.0
-
-	func _process(delta: float) -> void:
-		if focused or _flash > 0.0:
-			_anim_t += delta
-			if _flash > 0.0:
-				_flash = maxf(0.0, _flash - delta * 5.0)
-			queue_redraw()
-
-	func _draw() -> void:
-		if not focused:
-			return
-		var w := size.x
-		var h := size.y
-		var accent := SfxtUi.CRIMSON if is_danger else SfxtUi.GOLD
-		var hi := SfxtUi.CRIMSON_HI if is_danger else SfxtUi.GOLD_HI
-		var p := ease(clampf(_anim_t * 7.5, 0.0, 1.0), 0.25)
-		var reach := w * (0.30 + 0.70 * p)
-		var c_l := Color(0.035, 0.036, 0.048, 0.84).lerp(accent, 0.14 + _flash * 0.35)
-		var c_r := Color(0.035, 0.036, 0.048, 0.0)
-		draw_polygon(
-			PackedVector2Array([Vector2(0, 2), Vector2(reach, 2), Vector2(reach - 18, h - 2), Vector2(0, h - 2)]),
-			PackedColorArray([c_l, c_r, c_r, c_l])
-		)
-		draw_rect(Rect2(0, 2, 4, h - 4), accent.lerp(hi, 0.45 + _flash * 0.5))
-		draw_polygon(
-			PackedVector2Array([Vector2(0, 2), Vector2(reach * 0.82, 2), Vector2(reach * 0.82, 3.2), Vector2(0, 3.2)]),
-			PackedColorArray([Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.55), Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.55)])
-		)
-		draw_polygon(
-			PackedVector2Array([Vector2(0, h - 3.2), Vector2(reach * 0.72, h - 3.2), Vector2(reach * 0.72, h - 2.0), Vector2(0, h - 2.0)]),
-			PackedColorArray([Color(accent.r, accent.g, accent.b, 0.75), Color(accent.r, accent.g, accent.b, 0), Color(accent.r, accent.g, accent.b, 0), Color(accent.r, accent.g, accent.b, 0.75)])
-		)
+func _make_primary_btn(txt: String, font_sz: int, primary: bool, danger: bool = false) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_override("font", SfxtUi.font_display() if font_sz >= 20 else SfxtUi.font_header())
+	b.add_theme_font_size_override("font_size", font_sz)
+	var acc := SfxtUi.CRIMSON if danger else SfxtUi.GOLD
+	var hi := SfxtUi.CRIMSON_HI if danger else SfxtUi.GOLD_HI
+	var sb_n := StyleBoxFlat.new()
+	sb_n.bg_color = Color(0.16, 0.11, 0.04, 0.92) if primary else (Color(0.14, 0.04, 0.045, 0.88) if danger else Color(0.055, 0.058, 0.074, 0.90))
+	sb_n.border_width_left = 4
+	sb_n.border_width_top = 1; sb_n.border_width_right = 1; sb_n.border_width_bottom = 1
+	sb_n.border_color = acc
+	sb_n.content_margin_left = 14; sb_n.content_margin_right = 14
+	sb_n.content_margin_top = 0; sb_n.content_margin_bottom = 3
+	var sb_h := sb_n.duplicate() as StyleBoxFlat
+	sb_h.bg_color = Color(0.24, 0.17, 0.06, 0.98) if primary else (Color(0.24, 0.06, 0.07, 0.96) if danger else Color(0.10, 0.105, 0.13, 0.96))
+	sb_h.border_color = hi
+	b.add_theme_stylebox_override("normal", sb_n)
+	b.add_theme_stylebox_override("hover", sb_h)
+	b.add_theme_stylebox_override("focus", sb_h)
+	b.add_theme_stylebox_override("pressed", sb_h)
+	b.add_theme_color_override("font_color", hi if (primary or danger) else SfxtUi.BONE)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	return b
 
 
 class LobbyScrim extends Control:
@@ -974,11 +812,11 @@ class LobbyScrim extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_rng.seed = 20261206
-		for _i in 28:
+		for _i in 24:
 			_motes.append({
 				"pos": Vector2(_rng.randf_range(0.0, 1280.0), _rng.randf_range(0.0, 720.0)),
-				"spd": _rng.randf_range(14.0, 36.0),
-				"sz": _rng.randf_range(1.6, 2.8),
+				"spd": _rng.randf_range(12.0, 32.0),
+				"sz": _rng.randf_range(1.6, 2.6),
 				"ph": _rng.randf_range(0.0, TAU),
 			})
 
@@ -987,36 +825,21 @@ class LobbyScrim extends Control:
 		for m in _motes:
 			var p: Vector2 = m["pos"]
 			p.y -= float(m["spd"]) * delta
-			p.x += sin(_time * 1.1 + float(m["ph"])) * 10.0 * delta
-			if p.y < -12.0:
-				p.y = 732.0
+			p.x += sin(_time * 1.0 + float(m["ph"])) * 8.0 * delta
+			if p.y < -12.0: p.y = 732.0
 			m["pos"] = p
 		queue_redraw()
 
 	func _draw() -> void:
 		var w := maxf(size.x, 1280.0)
 		var h := maxf(size.y, 720.0)
-		# Feather-soft left obsidian veil matching MainMenu OpenScrim (keeps right arena bright & atmospheric!)
 		draw_polygon(
-			PackedVector2Array([Vector2(0, 0), Vector2(w * 0.56, 0), Vector2(w * 0.48, h), Vector2(0, h)]),
+			PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, h), Vector2(0, h)]),
 			PackedColorArray([
-				Color(0.018, 0.020, 0.028, 0.90), Color(0.018, 0.020, 0.028, 0.36),
-				Color(0.014, 0.016, 0.022, 0.42), Color(0.014, 0.016, 0.022, 0.94),
+				Color(0.020, 0.022, 0.032, 0.90), Color(0.018, 0.020, 0.028, 0.72),
+				Color(0.014, 0.016, 0.022, 0.84), Color(0.018, 0.020, 0.028, 0.94),
 			])
 		)
-		draw_polygon(
-			PackedVector2Array([Vector2(w * 0.56, 0), Vector2(w, 0), Vector2(w, h), Vector2(w * 0.48, h)]),
-			PackedColorArray([
-				Color(0.018, 0.020, 0.028, 0.36), Color(0.018, 0.020, 0.028, 0.52),
-				Color(0.014, 0.016, 0.022, 0.64), Color(0.014, 0.016, 0.022, 0.42),
-			])
-		)
-		# Subtle bottom dark gradient for footer readability
-		draw_polygon(
-			PackedVector2Array([Vector2(0, h - 120), Vector2(w, h - 120), Vector2(w, h), Vector2(0, h)]),
-			PackedColorArray([Color(0.01, 0.01, 0.015, 0.0), Color(0.01, 0.01, 0.015, 0.0), Color(0.01, 0.01, 0.015, 0.84), Color(0.01, 0.01, 0.015, 0.84)])
-		)
-		# Floating subtle golden embers
 		for m in _motes:
-			var a := 0.22 + 0.16 * sin(_time * 2.4 + float(m["ph"]))
+			var a := 0.20 + 0.14 * sin(_time * 2.2 + float(m["ph"]))
 			draw_circle(m["pos"] as Vector2, float(m["sz"]), Color(1.0, 0.84, 0.42, a))

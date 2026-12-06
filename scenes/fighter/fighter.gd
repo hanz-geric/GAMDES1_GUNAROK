@@ -643,7 +643,7 @@ func trigger_counter_ultimate() -> void:
 
 
 func set_home_turf(stage_id: StringName) -> void:
-	if data == null:
+	if data == null or GameState.is_tournament():
 		home_turf_buff = {}
 		return
 	# CPU Bosses in Arcade Mode never receive Home-Turf buffs (only player-controlled bosses get them!).

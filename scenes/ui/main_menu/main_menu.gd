@@ -23,7 +23,8 @@ const MODE_DESCS := [
 	"8-STAGE GAUNTLET  •  DEFEAT & UNLOCK THE 5 MYTHIC GODS",
 	"LOCAL 1V1 DUEL  •  CUSTOM FIGHTER & STAGE SELECT",
 	"3V3 TAG BATTLE  •  SWITCH FIGHTERS MID-MATCH (Q / \\)",
-	"ONLINE & LAN ROLLBACK MULTIPLAYER  •  LAN AUTO-DISCOVERY, DIRECT IP & ROOM CODES",
+	"ONLINE & LAN ROLLBACK MULTIPLAYER  •  LAN, ROOM CODES & TOURNAMENT",
+	"COMPETITIVE TOURNAMENT  •  DRAFT BANS, RACE TO 2-5, NO GODS OR HOME TURF",
 	"5 MYTHIC GODS BACK-TO-BACK  •  ANUBIS, SUSANOO, POSEIDON, THOR, ZEUS",
 	"ONE CONTINUOUS LIFE  •  CLIMB THE ALL-TIME STREAK",
 	"INFINITE HP & METER  •  CUSTOM DUMMY & COMBO LAB",
@@ -77,6 +78,7 @@ var _default_footer := ""
 @onready var versus_button: Button = $Buttons/VersusButton
 @onready var tag_button: Button = $Buttons/TagButton
 @onready var online_button: Button = $Buttons/OnlineButton
+@onready var tournament_button: Button = $Buttons/TournamentButton
 @onready var god_rush_button: Button = $Buttons/GodRushButton
 @onready var survival_button: Button = $Buttons/SurvivalButton
 @onready var training_button: Button = $Buttons/TrainingButton
@@ -174,10 +176,10 @@ func _setup_editorial_layout() -> void:
 	SfxtUi.style_label(tagline_lbl, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 3, Vector2i(1, 2))
 
 	buttons_box.offset_left = 54.0
-	buttons_box.offset_top = 242.0
+	buttons_box.offset_top = 236.0
 	buttons_box.offset_right = 444.0
 	buttons_box.offset_bottom = 618.0
-	buttons_box.add_theme_constant_override("separation", 3)
+	buttons_box.add_theme_constant_override("separation", 2)
 
 	# Quiet 1px architectural brushed-silver rail behind the left edge of the menu list
 	var rail := ColorRect.new()
@@ -239,9 +241,9 @@ func _setup_editorial_layout() -> void:
 
 
 func _setup_menu_items() -> void:
-	_buttons = [arcade_button, versus_button, tag_button, online_button, god_rush_button, survival_button, training_button, controls_button, quit_button]
+	_buttons = [arcade_button, versus_button, tag_button, online_button, tournament_button, god_rush_button, survival_button, training_button, controls_button, quit_button]
 	var titles: Array[String] = [
-		"ARCADE", "2-PLAYER VERSUS", "3V3 TAG BATTLE", "ONLINE / LAN",
+		"ARCADE", "2-PLAYER VERSUS", "3V3 TAG BATTLE", "ONLINE / LAN", "TOURNAMENT",
 		"GOD RUSH", "ENDLESS SURVIVAL", "TRAINING LAB", "CONTROLS & PADS", "QUIT",
 	]
 	var empty_sb := StyleBoxEmpty.new()
@@ -250,7 +252,7 @@ func _setup_menu_items() -> void:
 		var btn: Button = _buttons[i]
 		btn.text = ""
 		btn.flat = true
-		btn.custom_minimum_size = Vector2(390.0, 38.0)
+		btn.custom_minimum_size = Vector2(390.0, 36.0)
 		btn.clip_contents = false
 		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 			btn.add_theme_stylebox_override(st, empty_sb)
@@ -267,6 +269,7 @@ func _setup_menu_items() -> void:
 	versus_button.pressed.connect(_confirm_mode.bind(GameState.VERSUS))
 	tag_button.pressed.connect(_confirm_mode.bind(GameState.TAG_TEAM))
 	online_button.pressed.connect(_on_online_pressed)
+	tournament_button.pressed.connect(_on_tournament_pressed)
 	god_rush_button.pressed.connect(_confirm_mode.bind(GameState.GOD_RUSH))
 	survival_button.pressed.connect(_confirm_mode.bind(GameState.SURVIVAL))
 	training_button.pressed.connect(_confirm_mode.bind(GameState.TRAINING))
@@ -401,6 +404,16 @@ func _on_online_pressed() -> void:
 	GameState.start_online_lobby()
 
 
+func _on_tournament_pressed() -> void:
+	if _locked:
+		return
+	_locked = true
+	AudioManager.play_sfx(&"ui_confirm")
+	_items[_focused_idx].trigger_confirm_flash()
+	await get_tree().create_timer(0.15).timeout
+	GameState.start_tournament_setup()
+
+
 func _on_controls_pressed() -> void:
 	if _locked:
 		return
@@ -444,26 +457,28 @@ class MenuItem extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _ready() -> void:
-		# Crisp tactical index number (01..08) anchored to the architectural rail for AAA detail
+		# Crisp tactical index number (01..10) optically centered inside the 36px highlight strip
 		_idx_lbl = Label.new()
+		_idx_lbl.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 		_idx_lbl.offset_left = 12.0
 		_idx_lbl.offset_right = 36.0
-		_idx_lbl.offset_top = 0.0
-		_idx_lbl.offset_bottom = 42.0
+		_idx_lbl.offset_top = -1.0
+		_idx_lbl.offset_bottom = -1.0
 		_idx_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_idx_lbl.text = "%02d" % item_num
 		SfxtUi.style_label(_idx_lbl, SfxtUi.font_header(), 11, Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.52), 2, Vector2i(1, 1))
 		add_child(_idx_lbl)
 
-		# Sculpted bold fighting-game typography with crisp metallic gradient & sheen on focus
+		# Sculpted bold fighting-game typography optically centered inside the selection strip
 		_lbl = Label.new()
+		_lbl.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 		_lbl.offset_left = 38.0
 		_lbl.offset_right = 388.0
-		_lbl.offset_top = 0.0
-		_lbl.offset_bottom = 42.0
+		_lbl.offset_top = -4.0
+		_lbl.offset_bottom = -2.0
 		_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_lbl.text = title_text
-		SfxtUi.style_label(_lbl, SfxtUi.font_display(), 26, Color(0.92, 0.91, 0.88, 0.80), 5, Vector2i(3, 4))
+		SfxtUi.style_label(_lbl, SfxtUi.font_display(), 24, Color(0.92, 0.91, 0.88, 0.80), 4, Vector2i(2, 3))
 		add_child(_lbl)
 
 	func set_focused(is_on: bool) -> void:
@@ -478,17 +493,21 @@ class MenuItem extends Control:
 		if is_on:
 			_idx_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if is_quit else SfxtUi.GOLD_HI)
 			_lbl.add_theme_color_override("font_color", Color.WHITE)
-			_lbl.add_theme_font_size_override("font_size", 32)
-			_lbl.add_theme_constant_override("outline_size", 6)
+			_lbl.add_theme_font_size_override("font_size", 29)
+			_lbl.offset_top = -5.0
+			_lbl.offset_bottom = -3.0
+			_lbl.add_theme_constant_override("outline_size", 5)
 			if is_quit:
-				HudElements.apply_metallic_sheen(_lbl, Color(1.0, 0.94, 0.90), SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON, 1.8, 0.55, 0.0, 34.0, 4.0)
+				HudElements.apply_metallic_sheen(_lbl, Color(1.0, 0.94, 0.90), SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON, 1.8, 0.55, 0.0, 30.0, 3.0)
 			else:
-				HudElements.apply_metallic_sheen(_lbl, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD, 1.6, 0.52, 0.0, 34.0, 4.0)
+				HudElements.apply_metallic_sheen(_lbl, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD, 1.6, 0.52, 0.0, 30.0, 3.0)
 		else:
 			_idx_lbl.add_theme_color_override("font_color", Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.52))
 			_lbl.material = null
 			_lbl.add_theme_color_override("font_color", Color(0.90, 0.89, 0.86, 0.78))
-			_lbl.add_theme_font_size_override("font_size", 26)
+			_lbl.add_theme_font_size_override("font_size", 24)
+			_lbl.offset_top = -4.0
+			_lbl.offset_bottom = -2.0
 			_lbl.add_theme_constant_override("outline_size", 4)
 		queue_redraw()
 

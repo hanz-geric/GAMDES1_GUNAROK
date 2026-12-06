@@ -12,6 +12,7 @@ const LOCK_CREST_TEX := preload("res://assets/sprites/ui/lock_crest_pixel.png")
 
 var warrior: WarriorData
 var is_unlocked := true
+var is_banned := false
 var _p1_state := 0 # 0=none, 1=hover, 2=locked
 var _p2_state := 0
 var _time := 0.0
@@ -23,6 +24,7 @@ var _lock_icon: TextureRect
 var _name_lbl: Label
 var _tag_p1: Label
 var _tag_p2: Label
+var _ban_lbl: Label
 var _frame_overlay: _CardFrameOverlay
 
 
@@ -116,6 +118,17 @@ func _ready() -> void:
 	_tag_p2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_tag_p2)
 
+	_ban_lbl = Label.new()
+	_ban_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ban_lbl.offset_bottom = -14.0
+	_ban_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ban_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_ban_lbl.text = "BANNED"
+	_ban_lbl.visible = false
+	_ban_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	SfxtUi.style_label(_ban_lbl, SfxtUi.font_display(), 18, SfxtUi.CRIMSON_HI, 4, Vector2i(1, 2))
+	add_child(_ban_lbl)
+
 	resized.connect(_sync_geometry)
 	mouse_entered.connect(func(): card_hovered.emit(self))
 	_sync_geometry()
@@ -200,6 +213,17 @@ func trigger_deny_shake() -> void:
 	_shake = 1.0
 
 
+func set_banned(val: bool) -> void:
+	is_banned = val
+	if _ban_lbl != null:
+		_ban_lbl.visible = val
+	if _portrait_rect != null:
+		_portrait_rect.modulate = Color(0.24, 0.16, 0.18, 0.90) if val else (Color.WHITE if (_p1_state > 0 or _p2_state > 0) else Color(0.80, 0.80, 0.82, 1.0))
+	if val:
+		trigger_deny_shake()
+	_redraw_all()
+
+
 func set_cursor(p1: int, p2: int) -> void:
 	var was_active := (_p1_state > 0 or _p2_state > 0)
 	_p1_state = p1
@@ -211,7 +235,9 @@ func set_cursor(p1: int, p2: int) -> void:
 	_tag_p2.text = "2P" if p2 == 1 else "2P OK"
 	_sync_geometry()
 	_refresh_name_color()
-	if is_unlocked:
+	if is_banned:
+		_portrait_rect.modulate = Color(0.24, 0.16, 0.18, 0.90)
+	elif is_unlocked:
 		_portrait_rect.modulate = Color.WHITE if active else Color(0.80, 0.80, 0.82, 1.0)
 	_name_bar.color = Color(0.06, 0.055, 0.048, 0.96) if active else Color(0.04, 0.042, 0.052, 0.92)
 	z_index = 4 if active else 0
@@ -269,6 +295,13 @@ class _CardFrameOverlay extends Control:
 		draw_rect(Rect2(2.0, 2.0, w - 4.0, 3.0), Color(0.0, 0.0, 0.0, 0.42))
 		draw_rect(Rect2(2.0, 2.0, 2.0, h - 4.0), Color(0.0, 0.0, 0.0, 0.30))
 		draw_rect(Rect2(w - 4.0, 2.0, 2.0, h - 4.0), Color(0.0, 0.0, 0.0, 0.30))
+
+		if _card.is_banned:
+			draw_rect(Rect2(2.0, 2.0, w - 4.0, h - 4.0), Color(0.18, 0.02, 0.03, 0.42))
+			draw_line(Vector2(6.0, 6.0), Vector2(w - 6.0, h - 20.0), Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, 0.82), 2.5, true)
+			draw_line(Vector2(w - 6.0, 6.0), Vector2(6.0, h - 20.0), Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, 0.82), 2.5, true)
+			draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), SfxtUi.CRIMSON, false, 2.0)
+			return
 
 		if active:
 			var col := SfxtUi.CRIMSON_HI if (not _card.is_unlocked or (p2 > 0 and p1 == 0)) else SfxtUi.GOLD_HI

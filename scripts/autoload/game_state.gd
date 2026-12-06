@@ -23,6 +23,7 @@ const GOD_RUSH := 2
 const SURVIVAL := 3
 const TRAINING := 4
 const TAG_TEAM := 5
+const TOURNAMENT := 6
 
 ## Modes where the MYTHIC GODS row exists on character select (and where gods can be played).
 ## Arcade / God Rush / Survival are CPU ladders: no gods row there.
@@ -149,6 +150,10 @@ var joy_binds: Dictionary = {1: {}, 2: {}}
 
 var mode := ARCADE
 var online_mode := false
+var tournament_rounds_to_win := 4
+var tournament_bans_per_player := 2
+var tournament_banned_ids: Array[StringName] = []
+var tournament_last_scores := [0, 0]
 var _net_instance: Node = null
 var net: Node:
 	get:
@@ -570,6 +575,8 @@ func _save_controls() -> void:
 func is_warrior_unlocked(warrior: WarriorData) -> bool:
 	if warrior == null:
 		return false
+	if is_tournament():
+		return (not warrior.is_boss) and (not warrior.is_dev)
 	if warrior.is_dev:
 		return cheat_dev_active and dev_selectable()
 	if not warrior.is_boss:
@@ -580,10 +587,14 @@ func is_warrior_unlocked(warrior: WarriorData) -> bool:
 
 
 func gods_selectable() -> bool:
+	if is_tournament():
+		return false
 	return (mode in GOD_SELECT_MODES) or cheat_gods_active
 
 
 func dev_selectable() -> bool:
+	if is_tournament():
+		return false
 	return true
 
 
@@ -653,6 +664,10 @@ func is_tag_team() -> bool:
 	return mode == TAG_TEAM
 
 
+func is_tournament() -> bool:
+	return mode == TOURNAMENT
+
+
 func get_net() -> Node:
 	if _net_instance != null and is_instance_valid(_net_instance):
 		return _net_instance
@@ -696,6 +711,8 @@ func rounds_to_win_current() -> int:
 		return 1
 	if mode == TRAINING:
 		return 999
+	if mode == TOURNAMENT:
+		return clampi(tournament_rounds_to_win, 2, 5)
 	return Balance.ROUNDS_TO_WIN
 
 
@@ -720,6 +737,34 @@ func start_online_character_select() -> void:
 	var n: Node = get_net()
 	if n != null:
 		mode = int(n.get("match_mode"))
+	open_character_select()
+
+
+func start_tournament_setup() -> void:
+	online_mode = false
+	var n: Node = get_net()
+	if n != null and bool(n.get("online_active")):
+		n.call("disconnect_session", false)
+	mode = TOURNAMENT
+	tournament_banned_ids.clear()
+	tournament_last_scores = [0, 0]
+	screen_requested.emit(&"tournament_setup")
+
+
+func start_online_tournament_setup() -> void:
+	online_mode = true
+	mode = TOURNAMENT
+	tournament_banned_ids.clear()
+	tournament_last_scores = [0, 0]
+	screen_requested.emit(&"tournament_setup")
+
+
+func start_tournament_draft(rounds_target: int, bans_per_player: int) -> void:
+	mode = TOURNAMENT
+	tournament_rounds_to_win = clampi(rounds_target, 2, 5)
+	tournament_bans_per_player = clampi(bans_per_player, 1, 4)
+	tournament_banned_ids.clear()
+	tournament_last_scores = [0, 0]
 	open_character_select()
 
 
@@ -966,6 +1011,11 @@ func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
 				_save_progress()
 			last_result["outcome"] = &"lose"
 			last_result["streak"] = survival_streak
+	elif mode == TOURNAMENT:
+		last_result["outcome"] = &"tournament"
+		last_result["scores"] = tournament_last_scores.duplicate()
+		last_result["target_rounds"] = tournament_rounds_to_win
+		last_result["banned_ids"] = tournament_banned_ids.duplicate()
 	else:
 		last_result["outcome"] = &"versus" if winner > 0 else &"no_contest"
 	screen_requested.emit(&"result")
@@ -1061,5 +1111,7 @@ func match_label() -> String:
 			return "TRAINING LAB   •   %s" % name_text
 		TAG_TEAM:
 			return "%s3V3 TAG BATTLE   •   %s" % [net_prefix, name_text]
+		TOURNAMENT:
+			return "%sTOURNAMENT (FIRST TO %d)   •   %s" % [net_prefix, tournament_rounds_to_win, name_text]
 		_:
 			return "%sVERSUS   •   %s" % [net_prefix, name_text]

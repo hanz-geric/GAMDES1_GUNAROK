@@ -8,6 +8,7 @@ signal pause_pressed
 const SCREENS := {
 	&"main_menu": preload("res://scenes/ui/main_menu/main_menu.tscn"),
 	&"online_lobby": preload("res://scenes/ui/online_lobby/online_lobby.tscn"),
+	&"tournament_setup": preload("res://scenes/ui/tournament_setup/tournament_setup.tscn"),
 	&"character_select": preload("res://scenes/ui/character_select/character_select.tscn"),
 	&"match": preload("res://scenes/match/match.tscn"),
 	&"result": preload("res://scenes/ui/result_screen/result_screen.tscn"),
@@ -33,6 +34,8 @@ var _current_key: StringName = &""
 var _transitioning := false
 var _pending_screen: StringName = &""
 var _transition_layer: TransitionOverlay
+var _t_pause_req := [false, false]
+var _t_pause_timer := 0.0
 
 @onready var screen_holder: Node = $ScreenHolder
 @onready var pause_menu: PauseMenu = $PauseMenu
@@ -43,6 +46,7 @@ func _ready() -> void:
 	GameState.run_completed.connect(_on_run_completed)
 	GameState.game_over.connect(_on_game_over)
 	GameState.get_net().connect(&"peer_disconnected_notice", _on_peer_disconnected_notice)
+	GameState.get_net().connect(&"tournament_pause_event", _on_tournament_pause_event)
 	pause_pressed.connect(pause_menu.open)
 	pause_pressed.connect(_on_pause_pressed)
 	pause_menu.resume_chosen.connect(_resume)
@@ -55,6 +59,20 @@ func _ready() -> void:
 	_swap_screen_immediate(&"main_menu")
 
 
+func _process(delta: float) -> void:
+	if _t_pause_timer > 0.0:
+		_t_pause_timer -= delta
+		if _t_pause_timer <= 0.0:
+			_t_pause_req = [false, false]
+			_notify_hud_pause_banner("")
+
+
+func _notify_hud_pause_banner(txt: String) -> void:
+	var hud_node := get_tree().root.find_child("HUD", true, false)
+	if hud_node != null and hud_node.has_method(&"show_pause_request"):
+		hud_node.call(&"show_pause_request", txt)
+
+
 func _input(event: InputEvent) -> void:
 	if _transitioning:
 		if event.is_pressed() and not event.is_echo():
@@ -62,12 +80,99 @@ func _input(event: InputEvent) -> void:
 				_transition_layer.request_skip()
 		return
 	if _current_key == &"match" and not pause_menu.visible and event.is_pressed() and not event.is_echo():
+		if GameState.is_tournament():
+			_handle_tournament_pause_input(event)
+			return
 		var is_pause := event.is_action_pressed(&"pause") \
 			or (event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE) \
 			or (event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_START)
 		if is_pause:
 			get_viewport().set_input_as_handled()
 			pause_pressed.emit()
+
+
+func _handle_tournament_pause_input(event: InputEvent) -> void:
+	var is_esc := event.is_action_pressed(&"pause") or (event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE)
+	var is_p2_key := (event is InputEventKey and (event as InputEventKey).keycode in [KEY_BACKSPACE, KEY_BACKSLASH])
+	var is_pad_start := (event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_START)
+	if not (is_esc or is_p2_key or is_pad_start):
+		return
+
+	if GameState.is_online():
+		if not (is_esc or is_pad_start):
+			return
+		get_viewport().set_input_as_handled()
+		var nm: Node = GameState.get_net()
+		var my_slot := 0 if bool(nm.get("is_host")) else 1
+		_t_pause_req[my_slot] = true
+		_t_pause_timer = 6.0
+		nm.call("send_tournament_pause", {"a": "req", "s": my_slot})
+		if _t_pause_req[0] and _t_pause_req[1]:
+			_t_pause_req = [false, false]
+			_t_pause_timer = 0.0
+			_notify_hud_pause_banner("")
+			nm.call("send_tournament_pause", {"a": "open"})
+			pause_pressed.emit()
+		else:
+			_notify_hud_pause_banner("PAUSE REQUESTED  •  WAITING FOR OPPONENT TO PRESS [ESC]")
+	else:
+		# Local Tournament: BOTH P1 (ESC / Pad 1 Start) AND P2 (BACKSPACE / \ / Pad 2 Start) must confirm!
+		var side := -1
+		if is_pad_start:
+			var dev := (event as InputEventJoypadButton).device
+			var p2_dev := GameState.joy_device_for_player(2)
+			side = 1 if (p2_dev >= 0 and dev == p2_dev) else 0
+		elif is_esc:
+			side = 0
+		elif is_p2_key:
+			side = 1
+		if side < 0:
+			return
+		get_viewport().set_input_as_handled()
+		_t_pause_req[side] = true
+		_t_pause_timer = 6.0
+		if _t_pause_req[0] and _t_pause_req[1]:
+			_t_pause_req = [false, false]
+			_t_pause_timer = 0.0
+			_notify_hud_pause_banner("")
+			pause_pressed.emit()
+		elif side == 0:
+			_notify_hud_pause_banner("P1 REQUESTED PAUSE  •  P2 PRESS [BACKSPACE / START] TO PAUSE")
+		else:
+			_notify_hud_pause_banner("P2 REQUESTED PAUSE  •  P1 PRESS [ESC / START] TO PAUSE")
+
+
+func _on_tournament_pause_event(evt: Dictionary) -> void:
+	if _current_key != &"match" or not GameState.is_tournament():
+		return
+	var act := String(evt.get("a", ""))
+	match act:
+		"req":
+			var s := clampi(int(evt.get("s", 1)), 0, 1)
+			_t_pause_req[s] = true
+			_t_pause_timer = 6.0
+			if _t_pause_req[0] and _t_pause_req[1]:
+				_t_pause_req = [false, false]
+				_t_pause_timer = 0.0
+				_notify_hud_pause_banner("")
+				if not pause_menu.visible:
+					pause_pressed.emit()
+			else:
+				var who := "P1" if s == 0 else "P2"
+				_notify_hud_pause_banner("%s REQUESTED PAUSE  •  PRESS [ESC] TO PAUSE" % who)
+		"open":
+			_t_pause_req = [false, false]
+			_t_pause_timer = 0.0
+			_notify_hud_pause_banner("")
+			if not pause_menu.visible:
+				pause_pressed.emit()
+		"close":
+			_t_pause_req = [false, false]
+			_t_pause_timer = 0.0
+			_notify_hud_pause_banner("")
+			if pause_menu.visible:
+				pause_menu.close()
+				get_tree().paused = false
 
 
 func _on_screen_requested(screen: StringName) -> void:
@@ -128,8 +233,13 @@ func _on_pause_pressed() -> void:
 
 
 func _resume() -> void:
+	_t_pause_req = [false, false]
+	_t_pause_timer = 0.0
+	_notify_hud_pause_banner("")
 	pause_menu.close()
 	get_tree().paused = false
+	if GameState.is_online() and GameState.is_tournament():
+		GameState.get_net().call("send_tournament_pause", {"a": "close"})
 
 
 func _on_restart_chosen() -> void:
@@ -147,7 +257,7 @@ func _on_menu_chosen() -> void:
 
 
 func _on_peer_disconnected_notice(_reason: String) -> void:
-	if _current_key in [&"character_select", &"match", &"result"]:
+	if _current_key in [&"tournament_setup", &"character_select", &"match", &"result"]:
 		if pause_menu.visible:
 			_resume()
 		GameState.start_online_lobby()
@@ -370,14 +480,15 @@ class TransitionOverlay extends CanvasLayer:
 
 		_stage_banner.text = "%s   •   %s" % [GameState.match_label(), GameState.stage_name(stage_id).to_upper()]
 		var turf_notes: Array[String] = []
-		if p1 != null:
-			var t1 := Balance.home_turf_for(stage_id, p1.id)
-			if not t1.is_empty():
-				turf_notes.append("%s HOME TURF (%s)" % [p1.display_name.to_upper(), String(t1.get("desc", "")).to_upper()])
-		if opp != null and not (GameState.is_arcade() and opp.is_boss):
-			var t2 := Balance.home_turf_for(stage_id, opp.id)
-			if not t2.is_empty():
-				turf_notes.append("%s HOME TURF (%s)" % [opp.display_name.to_upper(), String(t2.get("desc", "")).to_upper()])
+		if not GameState.is_tournament():
+			if p1 != null:
+				var t1 := Balance.home_turf_for(stage_id, p1.id)
+				if not t1.is_empty():
+					turf_notes.append("%s HOME TURF (%s)" % [p1.display_name.to_upper(), String(t1.get("desc", "")).to_upper()])
+			if opp != null and not (GameState.is_arcade() and opp.is_boss):
+				var t2 := Balance.home_turf_for(stage_id, opp.id)
+				if not t2.is_empty():
+					turf_notes.append("%s HOME TURF (%s)" % [opp.display_name.to_upper(), String(t2.get("desc", "")).to_upper()])
 		_turf_banner.text = "   |   ".join(turf_notes)
 		_turf_banner.visible = not turf_notes.is_empty()
 

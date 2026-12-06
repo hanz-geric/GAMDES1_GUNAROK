@@ -56,6 +56,8 @@ var _tag_bench_boxes: Array[HBoxContainer] = []
 var _tag_bench_slots: Array = [[], []] # 2 bench slot dicts {panel, tex, hp_fill, ko_lbl} per side
 var _training_lbl: Label
 var _net_badge_lbl: Label
+var _pause_req_lbl: Label
+var _t_score_overlay: TournamentScoreOverlay
 var _stage_id_cached: StringName = &"ancient_arena"
 var _portrait_textures: Array[TextureRect] = []
 var _portrait_holders: Array[Control] = []
@@ -253,6 +255,7 @@ func _ready() -> void:
 	_build_screen_flash()
 	_build_cutin_overlay()
 	_build_net_badge()
+	_build_tournament_overlays()
 	var net_mgr: Node = GameState.get_net()
 	if net_mgr != null and net_mgr.has_signal(&"telemetry_updated"):
 		net_mgr.connect(&"telemetry_updated", _on_net_telemetry_updated)
@@ -372,6 +375,51 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 			_on_net_telemetry_updated(int(nm.get("ping_ms")) if nm != null else 0, 0, false)
 
 
+func _build_tournament_overlays() -> void:
+	_pause_req_lbl = Label.new()
+	_pause_req_lbl.offset_left = 260.0; _pause_req_lbl.offset_right = 1020.0
+	_pause_req_lbl.offset_top = 110.0; _pause_req_lbl.offset_bottom = 140.0
+	_pause_req_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_req_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_pause_req_lbl.visible = false
+	_pause_req_lbl.z_index = 26
+	_pause_req_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = Color(0.05, 0.03, 0.04, 0.90)
+	psb.border_width_top = 1; psb.border_width_bottom = 2
+	psb.border_color = SfxtUi.GOLD_HI
+	_pause_req_lbl.add_theme_stylebox_override("normal", psb)
+	SfxtUi.style_label(_pause_req_lbl, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
+	root.add_child(_pause_req_lbl)
+
+	_t_score_overlay = TournamentScoreOverlay.new()
+	_t_score_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_t_score_overlay.visible = false
+	_t_score_overlay.z_index = 24
+	root.add_child(_t_score_overlay)
+
+
+func show_pause_request(txt: String) -> void:
+	if _pause_req_lbl == null:
+		return
+	_pause_req_lbl.text = txt
+	_pause_req_lbl.visible = not txt.is_empty()
+
+
+func _play_tournament_score_slam(winner: int) -> void:
+	if _t_score_overlay == null:
+		return
+	await _wait(0.62)
+	var p1_n := (name_labels[0] as Label).text
+	var p2_n := (name_labels[1] as Label).text
+	var target := GameState.rounds_to_win_current()
+	_t_score_overlay.trigger(p1_n, p2_n, int(_rounds_won[0]), int(_rounds_won[1]), target, winner)
+	flash_screen(SfxtUi.GOLD_HI if winner == 1 else SfxtUi.CRIMSON_HI, 0.24)
+	AudioManager.play_sfx(&"special_ready", -1.5)
+	await _wait(1.30)
+	_t_score_overlay.fade_out()
+
+
 func _build_net_badge() -> void:
 	_net_badge_lbl = Label.new()
 	_net_badge_lbl.offset_left = 480.0
@@ -406,6 +454,9 @@ func _on_net_telemetry_updated(ping_ms: int, rb_depth: int, stalled: bool) -> vo
 
 
 func _refresh_home_turf(i: int, stage_id: StringName, warrior: WarriorData) -> void:
+	if GameState.is_tournament():
+		_home_turf_boxes[i].visible = false
+		return
 	var blocked_boss_turf := (i == 1 and GameState.is_cpu_opponent() and warrior.is_boss)
 	var turf: Dictionary = {} if blocked_boss_turf else Balance.home_turf_for(stage_id, warrior.id)
 	var has_turf := not turf.is_empty()
@@ -1293,9 +1344,10 @@ func _on_round_ended(winner: int, reason: StringName) -> void:
 			sound = &"time_up"
 			kind = &"time"
 	var sub := "FINAL ROUND TIE  •  REPLAY!"
+	var target_w := GameState.rounds_to_win_current()
 	if winner == 3:
-		_rounds_won[0] = mini(_rounds_won[0] + 1, Balance.ROUNDS_TO_WIN)
-		_rounds_won[1] = mini(_rounds_won[1] + 1, Balance.ROUNDS_TO_WIN)
+		_rounds_won[0] = mini(_rounds_won[0] + 1, target_w)
+		_rounds_won[1] = mini(_rounds_won[1] + 1, target_w)
 		_update_markers(0)
 		_update_markers(1)
 		sub = "TIE  •  BOTH WARRIORS SCORE!"
@@ -1311,7 +1363,12 @@ func _on_round_ended(winner: int, reason: StringName) -> void:
 	if kind == &"ko":
 		flash_screen(Color(1.0, 0.88, 0.62), 0.58)
 		_trigger_letterbox(maxf(0.85, Balance.ROUND_END_TIME - 0.65))
-	_announce(title, sub, Balance.ROUND_END_TIME - 0.25, sound, kind, top_badge)
+	if GameState.is_tournament() and (winner == 1 or winner == 2 or winner == 3):
+		GameState.tournament_last_scores = _rounds_won.duplicate()
+		_announce(title, sub, 0.68, sound, kind, top_badge)
+		_play_tournament_score_slam(winner)
+	else:
+		_announce(title, sub, Balance.ROUND_END_TIME - 0.25, sound, kind, top_badge)
 
 
 func _announce(text: String, sub_text: String, duration: float, sound: StringName, kind: StringName = &"round", top_badge: String = "") -> void:
@@ -1337,7 +1394,11 @@ func _announce(text: String, sub_text: String, duration: float, sound: StringNam
 	announcer.anchor_left = 0.0; announcer.anchor_right = 1.0
 	announcer.anchor_top = 0.0; announcer.anchor_bottom = 0.0
 	announcer.offset_left = 0.0; announcer.offset_right = 0.0
-	announcer.offset_top = 216.0; announcer.offset_bottom = 456.0
+	# Optically centered inside ImpactCalloutFX's framing rails (cy = 336):
+	# ALL-CAPS display glyphs + bottom shadow sit ~16px low if box midpoint == 336, so lift box by 16px!
+	var ann_top := 196.0 if is_big else 200.0
+	var ann_bot := ann_top + 240.0
+	announcer.offset_top = ann_top; announcer.offset_bottom = ann_bot
 	announcer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	announcer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var out_px := 16 if is_ko else (14 if kind == &"fight" else 10)
@@ -1366,7 +1427,6 @@ func _announce(text: String, sub_text: String, duration: float, sound: StringNam
 		HudElements.apply_metallic_sheen(announcer, Color.WHITE, SfxtUi.CHROME_HI, SfxtUi.CHROME_MID, 1.8, 0.58, 0.0, float(fitted_sz), y_off)
 
 	var vw := maxf(root.size.x, 1280.0)
-	announcer.size = Vector2(vw, 240.0)
 	announcer.pivot_offset = Vector2(vw * 0.5, 120.0)
 
 	announcer.visible = true
@@ -1378,7 +1438,6 @@ func _announce(text: String, sub_text: String, duration: float, sound: StringNam
 		_announcer_top_tag.anchor_left = 0.0; _announcer_top_tag.anchor_right = 1.0
 		_announcer_top_tag.offset_left = 0.0; _announcer_top_tag.offset_right = 0.0
 		_announcer_top_tag.offset_top = 186.0; _announcer_top_tag.offset_bottom = 226.0
-		_announcer_top_tag.size = Vector2(vw, 40.0)
 		_announcer_top_tag.pivot_offset = Vector2(vw * 0.5, 20.0)
 		_announcer_top_tag.text = top_badge
 		_announcer_top_tag.modulate.a = 1.0
@@ -1386,8 +1445,7 @@ func _announce(text: String, sub_text: String, duration: float, sound: StringNam
 
 	_announcer_echo.anchor_left = 0.0; _announcer_echo.anchor_right = 1.0
 	_announcer_echo.offset_left = 0.0; _announcer_echo.offset_right = 0.0
-	_announcer_echo.offset_top = 216.0; _announcer_echo.offset_bottom = 456.0
-	_announcer_echo.size = Vector2(vw, 240.0)
+	_announcer_echo.offset_top = ann_top; _announcer_echo.offset_bottom = ann_bot
 	_announcer_echo.pivot_offset = Vector2(vw * 0.5, 120.0)
 	SfxtUi.style_label(_announcer_echo, SfxtUi.font_callout(), fitted_sz, echo_col, 0, Vector2i.ZERO)
 	_announcer_echo.text = text
@@ -1398,8 +1456,7 @@ func _announce(text: String, sub_text: String, duration: float, sound: StringNam
 	var has_sub := (sub_text != "")
 	sub_announcer.anchor_left = 0.0; sub_announcer.anchor_right = 1.0
 	sub_announcer.offset_left = 0.0; sub_announcer.offset_right = 0.0
-	sub_announcer.offset_top = 448.0; sub_announcer.offset_bottom = 486.0
-	sub_announcer.size = Vector2(vw, 38.0)
+	sub_announcer.offset_top = 428.0; sub_announcer.offset_bottom = 466.0
 	sub_announcer.pivot_offset = Vector2(vw * 0.5, 19.0)
 	sub_announcer.text = sub_text
 	SfxtUi.style_label(sub_announcer, SfxtUi.font_header(), 18, SfxtUi.BONE, 4, Vector2i(2, 2))
@@ -1415,10 +1472,10 @@ func _announce(text: String, sub_text: String, duration: float, sound: StringNam
 		_announce_tween.parallel().tween_property(_announcer_echo, "scale", Vector2(1.52, 1.30), 0.26).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		_announce_tween.parallel().tween_property(_announcer_echo, "modulate:a", 0.0, 0.24)
 		_announce_tween.tween_property(announcer, "scale", Vector2(1.04, 1.04), 0.04)
-		_announce_tween.parallel().tween_property(announcer, "offset_top", 210.0, 0.025)
-		_announce_tween.tween_property(announcer, "offset_top", 222.0, 0.025)
-		_announce_tween.tween_property(announcer, "offset_top", 214.0, 0.025)
-		_announce_tween.tween_property(announcer, "offset_top", 216.0, 0.025)
+		_announce_tween.parallel().tween_property(announcer, "offset_top", ann_top - 6.0, 0.025)
+		_announce_tween.tween_property(announcer, "offset_top", ann_top + 6.0, 0.025)
+		_announce_tween.tween_property(announcer, "offset_top", ann_top - 2.0, 0.025)
+		_announce_tween.tween_property(announcer, "offset_top", ann_top, 0.025)
 		_announce_tween.parallel().tween_property(announcer, "scale", Vector2.ONE, 0.06)
 	else:
 		_announce_tween.tween_property(announcer, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
@@ -2108,3 +2165,135 @@ class ImpactCalloutFX extends Control:
 			var bc := Color(accent.r, accent.g, accent.b, 0.78)
 			draw_line(Vector2(cx - bx, cy - bh), Vector2(cx - bx, cy + bh), bc, 2.2, true)
 			draw_line(Vector2(cx + bx, cy - bh), Vector2(cx + bx, cy + bh), bc, 2.2, true)
+
+
+class TournamentScoreOverlay extends Control:
+	var _t := 0.0
+	var _winner := 1
+	var _s1 := 0
+	var _s2 := 0
+	var _target := 4
+	var _p1_lbl: Label
+	var _p2_lbl: Label
+	var _s1_lbl: Label
+	var _s2_lbl: Label
+	var _kicker_lbl: Label
+	var _mp_lbl: Label
+	var _tw: Tween
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+		_kicker_lbl = Label.new()
+		_kicker_lbl.offset_left = 240.0; _kicker_lbl.offset_right = 1040.0
+		_kicker_lbl.offset_top = 266.0; _kicker_lbl.offset_bottom = 292.0
+		_kicker_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		SfxtUi.style_label(_kicker_lbl, SfxtUi.font_header(), 14, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
+		add_child(_kicker_lbl)
+
+		_p1_lbl = Label.new()
+		_p1_lbl.offset_left = 70.0; _p1_lbl.offset_right = 478.0
+		_p1_lbl.offset_top = 312.0; _p1_lbl.offset_bottom = 372.0
+		_p1_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_p1_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		SfxtUi.style_label(_p1_lbl, SfxtUi.font_display(), 36, SfxtUi.BONE, 5, Vector2i(2, 3))
+		add_child(_p1_lbl)
+
+		_s1_lbl = Label.new()
+		_s1_lbl.offset_left = 496.0; _s1_lbl.offset_right = 610.0
+		_s1_lbl.offset_top = 286.0; _s1_lbl.offset_bottom = 398.0
+		_s1_lbl.pivot_offset = Vector2(57.0, 56.0)
+		_s1_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_s1_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		SfxtUi.style_label(_s1_lbl, SfxtUi.font_impact(), 82, SfxtUi.GOLD_HI, 6, Vector2i(3, 4))
+		add_child(_s1_lbl)
+
+		var dash := Label.new()
+		dash.offset_left = 610.0; dash.offset_right = 670.0
+		dash.offset_top = 296.0; dash.offset_bottom = 386.0
+		dash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		dash.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		dash.text = "—"
+		SfxtUi.style_label(dash, SfxtUi.font_display(), 44, SfxtUi.CHROME_HI, 4, Vector2i(2, 2))
+		add_child(dash)
+
+		_s2_lbl = Label.new()
+		_s2_lbl.offset_left = 670.0; _s2_lbl.offset_right = 784.0
+		_s2_lbl.offset_top = 286.0; _s2_lbl.offset_bottom = 398.0
+		_s2_lbl.pivot_offset = Vector2(57.0, 56.0)
+		_s2_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_s2_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		SfxtUi.style_label(_s2_lbl, SfxtUi.font_impact(), 82, SfxtUi.CRIMSON_HI, 6, Vector2i(3, 4))
+		add_child(_s2_lbl)
+
+		_p2_lbl = Label.new()
+		_p2_lbl.offset_left = 802.0; _p2_lbl.offset_right = 1210.0
+		_p2_lbl.offset_top = 312.0; _p2_lbl.offset_bottom = 372.0
+		_p2_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_p2_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		SfxtUi.style_label(_p2_lbl, SfxtUi.font_display(), 36, SfxtUi.BONE, 5, Vector2i(2, 3))
+		add_child(_p2_lbl)
+
+		_mp_lbl = Label.new()
+		_mp_lbl.offset_left = 240.0; _mp_lbl.offset_right = 1040.0
+		_mp_lbl.offset_top = 402.0; _mp_lbl.offset_bottom = 434.0
+		_mp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		SfxtUi.style_label(_mp_lbl, SfxtUi.font_display(), 26, SfxtUi.GOLD_HI, 5, Vector2i(2, 3))
+		add_child(_mp_lbl)
+
+	func trigger(p1_name: String, p2_name: String, s1: int, s2: int, target: int, winner: int) -> void:
+		_t = 0.0
+		_winner = winner
+		_s1 = s1; _s2 = s2; _target = target
+		_p1_lbl.text = p1_name
+		_p2_lbl.text = p2_name
+		_s1_lbl.text = str(s1)
+		_s2_lbl.text = str(s2)
+		_kicker_lbl.text = "TOURNAMENT SET SCORE   •   RACE TO %d" % target
+		var is_set_win := (s1 >= target or s2 >= target)
+		var is_mp := (not is_set_win) and (s1 == target - 1 or s2 == target - 1)
+		_mp_lbl.visible = is_mp or is_set_win
+		if is_set_win:
+			_mp_lbl.text = "★  TOURNAMENT MATCH DECIDED!  ★"
+		elif s1 == target - 1 and s2 == target - 1:
+			_mp_lbl.text = "★  DOUBLE MATCH POINT  •  FINAL ROUND NEXT!  ★"
+		elif is_mp:
+			_mp_lbl.text = "★  MATCH POINT  —  %s  ★" % (p1_name if s1 == target - 1 else p2_name)
+
+		visible = true
+		modulate.a = 1.0
+		if _tw != null:
+			_tw.kill()
+		_tw = create_tween().set_parallel(true)
+		var win_lbl := _s1_lbl if winner == 1 else _s2_lbl
+		win_lbl.scale = Vector2(2.35, 2.35)
+		_tw.tween_property(win_lbl, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		queue_redraw()
+
+	func fade_out() -> void:
+		if not visible:
+			return
+		var ftw := create_tween()
+		ftw.tween_property(self, "modulate:a", 0.0, 0.18)
+		ftw.tween_callback(func(): visible = false; modulate.a = 1.0)
+
+	func _process(delta: float) -> void:
+		if visible:
+			_t += delta
+			queue_redraw()
+
+	func _draw() -> void:
+		var w := maxf(size.x, 1280.0)
+		var cy := 346.0
+		var p := ease(clampf(_t * 6.0, 0.0, 1.0), 0.22)
+		var acc := SfxtUi.GOLD_HI if _winner == 1 else SfxtUi.CRIMSON_HI
+		var band_h := 94.0 * p
+		draw_rect(Rect2(0.0, cy - band_h, w, band_h * 2.0), Color(0.015, 0.016, 0.024, 0.88))
+		draw_line(Vector2(0.0, cy - band_h), Vector2(w, cy - band_h), acc, 2.5)
+		draw_line(Vector2(0.0, cy + band_h), Vector2(w, cy + band_h), acc, 2.5)
+		# Expanding shockwave ring behind the newly scored numeral!
+		var ring_t := clampf(_t * 2.4, 0.0, 1.0)
+		var ring_a := (1.0 - ring_t) * 0.82
+		if ring_a > 0.02:
+			var rx := 553.0 if _winner == 1 else 727.0
+			draw_arc(Vector2(rx, cy), 32.0 + ease(ring_t, 0.30) * 165.0, 0.0, TAU, 48, Color(acc.r, acc.g, acc.b, ring_a), 3.0, true)
