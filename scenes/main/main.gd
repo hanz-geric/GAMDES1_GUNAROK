@@ -77,7 +77,7 @@ func _notify_hud_pause_banner(txt: String) -> void:
 
 func _input(event: InputEvent) -> void:
 	if _transitioning:
-		if event.is_pressed() and not event.is_echo():
+		if event.is_pressed() and not event.is_echo() and not GameState.is_online():
 			if event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"p1_light") or event.is_action_pressed(&"p2_light"):
 				_transition_layer.request_skip()
 		return
@@ -190,6 +190,17 @@ func _on_tournament_pause_event(evt: Dictionary) -> void:
 
 
 func _on_screen_requested(screen: StringName) -> void:
+	if screen != &"match":
+		_t_pause_req = [false, false]
+		_t_resume_req = [false, false]
+		_t_pause_timer = 0.0
+		if pause_menu != null and pause_menu.visible:
+			pause_menu.close()
+		get_tree().paused = false
+		if GameState.is_online():
+			var nm: Node = GameState.get_net()
+			if nm != null:
+				nm.set("tournament_paused", false)
 	_transition_to_screen.call_deferred(screen)
 
 
@@ -477,8 +488,11 @@ class TransitionOverlay extends CanvasLayer:
 			_vs_elapsed += delta
 			var s := 1.04 + _vs_elapsed * 0.024
 			_vs_bg.scale = Vector2(s, s)
-			_vs_fx.load_progress = clampf(_vs_elapsed / 1.45, 0.0, 1.0)
-			if _vs_elapsed >= 0.50:
+			var hold_dur := 1.20 if GameState.is_online() else 1.45
+			_vs_fx.load_progress = clampf(_vs_elapsed / hold_dur, 0.0, 1.0)
+			if GameState.is_online():
+				_load_label.text = "SYNCHRONIZING FIGHTERS..."
+			elif _vs_elapsed >= 0.50:
 				_load_label.text = "[ENTER / A]  SKIP"
 
 	func play_slash_close() -> void:
@@ -570,7 +584,8 @@ class TransitionOverlay extends CanvasLayer:
 		await play_slash_open()
 
 	func play_vs_loading_hold_and_exit() -> void:
-		while _vs_elapsed < 1.55 and not _skip_requested:
+		var hold_dur := 1.20 if GameState.is_online() else 1.55
+		while _vs_elapsed < hold_dur and (GameState.is_online() or not _skip_requested):
 			await get_tree().process_frame
 		await play_slash_close()
 		_vs_active = false

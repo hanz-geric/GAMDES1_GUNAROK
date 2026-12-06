@@ -274,6 +274,11 @@ func setup_kinetic_visual(
 	delay_frames = int(opts.get("delay", 0))
 	var rot_deg: float = float(opts.get("rot_deg", 0.0))
 	var tint: Color = opts.get("tint", Color.WHITE)
+	_fx_frames_path = fx_frames_path
+	_init_scale = scale_val
+	_init_additive = additive
+	_init_tint = tint
+	_init_rot_deg = rot_deg
 	_build_sprite(fx_frames_path, scale_val, additive, tint, rot_deg)
 	if _sprite != null:
 		if mode == &"floor_erupt":
@@ -599,6 +604,10 @@ func register_contact() -> void:
 		finished = true
 
 
+func is_rollback_synced() -> bool:
+	return kind != Kind.VISUAL_ONLY or kinetic_beat_damage > 0.0
+
+
 func export_state() -> Dictionary:
 	return {
 		"owner_idx": owner_fighter.player_index if owner_fighter != null else 0,
@@ -655,6 +664,23 @@ func export_state() -> Dictionary:
 		"homing_strength": homing_strength,
 		"active_started": _active_started,
 		"tick_count": _tick_count,
+		"kinetic_mode": kinetic_mode,
+		"kinetic_target": kinetic_target,
+		"kinetic_center": kinetic_center,
+		"kinetic_base_scale": kinetic_base_scale,
+		"kinetic_drag": kinetic_drag,
+		"kinetic_accel": kinetic_accel,
+		"kinetic_orbit_r": kinetic_orbit_r,
+		"kinetic_orbit_angle": kinetic_orbit_angle,
+		"kinetic_orbit_speed": kinetic_orbit_speed,
+		"kinetic_impact_tick": kinetic_impact_tick,
+		"kinetic_impacted": kinetic_impacted,
+		"kinetic_fade_tail": kinetic_fade_tail,
+		"kinetic_base_alpha": kinetic_base_alpha,
+		"kinetic_total_life": kinetic_total_life,
+		"kinetic_beat_damage": kinetic_beat_damage,
+		"kinetic_attacker_idx": kinetic_attacker.player_index if kinetic_attacker != null else 0,
+		"kinetic_defender_idx": kinetic_defender.player_index if kinetic_defender != null else 0,
 		"fx_frames_path": _fx_frames_path,
 		"telegraph_frames_path": _telegraph_frames_path,
 		"init_scale": _init_scale,
@@ -665,7 +691,7 @@ func export_state() -> Dictionary:
 	}
 
 
-func import_state(d: Dictionary, owner_f: Fighter) -> void:
+func import_state(d: Dictionary, owner_f: Fighter, f1: Fighter = null, f2: Fighter = null) -> void:
 	owner_fighter = owner_f
 	kind = int(d["kind"]) as Kind
 	sim_pos = d["sim_pos"]
@@ -720,6 +746,25 @@ func import_state(d: Dictionary, owner_f: Fighter) -> void:
 	homing_strength = float(d["homing_strength"])
 	_active_started = bool(d["active_started"])
 	_tick_count = int(d["tick_count"])
+	kinetic_mode = d.get("kinetic_mode", &"")
+	kinetic_target = d.get("kinetic_target", Vector2.ZERO)
+	kinetic_center = d.get("kinetic_center", Vector2.ZERO)
+	kinetic_base_scale = float(d.get("kinetic_base_scale", 1.75))
+	kinetic_drag = float(d.get("kinetic_drag", 1.0))
+	kinetic_accel = d.get("kinetic_accel", Vector2.ZERO)
+	kinetic_orbit_r = d.get("kinetic_orbit_r", Vector2(88.0, 34.0))
+	kinetic_orbit_angle = float(d.get("kinetic_orbit_angle", 0.0))
+	kinetic_orbit_speed = float(d.get("kinetic_orbit_speed", 11.5))
+	kinetic_impact_tick = int(d.get("kinetic_impact_tick", 12))
+	kinetic_impacted = bool(d.get("kinetic_impacted", false))
+	kinetic_fade_tail = int(d.get("kinetic_fade_tail", 6))
+	kinetic_base_alpha = float(d.get("kinetic_base_alpha", 1.0))
+	kinetic_total_life = int(d.get("kinetic_total_life", 24))
+	kinetic_beat_damage = float(d.get("kinetic_beat_damage", 0.0))
+	var ka_idx := int(d.get("kinetic_attacker_idx", 0))
+	var kd_idx := int(d.get("kinetic_defender_idx", 0))
+	kinetic_attacker = f1 if ka_idx == 1 else (f2 if ka_idx == 2 else null)
+	kinetic_defender = f1 if kd_idx == 1 else (f2 if kd_idx == 2 else null)
 	_fx_frames_path = String(d.get("fx_frames_path", ""))
 	_telegraph_frames_path = String(d.get("telegraph_frames_path", ""))
 	_init_scale = float(d.get("init_scale", 1.75))

@@ -155,6 +155,8 @@ var _rival_bg: NextRivalStripBg
 var _rule_bar: Control
 var _rule_accent := SfxtUi.GOLD
 var _watermark: Label
+var _find_new_btn: Button = null
+var _online_action_sent := false
 
 @onready var victory_fx: VictoryFx = $VictoryFx
 @onready var hero_clip: Control = $HeroClip
@@ -304,6 +306,16 @@ func _ready() -> void:
 	secondary_button.pressed.connect(_on_secondary_pressed)
 	primary_button.focus_entered.connect(_on_focus_changed)
 	secondary_button.focus_entered.connect(_on_focus_changed)
+	if GameState.is_online() and bool(GameState.get_net().get("is_random_queue_match")):
+		_find_new_btn = Button.new()
+		_find_new_btn.text = "FIND NEW OPPONENT"
+		_find_new_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UiStyle.style_button(_find_new_btn, 16)
+		_find_new_btn.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
+		_find_new_btn.pressed.connect(_on_find_new_opponent_pressed)
+		_find_new_btn.focus_entered.connect(_on_focus_changed)
+		buttons_row.add_child(_find_new_btn)
+		buttons_row.move_child(_find_new_btn, 1)
 	_show(GameState.last_result)
 	if GameState.is_online():
 		var nm_s: Node = GameState.get_net()
@@ -383,13 +395,13 @@ func _build_3v3_trio_showcase(team: Array) -> void:
 		_diag_mask.move_child(vig, _diag_mask.get_child_count() - 1)
 
 
-func _make_recap_thumb(w: WarriorData, border_col: Color, sz: float, flip_x: bool = false, dim: bool = false) -> Control:
+func _make_recap_thumb(w: WarriorData, border_col: Color, sz: float, flip_x: bool = false, defeated: bool = false) -> Control:
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = Vector2(sz, sz)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = SfxtUi.INK
+	sb.bg_color = Color(0.14, 0.02, 0.03, 0.96) if defeated else SfxtUi.INK
 	sb.set_border_width_all(2)
-	sb.border_color = border_col
+	sb.border_color = SfxtUi.CRIMSON_HI if defeated else border_col
 	frame.add_theme_stylebox_override("panel", sb)
 
 	var clip := Control.new()
@@ -407,10 +419,24 @@ func _make_recap_thumb(w: WarriorData, border_col: Color, sz: float, flip_x: boo
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	tr.flip_h = flip_x
-	tr.modulate = Color(0.55, 0.52, 0.56, 0.90) if dim else Color.WHITE
+	tr.modulate = Color(0.72, 0.24, 0.26, 0.94) if defeated else Color.WHITE
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_set_portrait(tr, w)
 	clip.add_child(tr)
+
+	if defeated:
+		# Dramatic crimson red-out wash + diagonal defeat slash across the losing champion's box!
+		var red_out := Control.new()
+		red_out.set_anchors_preset(Control.PRESET_FULL_RECT)
+		red_out.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		red_out.draw.connect(func():
+			var w_r := red_out.size.x
+			var h_r := red_out.size.y
+			red_out.draw_rect(Rect2(0.0, 0.0, w_r, h_r), Color(0.76, 0.06, 0.10, 0.44))
+			red_out.draw_line(Vector2(4.0, 4.0), Vector2(w_r - 4.0, h_r - 4.0), Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, 0.86), 3.0, true)
+			red_out.draw_line(Vector2(w_r - 4.0, 4.0), Vector2(4.0, h_r - 4.0), Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, 0.86), 3.0, true)
+		)
+		clip.add_child(red_out)
 	return frame
 
 
@@ -473,36 +499,34 @@ func _build_versus_lower_card(winner: int, perfect: bool, banned_ids: Array = []
 
 		var row := HBoxContainer.new()
 		row.offset_left = 14.0; row.offset_right = left_end
-		row.offset_top = 18.0; row.offset_bottom = 74.0
-		row.add_theme_constant_override("separation", 10)
+		row.offset_top = 14.0; row.offset_bottom = 78.0
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 12)
 		_versus_card.add_child(row)
 
-		row.add_child(_make_recap_thumb(w_champ, SfxtUi.GOLD, 52.0, false, false))
+		row.add_child(_make_recap_thumb(w_champ, SfxtUi.GOLD_HI, 58.0, false, false))
 
 		var mid := VBoxContainer.new()
 		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mid.alignment = BoxContainer.ALIGNMENT_CENTER
-		mid.add_theme_constant_override("separation", 2)
+		mid.add_theme_constant_override("separation", 0)
 
 		var sc_txt := "%d — %d" % [int(scores[0]), int(scores[1])] if scores.size() >= 2 else "FINAL"
 		var k_lbl := Label.new()
 		k_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		k_lbl.text = "SET RECAP   •   %s" % sc_txt
+		k_lbl.text = "SET RECAP  •  %s" % sc_txt
 		SfxtUi.style_label(k_lbl, SfxtUi.font_header(), 10, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
 		mid.add_child(k_lbl)
 
-		var v_lbl := Label.new()
-		v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v_lbl.clip_text = true
-		v_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		var w_name := w_champ.display_name.to_upper() if w_champ != null else "P%d" % winner
-		var l_name := l_champ.display_name.to_upper() if l_champ != null else "RIVAL"
-		v_lbl.text = "%s DEF. %s" % [w_name, l_name]
-		SfxtUi.style_label(v_lbl, SfxtUi.font_display(), 16, SfxtUi.BONE, 3, Vector2i(1, 2))
-		mid.add_child(v_lbl)
+		var vs_lbl := Label.new()
+		vs_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vs_lbl.text = "VS"
+		SfxtUi.style_label(vs_lbl, SfxtUi.font_impact(), 34, Color.WHITE, 4, Vector2i(2, 3))
+		HudElements.apply_metallic_sheen(vs_lbl, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.6, 0.62, 0.0, 34.0, 2.0)
+		mid.add_child(vs_lbl)
 
 		row.add_child(mid)
-		row.add_child(_make_recap_thumb(l_champ, SfxtUi.CRIMSON_DARK, 52.0, true, true))
+		row.add_child(_make_recap_thumb(l_champ, SfxtUi.CRIMSON_HI, 58.0, true, true))
 
 		if has_bans:
 			var sep := ColorRect.new()
@@ -578,40 +602,56 @@ func _build_versus_lower_card(winner: int, perfect: bool, banned_ids: Array = []
 			cell.add_child(meta)
 			row.add_child(cell)
 	else:
-		# 1v1 Versus Match Recap Strip: [Winner Thumb]  WINNER DEFEATED LOSER  [Loser Thumb]
+		# 1v1 Versus Match Recap Strip: [Winner Box]  WINNER  VS  LOSER  [Red-Out Loser Box]
 		var w_champ: WarriorData = GameState.picks[winner - 1]
 		var l_champ: WarriorData = GameState.picks[2 - winner]
 		var row := HBoxContainer.new()
-		row.offset_left = 16.0; row.offset_right = 596.0
+		row.offset_left = 18.0; row.offset_right = 594.0
 		row.offset_top = 14.0; row.offset_bottom = 78.0
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 14)
 		_versus_card.add_child(row)
 
-		row.add_child(_make_recap_thumb(w_champ, SfxtUi.GOLD, 60.0, false, false))
+		row.add_child(_make_recap_thumb(w_champ, SfxtUi.GOLD_HI, 62.0, false, false))
+
+		var w_name_lbl := Label.new()
+		w_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		w_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		w_name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var w_name := w_champ.display_name.to_upper() if w_champ != null else "P%d" % winner
+		SfxtUi.style_label(w_name_lbl, SfxtUi.font_display(), 20, SfxtUi.GOLD_HI, 3, Vector2i(1, 2))
+		SfxtUi.fit_text(w_name_lbl, w_name, 160.0, 20, 13)
+		row.add_child(w_name_lbl)
 
 		var mid := VBoxContainer.new()
-		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mid.custom_minimum_size = Vector2(104.0, 0.0)
 		mid.alignment = BoxContainer.ALIGNMENT_CENTER
-		mid.add_theme_constant_override("separation", 3)
+		mid.add_theme_constant_override("separation", 0)
 
 		var k_lbl := Label.new()
 		k_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		k_lbl.text = "MATCH RECAP  •  %s" % ("PERFECT FINISH" if perfect else GameState.stage_name(GameState.current_stage()).to_upper())
-		SfxtUi.style_label(k_lbl, SfxtUi.font_header(), 11, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
+		k_lbl.text = "PERFECT" if perfect else "MATCH RECAP"
+		SfxtUi.style_label(k_lbl, SfxtUi.font_header(), 10, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
 		mid.add_child(k_lbl)
 
-		var v_lbl := Label.new()
-		v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v_lbl.clip_text = true
-		v_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		var w_name := w_champ.display_name.to_upper() if w_champ != null else "P%d" % winner
-		var l_name := l_champ.display_name.to_upper() if l_champ != null else "RIVAL"
-		v_lbl.text = "%s   DEFEATED   %s" % [w_name, l_name]
-		SfxtUi.style_label(v_lbl, SfxtUi.font_display(), 20, SfxtUi.BONE, 3, Vector2i(1, 2))
-		mid.add_child(v_lbl)
-
+		var vs_lbl := Label.new()
+		vs_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vs_lbl.text = "VS"
+		SfxtUi.style_label(vs_lbl, SfxtUi.font_impact(), 36, Color.WHITE, 4, Vector2i(2, 3))
+		HudElements.apply_metallic_sheen(vs_lbl, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.6, 0.62, 0.0, 36.0, 2.0)
+		mid.add_child(vs_lbl)
 		row.add_child(mid)
-		row.add_child(_make_recap_thumb(l_champ, SfxtUi.CRIMSON_DARK, 60.0, true, true))
+
+		var l_name_lbl := Label.new()
+		l_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		l_name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var l_name := l_champ.display_name.to_upper() if l_champ != null else "RIVAL"
+		SfxtUi.style_label(l_name_lbl, SfxtUi.font_display(), 20, Color(0.84, 0.42, 0.44), 3, Vector2i(1, 2))
+		SfxtUi.fit_text(l_name_lbl, l_name, 160.0, 20, 13)
+		row.add_child(l_name_lbl)
+
+		row.add_child(_make_recap_thumb(l_champ, SfxtUi.CRIMSON_HI, 62.0, true, true))
 
 
 func _set_portrait(rect: TextureRect, warrior: WarriorData) -> void:
@@ -891,10 +931,26 @@ func _on_online_rematch_updated(local_ready: bool, remote_ready: bool) -> void:
 		primary_button.disabled = false
 
 
+func _on_find_new_opponent_pressed() -> void:
+	if _online_action_sent:
+		return
+	_online_action_sent = true
+	AudioManager.stop_champion_line()
+	AudioManager.play_sfx(&"ui_confirm")
+	var nm: Node = GameState.get_net()
+	if nm != null:
+		nm.set("last_rq_mode", int(nm.get("match_mode")))
+		nm.set("auto_requeue_on_lobby", true)
+		nm.call("disconnect_session", true)
+	GameState.start_online_lobby()
+
+
 func _on_primary_pressed() -> void:
 	AudioManager.stop_champion_line()
 	AudioManager.play_sfx(&"ui_confirm")
 	if GameState.is_online():
+		if _online_action_sent:
+			return
 		GameState.get_net().call("request_rematch")
 		return
 	if _outcome == &"tournament":
@@ -911,12 +967,26 @@ func _on_secondary_pressed() -> void:
 	AudioManager.play_sfx(&"ui_back")
 	if _outcome == &"tournament":
 		if GameState.is_online():
+			if _online_action_sent:
+				return
+			_online_action_sent = true
 			GameState.get_net().call("disconnect_session", true)
 		GameState.go_to_main_menu()
 		return
 	if GameState.is_online():
-		GameState.get_net().call("request_return_to_char_select")
-		GameState.start_online_character_select()
+		if _online_action_sent:
+			return
+		var nm: Node = GameState.get_net()
+		if bool(nm.call("request_return_to_char_select")):
+			_online_action_sent = true
+			primary_button.disabled = true
+			secondary_button.disabled = true
+			if _find_new_btn != null:
+				_find_new_btn.disabled = true
+			if int(nm.get("match_mode")) == GameState.TOURNAMENT:
+				GameState.start_online_tournament_setup()
+			else:
+				GameState.start_online_character_select()
 		return
 	quit_chosen.emit()
 

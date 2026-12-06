@@ -1,23 +1,31 @@
 /**
- * Gunarok Zero-Dependency WebSocket Room-Code Relay Server
+ * Gunarok Zero-Dependency WebSocket Room-Code & Matchmaking Relay Server
  *
  * Pure Node.js RFC 6455 WebSocket relay (ZERO npm dependencies — runs with `node server.js`!).
  * Works over wss:// (port 443) through ANY Wi-Fi, mobile hotspot, CGNAT, or firewall.
  * Deploy for free on Render, Railway, Fly.io, or Koyeb.
  *
- * Binary frame protocol (identical to server/relay_core.gd):
+ * Binary frame protocol:
  *   [0..3] Magic: "GNRK" (0x47 0x4E 0x52 0x4B)
  *   [4]    Opcode:
- *            1 = CREATE_ROOM      (C->S)
- *            2 = ROOM_CREATED     (S->C, payload = 4-byte ASCII code)
- *            3 = JOIN_ROOM        (C->S, payload = 4-byte ASCII code)
- *            4 = ROOM_JOINED      (S->C, payload = 4-byte ASCII code)
- *            5 = PEER_JOINED      (S->C, sent to Host when Guest joins)
- *            6 = ROOM_ERROR       (S->C, payload = UTF-8 error text)
- *            7 = RELAY_DATA       (C<->S<->C, opaque game packet bytes)
- *            8 = LEAVE_ROOM       (C->S)
- *            9 = PEER_LEFT        (S->C)
- *           10 = KEEPALIVE        (C<->S)
+ *            1 = CREATE_ROOM         (C->S)
+ *            2 = ROOM_CREATED        (S->C, payload = 4-byte ASCII code)
+ *            3 = JOIN_ROOM           (C->S, payload = 4-byte ASCII code)
+ *            4 = ROOM_JOINED         (S->C, payload = 4-byte ASCII code)
+ *            5 = PEER_JOINED         (S->C, sent to Host when Guest joins)
+ *            6 = ROOM_ERROR          (S->C, payload = UTF-8 error text)
+ *            7 = RELAY_DATA          (C<->S<->C, opaque game packet bytes)
+ *            8 = LEAVE_ROOM          (C->S)
+ *            9 = PEER_LEFT           (S->C)
+ *           10 = KEEPALIVE           (C<->S)
+ *           11 = QUEUE_JOIN          (C->S, payload = [mode, ...optional UTF-8 player name])
+ *           12 = QUEUE_LEAVE         (C->S)
+ *           13 = QUEUE_STATUS        (S->C, payload = [waiting_in_mode, total_1v1, total_3v3, total_tourney])
+ *           14 = QUEUE_MATCH_FOUND   (S->C, payload = [mode, role(1=host,2=guest), timeout_sec, ...opp_name])
+ *           15 = QUEUE_ACCEPT        (C->S, payload = [1=accept, 0=decline])
+ *           16 = QUEUE_ACCEPT_STATE  (S->C, payload = [host_state, guest_state])
+ *           17 = QUEUE_REQUEUED      (S->C, payload = UTF-8 reason)
+ *           18 = QUEUE_COUNTS        (S->C, payload = [c_1v1, c_3v3, c_tourney])
  */
 
 const http = require("http");
@@ -41,16 +49,37 @@ const ROP_KEEPALIVE = 10;
 const ROP_QUEUE_JOIN = 11;
 const ROP_QUEUE_LEAVE = 12;
 const ROP_QUEUE_STATUS = 13;
+const ROP_QUEUE_MATCH_FOUND = 14;
+const ROP_QUEUE_ACCEPT = 15;
+const ROP_QUEUE_ACCEPT_STATE = 16;
+const ROP_QUEUE_REQUEUED = 17;
+const ROP_QUEUE_COUNTS = 18;
+
+const MODE_VERSUS = 1;
+const MODE_TAG_TEAM = 5;
+const MODE_TOURNAMENT = 6;
+const VALID_QUEUE_MODES = new Set([MODE_VERSUS, MODE_TAG_TEAM, MODE_TOURNAMENT]);
 
 const ROOM_IDLE_MS = 5 * 60 * 1000;
-const MAX_FRAME_LEN = 64 * 1024;
+const QUEUE_STALE_MS = 25 * 1000;
+const READY_CHECK_SEC = 12;
+const READY_CHECK_MS = READY_CHECK_SEC * 1000;
+const PING_INTERVAL_MS = 10 * 1000;
+const MAX_FRAME_LEN = 256 * 1024; // 256 KB so compressed authoritative PKT_STATE_SYNC never kills the socket
 
+/** @type {Set<WsClient>} */
+const allClients = new Set();
 /** @type {Map<string, { code: string, host: WsClient, guest: WsClient | null, lastActive: number }>} */
 const rooms = new Map();
 /** @type {Map<WsClient, { code: string, role: "host" | "guest" }>} */
 const clientMeta = new Map();
 /** @type {Map<number, WsClient[]>} */
 const queues = new Map();
+/** @type {Map<number, { id: number, mode: number, host: WsClient, guest: WsClient, hostAccept: number, guestAccept: number, expiresAt: number }>} */
+const pendingMatches = new Map();
+/** @type {Map<WsClient, number>} */
+const clientPendingMatch = new Map();
+let nextPendingId = 1;
 
 function encodeWsFrame(opcode, payloadBuf) {
   const len = payloadBuf.length;
@@ -80,12 +109,29 @@ class WsClient {
     this.buf = Buffer.alloc(0);
     this.fragOp = 0;
     this.fragChunks = [];
+    this.fragBytes = 0;
+    this.lastActive = Date.now();
+    this.playerName = "OPPONENT";
+    this.queuedMode = 0;
+  }
+
+  touch() {
+    this.lastActive = Date.now();
   }
 
   sendBinary(payloadBuf) {
     if (!this.open || this.socket.destroyed) return;
     try {
       this.socket.write(encodeWsFrame(0x02, payloadBuf));
+    } catch (_) {
+      this.close();
+    }
+  }
+
+  sendPing() {
+    if (!this.open || this.socket.destroyed) return;
+    try {
+      this.socket.write(encodeWsFrame(0x09, Buffer.from("G")));
     } catch (_) {
       this.close();
     }
@@ -110,6 +156,7 @@ class WsClient {
   }
 
   feed(chunk, onMessage) {
+    this.touch();
     this.buf = this.buf.length === 0 ? chunk : Buffer.concat([this.buf, chunk]);
     while (this.buf.length >= 2) {
       const b0 = this.buf[0];
@@ -158,27 +205,38 @@ class WsClient {
       this.buf = this.buf.subarray(offset + maskLen + payloadLen);
 
       if (opcode === 0x08) {
-        // Close
         this.close();
         return;
       } else if (opcode === 0x09) {
-        // Ping -> Pong
         this.sendPong(payload);
       } else if (opcode === 0x0a) {
-        // Pong (ignore)
+        // Pong already refreshed this.touch()
       } else if (opcode === 0x02 || opcode === 0x01) {
         if (fin) {
+          this.fragOp = 0;
+          this.fragChunks = [];
+          this.fragBytes = 0;
           onMessage(payload);
         } else {
           this.fragOp = opcode;
           this.fragChunks = [payload];
+          this.fragBytes = payload.length;
         }
       } else if (opcode === 0x00 && this.fragOp !== 0) {
+        this.fragBytes += payload.length;
+        if (this.fragBytes > MAX_FRAME_LEN) {
+          this.fragOp = 0;
+          this.fragChunks = [];
+          this.fragBytes = 0;
+          this.close();
+          return;
+        }
         this.fragChunks.push(payload);
         if (fin) {
           const full = Buffer.concat(this.fragChunks);
           this.fragOp = 0;
           this.fragChunks = [];
+          this.fragBytes = 0;
           onMessage(full);
         }
       }
@@ -204,34 +262,186 @@ function sendFrame(client, op, payload = null) {
 }
 
 function genCode() {
-  for (let attempt = 0; attempt < 128; attempt++) {
+  for (let attempt = 0; attempt < 256; attempt++) {
     let code = "";
     for (let i = 0; i < 4; i++) {
       code += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
     }
     if (!rooms.has(code)) return code;
   }
-  return "GN99";
+  return null;
 }
 
-function removeFromQueues(client) {
-  for (const [mode, list] of queues.entries()) {
-    const idx = list.indexOf(client);
-    if (idx !== -1) {
-      list.splice(idx, 1);
-      if (list.length === 0) {
-        queues.delete(mode);
-      } else {
-        for (const waiter of list) {
-          sendFrame(waiter, ROP_QUEUE_STATUS, Buffer.from([Math.min(255, list.length)]));
-        }
-      }
+function getQueueCounts() {
+  const c1 = (queues.get(MODE_VERSUS) || []).length;
+  const c5 = (queues.get(MODE_TAG_TEAM) || []).length;
+  const c6 = (queues.get(MODE_TOURNAMENT) || []).length;
+  return { c1, c5, c6, total: c1 + c5 + c6 };
+}
+
+function broadcastQueueStatusForMode(mode) {
+  const counts = getQueueCounts();
+  const list = queues.get(mode);
+  if (list && list.length > 0) {
+    const payload = Buffer.from([
+      Math.min(255, list.length),
+      Math.min(255, counts.c1),
+      Math.min(255, counts.c5),
+      Math.min(255, counts.c6),
+    ]);
+    for (const waiter of list) {
+      sendFrame(waiter, ROP_QUEUE_STATUS, payload);
     }
   }
 }
 
+function removeFromQueues(client) {
+  let removedMode = 0;
+  for (const [mode, list] of queues.entries()) {
+    const idx = list.indexOf(client);
+    if (idx !== -1) {
+      list.splice(idx, 1);
+      removedMode = mode;
+      if (list.length === 0) {
+        queues.delete(mode);
+      } else {
+        broadcastQueueStatusForMode(mode);
+      }
+    }
+  }
+  client.queuedMode = 0;
+  return removedMode;
+}
+
+function enqueueClient(client, mode, priorityFront = false) {
+  if (!client || !client.open) return;
+  let list = queues.get(mode);
+  if (!list) {
+    list = [];
+    queues.set(mode, list);
+  }
+  // Prune closed or ghost sockets before pairing
+  const now = Date.now();
+  while (
+    list.length > 0 &&
+    (!list[0] || !list[0].open || list[0] === client || now - list[0].lastActive > QUEUE_STALE_MS)
+  ) {
+    const dead = list.shift();
+    if (dead && dead !== client) {
+      dead.queuedMode = 0;
+      if (dead.open) dead.close();
+    }
+  }
+
+  if (list.length > 0) {
+    const hostClient = list.shift();
+    hostClient.queuedMode = 0;
+    client.queuedMode = 0;
+    if (list.length === 0) queues.delete(mode);
+    else broadcastQueueStatusForMode(mode);
+    startReadyCheck(mode, hostClient, client);
+  } else {
+    client.queuedMode = mode;
+    if (priorityFront) list.unshift(client);
+    else list.push(client);
+    broadcastQueueStatusForMode(mode);
+    console.log(`[QUEUE] Client queued for mode=${mode} (priority=${priorityFront}). Waiting: ${list.length}`);
+  }
+}
+
+function startReadyCheck(mode, hostClient, guestClient) {
+  const id = nextPendingId++;
+  const pm = {
+    id,
+    mode,
+    host: hostClient,
+    guest: guestClient,
+    hostAccept: 0,
+    guestAccept: 0,
+    expiresAt: Date.now() + READY_CHECK_MS,
+  };
+  pendingMatches.set(id, pm);
+  clientPendingMatch.set(hostClient, id);
+  clientPendingMatch.set(guestClient, id);
+
+  const hostPayload = Buffer.concat([
+    Buffer.from([mode & 0xff, 1, READY_CHECK_SEC]),
+    Buffer.from((guestClient.playerName || "OPPONENT").slice(0, 14), "utf8"),
+  ]);
+  const guestPayload = Buffer.concat([
+    Buffer.from([mode & 0xff, 2, READY_CHECK_SEC]),
+    Buffer.from((hostClient.playerName || "OPPONENT").slice(0, 14), "utf8"),
+  ]);
+  sendFrame(hostClient, ROP_QUEUE_MATCH_FOUND, hostPayload);
+  sendFrame(guestClient, ROP_QUEUE_MATCH_FOUND, guestPayload);
+  console.log(`[QUEUE] Ready Check #${id} started (mode=${mode}: ${hostClient.playerName} vs ${guestClient.playerName}).`);
+}
+
+function finalizeReadyCheck(pm) {
+  pendingMatches.delete(pm.id);
+  clientPendingMatch.delete(pm.host);
+  clientPendingMatch.delete(pm.guest);
+
+  const code = genCode();
+  if (!code) {
+    sendFrame(pm.host, ROP_ROOM_ERROR, Buffer.from("SERVER AT CAPACITY — TRY AGAIN", "utf8"));
+    sendFrame(pm.guest, ROP_ROOM_ERROR, Buffer.from("SERVER AT CAPACITY — TRY AGAIN", "utf8"));
+    return;
+  }
+  const now = Date.now();
+  rooms.set(code, { code, host: pm.host, guest: pm.guest, lastActive: now });
+  clientMeta.set(pm.host, { code, role: "host" });
+  clientMeta.set(pm.guest, { code, role: "guest" });
+  sendFrame(pm.host, ROP_ROOM_CREATED, Buffer.from(code, "ascii"));
+  sendFrame(pm.host, ROP_PEER_JOINED, Buffer.from(code, "ascii"));
+  sendFrame(pm.guest, ROP_ROOM_JOINED, Buffer.from(code, "ascii"));
+  console.log(`[QUEUE] Ready Check #${pm.id} ACCEPTED! Mode=${pm.mode} -> room ${code}. Active rooms: ${rooms.size}`);
+}
+
+function cancelReadyCheck(pm, failingClient, reasonForInnocent, reasonForFailing) {
+  if (!pendingMatches.has(pm.id)) return;
+  pendingMatches.delete(pm.id);
+  clientPendingMatch.delete(pm.host);
+  clientPendingMatch.delete(pm.guest);
+
+  const peers = [
+    { client: pm.host, accepted: pm.hostAccept === 1 },
+    { client: pm.guest, accepted: pm.guestAccept === 1 },
+  ];
+  for (const entry of peers) {
+    const c = entry.client;
+    if (!c || !c.open) continue;
+    const isOffender =
+      (failingClient && c === failingClient) || (!failingClient && !entry.accepted);
+    if (isOffender) {
+      sendFrame(c, ROP_ROOM_ERROR, Buffer.from(reasonForFailing, "utf8"));
+    } else {
+      sendFrame(c, ROP_QUEUE_REQUEUED, Buffer.from(reasonForInnocent, "utf8"));
+      // Put the innocent/ready player straight back at the FRONT of the queue!
+      enqueueClient(c, pm.mode, true);
+    }
+  }
+  console.log(`[QUEUE] Ready Check #${pm.id} cancelled (${reasonForFailing}).`);
+}
+
 function detachClient(client, notifyPeer = true) {
   removeFromQueues(client);
+
+  const pmId = clientPendingMatch.get(client);
+  if (pmId !== undefined) {
+    const pm = pendingMatches.get(pmId);
+    if (pm) {
+      cancelReadyCheck(
+        pm,
+        client,
+        "OPPONENT LEFT READY CHECK — PRIORITY RE-QUEUE!",
+        "LEFT READY CHECK"
+      );
+    } else {
+      clientPendingMatch.delete(client);
+    }
+  }
+
   const meta = clientMeta.get(client);
   if (!meta) return;
   clientMeta.delete(client);
@@ -257,6 +467,7 @@ function detachClient(client, notifyPeer = true) {
 }
 
 function handleGnrkMessage(client, buf) {
+  client.touch();
   if (buf.length < 5) return;
   if (
     buf[0] !== MAGIC[0] ||
@@ -280,6 +491,10 @@ function handleGnrkMessage(client, buf) {
     }
     detachClient(client, true);
     const code = genCode();
+    if (!code) {
+      sendFrame(client, ROP_ROOM_ERROR, Buffer.from("SERVER AT CAPACITY — TRY AGAIN", "utf8"));
+      return;
+    }
     rooms.set(code, { code, host: client, guest: null, lastActive: now });
     clientMeta.set(client, { code, role: "host" });
     sendFrame(client, ROP_ROOM_CREATED, Buffer.from(code, "ascii"));
@@ -340,50 +555,100 @@ function handleGnrkMessage(client, buf) {
   }
 
   if (op === ROP_QUEUE_LEAVE) {
-    removeFromQueues(client);
+    detachClient(client, true);
     return;
   }
 
   if (op === ROP_QUEUE_JOIN) {
-    const mode = payload.length >= 1 ? payload[0] : 1;
+    const mode = payload.length >= 1 ? payload[0] : MODE_VERSUS;
+    if (!VALID_QUEUE_MODES.has(mode)) {
+      sendFrame(client, ROP_ROOM_ERROR, Buffer.from("INVALID QUEUE GAMEMODE", "utf8"));
+      return;
+    }
+    if (payload.length > 1) {
+      const pname = payload.subarray(1).toString("utf8").trim().toUpperCase().slice(0, 14);
+      if (pname.length > 0) client.playerName = pname;
+    }
     detachClient(client, true);
+    enqueueClient(client, mode, false);
+    return;
+  }
 
-    let list = queues.get(mode);
-    if (!list) {
-      list = [];
-      queues.set(mode, list);
+  if (op === ROP_QUEUE_ACCEPT) {
+    const pmId = clientPendingMatch.get(client);
+    if (pmId === undefined) return;
+    const pm = pendingMatches.get(pmId);
+    if (!pm) {
+      clientPendingMatch.delete(client);
+      return;
     }
-    // Prune closed sockets before matching
-    while (list.length > 0 && (!list[0] || !list[0].open || list[0] === client)) {
-      list.shift();
+    const accepted = payload.length >= 1 && payload[0] === 1;
+    if (!accepted) {
+      cancelReadyCheck(
+        pm,
+        client,
+        "OPPONENT DECLINED — RETURNED TO PRIORITY QUEUE!",
+        "YOU DECLINED THE MATCH"
+      );
+      return;
     }
+    if (client === pm.host) pm.hostAccept = 1;
+    else if (client === pm.guest) pm.guestAccept = 1;
+    const statePayload = Buffer.from([pm.hostAccept, pm.guestAccept]);
+    sendFrame(pm.host, ROP_QUEUE_ACCEPT_STATE, statePayload);
+    sendFrame(pm.guest, ROP_QUEUE_ACCEPT_STATE, statePayload);
+    if (pm.hostAccept === 1 && pm.guestAccept === 1) {
+      finalizeReadyCheck(pm);
+    }
+    return;
+  }
 
-    if (list.length > 0) {
-      const hostClient = list.shift();
-      if (list.length === 0) queues.delete(mode);
-      const code = genCode();
-      rooms.set(code, { code, host: hostClient, guest: client, lastActive: now });
-      clientMeta.set(hostClient, { code, role: "host" });
-      clientMeta.set(client, { code, role: "guest" });
-      sendFrame(hostClient, ROP_ROOM_CREATED, Buffer.from(code, "ascii"));
-      sendFrame(hostClient, ROP_PEER_JOINED, Buffer.from(code, "ascii"));
-      sendFrame(client, ROP_ROOM_JOINED, Buffer.from(code, "ascii"));
-      console.log(`[QUEUE] Matched mode=${mode} into room ${code}. Active rooms: ${rooms.size}`);
-    } else {
-      list.push(client);
-      sendFrame(client, ROP_QUEUE_STATUS, Buffer.from([Math.min(255, list.length)]));
-      console.log(`[QUEUE] Client queued for mode=${mode}. Waiting: ${list.length}`);
-    }
+  if (op === ROP_QUEUE_COUNTS) {
+    const counts = getQueueCounts();
+    sendFrame(
+      client,
+      ROP_QUEUE_COUNTS,
+      Buffer.from([
+        Math.min(255, counts.c1),
+        Math.min(255, counts.c5),
+        Math.min(255, counts.c6),
+      ])
+    );
     return;
   }
 }
 
 const server = http.createServer((req, res) => {
-  if (req.url === "/health" || req.url === "/") {
-    let queued = 0;
-    for (const list of queues.values()) queued += list.length;
+  const urlStr = req.url || "/";
+  if (urlStr.startsWith("/health") || urlStr === "/") {
+    const counts = getQueueCounts();
+    const wantsJson =
+      urlStr.includes("json=1") ||
+      String(req.headers["accept"] || "").toLowerCase().includes("application/json");
+    if (wantsJson) {
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(
+        JSON.stringify({
+          ok: true,
+          rooms: rooms.size,
+          pending: pendingMatches.size,
+          queued_total: counts.total,
+          queues: {
+            "1": counts.c1,
+            "5": counts.c5,
+            "6": counts.c6,
+          },
+        })
+      );
+      return;
+    }
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end(`Gunarok WebSocket Relay Online | Active Rooms: ${rooms.size} | Queued: ${queued}\n`);
+    res.end(
+      `Gunarok WebSocket Relay Online | Active Rooms: ${rooms.size} | Queued: ${counts.total} (1v1:${counts.c1} 3v3:${counts.c5} Tourney:${counts.c6})\n`
+    );
     return;
   }
   res.writeHead(404);
@@ -410,24 +675,60 @@ server.on("upgrade", (req, socket, head) => {
   );
 
   const client = new WsClient(socket);
+  allClients.add(client);
+
+  const cleanup = () => {
+    client.open = false;
+    allClients.delete(client);
+    detachClient(client, true);
+  };
+
   if (head && head.length > 0) {
     client.feed(head, (msg) => handleGnrkMessage(client, msg));
   }
   socket.on("data", (chunk) => {
     client.feed(chunk, (msg) => handleGnrkMessage(client, msg));
   });
-  socket.on("close", () => {
-    client.open = false;
-    detachClient(client, true);
+  socket.on("end", () => {
+    client.close();
+    cleanup();
   });
-  socket.on("error", () => {
-    client.open = false;
-    detachClient(client, true);
-  });
+  socket.on("close", cleanup);
+  socket.on("error", cleanup);
 });
 
+// Fast 1s tick: expire Ready Checks cleanly so nobody EVER hangs on an AFK matched peer
 setInterval(() => {
   const now = Date.now();
+  for (const pm of Array.from(pendingMatches.values())) {
+    if (now >= pm.expiresAt) {
+      cancelReadyCheck(
+        pm,
+        null,
+        "OPPONENT DID NOT ACCEPT — RETURNED TO PRIORITY QUEUE!",
+        "MATCH READY CHECK TIMED OUT"
+      );
+    }
+  }
+}, 1000).unref();
+
+// 10s heartbeat: RFC 6455 WS Ping + dead/ghost queue eviction + idle room expiry
+setInterval(() => {
+  const now = Date.now();
+  for (const client of Array.from(allClients)) {
+    if (!client.open || client.socket.destroyed) {
+      allClients.delete(client);
+      detachClient(client, true);
+      continue;
+    }
+    client.sendPing();
+    if (client.queuedMode !== 0 && now - client.lastActive > QUEUE_STALE_MS) {
+      console.log(`[QUEUE] Evicting silent ghost socket (mode=${client.queuedMode}).`);
+      client.close();
+      allClients.delete(client);
+      detachClient(client, true);
+    }
+  }
   for (const [code, room] of rooms.entries()) {
     if (now - room.lastActive > ROOM_IDLE_MS) {
       if (room.host) {
@@ -442,7 +743,7 @@ setInterval(() => {
       console.log(`[RELAY] Room ${code} expired (idle).`);
     }
   }
-}, 30000).unref();
+}, PING_INTERVAL_MS).unref();
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`[GUNAROK WS RELAY] Zero-dep server listening on port ${PORT} (ws:// & wss:// ready)`);

@@ -1053,6 +1053,10 @@ func on_round_ended(winner: int, _reason: StringName) -> void:
 
 ## Connected to RoundManager.match_ended.
 func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
+	if is_online():
+		var nm_end: Node = get_net()
+		if nm_end != null:
+			nm_end.call("stop_match_rollback")
 	if not (mode in [ARCADE, GOD_RUSH, SURVIVAL]):
 		cheat_gods_active = false  # the secret god unlock only lasts for the one match
 		cheat_dev_active = false

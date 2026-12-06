@@ -25,6 +25,7 @@ var _remote_predicted: Dictionary = {}    # frame -> int bits (used during sim)
 var _snapshots: Dictionary = {}           # frame -> Match.export_state() before stepping frame
 var _last_remote_packet_msec := 0
 var _drift_skip_cd := 0
+var _avg_frame_advantage := 0.0
 
 # Telemetry exposed for HUD & diagnostics
 var last_rollback_depth := 0
@@ -48,6 +49,7 @@ func start(p_local_player: int, p_input_delay: int = 2) -> void:
 	_snapshots.clear()
 	_last_remote_packet_msec = Time.get_ticks_msec()
 	_drift_skip_cd = 0
+	_avg_frame_advantage = 0.0
 	last_rollback_depth = 0
 	total_rollbacks = 0
 	frame_advantage = 0
@@ -105,22 +107,31 @@ func get_snapshot_hash(frame: int) -> int:
 	return compute_state_hash(_snapshots[frame] as Dictionary)
 
 
-func apply_authoritative_resync(match_node: Match, sync_frame: int, state: Dictionary) -> void:
+func apply_authoritative_resync(match_node: Match, sync_frame: int, state: Dictionary, preserve_future_remote: bool = false) -> void:
 	if match_node == null or state.is_empty():
 		return
 	match_node.set_rollback_resim(true)
 	match_node.import_state(state)
 	match_node.set_rollback_resim(false)
 
-	current_frame = maxi(0, sync_frame)
+	var new_frame := maxi(0, sync_frame)
+	var kept_remote: Dictionary = {}
+	if preserve_future_remote:
+		for k in _remote_inputs.keys():
+			var kf := int(k)
+			if kf >= new_frame + input_delay:
+				kept_remote[kf] = _remote_inputs[k]
+
+	current_frame = new_frame
 	last_confirmed_remote = current_frame - 1
-	remote_latest_frame = current_frame
+	remote_latest_frame = maxi(current_frame, remote_latest_frame) if preserve_future_remote else current_frame
 	peer_acked_local = current_frame - 1
 	_local_inputs.clear()
 	_remote_inputs.clear()
 	_remote_predicted.clear()
 	_snapshots.clear()
 	_drift_skip_cd = 0
+	_avg_frame_advantage = 0.0
 	is_stalled = false
 	_last_remote_packet_msec = Time.get_ticks_msec()
 
@@ -130,6 +141,12 @@ func apply_authoritative_resync(match_node: Match, sync_frame: int, state: Dicti
 		_local_inputs[f] = 0
 		_remote_inputs[f] = 0
 		last_confirmed_remote = f
+
+	if preserve_future_remote and not kept_remote.is_empty():
+		for kf in kept_remote.keys():
+			_remote_inputs[kf] = kept_remote[kf]
+		while _remote_inputs.has(last_confirmed_remote + 1):
+			last_confirmed_remote += 1
 
 	if match_node.hud != null:
 		match_node.hud._on_health_changed(match_node.fighter1, match_node.fighter1.health)
@@ -195,13 +212,16 @@ func tick(match_node: Match, local_bits: int, ping_ms: int) -> bool:
 		return false
 	is_stalled = false
 
-	# 3. Gentle clock-drift smoothing: if we are >2f ahead of remote (+ half RTT), pause 1 tick occasionally
-	var half_rtt_frames := int(round((float(ping_ms) * 0.5) / 16.6667))
-	frame_advantage = current_frame - (remote_latest_frame + half_rtt_frames)
+	# 3. Smoothed GGPO clock-drift pacing: EMA absorbs TCP/WebSocket micro-bursts so gameplay never micro-stutters!
+	var half_rtt_frames := (float(ping_ms) * 0.5) / 16.6667
+	var raw_adv := float(current_frame) - (float(remote_latest_frame) + half_rtt_frames)
+	frame_advantage = int(round(raw_adv))
+	_avg_frame_advantage = lerpf(_avg_frame_advantage, raw_adv, 0.16)
 	if _drift_skip_cd > 0:
 		_drift_skip_cd -= 1
-	elif frame_advantage >= 3 and current_frame > input_delay + 4:
-		_drift_skip_cd = 3
+	elif _avg_frame_advantage >= 2.5 and current_frame > input_delay + 6:
+		_drift_skip_cd = 6
+		_avg_frame_advantage = maxf(0.0, _avg_frame_advantage - 1.0)
 		return false
 
 	# 4. Ensure local input for current_frame exists (if delay == 0, record_local_input already stored it)

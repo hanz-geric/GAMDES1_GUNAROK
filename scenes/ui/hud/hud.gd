@@ -423,6 +423,25 @@ func sync_from_round_manager(rm: RoundManager) -> void:
 		_update_markers(1)
 	if rm.round_timer != null and not GameState.is_training():
 		_on_time_changed(rm.round_timer.seconds_left)
+	# Rollback safety: if a mispredicted KO flashed on frame N and rollback restored LIVE, clear phantom banner!
+	if rm.phase == RoundManager.Phase.LIVE and announcer != null and announcer.visible:
+		if announcer.text in ["K.O.", "DOUBLE K.O.", "TIME OVER", "DECISION", "NO CONTEST"]:
+			_announce_serial += 1
+			if _announce_tween != null:
+				_announce_tween.kill()
+				_announce_tween = null
+			if _announce_out_tween != null:
+				_announce_out_tween.kill()
+				_announce_out_tween = null
+			announcer.visible = false
+			if _announcer_echo != null:
+				_announcer_echo.visible = false
+			if _announcer_top_tag != null:
+				_announcer_top_tag.visible = false
+			if sub_announcer != null:
+				sub_announcer.visible = false
+			if _t_score_overlay != null:
+				_t_score_overlay.visible = false
 
 
 func _play_tournament_score_slam(winner: int) -> void:

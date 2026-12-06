@@ -17,6 +17,9 @@ var _rounds_target := 4
 var _bans_per_player := 2
 var _modal_row := 0 # 0=rounds, 1=bans, 2=confirm
 var _time := 0.0
+var _rq_auto_timer := 10.0
+var _rq_auto_done := false
+var _rq_timer_lbl: Label
 
 var _split_fx: SplitArenaFx
 var _p1_name_lbl: Label
@@ -64,15 +67,24 @@ func _ready() -> void:
 	_build_rules_overlay()
 
 	if GameState.is_online():
-		_nm().connect(&"tournament_event", _on_remote_tournament_event)
+		var nm: Node = _nm()
+		nm.connect(&"tournament_event", _on_remote_tournament_event)
+		nm.connect(&"remote_name_updated", _on_remote_name_updated)
 	_refresh_split_ui()
 	_refresh_rules_ui()
 
 
 func _exit_tree() -> void:
 	var nm: Node = _nm()
-	if nm != null and nm.is_connected(&"tournament_event", _on_remote_tournament_event):
-		nm.disconnect(&"tournament_event", _on_remote_tournament_event)
+	if nm != null:
+		if nm.is_connected(&"tournament_event", _on_remote_tournament_event):
+			nm.disconnect(&"tournament_event", _on_remote_tournament_event)
+		if nm.is_connected(&"remote_name_updated", _on_remote_name_updated):
+			nm.disconnect(&"remote_name_updated", _on_remote_name_updated)
+
+
+func _on_remote_name_updated(_rname: String) -> void:
+	_refresh_split_ui()
 
 
 func _process(delta: float) -> void:
@@ -80,6 +92,16 @@ func _process(delta: float) -> void:
 	_split_fx.p1_ready = _is_side_locked(0)
 	_split_fx.p2_ready = _is_side_locked(1)
 	_split_fx.queue_redraw()
+	if GameState.is_online() and bool(_nm().get("is_random_queue_match")) and not _rq_auto_done:
+		_rq_auto_timer = maxf(0.0, _rq_auto_timer - delta)
+		if _rq_timer_lbl != null:
+			_rq_timer_lbl.visible = true
+			_rq_timer_lbl.text = "AUTO-START DRAFT IN %dS" % int(ceil(_rq_auto_timer))
+		if _rq_auto_timer <= 0.0:
+			_rq_auto_done = true
+			_online_ready = [true, true]
+			_refresh_split_ui()
+			_check_both_ready()
 	if not GameState.is_online():
 		for ci in 2:
 			if ci < _ctrl_tokens.size():
@@ -146,6 +168,14 @@ func _build_split_screen() -> void:
 	rules_kicker.text = "COMPETITIVE RULES   •   NO GODS   •   NO HOME TURF   •   MUTUAL PAUSE ONLY"
 	SfxtUi.style_label(rules_kicker, SfxtUi.font_header(), 12, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
 	add_child(rules_kicker)
+
+	_rq_timer_lbl = Label.new()
+	_rq_timer_lbl.offset_left = 420.0; _rq_timer_lbl.offset_right = 860.0
+	_rq_timer_lbl.offset_top = 86.0; _rq_timer_lbl.offset_bottom = 114.0
+	_rq_timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rq_timer_lbl.visible = false
+	SfxtUi.style_label(_rq_timer_lbl, SfxtUi.font_display(), 22, SfxtUi.GOLD_HI, 4, Vector2i(2, 2))
+	add_child(_rq_timer_lbl)
 
 	# Clickable Left Half (P1) & Right Half (P2)
 	var p1_hit := Control.new()
@@ -624,6 +654,7 @@ func _check_both_ready() -> void:
 	if _is_side_locked(0) and _is_side_locked(1):
 		if GameState.is_online() and bool(_nm().get("is_random_queue_match")):
 			# Standard Random Queue Tournament rules: Race to 3, 2 Bans Each (auto-launch draft!)
+			_rq_auto_done = true
 			_rounds_target = 3
 			_bans_per_player = 2
 			if bool(_nm().get("is_host")):

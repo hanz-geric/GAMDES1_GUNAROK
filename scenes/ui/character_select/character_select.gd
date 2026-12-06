@@ -83,9 +83,15 @@ var _cutin_tweens: Array = [null, null]
 var _stage_overlay: Control
 var _stage_return_btn: Button
 var _stage_hint_lbl: Label
+var _stage_arrows: Array[Label] = []
 var _stage_timer_widget: StageTimerMedallion
 var _stage_timer := 20.0
 var _stage_last_warn_sec := -1
+var _online_pick_timer_widget: StageTimerMedallion
+var _online_pick_timer := 30.0
+var _online_pick_total := 30.0
+var _online_pick_last_warn_sec := -1
+var _leave_confirm_overlay: Control = null
 var _stage_bg_cur: TextureRect
 var _stage_bg_next: TextureRect
 var _stage_bg_tween: Tween
@@ -130,6 +136,7 @@ func _ready() -> void:
 		var nm: Node = GameState.get_net()
 		nm.connect(&"char_select_event", _on_remote_cs_event)
 		nm.connect(&"match_launch_received", _on_remote_match_launch)
+		nm.connect(&"remote_name_updated", _on_remote_name_updated)
 	_stage_index = maxi(0, GameState.STAGE_ORDER.find(GameState.versus_stage))
 
 	_backdrop = SelectBackdrop.new()
@@ -143,6 +150,8 @@ func _ready() -> void:
 	_build_footer()
 	if GameState.is_tournament():
 		_init_tournament_draft()
+	elif GameState.is_online():
+		_init_online_pick_timer()
 	_refresh(true)
 
 
@@ -156,6 +165,100 @@ func _exit_tree() -> void:
 			nm.disconnect(&"char_select_event", _on_remote_cs_event)
 		if nm.is_connected(&"match_launch_received", _on_remote_match_launch):
 			nm.disconnect(&"match_launch_received", _on_remote_match_launch)
+		if nm.is_connected(&"remote_name_updated", _on_remote_name_updated):
+			nm.disconnect(&"remote_name_updated", _on_remote_name_updated)
+
+
+func _on_remote_name_updated(_rname: String) -> void:
+	_refresh(false)
+
+
+func _card_wid(idx: int) -> String:
+	if idx < 0 or idx >= _cards.size():
+		return ""
+	var c := _cards[idx]
+	if c == null:
+		return ""
+	if c.is_random:
+		return "__random__"
+	return String(c.warrior.id) if c.warrior != null else ""
+
+
+func _resolve_remote_card_idx(evt: Dictionary, fallback_idx: int) -> int:
+	var wid := String(evt.get("wid", ""))
+	if not wid.is_empty():
+		if wid == "__random__":
+			for i in _cards.size():
+				if _cards[i] != null and _cards[i].is_random:
+					return i
+		else:
+			var w_sn := StringName(wid)
+			for i in _cards.size():
+				var c := _cards[i]
+				if c != null and not c.is_random and c.warrior != null and c.warrior.id == w_sn:
+					return i
+	var raw_idx := int(evt.get("idx", fallback_idx))
+	return raw_idx if (raw_idx >= 0 and raw_idx < _cards.size()) else -1
+
+
+func _init_online_pick_timer() -> void:
+	_online_pick_total = 45.0 if GameState.is_tag_team() else 30.0
+	_online_pick_timer = _online_pick_total
+	_online_pick_last_warn_sec = -1
+	_online_pick_timer_widget = StageTimerMedallion.new()
+	_online_pick_timer_widget.offset_left = 440.0; _online_pick_timer_widget.offset_right = 840.0
+	_online_pick_timer_widget.offset_top = 66.0; _online_pick_timer_widget.offset_bottom = 172.0
+	_online_pick_timer_widget.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_online_pick_timer_widget)
+	_online_pick_timer_widget.sub_lbl.text = "PICK TIMER  •  TIMEOUT = RANDOM"
+	_online_pick_timer_widget.reset_and_set(_online_pick_total)
+
+
+func _tick_online_pick_timer(delta: float) -> void:
+	if _online_pick_timer_widget == null:
+		return
+	var show_t: bool = (not _picking_stage) and (not _starting) and (not (bool(_locked[0]) and bool(_locked[1])))
+	_online_pick_timer_widget.visible = show_t
+	if not show_t:
+		return
+	_online_pick_timer -= delta
+	var disp := maxf(_online_pick_timer, 0.0)
+	_online_pick_timer_widget.set_timer(disp, _online_pick_total)
+	var ceil_s := int(ceil(disp))
+	if ceil_s >= 1 and ceil_s <= 5 and ceil_s != _online_pick_last_warn_sec:
+		_online_pick_last_warn_sec = ceil_s
+		AudioManager.play_sfx(&"ui_move", -2.0, 1.38)
+	var my_slot := _online_local_slot()
+	if _online_pick_timer <= 0.0 and not bool(_locked[my_slot]):
+		# Auto-pick remaining champion(s) for local player on timeout!
+		var loops := 3 if GameState.is_tag_team() else 1
+		for _k in loops:
+			if bool(_locked[my_slot]):
+				break
+			var pick_i := _pick_random_card_index(my_slot)
+			_cursor[my_slot] = pick_i
+			_apply_lock(my_slot, true)
+	elif _online_pick_timer <= -2.0 and not bool(_locked[1 - my_slot]):
+		# Failsafe if remote peer stalled past grace period -> deterministic auto-pick so lobby never hangs
+		var opp := 1 - my_slot
+		var loops2 := 3 if GameState.is_tag_team() else 1
+		for _k2 in loops2:
+			if bool(_locked[opp]):
+				break
+			var det_idx := _pick_deterministic_card_index(opp)
+			_cursor[opp] = det_idx
+			_apply_lock(opp, false)
+
+
+func _pick_deterministic_card_index(side: int) -> int:
+	var drafted: Array = (_tag_draft[side] as Array) if GameState.is_tag_team() else []
+	for idx in _cards.size():
+		if not _is_card_navigable(idx):
+			continue
+		var c := _cards[idx]
+		if c != null and not c.is_random and c.warrior != null and c.is_unlocked and not c.is_banned and not (c.warrior in drafted):
+			return idx
+	return 0
 
 
 func _online_local_slot() -> int:
@@ -176,14 +279,14 @@ func _on_remote_cs_event(evt: Dictionary) -> void:
 	var slot := clampi(int(evt.get("s", 1 - _online_local_slot())), 0, 1)
 	match kind:
 		"move":
-			var idx := int(evt.get("idx", 0))
-			if idx >= 0 and idx < _cards.size():
+			var idx := _resolve_remote_card_idx(evt, _cursor[slot])
+			if idx >= 0:
 				_cursor[slot] = idx
 				AudioManager.play_sfx(&"ui_move")
 				_refresh(true, slot)
 		"lock":
-			var idx := int(evt.get("idx", _cursor[slot]))
-			if idx >= 0 and idx < _cards.size():
+			var idx := _resolve_remote_card_idx(evt, _cursor[slot])
+			if idx >= 0:
 				_cursor[slot] = idx
 				_apply_lock(slot, false)
 		"unlock":
@@ -196,8 +299,8 @@ func _on_remote_cs_event(evt: Dictionary) -> void:
 			var cur_done := (_t_bans[0] as Array).size() + (_t_bans[1] as Array).size()
 			if evt.has("turn") and int(evt.get("turn", -1)) != cur_done:
 				return
-			var idx := int(evt.get("idx", _cursor[slot]))
-			if idx >= 0 and idx < _cards.size():
+			var idx := _resolve_remote_card_idx(evt, _cursor[slot])
+			if idx >= 0:
 				_cursor[slot] = idx
 				_apply_tournament_ban(slot, false)
 		"t_ban_skip":
@@ -673,6 +776,7 @@ func _build_stage_overlay() -> void:
 	turf_row.add_child(_stage_turf_lbl)
 
 	# Clickable Left / Right Carousel Arrows
+	_stage_arrows.clear()
 	for dir in [-1, 1]:
 		var arr := Label.new()
 		arr.text = "‹" if dir < 0 else "›"
@@ -687,6 +791,8 @@ func _build_stage_overlay() -> void:
 		SfxtUi.style_label(arr, SfxtUi.font_display(), 44, SfxtUi.GOLD_HI, 4, Vector2i(2, 2))
 		arr.gui_input.connect(func(ev: InputEvent):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
+					return
 				var total := _stage_choices().size()
 				_stage_index = (_stage_index + dir + total) % total
 				AudioManager.play_sfx(&"ui_move")
@@ -695,6 +801,7 @@ func _build_stage_overlay() -> void:
 				_update_stage_preview(false)
 		)
 		_stage_overlay.add_child(arr)
+		_stage_arrows.append(arr)
 
 	# Clean 5-Slot Perspective Stage Carousel along the bottom
 	var slot_specs := [
@@ -728,6 +835,8 @@ func _build_stage_overlay() -> void:
 		var rel_offset := s_idx - 2
 		card.gui_input.connect(func(ev: InputEvent):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
+					return
 				if rel_offset == 0:
 					_confirm_stage_pick()
 				else:
@@ -891,6 +1000,8 @@ func _process(delta: float) -> void:
 			_update_arcade_preview()
 	elif GameState.is_tournament() and _draft_phase in [DraftPhase.BAN, DraftPhase.PICK_P1, DraftPhase.PICK_P2] and not _starting:
 		_tick_tournament_timer(delta)
+	elif GameState.is_online() and not GameState.is_tournament():
+		_tick_online_pick_timer(delta)
 
 
 # --- Input & Cheat Handling -------------------------------------------------
@@ -898,6 +1009,14 @@ func _process(delta: float) -> void:
 func _return_to_main_menu() -> void:
 	if _starting:
 		return
+	if GameState.is_online() and GameState.is_tournament():
+		if not (_t_bans[0] as Array).is_empty() or not (_t_bans[1] as Array).is_empty() or bool(_locked[0]) or bool(_locked[1]):
+			_open_leave_confirm_overlay()
+			return
+	_leave_char_select_confirmed()
+
+
+func _leave_char_select_confirmed() -> void:
 	AudioManager.stop_pick_voice()
 	AudioManager.play_sfx(&"ui_back")
 	if GameState.is_online():
@@ -907,8 +1026,81 @@ func _return_to_main_menu() -> void:
 		GameState.go_to_main_menu()
 
 
+func _open_leave_confirm_overlay() -> void:
+	if _leave_confirm_overlay != null and is_instance_valid(_leave_confirm_overlay):
+		return
+	AudioManager.play_sfx(&"ui_move")
+	var ov := Control.new()
+	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov.z_index = 45
+	ov.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(ov)
+	_leave_confirm_overlay = ov
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.015, 0.016, 0.024, 0.86)
+	ov.add_child(dim)
+
+	var box := Panel.new()
+	box.offset_left = 380.0; box.offset_right = 900.0
+	box.offset_top = 236.0; box.offset_bottom = 484.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.055, 0.058, 0.075, 0.98)
+	sb.set_border_width_all(2)
+	sb.border_color = SfxtUi.CRIMSON_HI
+	box.add_theme_stylebox_override("panel", sb)
+	ov.add_child(box)
+
+	var hdr := Label.new()
+	hdr.offset_left = 24.0; hdr.offset_right = 496.0
+	hdr.offset_top = 28.0; hdr.offset_bottom = 76.0
+	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hdr.text = "LEAVE TOURNAMENT DRAFT?"
+	SfxtUi.style_label(hdr, SfxtUi.font_display(), 34, SfxtUi.GOLD_HI, 4, Vector2i(2, 2))
+	box.add_child(hdr)
+
+	var sub := Label.new()
+	sub.offset_left = 30.0; sub.offset_right = 490.0
+	sub.offset_top = 82.0; sub.offset_bottom = 136.0
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.text = "Leaving mid-draft will disconnect from your opponent and return you to the Online Lobby."
+	SfxtUi.style_label(sub, SfxtUi.font_meta(), 14, SfxtUi.BONE, 2, Vector2i(1, 1))
+	box.add_child(sub)
+
+	var stay_btn := Button.new()
+	stay_btn.offset_left = 36.0; stay_btn.offset_right = 246.0
+	stay_btn.offset_top = 166.0; stay_btn.offset_bottom = 216.0
+	stay_btn.text = "STAY IN DRAFT"
+	UiStyle.style_button(stay_btn, 16)
+	stay_btn.pressed.connect(func():
+		AudioManager.play_sfx(&"ui_back")
+		if _leave_confirm_overlay != null and is_instance_valid(_leave_confirm_overlay):
+			_leave_confirm_overlay.queue_free()
+			_leave_confirm_overlay = null
+	)
+	box.add_child(stay_btn)
+
+	var leave_btn := Button.new()
+	leave_btn.offset_left = 274.0; leave_btn.offset_right = 484.0
+	leave_btn.offset_top = 166.0; leave_btn.offset_bottom = 216.0
+	leave_btn.text = "LEAVE & DISCONNECT"
+	UiStyle.style_button(leave_btn, 16)
+	leave_btn.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI)
+	leave_btn.pressed.connect(func():
+		if _leave_confirm_overlay != null and is_instance_valid(_leave_confirm_overlay):
+			_leave_confirm_overlay.queue_free()
+			_leave_confirm_overlay = null
+		_leave_char_select_confirmed()
+	)
+	box.add_child(leave_btn)
+
+
 func _exit_stage_select() -> void:
 	if _starting or GameState.is_tournament():
+		return
+	if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
 		return
 	_picking_stage = false
 	_locked = [false, false]
@@ -991,8 +1183,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			var my_slot := _online_local_slot()
 			if _is_escape_event(event):
 				get_viewport().set_input_as_handled()
-				if (_t_bans[0] as Array).is_empty() and (_t_bans[1] as Array).is_empty() and not _locked[0] and not _locked[1]:
+				if _leave_confirm_overlay != null and is_instance_valid(_leave_confirm_overlay):
+					_leave_confirm_overlay.queue_free()
+					_leave_confirm_overlay = null
+					AudioManager.play_sfx(&"ui_back")
+				elif (_t_bans[0] as Array).is_empty() and (_t_bans[1] as Array).is_empty() and not _locked[0] and not _locked[1]:
 					_return_to_main_menu()
+				else:
+					_open_leave_confirm_overlay()
+				return
+			if _leave_confirm_overlay != null and is_instance_valid(_leave_confirm_overlay):
 				return
 			if turn != my_slot:
 				return
@@ -1132,7 +1332,7 @@ func _move_step(i: int, step: int) -> void:
 
 
 func _feed_dev_code(event: InputEvent) -> bool:
-	if GameState.is_tournament():
+	if GameState.is_tournament() or GameState.is_online():
 		return false
 	if not (event is InputEventKey) or not GameState.dev_selectable() or GameState.cheat_dev_active:
 		return false
@@ -1171,7 +1371,7 @@ func _feed_dev_code(event: InputEvent) -> bool:
 
 
 func _feed_god_code(event: InputEvent) -> void:
-	if GameState.is_tournament():
+	if GameState.is_tournament() or GameState.is_online():
 		return
 	if not (event is InputEventKey):
 		return
@@ -1202,7 +1402,7 @@ func _pressed(event: InputEvent, action: String, arcade: bool, ui_action: String
 func _move(i: int, index: int) -> void:
 	_cursor[i] = index
 	if GameState.is_online() and i == _online_local_slot():
-		GameState.get_net().call("send_char_select_event", {"a": "move", "s": i, "idx": index})
+		GameState.get_net().call("send_char_select_event", {"a": "move", "s": i, "idx": index, "wid": _card_wid(index)})
 	AudioManager.play_sfx(&"ui_move")
 	_refresh(true, i)
 
@@ -1250,7 +1450,7 @@ func _apply_lock(i: int, send_net: bool) -> void:
 	if GameState.is_tournament():
 		_locked[i] = true
 		if send_net and GameState.is_online() and i == _online_local_slot():
-			GameState.get_net().call("send_char_select_event", {"a": "lock", "s": i, "idx": _cursor[i]})
+			GameState.get_net().call("send_char_select_event", {"a": "lock", "s": i, "idx": _cursor[i], "wid": _card_wid(_cursor[i])})
 		AudioManager.play_sfx(&"ui_confirm")
 		AudioManager.play_pick_voice(card.warrior.id)
 		_backdrop.trigger_lock_flash(i)
@@ -1286,7 +1486,7 @@ func _apply_lock(i: int, send_net: bool) -> void:
 			return
 		draft.append(card.warrior)
 		if send_net and GameState.is_online() and i == _online_local_slot():
-			GameState.get_net().call("send_char_select_event", {"a": "lock", "s": i, "idx": _cursor[i]})
+			GameState.get_net().call("send_char_select_event", {"a": "lock", "s": i, "idx": _cursor[i], "wid": _card_wid(_cursor[i])})
 		AudioManager.play_sfx(&"ui_confirm")
 		AudioManager.play_pick_voice(card.warrior.id)
 		_backdrop.trigger_lock_flash(i)
@@ -1363,9 +1563,17 @@ func _open_stage_select() -> void:
 		if use_timer:
 			_stage_timer_widget.reset_and_set(TOURNAMENT_TURN_SEC)
 	if _stage_return_btn != null:
-		_stage_return_btn.visible = not GameState.is_tournament()
+		var can_stage_back := (not GameState.is_tournament()) and ((not GameState.is_online()) or bool(GameState.get_net().get("is_host")))
+		_stage_return_btn.visible = can_stage_back
+	var is_online_client := GameState.is_online() and not bool(GameState.get_net().get("is_host"))
+	for arr_lbl in _stage_arrows:
+		arr_lbl.visible = not is_online_client
+	if _online_pick_timer_widget != null:
+		_online_pick_timer_widget.visible = false
 	if _stage_hint_lbl != null:
-		if GameState.is_tournament():
+		if is_online_client:
+			_stage_hint_lbl.text = "WAITING FOR HOST TO CHOOSE BATTLEFIELD (20S  •  TIMEOUT = RANDOM)..."
+		elif GameState.is_tournament():
 			_stage_hint_lbl.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   20S MAP TIMER (TIMEOUT = RANDOM)"
 		elif use_timer:
 			_stage_hint_lbl.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   20S TIMER (TIMEOUT = RANDOM)   •   [ESC / B] BACK"
@@ -1961,7 +2169,7 @@ func _apply_tournament_ban(i: int, send_net: bool) -> void:
 	if send_net:
 		get_viewport().set_input_as_handled()
 		if GameState.is_online() and i == _online_local_slot():
-			GameState.get_net().call("send_char_select_event", {"a": "t_ban", "s": i, "idx": _cursor[i], "turn": turn_no})
+			GameState.get_net().call("send_char_select_event", {"a": "t_ban", "s": i, "idx": _cursor[i], "wid": _card_wid(_cursor[i]), "turn": turn_no})
 
 	card.set_banned(true)
 	(_t_bans[i] as Array).append(card.warrior)

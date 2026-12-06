@@ -30,6 +30,7 @@ var _prev_tag_bits := [0, 0]
 var _match_seed := 20260401
 var is_rollback_resim := false
 var _local_online_input: PlayerInput
+var _cached_pause_menu: Control = null
 var _stage_id: StringName = &"ancient_arena"
 var _training_regen_timer := [0, 0]
 var _training_cpu_brain: CpuBrain
@@ -44,6 +45,7 @@ var projectiles: Array[Projectile] = []
 
 
 func _ready() -> void:
+	_cached_pause_menu = get_tree().root.find_child("PauseMenu", true, false) as Control
 	GameState.match_started.connect(_on_match_started)
 
 
@@ -194,7 +196,6 @@ func _wire_signals() -> void:
 	round_manager.round_started.connect(_on_round_started)
 	round_manager.round_started.connect(hud._on_round_started)
 	round_manager.round_timer.time_changed.connect(hud._on_time_changed)
-	round_manager.round_ended.connect(hud._on_round_ended)
 	round_manager.round_ended.connect(_on_round_ended)
 	round_manager.round_ended.connect(GameState.on_round_ended)
 	round_manager.match_ended.connect(GameState.on_match_ended)
@@ -442,18 +443,20 @@ func _on_round_ended(winner: int, reason: StringName) -> void:
 	if reason == &"KO" or reason == &"DOUBLE KO":
 		ko_slowmo_frames = 44
 		_slowmo_tick = 0
-		camera_rig.punch_zoom(0.22)
-		camera_rig.add_shake(0.98)
-		var ko_target := fighter2 if fighter2.health <= 0.0 else fighter1
-		CombatVfx.spawn_impact_frame(effects, ko_target.sim_pos + Vector2(0, -104), Color(0.95, 0.22, 0.16), 0.11)
+		if not is_rollback_resim:
+			camera_rig.punch_zoom(0.22)
+			camera_rig.add_shake(0.98)
+			var ko_target := fighter2 if fighter2.health <= 0.0 else fighter1
+			CombatVfx.spawn_impact_frame(effects, ko_target.sim_pos + Vector2(0, -104), Color(0.95, 0.22, 0.16), 0.11)
+	if not is_rollback_resim and hud != null:
+		hud._on_round_ended(winner, reason)
 
 
 func _physics_process(_delta: float) -> void:
 	if stage == null:
 		return
 	if GameState.is_online():
-		var pm := get_tree().root.find_child("PauseMenu", true, false)
-		var local_in: InputSource = null if (pm != null and pm.visible) else _local_online_input
+		var local_in: InputSource = null if (_cached_pause_menu != null and is_instance_valid(_cached_pause_menu) and _cached_pause_menu.visible) else _local_online_input
 		GameState.get_net().call("tick_online_match", self, local_in)
 		return
 	var bits1 := fighter1.sample_input_bits()
@@ -2976,7 +2979,7 @@ func set_rollback_resim(active: bool) -> void:
 func export_state() -> Dictionary:
 	var proj_states: Array = []
 	for p: Projectile in projectiles:
-		if p != null and is_instance_valid(p) and not p.finished and p.kind != Projectile.Kind.VISUAL_ONLY:
+		if p != null and is_instance_valid(p) and not p.finished and p.is_rollback_synced():
 			proj_states.append(p.export_state())
 	var cutin_owner_idx := 0
 	if _cutin_owner == fighter1:
@@ -3038,12 +3041,12 @@ func import_state(data: Dictionary) -> void:
 			_tag_active[side] = want_idx
 			_tag_hp[side] = (saved_hp[side] as Array).duplicate()
 			_tag_cd[side] = int(saved_cd[side])
-	# Restore active combat projectiles cleanly (remove current combat projectiles, rebuild saved ones)
+	# Restore active combat & kinetic-damage projectiles cleanly (preserve only purely cosmetic particles)
 	var kept_visuals: Array[Projectile] = []
 	for p: Projectile in projectiles:
 		if p == null or not is_instance_valid(p):
 			continue
-		if p.kind == Projectile.Kind.VISUAL_ONLY and not p.finished:
+		if not p.is_rollback_synced() and not p.finished:
 			kept_visuals.append(p)
 		else:
 			p.queue_free()
@@ -3055,7 +3058,7 @@ func import_state(data: Dictionary) -> void:
 		effects.add_child(p_node)
 		var o_idx := int(pd.get("owner_idx", 1))
 		var o_fighter: Fighter = fighter1 if o_idx == 1 else (fighter2 if o_idx == 2 else null)
-		p_node.import_state(pd, o_fighter)
+		p_node.import_state(pd, o_fighter, fighter1, fighter2)
 		projectiles.append(p_node)
 	round_manager.import_state(data["round_manager"])
 	fighter1.import_state(data["fighter1"])
