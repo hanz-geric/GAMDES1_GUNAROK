@@ -115,8 +115,10 @@ var _stage_textures: Dictionary = {}
 enum DraftPhase { NONE, BAN, PICK_P1, PICK_P2, DONE }
 const TOURNAMENT_TURN_SEC := 20.0
 const TOURNAMENT_NET_GRACE_SEC := 1.5
+const TOURNAMENT_STEP_PAUSE_SEC := 0.65
 var _draft_phase: DraftPhase = DraftPhase.NONE
 var _draft_turn := 0 # 0=P1, 1=P2
+var _draft_transition_pause := 0.0
 var _t_bans: Array = [[], []] # Array of WarriorData (or null when a 20s ban turn times out with no ban)
 var _t_ban_thumbs: Array = [[], []]
 var _t_ban_banner: TournamentDraftHeader
@@ -210,7 +212,7 @@ func _init_online_pick_timer() -> void:
 	_online_pick_timer_widget.offset_top = 66.0; _online_pick_timer_widget.offset_bottom = 172.0
 	_online_pick_timer_widget.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_online_pick_timer_widget)
-	_online_pick_timer_widget.sub_lbl.text = "PICK TIMER  •  TIMEOUT = RANDOM"
+	_online_pick_timer_widget.sub_lbl.text = "PICK"
 	_online_pick_timer_widget.reset_and_set(_online_pick_total)
 
 
@@ -373,8 +375,9 @@ func _make_return_button() -> Button:
 
 
 func _build_header_and_vs() -> void:
-	# Clean top-left RETURN button ONLY (zero cluttered gamemode header text!)
+	# Clean top-left RETURN button (HIDDEN in Tournament Draft once rules/bans are committed!)
 	_return_btn = _make_return_button()
+	_return_btn.visible = not GameState.is_tournament()
 	_return_btn.pressed.connect(_return_to_main_menu)
 	add_child(_return_btn)
 
@@ -581,7 +584,7 @@ func _on_card_mouse_hovered(card: WarriorCard) -> void:
 	if idx < 0 or not _is_card_navigable(idx):
 		return
 	if GameState.is_tournament():
-		if _draft_phase == DraftPhase.DONE:
+		if _draft_phase == DraftPhase.DONE or _draft_transition_pause > 0.0:
 			return
 		if GameState.is_online() and _draft_turn != _online_local_slot():
 			return
@@ -605,7 +608,7 @@ func _on_card_mouse_clicked(card: WarriorCard) -> void:
 	if idx < 0 or not _is_card_navigable(idx):
 		return
 	if GameState.is_tournament():
-		if _draft_phase == DraftPhase.DONE:
+		if _draft_phase == DraftPhase.DONE or _draft_transition_pause > 0.0:
 			return
 		if GameState.is_online() and _draft_turn != _online_local_slot():
 			return
@@ -1062,11 +1065,10 @@ func _open_leave_confirm_overlay() -> void:
 
 	var sub := Label.new()
 	sub.offset_left = 30.0; sub.offset_right = 490.0
-	sub.offset_top = 82.0; sub.offset_bottom = 136.0
+	sub.offset_top = 86.0; sub.offset_bottom = 126.0
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub.text = "Leaving mid-draft will disconnect from your opponent and return you to the Online Lobby."
-	SfxtUi.style_label(sub, SfxtUi.font_meta(), 14, SfxtUi.BONE, 2, Vector2i(1, 1))
+	sub.text = "DISCONNECT & RETURN TO LOBBY?"
+	SfxtUi.style_label(sub, SfxtUi.font_header(), 14, SfxtUi.BONE, 2, Vector2i(1, 1))
 	box.add_child(sub)
 
 	var stay_btn := Button.new()
@@ -1176,7 +1178,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_stage_input(event)
 		return
 	if GameState.is_tournament():
-		if _draft_phase == DraftPhase.DONE:
+		if _draft_phase == DraftPhase.DONE or _draft_transition_pause > 0.0:
 			return
 		var turn := _draft_turn
 		if GameState.is_online():
@@ -1187,21 +1189,22 @@ func _unhandled_input(event: InputEvent) -> void:
 					_leave_confirm_overlay.queue_free()
 					_leave_confirm_overlay = null
 					AudioManager.play_sfx(&"ui_back")
-				elif (_t_bans[0] as Array).is_empty() and (_t_bans[1] as Array).is_empty() and not _locked[0] and not _locked[1]:
-					_return_to_main_menu()
 				else:
 					_open_leave_confirm_overlay()
 				return
 			if _leave_confirm_overlay != null and is_instance_valid(_leave_confirm_overlay):
 				return
+			if _draft_transition_pause > 0.0:
+				return
 			if turn != my_slot:
 				return
 			_handle_tournament_turn_input(my_slot, event, true)
 			return
+		# Offline Tournament: once rounds & bans are locked in and draft begins, Return/ESC is disabled!
 		if _is_escape_event(event):
 			get_viewport().set_input_as_handled()
-			if (_t_bans[0] as Array).is_empty() and (_t_bans[1] as Array).is_empty() and not _locked[0] and not _locked[1]:
-				GameState.start_tournament_setup()
+			return
+		if _draft_transition_pause > 0.0:
 			return
 		_handle_tournament_turn_input(turn, event, false)
 		return
@@ -1460,6 +1463,7 @@ func _apply_lock(i: int, send_net: bool) -> void:
 			_draft_turn = 1
 			_t_draft_timer = TOURNAMENT_TURN_SEC
 			_t_last_warn_sec = -1
+			_draft_transition_pause = TOURNAMENT_STEP_PAUSE_SEC
 			_advance_cursor_past_banned(1)
 			_refresh(false)
 			return
@@ -1572,13 +1576,9 @@ func _open_stage_select() -> void:
 		_online_pick_timer_widget.visible = false
 	if _stage_hint_lbl != null:
 		if is_online_client:
-			_stage_hint_lbl.text = "WAITING FOR HOST TO CHOOSE BATTLEFIELD (20S  •  TIMEOUT = RANDOM)..."
-		elif GameState.is_tournament():
-			_stage_hint_lbl.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   20S MAP TIMER (TIMEOUT = RANDOM)"
-		elif use_timer:
-			_stage_hint_lbl.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   20S TIMER (TIMEOUT = RANDOM)   •   [ESC / B] BACK"
+			_stage_hint_lbl.text = "WAITING FOR HOST..."
 		else:
-			_stage_hint_lbl.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   [ESC / B] BACK"
+			_stage_hint_lbl.text = ""
 	_stage_overlay.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property(_stage_overlay, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -1717,25 +1717,18 @@ func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 		_update_stage_preview()
 	elif GameState.is_tournament():
 		var active_p := _side_display_name(_draft_turn)
-		var active_ctrl := 1 if GameState.is_online() else ((2 - _draft_turn) if GameState.tournament_swap_controls else (_draft_turn + 1))
-		var key_hint := "[WASD + U/SPACE]" if active_ctrl == 1 else "[ARROWS + K/ENTER]"
 		if GameState.is_online() and _draft_turn != _online_local_slot():
-			_hint_label.text = "TOURNAMENT DRAFT   •   WAITING FOR %s..." % active_p
-		elif _draft_phase == DraftPhase.BAN:
-			_hint_label.text = "TOURNAMENT BAN PHASE (%s)   •   20S TO BAN (TIMEOUT = NO BAN)   •   %s / CLICK" % [active_p, key_hint]
+			_hint_label.text = "WAITING FOR %s..." % active_p
 		else:
-			_hint_label.text = "TOURNAMENT PICK PHASE (%s)   •   20S TO PICK (TIMEOUT = RANDOM)   •   %s / CLICK" % [active_p, key_hint]
-	elif GameState.is_online():
-		var side_name := "P1 (HOST)" if bool(GameState.get_net().get("is_host")) else "P2 (CHALLENGER)"
-		_hint_label.text = "ONLINE %s   •   WASD / ARROWS  SELECT   •   U / I / ENTER  LOCK   •   ESC  UNLOCK / LOBBY" % side_name
-	elif single_pick:
-		_hint_label.text = "WASD / ARROWS  SELECT     •     U / I / ENTER  FIGHT     •     BACKSPACE  MAIN MENU"
+			_hint_label.text = ""
+	elif dual_kb and not GameState.is_online():
+		_hint_label.text = "DUAL KEYBOARD ACTIVE"
 	elif GameState.is_training():
-		_hint_label.text = "WASD / ARROWS  CHOOSE %s     •     U / ENTER  CONFIRM     •     BACKSPACE  BACK" % ("DUMMY" if _locked[0] else "YOUR FIGHTER")
+		_hint_label.text = "SELECT DUMMY" if _locked[0] else "SELECT FIGHTER"
 	elif GameState.is_tag_team():
-		_hint_label.text = ("DUAL KEYBOARD  •  BOTH P1 & P2: WASD + U/I (P UNDO)" if dual_kb else "P1: WASD + U/I (P UNDO)     •     P2: ARROWS + K/L (' UNDO)") + "     •     DRAFT 3 EACH"
+		_hint_label.text = "DRAFT 3 FIGHTERS"
 	else:
-		_hint_label.text = "DUAL KEYBOARD ACTIVE  •  BOTH P1 & P2: WASD + U/I (P BACK)" if dual_kb else "P1: WASD + U/I (P BACK)     •     P2: ARROWS + K/L (' BACK)"
+		_hint_label.text = ""
 
 
 func _get_sprite_metrics(warrior: WarriorData) -> Dictionary:
@@ -1917,13 +1910,13 @@ func _update_stage_preview(immediate: bool = false) -> void:
 	SfxtUi.fit_text(_stage_p2_name_lbl, n2, 210.0, 15, 11)
 
 	if is_random:
-		_stage_counter_lbl.text = "RANDOM SELECT   •   %02d ARENAS" % GameState.STAGE_ORDER.size()
+		_stage_counter_lbl.text = "RANDOM"
 		_stage_name_lbl.text = "RANDOM MAP"
-		_stage_meta_lbl.text = "SHUFFLES ANY GUNAROK BATTLEFIELD AT MATCH LAUNCH"
+		_stage_meta_lbl.text = ""
 	else:
 		_stage_counter_lbl.text = "STAGE   %02d / %02d" % [_stage_index, GameState.STAGE_ORDER.size()]
 		_stage_name_lbl.text = GameState.stage_name(stage_id).to_upper()
-		_stage_meta_lbl.text = String(STAGE_META.get(stage_id, "GUNAROK BATTLEFIELD"))
+		_stage_meta_lbl.text = String(STAGE_META.get(stage_id, ""))
 
 	if not immediate:
 		_stage_name_lbl.offset_left = 30.0
@@ -1965,14 +1958,9 @@ func _update_stage_preview(immediate: bool = false) -> void:
 			var ctw := create_tween()
 			ctw.tween_property(_carousel_cards[2], "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-	if is_random:
+	if is_random or GameState.is_tournament():
 		_stage_turf_icon.visible = false
-		_stage_turf_lbl.text = "RANDOM COMPETITIVE ARENA   •   HOME TURF DISABLED" if GameState.is_tournament() else "RANDOM ARENA   •   ANY BATTLEFIELD CAN BE CHOSEN"
-		_stage_turf_lbl.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
-	elif GameState.is_tournament():
-		_stage_turf_icon.visible = false
-		_stage_turf_lbl.text = "NEUTRAL COMPETITIVE ARENA   •   HOME TURF DISABLED"
-		_stage_turf_lbl.add_theme_color_override("font_color", Color(0.78, 0.80, 0.86))
+		_stage_turf_lbl.text = ""
 	else:
 		var t1 := Balance.home_turf_for(stage_id, w1.id)
 		var t2 := Balance.home_turf_for(stage_id, w2.id)
@@ -1983,8 +1971,8 @@ func _update_stage_preview(immediate: bool = false) -> void:
 			notes.append("P2 %s HOME TURF  (%s)" % [w2.display_name.to_upper(), String(t2.get("desc", "")).to_upper()])
 		var has_any := not notes.is_empty()
 		_stage_turf_icon.visible = has_any
-		_stage_turf_lbl.text = "   |   ".join(notes) if has_any else "NEUTRAL BATTLEFIELD"
-		_stage_turf_lbl.add_theme_color_override("font_color", SfxtUi.GOLD_HI if has_any else Color(0.76, 0.78, 0.84))
+		_stage_turf_lbl.text = "   |   ".join(notes) if has_any else ""
+		_stage_turf_lbl.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
 
 
 # --- Minimal Open Components (Zero Box Clutter!) ----------------------------
@@ -2093,6 +2081,11 @@ func _handle_tournament_turn_input(i: int, event: InputEvent, allow_ui_keys: boo
 
 
 func _tick_tournament_timer(delta: float) -> void:
+	if _draft_transition_pause > 0.0:
+		_draft_transition_pause = maxf(0.0, _draft_transition_pause - delta)
+		if _t_ban_banner != null:
+			_t_ban_banner.set_draft_timer(TOURNAMENT_TURN_SEC, TOURNAMENT_TURN_SEC, _draft_phase == DraftPhase.BAN)
+		return
 	_t_draft_timer -= delta
 	var disp_sec := maxf(_t_draft_timer, 0.0)
 	if _t_ban_banner != null:
@@ -2143,6 +2136,7 @@ func _advance_tournament_ban_turn(last_side: int) -> void:
 	var total_done := (_t_bans[0] as Array).size() + (_t_bans[1] as Array).size()
 	_t_draft_timer = TOURNAMENT_TURN_SEC
 	_t_last_warn_sec = -1
+	_draft_transition_pause = TOURNAMENT_STEP_PAUSE_SEC
 	if total_done >= per_p * 2:
 		_draft_phase = DraftPhase.PICK_P1
 		_draft_turn = 0
@@ -2702,7 +2696,7 @@ class StageTimerMedallion extends Control:
 		sub_lbl.offset_left = 40.0; sub_lbl.offset_right = 360.0
 		sub_lbl.offset_top = 82.0; sub_lbl.offset_bottom = 100.0
 		sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sub_lbl.text = "TIME OUT = RANDOM MAP"
+		sub_lbl.text = "MAP"
 		SfxtUi.style_label(sub_lbl, SfxtUi.font_header(), 11, Color(0.92, 0.88, 0.78, 0.90), 3, Vector2i(1, 1))
 		add_child(sub_lbl)
 

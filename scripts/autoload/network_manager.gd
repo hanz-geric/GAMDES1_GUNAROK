@@ -132,6 +132,9 @@ var _ws_retry_done := false
 var _ws_target_url := ""
 var _health_http: HTTPRequest = null
 var _health_in_flight := false
+var _local_ws_relay_pid := -1
+var local_ws_relay_running := false
+var local_ws_relay_port := DEFAULT_RELAY_PORT
 
 # Live telemetry
 var ping_ms := 0
@@ -214,6 +217,61 @@ func get_p2_username() -> String:
 func _exit_tree() -> void:
 	disconnect_session(false)
 	stop_lan_discovery()
+	stop_local_ws_relay()
+
+
+func _find_node_binary() -> String:
+	if OS.get_name() == "Windows":
+		return "node"
+	for p: String in ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]:
+		if FileAccess.file_exists(p):
+			return p
+	return "node"
+
+
+func _find_ws_relay_script() -> String:
+	var res_p := ProjectSettings.globalize_path("res://server/ws_relay/server.js")
+	if FileAccess.file_exists(res_p):
+		return res_p
+	var exe_dir := OS.get_executable_path().get_base_dir()
+	var adj_p := exe_dir.path_join("server/ws_relay/server.js")
+	if FileAccess.file_exists(adj_p):
+		return adj_p
+	return ""
+
+
+func start_local_ws_relay(port: int = DEFAULT_RELAY_PORT) -> Dictionary:
+	if local_ws_relay_running and _local_ws_relay_pid > 0 and OS.is_process_running(_local_ws_relay_pid):
+		var url_existing := "ws://127.0.0.1:%d" % local_ws_relay_port
+		return {"ok": true, "url": url_existing, "lan_url": "ws://%s:%d" % [get_local_lan_ip(), local_ws_relay_port]}
+	stop_local_ws_relay()
+	var script_path := _find_ws_relay_script()
+	if script_path.is_empty():
+		_set_status("LOCAL RELAY SCRIPT NOT FOUND (server/ws_relay/server.js)")
+		return {"ok": false, "err": "server/ws_relay/server.js not found"}
+	var node_bin := _find_node_binary()
+	var use_port := clampi(port, 1024, 65535)
+	var pid := OS.create_process(node_bin, PackedStringArray([script_path, "--port", str(use_port)]))
+	if pid <= 0:
+		_set_status("FAILED TO START NODE.JS RELAY — INSTALL NODE.JS 18+")
+		return {"ok": false, "err": "Could not launch Node.js"}
+	_local_ws_relay_pid = pid
+	local_ws_relay_running = true
+	local_ws_relay_port = use_port
+	relay_host = "ws://127.0.0.1:%d" % use_port
+	relay_port = use_port
+	_save_net_settings()
+	var lan_url := "ws://%s:%d" % [get_local_lan_ip(), use_port]
+	_set_status("LOCAL RELAY STARTED ON %s" % lan_url)
+	return {"ok": true, "url": relay_host, "lan_url": lan_url}
+
+
+func stop_local_ws_relay() -> void:
+	if _local_ws_relay_pid > 0:
+		if OS.is_process_running(_local_ws_relay_pid):
+			OS.kill(_local_ws_relay_pid)
+		_local_ws_relay_pid = -1
+	local_ws_relay_running = false
 
 
 func _process(delta: float) -> void:

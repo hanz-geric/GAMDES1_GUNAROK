@@ -399,9 +399,9 @@ func _make_recap_thumb(w: WarriorData, border_col: Color, sz: float, flip_x: boo
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = Vector2(sz, sz)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.14, 0.02, 0.03, 0.96) if defeated else SfxtUi.INK
+	sb.bg_color = Color(0.055, 0.026, 0.032, 0.96) if defeated else SfxtUi.INK
 	sb.set_border_width_all(2)
-	sb.border_color = SfxtUi.CRIMSON_HI if defeated else border_col
+	sb.border_color = Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.85) if defeated else border_col
 	frame.add_theme_stylebox_override("panel", sb)
 
 	var clip := Control.new()
@@ -419,24 +419,21 @@ func _make_recap_thumb(w: WarriorData, border_col: Color, sz: float, flip_x: boo
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	tr.flip_h = flip_x
-	tr.modulate = Color(0.72, 0.24, 0.26, 0.94) if defeated else Color.WHITE
+	tr.modulate = Color(0.45, 0.28, 0.32, 0.92) if defeated else Color.WHITE
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_set_portrait(tr, w)
 	clip.add_child(tr)
 
 	if defeated:
-		# Dramatic crimson red-out wash + diagonal defeat slash across the losing champion's box!
-		var red_out := Control.new()
-		red_out.set_anchors_preset(Control.PRESET_FULL_RECT)
-		red_out.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		red_out.draw.connect(func():
-			var w_r := red_out.size.x
-			var h_r := red_out.size.y
-			red_out.draw_rect(Rect2(0.0, 0.0, w_r, h_r), Color(0.76, 0.06, 0.10, 0.44))
-			red_out.draw_line(Vector2(4.0, 4.0), Vector2(w_r - 4.0, h_r - 4.0), Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, 0.86), 3.0, true)
-			red_out.draw_line(Vector2(w_r - 4.0, 4.0), Vector2(4.0, h_r - 4.0), Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, 0.86), 3.0, true)
-		)
-		clip.add_child(red_out)
+		# Exact same clean crimson X stamp used on the Tournament banned boxes!
+		var x_lbl := Label.new()
+		x_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		x_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		x_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		x_lbl.text = "X"
+		SfxtUi.style_label(x_lbl, SfxtUi.font_display(), maxi(18, int(sz * 0.52)), SfxtUi.CRIMSON_HI, 3, Vector2i(1, 1))
+		x_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip.add_child(x_lbl)
 	return frame
 
 
@@ -827,7 +824,7 @@ func _show(result: Dictionary) -> void:
 			subtitle_label.text = "%s TAKES THE SET   •   FINAL SCORE  %d  —  %d" % [win_tag, s1, s2]
 			subtitle_label.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
 			detail_label.clip_text = true
-			detail_label.text = "★ FLAWLESS TOURNAMENT SWEEP ★" if perfect else "OFFICIAL COMPETITIVE RULESET   •   NO HOME TURF"
+			detail_label.text = "★ FLAWLESS TOURNAMENT SWEEP ★" if perfect else ""
 			var ban_ids: Array = result.get("banned_ids", GameState.tournament_banned_ids)
 			_build_versus_lower_card(winner, perfect, ban_ids, [s1, s2])
 			primary_button.text = "NEW TOURNAMENT"

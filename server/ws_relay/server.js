@@ -31,7 +31,11 @@
 const http = require("http");
 const crypto = require("crypto");
 
-const PORT = parseInt(process.env.PORT || "7778", 10);
+const portArgIdx = process.argv.indexOf("--port");
+const PORT = parseInt(
+  (portArgIdx !== -1 && process.argv[portArgIdx + 1]) || process.env.PORT || "7778",
+  10
+);
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const MAGIC = Buffer.from([0x47, 0x4e, 0x52, 0x4b]); // "GNRK"
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

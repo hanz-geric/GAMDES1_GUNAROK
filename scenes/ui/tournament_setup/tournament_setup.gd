@@ -28,8 +28,7 @@ var _p1_status: Label
 var _p2_status: Label
 var _p1_prompt: Label
 var _p2_prompt: Label
-var _ctrl_tokens: Array[Control] = []
-var _ctrl_token_labels: Array[Label] = []
+var _ctrl_tokens: Array[CtrlTokenCard] = []
 
 # Handcrafted Open Editorial Rules Overlay (NO boxed web card!)
 var _rules_root: Control
@@ -39,7 +38,6 @@ var _round_nums: Array[Label] = []
 var _round_lines: Array[ColorRect] = []
 var _ban_nums: Array[Label] = []
 var _ban_lines: Array[ColorRect] = []
-var _summary_lbl: Label
 var _begin_btn: Button
 var _begin_lbl: Label
 var _begin_bar: ColorRect
@@ -91,7 +89,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	_split_fx.p1_ready = _is_side_locked(0)
 	_split_fx.p2_ready = _is_side_locked(1)
-	_split_fx.queue_redraw()
+	_split_fx.tick_fx(delta)
 	if GameState.is_online() and bool(_nm().get("is_random_queue_match")) and not _rq_auto_done:
 		_rq_auto_timer = maxf(0.0, _rq_auto_timer - delta)
 		if _rq_timer_lbl != null:
@@ -106,7 +104,7 @@ func _process(delta: float) -> void:
 		for ci in 2:
 			if ci < _ctrl_tokens.size():
 				var pos_i: int = int(_ctrl_pos[ci])
-				var tx := 214.0 if pos_i == -1 else (866.0 if pos_i == 1 else 540.0)
+				var tx := 188.0 if pos_i == -1 else (856.0 if pos_i == 1 else 522.0)
 				_ctrl_tokens[ci].position.x = lerpf(_ctrl_tokens[ci].position.x, tx, clampf(delta * 16.0, 0.0, 1.0))
 
 
@@ -161,17 +159,9 @@ func _build_split_screen() -> void:
 	HudElements.apply_metallic_sheen(hdr, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.4, 0.50, 0.0, 38.0, 2.0)
 	add_child(hdr)
 
-	var rules_kicker := Label.new()
-	rules_kicker.offset_left = 220.0; rules_kicker.offset_right = 1060.0
-	rules_kicker.offset_top = 60.0; rules_kicker.offset_bottom = 82.0
-	rules_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rules_kicker.text = "COMPETITIVE RULES   •   NO GODS   •   NO HOME TURF   •   MUTUAL PAUSE ONLY"
-	SfxtUi.style_label(rules_kicker, SfxtUi.font_header(), 12, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
-	add_child(rules_kicker)
-
 	_rq_timer_lbl = Label.new()
 	_rq_timer_lbl.offset_left = 420.0; _rq_timer_lbl.offset_right = 860.0
-	_rq_timer_lbl.offset_top = 86.0; _rq_timer_lbl.offset_bottom = 114.0
+	_rq_timer_lbl.offset_top = 68.0; _rq_timer_lbl.offset_bottom = 96.0
 	_rq_timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_rq_timer_lbl.visible = false
 	SfxtUi.style_label(_rq_timer_lbl, SfxtUi.font_display(), 22, SfxtUi.GOLD_HI, 4, Vector2i(2, 2))
@@ -203,7 +193,7 @@ func _build_split_screen() -> void:
 	p1_k.offset_left = 48.0; p1_k.offset_right = 564.0
 	p1_k.offset_top = 148.0; p1_k.offset_bottom = 172.0
 	p1_k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	p1_k.text = "SIDE 01   •   FIRST BAN & FIRST PICK"
+	p1_k.text = "FIRST PICK"
 	SfxtUi.style_label(p1_k, SfxtUi.font_header(), 12, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
 	add_child(p1_k)
 
@@ -235,7 +225,7 @@ func _build_split_screen() -> void:
 	p2_k.offset_left = 716.0; p2_k.offset_right = 1232.0
 	p2_k.offset_top = 148.0; p2_k.offset_bottom = 172.0
 	p2_k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	p2_k.text = "SIDE 02   •   SECOND BAN & COUNTER PICK"
+	p2_k.text = "COUNTER PICK"
 	SfxtUi.style_label(p2_k, SfxtUi.font_header(), 12, SfxtUi.CRIMSON_HI, 3, Vector2i(1, 1))
 	add_child(p2_k)
 
@@ -262,43 +252,19 @@ func _build_split_screen() -> void:
 	SfxtUi.style_label(_p2_prompt, SfxtUi.font_meta(), 12, Color(0.86, 0.85, 0.82), 2, Vector2i(1, 1))
 	add_child(_p2_prompt)
 
-	# Movable Controller Tokens (Local mode: BOTH CTRL 1 & CTRL 2 start center and can pick P1 OR P2!)
+	# Sculpted Forged-Steel Controller Plates (Offline: slide left/right & slam-lock with shockwave FX!)
 	if not GameState.is_online():
 		var tok_specs := [
-			{"y": 362.0, "tag": "CTRL 1   •   A / D  MOVE   •   U  LOCK"},
-			{"y": 444.0, "tag": "CTRL 2   •   ← / →  MOVE   •   K / ENTER  LOCK"},
+			{"y": 356.0, "keys": "A / D   •   U"},
+			{"y": 448.0, "keys": "← / →   •   ENTER"},
 		]
 		for ci in 2:
-			var tok := Panel.new()
-			tok.position = Vector2(540.0, float(tok_specs[ci]["y"]))
-			tok.size = Vector2(200.0, 58.0)
-			tok.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var tsb := StyleBoxFlat.new()
-			tsb.bg_color = Color(0.045, 0.047, 0.060, 0.94)
-			tsb.border_width_left = 3; tsb.border_width_right = 3
-			tsb.border_width_top = 1; tsb.border_width_bottom = 1
-			tsb.border_color = SfxtUi.CHROME_HI
-			tok.add_theme_stylebox_override("panel", tsb)
+			var tok := CtrlTokenCard.new(ci + 1, String(tok_specs[ci]["keys"]))
+			tok.position = Vector2(522.0, float(tok_specs[ci]["y"]))
+			tok.size = Vector2(236.0, 72.0)
+			tok.pivot_offset = Vector2(118.0, 36.0)
 			add_child(tok)
-
-			var tl := Label.new()
-			tl.set_anchors_preset(Control.PRESET_FULL_RECT)
-			tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			tl.text = "‹  CTRL %d  ›" % (ci + 1)
-			SfxtUi.style_label(tl, SfxtUi.font_display(), 24, SfxtUi.BONE, 3, Vector2i(1, 2))
-			tok.add_child(tl)
 			_ctrl_tokens.append(tok)
-			_ctrl_token_labels.append(tl)
-
-	var foot := Label.new()
-	foot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	foot.offset_top = -36.0; foot.offset_bottom = -10.0
-	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var is_rq := GameState.is_online() and bool(_nm().get("is_random_queue_match"))
-	foot.text = "EITHER CONTROLLER CAN SLIDE LEFT (P1) OR RIGHT (P2) AND LOCK IN   •   [ESC] BACK" if not GameState.is_online() else ("RANDOM QUEUE TOURNAMENT  •  RACE TO 3  •  2 BANS EACH  •  BOTH READY TO BEGIN" if is_rq else "SIDES RANDOMLY ASSIGNED BY COIN FLIP   •   BOTH PLAYERS CONFIRM READY   •   [ESC] BACK")
-	SfxtUi.style_label(foot, SfxtUi.font_meta(), 12, SfxtUi.BONE_DIM, 2, Vector2i(1, 1))
-	add_child(foot)
 
 
 # =========================================================================
@@ -316,17 +282,9 @@ func _build_rules_overlay() -> void:
 	_rules_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_rules_root.add_child(_rules_bg)
 
-	var kicker := Label.new()
-	kicker.offset_left = 240.0; kicker.offset_right = 1040.0
-	kicker.offset_top = 122.0; kicker.offset_bottom = 146.0
-	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	kicker.text = "BOTH CONTENDERS LOCKED IN   •   SET MATCH FORMAT"
-	SfxtUi.style_label(kicker, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
-	_rules_root.add_child(kicker)
-
 	var title := Label.new()
 	title.offset_left = 240.0; title.offset_right = 1040.0
-	title.offset_top = 144.0; title.offset_bottom = 212.0
+	title.offset_top = 138.0; title.offset_bottom = 206.0
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.text = "TOURNAMENT RULES"
 	SfxtUi.style_label(title, SfxtUi.font_display(), 58, Color.WHITE, 6, Vector2i(3, 4))
@@ -419,19 +377,12 @@ func _build_rules_overlay() -> void:
 		hit.add_child(ul)
 		_ban_lines.append(ul)
 
-	_summary_lbl = Label.new()
-	_summary_lbl.offset_left = 200.0; _summary_lbl.offset_right = 1080.0
-	_summary_lbl.offset_top = 468.0; _summary_lbl.offset_bottom = 494.0
-	_summary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	SfxtUi.style_label(_summary_lbl, SfxtUi.font_header(), 13, SfxtUi.CHROME_HI, 3, Vector2i(1, 1))
-	_rules_root.add_child(_summary_lbl)
-
 	# Clean Editorial Gliding Confirm Blade (zero boxed form button!)
 	_begin_btn = Button.new()
 	_begin_btn.flat = true
 	_begin_btn.text = ""
 	_begin_btn.offset_left = 440.0; _begin_btn.offset_right = 840.0
-	_begin_btn.offset_top = 514.0; _begin_btn.offset_bottom = 574.0
+	_begin_btn.offset_top = 500.0; _begin_btn.offset_bottom = 562.0
 	_begin_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var empty := StyleBoxEmpty.new()
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
@@ -447,26 +398,18 @@ func _build_rules_overlay() -> void:
 	_begin_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_begin_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_begin_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_begin_lbl.text = "BEGIN BAN / PICK DRAFT  ›"
+	_begin_lbl.text = "BEGIN DRAFT  ›"
 	_begin_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	SfxtUi.style_label(_begin_lbl, SfxtUi.font_display(), 34, Color.WHITE, 5, Vector2i(2, 3))
-	HudElements.apply_metallic_sheen(_begin_lbl, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD, 1.8, 0.62, 0.0, 34.0, 2.0)
+	SfxtUi.style_label(_begin_lbl, SfxtUi.font_display(), 36, Color.WHITE, 5, Vector2i(2, 3))
+	HudElements.apply_metallic_sheen(_begin_lbl, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD, 1.8, 0.62, 0.0, 36.0, 2.0)
 	_begin_btn.add_child(_begin_lbl)
 
 	_begin_bar = ColorRect.new()
-	_begin_bar.offset_left = 40.0; _begin_bar.offset_right = 360.0
+	_begin_bar.offset_left = 56.0; _begin_bar.offset_right = 344.0
 	_begin_bar.offset_top = 54.0; _begin_bar.offset_bottom = 57.0
 	_begin_bar.color = SfxtUi.GOLD_HI
 	_begin_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_begin_btn.add_child(_begin_bar)
-
-	var rfoot := Label.new()
-	rfoot.offset_left = 200.0; rfoot.offset_right = 1080.0
-	rfoot.offset_top = 606.0; rfoot.offset_bottom = 632.0
-	rfoot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rfoot.text = "[↑↓] SECTION   •   [←→] ADJUST   •   [ENTER / U] START DRAFT   •   [ESC] BACK"
-	SfxtUi.style_label(rfoot, SfxtUi.font_meta(), 12, SfxtUi.BONE_DIM, 2, Vector2i(1, 1))
-	_rules_root.add_child(rfoot)
 
 
 # =========================================================================
@@ -614,8 +557,24 @@ func _toggle_lock_ctrl(ci: int) -> void:
 		return
 	_ctrl_locked[ci] = true
 	AudioManager.play_sfx(&"ui_confirm")
+	AudioManager.play_sfx(&"hit_heavy", -6.0, 1.18)
+	_play_lock_in_fx(ci, cur_p)
 	_refresh_split_ui()
 	_check_both_ready()
+
+
+func _play_lock_in_fx(ci: int, side_pos: int) -> void:
+	var side_idx := 0 if side_pos == -1 else 1
+	if _split_fx != null:
+		_split_fx.trigger_side_flash(side_idx)
+	if ci >= 0 and ci < _ctrl_tokens.size():
+		_ctrl_tokens[ci].trigger_lock_anim(side_pos)
+	var st_lbl := _p1_status if side_idx == 0 else _p2_status
+	if st_lbl != null:
+		st_lbl.pivot_offset = st_lbl.size * 0.5
+		st_lbl.scale = Vector2(1.42, 1.42)
+		var tw := create_tween()
+		tw.tween_property(st_lbl, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _on_side_clicked(side: int) -> void:
@@ -637,6 +596,8 @@ func _on_side_clicked(side: int) -> void:
 		_ctrl_pos[pick_ci] = want_pos
 		_ctrl_locked[pick_ci] = true
 		AudioManager.play_sfx(&"ui_confirm")
+		AudioManager.play_sfx(&"hit_heavy", -6.0, 1.18)
+		_play_lock_in_fx(pick_ci, want_pos)
 		_refresh_split_ui()
 		_check_both_ready()
 
@@ -644,6 +605,8 @@ func _on_side_clicked(side: int) -> void:
 func _set_online_ready(side: int, val: bool, send_net: bool) -> void:
 	_online_ready[side] = val
 	AudioManager.play_sfx(&"ui_confirm" if val else &"ui_back")
+	if val and _split_fx != null:
+		_split_fx.trigger_side_flash(side)
 	if send_net and GameState.is_online():
 		_nm().call("send_tournament_event", {"a": "join", "s": side, "v": val})
 	_refresh_split_ui()
@@ -757,23 +720,16 @@ func _refresh_split_ui() -> void:
 		_p1_name_lbl.text = p1_u
 		_p2_name_lbl.text = p2_u
 		var my_s := clampi(int(nm.get("local_player_index")) - 1, 0, 1)
-		_p1_prompt.text = "YOU ARE P1 (COIN FLIP)  •  PRESS [U / ENTER] OR CLICK TO READY" if (my_s == 0 and not p1_ok) else ("READY!" if p1_ok else "WAITING FOR %s..." % p1_u)
-		_p2_prompt.text = "YOU ARE P2 (COIN FLIP)  •  PRESS [U / ENTER] OR CLICK TO READY" if (my_s == 1 and not p2_ok) else ("READY!" if p2_ok else "WAITING FOR %s..." % p2_u)
+		_p1_prompt.text = "PRESS [ENTER / U]" if (my_s == 0 and not p1_ok) else ""
+		_p2_prompt.text = "PRESS [ENTER / U]" if (my_s == 1 and not p2_ok) else ""
 	else:
 		_p1_name_lbl.text = "PLAYER 1"
 		_p2_name_lbl.text = "PLAYER 2"
-		_p1_prompt.text = "SLIDE LEFT WITH [A / D] OR [← / →] AND LOCK IN"
-		_p2_prompt.text = "SLIDE RIGHT WITH [A / D] OR [← / →] AND LOCK IN"
+		_p1_prompt.text = ""
+		_p2_prompt.text = ""
 		for ci in 2:
 			if ci < _ctrl_tokens.size():
-				var pos_i: int = int(_ctrl_pos[ci])
-				var locked: bool = bool(_ctrl_locked[ci])
-				var side_str := "P1" if pos_i == -1 else ("P2" if pos_i == 1 else "CENTER")
-				_ctrl_token_labels[ci].text = "CTRL %d  [%s OK]" % [ci + 1, side_str] if locked else ("‹  CTRL %d  ›" % (ci + 1))
-				var sb := _ctrl_tokens[ci].get_theme_stylebox("panel") as StyleBoxFlat
-				if sb != null:
-					sb.border_color = (SfxtUi.GOLD_HI if pos_i == -1 else SfxtUi.CRIMSON_HI) if locked else SfxtUi.CHROME_HI
-					sb.bg_color = Color(0.16, 0.12, 0.04, 0.96) if (locked and pos_i == -1) else (Color(0.18, 0.04, 0.05, 0.96) if (locked and pos_i == 1) else Color(0.045, 0.047, 0.060, 0.94))
+				_ctrl_tokens[ci].set_state(int(_ctrl_pos[ci]), bool(_ctrl_locked[ci]))
 
 	_p1_status.text = "LOCKED IN" if p1_ok else "OPEN SIDE"
 	_p1_status.add_theme_color_override("font_color", SfxtUi.GOLD_HI if p1_ok else SfxtUi.BONE_DIM)
@@ -810,20 +766,155 @@ func _refresh_rules_ui() -> void:
 			l.material = null
 		_ban_lines[i].visible = active
 
-	_summary_lbl.text = "FIRST TO %d WINS   •   %d BAN%s EACH (20S BAN & PICK)   •   NO GODS / NO HOME TURF" % [
-		_rounds_target, _bans_per_player, "" if _bans_per_player == 1 else "S"
-	]
 	_begin_btn.disabled = not can_edit
-	_begin_lbl.text = "BEGIN BAN / PICK DRAFT  ›" if can_edit else "WAITING FOR HOST TO START DRAFT..."
+	_begin_lbl.text = "BEGIN DRAFT  ›" if can_edit else "WAITING FOR HOST..."
 	_begin_bar.visible = (_modal_row == 2) and can_edit
+
+
+class CtrlTokenCard extends Control:
+	var ctrl_num := 1
+	var key_hint := ""
+	var side_pos := 0 # -1=P1, 0=Center, +1=P2
+	var is_locked := false
+	var _t := 0.0
+	var _shock := 0.0
+	var _sheen := 0.0
+	var _title_lbl: Label
+	var _sub_lbl: Label
+
+	func _init(p_num: int = 1, p_keys: String = "") -> void:
+		ctrl_num = p_num
+		key_hint = p_keys
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _ready() -> void:
+		_title_lbl = Label.new()
+		_title_lbl.offset_left = 54.0; _title_lbl.offset_right = 222.0
+		_title_lbl.offset_top = 8.0; _title_lbl.offset_bottom = 42.0
+		_title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_title_lbl.text = "CTRL %d" % ctrl_num
+		_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		SfxtUi.style_label(_title_lbl, SfxtUi.font_display(), 26, Color.WHITE, 4, Vector2i(2, 2))
+		add_child(_title_lbl)
+
+		_sub_lbl = Label.new()
+		_sub_lbl.offset_left = 54.0; _sub_lbl.offset_right = 222.0
+		_sub_lbl.offset_top = 42.0; _sub_lbl.offset_bottom = 62.0
+		_sub_lbl.text = key_hint
+		_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		SfxtUi.style_label(_sub_lbl, SfxtUi.font_meta(), 11, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
+		add_child(_sub_lbl)
+
+	func set_state(p_pos: int, p_locked: bool) -> void:
+		side_pos = p_pos
+		is_locked = p_locked
+		if _title_lbl != null:
+			_title_lbl.text = ("CTRL %d  •  P1" if side_pos == -1 else ("CTRL %d  •  P2" if side_pos == 1 else "CTRL %d")) % ctrl_num
+			var accent_col := SfxtUi.GOLD_HI if side_pos == -1 else (SfxtUi.CRIMSON_HI if side_pos == 1 else Color.WHITE)
+			_title_lbl.add_theme_color_override("font_color", accent_col if is_locked else Color.WHITE)
+		if _sub_lbl != null:
+			_sub_lbl.text = "LOCKED IN" if is_locked else key_hint
+			_sub_lbl.add_theme_color_override("font_color", (SfxtUi.GOLD_HI if side_pos == -1 else SfxtUi.CRIMSON_HI) if is_locked else SfxtUi.CHROME_HI)
+		queue_redraw()
+
+	func trigger_lock_anim(p_pos: int) -> void:
+		side_pos = p_pos
+		is_locked = true
+		_shock = 1.0
+		_sheen = 1.0
+		scale = Vector2(1.26, 1.26)
+		var tw := create_tween()
+		tw.tween_property(self, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _shock > 0.0:
+			_shock = maxf(0.0, _shock - delta * 2.8)
+		if _sheen > 0.0:
+			_sheen = maxf(0.0, _sheen - delta * 3.4)
+		queue_redraw()
+
+	static func _chamfer_poly(rect: Rect2, cut: float) -> PackedVector2Array:
+		var x0 := rect.position.x
+		var y0 := rect.position.y
+		var x1 := rect.end.x
+		var y1 := rect.end.y
+		return PackedVector2Array([
+			Vector2(x0 + cut, y0), Vector2(x1 - cut, y0),
+			Vector2(x1, y0 + cut), Vector2(x1, y1 - cut),
+			Vector2(x1 - cut, y1), Vector2(x0 + cut, y1),
+			Vector2(x0, y1 - cut), Vector2(x0, y0 + cut),
+		])
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var acc := SfxtUi.GOLD_HI if side_pos == -1 else (SfxtUi.CRIMSON_HI if side_pos == 1 else SfxtUi.CHROME_HI)
+		var dark_fill := Color(0.14, 0.10, 0.03, 0.96) if (is_locked and side_pos == -1) else (Color(0.16, 0.035, 0.045, 0.96) if (is_locked and side_pos == 1) else Color(0.048, 0.054, 0.072, 0.94))
+
+		# Expanding lock-in shockwave outline!
+		if _shock > 0.01:
+			var grow := (1.0 - _shock) * 26.0
+			var sp := _chamfer_poly(Rect2(-grow, -grow * 0.7, w + grow * 2.0, h + grow * 1.4), 12.0)
+			sp.append(sp[0])
+			draw_polyline(sp, Color(acc.r, acc.g, acc.b, _shock * 0.92), 3.0 * _shock + 1.0, true)
+
+		# Sculpted chamfered dark-steel plate
+		var body := _chamfer_poly(Rect2(0.0, 0.0, w, h), 10.0)
+		draw_colored_polygon(body, dark_fill)
+		# Inner top highlight bevel
+		draw_line(Vector2(12.0, 2.0), Vector2(w - 12.0, 2.0), Color(1.0, 1.0, 1.0, 0.22 if is_locked else 0.12), 1.5, true)
+		# Left accent blade
+		draw_rect(Rect2(0.0, 12.0, 4.0, h - 24.0), acc)
+		# Crisp metallic outline
+		var ol := body.duplicate()
+		ol.append(body[0])
+		draw_polyline(ol, acc if is_locked else Color(acc.r, acc.g, acc.b, 0.55), 2.2 if is_locked else 1.4, true)
+
+		# Sweeping diagonal metallic flash on lock-in
+		if _sheen > 0.01:
+			var prog := 1.0 - _sheen
+			var sx := lerpf(-40.0, w + 40.0, prog)
+			draw_line(Vector2(sx, 2.0), Vector2(sx - 26.0, h - 2.0), Color(1.0, 0.98, 0.92, _sheen * 0.65), 24.0, true)
+
+		# Geometric Controller D-Pad + Buttons icon on left side (x=26, cy=36)
+		var ic := Vector2(28.0, h * 0.5)
+		var ic_col := acc if is_locked else SfxtUi.CHROME_HI
+		draw_rect(Rect2(ic.x - 10.0, ic.y - 3.0, 20.0, 6.0), ic_col)
+		draw_rect(Rect2(ic.x - 3.0, ic.y - 10.0, 6.0, 20.0), ic_col)
+		draw_circle(ic + Vector2(0.0, 0.0), 2.2, Color(0.05, 0.055, 0.075))
+
+		# Pulsing directional chevrons outside plate when unlocked so sliding feels super clear!
+		if not is_locked:
+			var nudge := sin(_t * 5.2) * 3.5
+			var chev_a := 0.55 + 0.35 * sin(_t * 5.2)
+			var lc := Color(SfxtUi.GOLD_HI.r, SfxtUi.GOLD_HI.g, SfxtUi.GOLD_HI.b, chev_a)
+			var rc := Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, chev_a)
+			var lx := -14.0 - nudge
+			draw_polyline(PackedVector2Array([Vector2(lx + 7.0, h * 0.5 - 8.0), Vector2(lx, h * 0.5), Vector2(lx + 7.0, h * 0.5 + 8.0)]), lc, 2.4, true)
+			var rx_c := w + 14.0 + nudge
+			draw_polyline(PackedVector2Array([Vector2(rx_c - 7.0, h * 0.5 - 8.0), Vector2(rx_c, h * 0.5), Vector2(rx_c - 7.0, h * 0.5 + 8.0)]), rc, 2.4, true)
 
 
 class SplitArenaFx extends Control:
 	var p1_ready := false
 	var p2_ready := false
+	var _flash := [0.0, 0.0]
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func trigger_side_flash(side: int) -> void:
+		if side >= 0 and side <= 1:
+			_flash[side] = 1.0
+			queue_redraw()
+
+	func tick_fx(delta: float) -> void:
+		for s in 2:
+			if float(_flash[s]) > 0.0:
+				_flash[s] = maxf(0.0, float(_flash[s]) - delta * 3.6)
+		queue_redraw()
 
 	func _draw() -> void:
 		var w := maxf(size.x, 1280.0)
@@ -832,8 +923,14 @@ class SplitArenaFx extends Control:
 		var bot_x := w * 0.5 - 32.0
 		var l_col := Color(0.11, 0.085, 0.030, 0.84) if p1_ready else Color(0.025, 0.026, 0.036, 0.88)
 		var r_col := Color(0.12, 0.032, 0.038, 0.84) if p2_ready else Color(0.028, 0.022, 0.030, 0.88)
-		draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(top_x, 0), Vector2(bot_x, h), Vector2(0, h)]), l_col)
-		draw_colored_polygon(PackedVector2Array([Vector2(top_x, 0), Vector2(w, 0), Vector2(w, h), Vector2(bot_x, h)]), r_col)
+		var l_poly := PackedVector2Array([Vector2(0, 0), Vector2(top_x, 0), Vector2(bot_x, h), Vector2(0, h)])
+		var r_poly := PackedVector2Array([Vector2(top_x, 0), Vector2(w, 0), Vector2(w, h), Vector2(bot_x, h)])
+		draw_colored_polygon(l_poly, l_col)
+		draw_colored_polygon(r_poly, r_col)
+		if float(_flash[0]) > 0.01:
+			draw_colored_polygon(l_poly, Color(SfxtUi.GOLD_HI.r, SfxtUi.GOLD_HI.g, SfxtUi.GOLD_HI.b, float(_flash[0]) * 0.28))
+		if float(_flash[1]) > 0.01:
+			draw_colored_polygon(r_poly, Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, float(_flash[1]) * 0.28))
 		draw_line(Vector2(top_x - 3.0, 0.0), Vector2(bot_x - 3.0, h), SfxtUi.GOLD_HI if p1_ready else Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.50), 3.0, true)
 		draw_line(Vector2(top_x + 3.0, 0.0), Vector2(bot_x + 3.0, h), SfxtUi.CRIMSON_HI if p2_ready else Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.50), 3.0, true)
 		draw_line(Vector2(top_x, 0.0), Vector2(bot_x, h), Color(0.015, 0.015, 0.022, 1.0), 4.0, true)

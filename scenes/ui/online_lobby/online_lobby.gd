@@ -32,10 +32,12 @@ var _lan_empty_lbl: Label
 var _code_input: LineEdit
 var _relay_host_edit: LineEdit
 var _relay_port_edit: LineEdit
+var _local_relay_btn: Button
+var _cloud_relay_btn: Button
+var _local_relay_lan_lbl: Label
 
 # Random Queue tab
 var _queue_btn: Button
-var _queue_info_lbl: Label
 
 # Custom Online Username
 var _name_edit: LineEdit
@@ -272,18 +274,18 @@ func _build_top_bar() -> void:
 	)
 	add_child(_name_edit)
 
-	# Single unified Match Format strip (used for LAN, Room Code & Random Queue — no duplicates!)
+	# Single unified Match Format strip (open editorial underline tabs — zero cheap boxes!)
 	var fmt_lbl := Label.new()
 	fmt_lbl.offset_left = 708.0; fmt_lbl.offset_right = 1224.0
 	fmt_lbl.offset_top = 14.0; fmt_lbl.offset_bottom = 32.0
-	fmt_lbl.text = "MATCH FORMAT   (AUTO-DELAY ROLLBACK ACTIVE)"
+	fmt_lbl.text = "FORMAT"
 	SfxtUi.style_label(fmt_lbl, SfxtUi.font_meta(), 11, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
 	add_child(fmt_lbl)
 
 	var fmt_row := HBoxContainer.new()
 	fmt_row.offset_left = 708.0; fmt_row.offset_right = 1224.0
 	fmt_row.offset_top = 34.0; fmt_row.offset_bottom = 70.0
-	fmt_row.add_theme_constant_override("separation", 8)
+	fmt_row.add_theme_constant_override("separation", 10)
 	add_child(fmt_row)
 
 	var mode_specs := [
@@ -362,14 +364,9 @@ func _build_left_column() -> void:
 	add_child(lan_p)
 	_tab_pages.append(lan_p)
 
-	var lan_sub := _make_note("Same Wi-Fi or local network. Host on one PC and join in one click.")
-	lan_sub.offset_left = 0.0; lan_sub.offset_right = 492.0
-	lan_sub.offset_top = 0.0; lan_sub.offset_bottom = 26.0
-	lan_p.add_child(lan_sub)
-
 	var host_lan_btn := _make_primary_btn("HOST LAN ARENA", 22, true)
 	host_lan_btn.offset_left = 0.0; host_lan_btn.offset_right = 492.0
-	host_lan_btn.offset_top = 38.0; host_lan_btn.offset_bottom = 92.0
+	host_lan_btn.offset_top = 10.0; host_lan_btn.offset_bottom = 66.0
 	host_lan_btn.pressed.connect(func():
 		AudioManager.play_sfx(&"ui_confirm")
 		_nm().call("clear_disconnect_notice")
@@ -380,14 +377,14 @@ func _build_left_column() -> void:
 
 	var rooms_hdr := Label.new()
 	rooms_hdr.offset_left = 0.0; rooms_hdr.offset_right = 340.0
-	rooms_hdr.offset_top = 122.0; rooms_hdr.offset_bottom = 148.0
+	rooms_hdr.offset_top = 98.0; rooms_hdr.offset_bottom = 124.0
 	rooms_hdr.text = "NEARBY LAN ROOMS"
-	SfxtUi.style_label(rooms_hdr, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
+	SfxtUi.style_label(rooms_hdr, SfxtUi.font_header(), 13, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
 	lan_p.add_child(rooms_hdr)
 
 	var scan_btn := _make_pill_btn("SCAN", 12)
 	scan_btn.offset_left = 408.0; scan_btn.offset_right = 492.0
-	scan_btn.offset_top = 116.0; scan_btn.offset_bottom = 148.0
+	scan_btn.offset_top = 92.0; scan_btn.offset_bottom = 124.0
 	scan_btn.pressed.connect(func():
 		AudioManager.play_sfx(&"ui_move")
 		_nm().call("start_lan_discovery")
@@ -395,14 +392,14 @@ func _build_left_column() -> void:
 	)
 	lan_p.add_child(scan_btn)
 
-	_lan_empty_lbl = _make_note("Listening for nearby hosts on port 47292...\nStart HOST LAN ARENA on another PC to see it appear here.")
+	_lan_empty_lbl = _make_note("NO NEARBY ROOMS")
 	_lan_empty_lbl.offset_left = 0.0; _lan_empty_lbl.offset_right = 492.0
-	_lan_empty_lbl.offset_top = 162.0; _lan_empty_lbl.offset_bottom = 224.0
+	_lan_empty_lbl.offset_top = 140.0; _lan_empty_lbl.offset_bottom = 166.0
 	lan_p.add_child(_lan_empty_lbl)
 
 	_lan_rooms_box = VBoxContainer.new()
 	_lan_rooms_box.offset_left = 0.0; _lan_rooms_box.offset_right = 492.0
-	_lan_rooms_box.offset_top = 160.0; _lan_rooms_box.offset_bottom = 440.0
+	_lan_rooms_box.offset_top = 138.0; _lan_rooms_box.offset_bottom = 440.0
 	_lan_rooms_box.add_theme_constant_override("separation", 8)
 	lan_p.add_child(_lan_rooms_box)
 
@@ -414,43 +411,38 @@ func _build_left_column() -> void:
 	add_child(room_p)
 	_tab_pages.append(room_p)
 
-	var rm_sub := _make_note("Create a 4-letter Room Code and share it. Works across Wi-Fi, mobile hotspots & online.")
-	rm_sub.offset_left = 0.0; rm_sub.offset_right = 492.0
-	rm_sub.offset_top = 0.0; rm_sub.offset_bottom = 36.0
-	room_p.add_child(rm_sub)
-
 	var create_btn := _make_primary_btn("CREATE ROOM CODE", 22, true)
 	create_btn.offset_left = 0.0; create_btn.offset_right = 492.0
-	create_btn.offset_top = 46.0; create_btn.offset_bottom = 100.0
+	create_btn.offset_top = 10.0; create_btn.offset_bottom = 66.0
 	create_btn.pressed.connect(_on_create_room_pressed)
 	room_p.add_child(create_btn)
 
 	var join_hdr := Label.new()
 	join_hdr.offset_left = 0.0; join_hdr.offset_right = 492.0
-	join_hdr.offset_top = 132.0; join_hdr.offset_bottom = 156.0
-	join_hdr.text = "JOIN WITH 4-LETTER CODE"
-	SfxtUi.style_label(join_hdr, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
+	join_hdr.offset_top = 102.0; join_hdr.offset_bottom = 126.0
+	join_hdr.text = "JOIN ROOM CODE"
+	SfxtUi.style_label(join_hdr, SfxtUi.font_header(), 13, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
 	room_p.add_child(join_hdr)
 
-	_code_input = _make_input("", "E.G. K7XM")
+	_code_input = _make_input("", "CODE")
 	_code_input.max_length = 4
 	_code_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_code_input.add_theme_font_size_override("font_size", 26)
 	_code_input.offset_left = 0.0; _code_input.offset_right = 216.0
-	_code_input.offset_top = 162.0; _code_input.offset_bottom = 214.0
+	_code_input.offset_top = 132.0; _code_input.offset_bottom = 186.0
 	_code_input.text_submitted.connect(func(_t): _on_join_room_pressed())
 	room_p.add_child(_code_input)
 
 	var join_rm_btn := _make_primary_btn("JOIN ROOM", 20, false)
 	join_rm_btn.offset_left = 232.0; join_rm_btn.offset_right = 492.0
-	join_rm_btn.offset_top = 162.0; join_rm_btn.offset_bottom = 214.0
+	join_rm_btn.offset_top = 132.0; join_rm_btn.offset_bottom = 186.0
 	join_rm_btn.pressed.connect(_on_join_room_pressed)
 	room_p.add_child(join_rm_btn)
 
 	var srv_hdr := Label.new()
 	srv_hdr.offset_left = 0.0; srv_hdr.offset_right = 492.0
-	srv_hdr.offset_top = 264.0; srv_hdr.offset_bottom = 286.0
-	srv_hdr.text = "CLOUD RELAY SERVER  (PRE-WARMS AUTOMATICALLY)"
+	srv_hdr.offset_top = 232.0; srv_hdr.offset_bottom = 254.0
+	srv_hdr.text = "RELAY SERVER"
 	SfxtUi.style_label(srv_hdr, SfxtUi.font_meta(), 11, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
 	room_p.add_child(srv_hdr)
 
@@ -459,21 +451,36 @@ func _build_left_column() -> void:
 		cur_relay = String(_nm().get("DEFAULT_RELAY_URL"))
 	_relay_host_edit = _make_input(cur_relay, "wss://gamdes1-gunarok-relay.onrender.com")
 	_relay_host_edit.offset_left = 0.0; _relay_host_edit.offset_right = 398.0
-	_relay_host_edit.offset_top = 292.0; _relay_host_edit.offset_bottom = 334.0
+	_relay_host_edit.offset_top = 260.0; _relay_host_edit.offset_bottom = 302.0
 	_relay_host_edit.add_theme_font_size_override("font_size", 14)
 	room_p.add_child(_relay_host_edit)
 
 	_relay_port_edit = _make_input(str(int(_nm().get("relay_port"))), "7778")
 	_relay_port_edit.offset_left = 408.0; _relay_port_edit.offset_right = 492.0
-	_relay_port_edit.offset_top = 292.0; _relay_port_edit.offset_bottom = 334.0
+	_relay_port_edit.offset_top = 260.0; _relay_port_edit.offset_bottom = 302.0
 	room_p.add_child(_relay_port_edit)
 
-	var srv_tip := _make_note("Cloud Relay automatically pre-warms when you open this screen.\nOnce the indicator at bottom-left turns ONLINE, rooms connect instantly!")
-	srv_tip.offset_left = 0.0; srv_tip.offset_right = 492.0
-	srv_tip.offset_top = 346.0; srv_tip.offset_bottom = 416.0
-	room_p.add_child(srv_tip)
+	# In-Game Local WebSocket Relay Launcher + 1-Click Cloud Relay switch!
+	_local_relay_btn = _make_primary_btn("START LOCAL RELAY", 15, false)
+	_local_relay_btn.offset_left = 0.0; _local_relay_btn.offset_right = 240.0
+	_local_relay_btn.offset_top = 314.0; _local_relay_btn.offset_bottom = 354.0
+	_local_relay_btn.pressed.connect(_on_toggle_local_relay_pressed)
+	room_p.add_child(_local_relay_btn)
 
-	# --- PAGE 2: RANDOM QUEUE (Clean — Uses Top-Bar Match Format, Zero Duplicate Boxes!) ---
+	_cloud_relay_btn = _make_primary_btn("USE CLOUD RELAY", 15, false)
+	_cloud_relay_btn.offset_left = 252.0; _cloud_relay_btn.offset_right = 492.0
+	_cloud_relay_btn.offset_top = 314.0; _cloud_relay_btn.offset_bottom = 354.0
+	_cloud_relay_btn.pressed.connect(_on_use_cloud_relay_pressed)
+	room_p.add_child(_cloud_relay_btn)
+
+	_local_relay_lan_lbl = Label.new()
+	_local_relay_lan_lbl.offset_left = 0.0; _local_relay_lan_lbl.offset_right = 492.0
+	_local_relay_lan_lbl.offset_top = 362.0; _local_relay_lan_lbl.offset_bottom = 386.0
+	_local_relay_lan_lbl.visible = false
+	SfxtUi.style_label(_local_relay_lan_lbl, SfxtUi.font_header(), 12, Color(0.56, 0.98, 0.72), 2, Vector2i(1, 1))
+	room_p.add_child(_local_relay_lan_lbl)
+
+	# --- PAGE 2: RANDOM QUEUE ---
 	var q_p := Control.new()
 	q_p.offset_left = 56.0; q_p.offset_right = 548.0
 	q_p.offset_top = 172.0; q_p.offset_bottom = 630.0
@@ -481,21 +488,11 @@ func _build_left_column() -> void:
 	add_child(q_p)
 	_tab_pages.append(q_p)
 
-	var q_sub := _make_note("Match automatically with a live challenger for the Match Format selected above.\nIncludes 12s Ready Check, Automatic RTT Rollback, and Priority Re-Queue.")
-	q_sub.offset_left = 0.0; q_sub.offset_right = 492.0
-	q_sub.offset_top = 0.0; q_sub.offset_bottom = 44.0
-	q_p.add_child(q_sub)
-
-	_queue_btn = _make_primary_btn("FIND RANDOM OPPONENT", 24, true)
+	_queue_btn = _make_primary_btn("FIND MATCH", 24, true)
 	_queue_btn.offset_left = 0.0; _queue_btn.offset_right = 492.0
-	_queue_btn.offset_top = 66.0; _queue_btn.offset_bottom = 132.0
+	_queue_btn.offset_top = 10.0; _queue_btn.offset_bottom = 76.0
 	_queue_btn.pressed.connect(_on_queue_btn_pressed)
 	q_p.add_child(_queue_btn)
-
-	_queue_info_lbl = _make_note("•  12-Second Ready Check filters out AFK players before entering draft.\n•  Input delay auto-calibrates from live ping — zero manual tuning required.\n•  Tournament Random Queue uses standard Race to 3  •  2 Bans Each  •  Coin Flip.\n•  Pick your mode anytime from the MATCH FORMAT strip at the top-right.")
-	_queue_info_lbl.offset_left = 0.0; _queue_info_lbl.offset_right = 492.0
-	_queue_info_lbl.offset_top = 156.0; _queue_info_lbl.offset_bottom = 292.0
-	q_p.add_child(_queue_info_lbl)
 
 
 # =========================================================================
@@ -619,20 +616,12 @@ func _build_footer() -> void:
 	)
 	add_child(_relay_pill_btn)
 
-	var left_f := Label.new()
-	left_f.offset_left = 336.0; left_f.offset_right = 910.0
-	left_f.offset_top = 676.0; left_f.offset_bottom = 702.0
-	left_f.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	left_f.text = "BOTH PLAYERS USE P1 CONTROLS (WASD + U I O P / PAD 1)   •   [ESC] BACK"
-	SfxtUi.style_label(left_f, SfxtUi.font_meta(), 12, Color(0.80, 0.78, 0.74, 0.85), 3, Vector2i(1, 1))
-	add_child(left_f)
-
 	var ip_lbl := Label.new()
 	ip_lbl.offset_left = 930.0; ip_lbl.offset_right = 1224.0
 	ip_lbl.offset_top = 672.0; ip_lbl.offset_bottom = 702.0
 	ip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ip_lbl.text = "LAN IP  •  %s" % String(_nm().call("get_local_lan_ip"))
-	SfxtUi.style_label(ip_lbl, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
+	SfxtUi.style_label(ip_lbl, SfxtUi.font_header(), 13, SfxtUi.CHROME_HI, 3, Vector2i(1, 1))
 	add_child(ip_lbl)
 
 
@@ -701,6 +690,57 @@ func _on_join_room_pressed() -> void:
 	if rp <= 0 or rp > 65535: rp = 7778
 	_nm().call("join_relay_room", code, rh, rp)
 	_refresh_status()
+
+
+func _on_toggle_local_relay_pressed() -> void:
+	var nm: Node = _nm()
+	if bool(nm.get("local_ws_relay_running")):
+		AudioManager.play_sfx(&"ui_back")
+		nm.call("stop_local_ws_relay")
+		_refresh_local_relay_ui()
+		_refresh_status()
+		return
+	AudioManager.play_sfx(&"ui_confirm")
+	var rp := int(_relay_port_edit.text.strip_edges()) if _relay_port_edit != null else 7778
+	if rp <= 1023 or rp > 65535:
+		rp = 7778
+	var res: Dictionary = nm.call("start_local_ws_relay", rp)
+	if bool(res.get("ok", false)):
+		if _relay_host_edit != null:
+			_relay_host_edit.text = String(res.get("url", "ws://127.0.0.1:%d" % rp))
+		_refresh_local_relay_ui()
+		await get_tree().create_timer(0.35).timeout
+		if is_inside_tree():
+			nm.call("prewarm_cloud_relay", _relay_host_edit.text)
+	_refresh_local_relay_ui()
+	_refresh_status()
+
+
+func _on_use_cloud_relay_pressed() -> void:
+	AudioManager.play_sfx(&"ui_move")
+	var nm: Node = _nm()
+	var cloud_url := String(nm.get("DEFAULT_RELAY_URL"))
+	nm.set("relay_host", cloud_url)
+	nm.call("_save_net_settings")
+	if _relay_host_edit != null:
+		_relay_host_edit.text = cloud_url
+	nm.call("prewarm_cloud_relay", cloud_url)
+	_refresh_local_relay_ui()
+	_refresh_relay_pill()
+
+
+func _refresh_local_relay_ui() -> void:
+	var nm: Node = _nm()
+	if _local_relay_btn == null or nm == null:
+		return
+	var running := bool(nm.get("local_ws_relay_running"))
+	_local_relay_btn.text = "STOP LOCAL RELAY" if running else "START LOCAL RELAY"
+	_local_relay_btn.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if running else Color(0.56, 0.98, 0.72))
+	if _local_relay_lan_lbl != null:
+		_local_relay_lan_lbl.visible = running
+		if running:
+			var lp := int(nm.get("local_ws_relay_port"))
+			_local_relay_lan_lbl.text = "LOCAL RELAY LIVE  •  LAN: ws://%s:%d" % [String(nm.call("get_local_lan_ip")), lp]
 
 
 func _on_start_pressed() -> void:
@@ -928,6 +968,7 @@ func _refresh_status() -> void:
 	var dc_was_rq: bool = bool(nm.get("last_disconnect_was_rq"))
 
 	_refresh_pills()
+	_refresh_local_relay_ui()
 	_disconnect_btn.visible = is_on and not rc_flag
 	_disconnect_btn.text = "CANCEL QUEUE" if q_flag else "DISCONNECT"
 	_copy_code_btn.visible = is_on and not q_flag and not rc_flag and not rc.is_empty() and not bool(nm.get("is_random_queue_match"))
@@ -942,10 +983,10 @@ func _refresh_status() -> void:
 			or st_txt.find("RESOLVE") != -1 or st_txt.find("INVALID") != -1 or st_txt.find("COULD NOT") != -1 \
 			or st_txt.find("TIMED OUT") != -1 or st_txt.find("NOT FOUND") != -1 or st_txt.find("FULL") != -1 \
 			or st_txt.find("DISCONNECTED") != -1 or st_txt.find("DECLINED") != -1
-		_stage_kicker.text = "MATCH ENDED  •  OPPONENT LEFT" if is_dc else ("CONNECTION NOTICE" if is_err else "MULTIPLAYER LOBBY")
-		_stage_headline.text = "DISCONNECTED" if is_dc else ("NOTICE" if is_err else "OFFLINE")
-		_stage_headline.add_theme_font_size_override("font_size", 58 if is_dc else 80)
-		_stage_sub.text = dc_reason if is_dc else (st_txt if is_err else "Host a room, join by code, or enter Random Queue on the left.")
+		_stage_kicker.text = "OPPONENT LEFT" if is_dc else ("NOTICE" if is_err else "LOBBY")
+		_stage_headline.text = "DISCONNECTED" if is_dc else ("NOTICE" if is_err else "READY")
+		_stage_headline.add_theme_font_size_override("font_size", 58 if is_dc else 76)
+		_stage_sub.text = dc_reason if is_dc else (st_txt if is_err else "")
 		_stage_sub.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if is_err else SfxtUi.BONE_DIM)
 		return
 
@@ -1028,48 +1069,53 @@ func _make_pill_btn(txt: String, font_sz: int) -> Button:
 
 func _style_pill(b: Button, active: bool, enabled: bool) -> void:
 	b.disabled = not enabled
+	# Sleek Gunarok obsidian-and-steel editorial pill (NO muddy brown-gold AI boxes!)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.18, 0.13, 0.04, 0.94) if active else Color(0.045, 0.047, 0.060, 0.80)
+	sb.bg_color = Color(0.085, 0.092, 0.120, 0.94) if active else Color(0.032, 0.035, 0.048, 0.72)
 	sb.border_width_bottom = 2 if active else 1
-	sb.border_width_top = 1; sb.border_width_left = 1; sb.border_width_right = 1
-	sb.border_color = SfxtUi.GOLD_HI if active else Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.28)
-	sb.content_margin_left = 6; sb.content_margin_right = 6
+	sb.border_width_top = 0; sb.border_width_left = 0; sb.border_width_right = 0
+	sb.border_color = Color.WHITE if active else Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.25)
+	sb.content_margin_left = 8; sb.content_margin_right = 8
 	var h := sb.duplicate() as StyleBoxFlat
 	h.border_color = SfxtUi.GOLD_HI
-	h.bg_color = Color(0.22, 0.16, 0.06, 0.96) if active else Color(0.09, 0.092, 0.115, 0.92)
+	h.border_width_bottom = 2
+	h.bg_color = Color(0.11, 0.12, 0.16, 0.96)
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", h)
 	b.add_theme_stylebox_override("focus", h)
 	b.add_theme_stylebox_override("pressed", h)
 	b.add_theme_stylebox_override("disabled", sb)
-	b.add_theme_color_override("font_color", SfxtUi.GOLD_HI if active else SfxtUi.BONE)
+	b.add_theme_color_override("font_color", Color.WHITE if active else Color(0.76, 0.78, 0.82, 0.78))
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	b.add_theme_color_override("font_disabled_color", Color(0.55, 0.54, 0.50, 0.60))
+	b.add_theme_color_override("font_disabled_color", Color(0.50, 0.52, 0.56, 0.50))
 
 
 func _make_primary_btn(txt: String, font_sz: int, primary: bool, danger: bool = false) -> Button:
 	var b := Button.new()
 	b.text = txt
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if primary and not danger:
+		# Authentic Gunarok Forged Steel & Beveled Arcade Plate (matches ResultScreen & Controls!)
+		UiStyle.style_button(b, font_sz)
+		return b
+	# Sleek smoked-obsidian steel blade for secondary / danger actions
 	b.add_theme_font_override("font", SfxtUi.font_display() if font_sz >= 20 else SfxtUi.font_header())
 	b.add_theme_font_size_override("font_size", font_sz)
-	var acc := SfxtUi.CRIMSON if danger else SfxtUi.GOLD
-	var hi := SfxtUi.CRIMSON_HI if danger else SfxtUi.GOLD_HI
 	var sb_n := StyleBoxFlat.new()
-	sb_n.bg_color = Color(0.16, 0.11, 0.04, 0.92) if primary else (Color(0.14, 0.04, 0.045, 0.88) if danger else Color(0.055, 0.058, 0.074, 0.90))
-	sb_n.border_width_left = 4
-	sb_n.border_width_top = 1; sb_n.border_width_right = 1; sb_n.border_width_bottom = 1
-	sb_n.border_color = acc
-	sb_n.content_margin_left = 14; sb_n.content_margin_right = 14
-	sb_n.content_margin_top = 0; sb_n.content_margin_bottom = 3
+	sb_n.bg_color = Color(0.10, 0.030, 0.036, 0.90) if danger else Color(0.052, 0.058, 0.078, 0.92)
+	sb_n.border_width_bottom = 2
+	sb_n.border_width_top = 1; sb_n.border_width_left = 1; sb_n.border_width_right = 1
+	sb_n.border_color = SfxtUi.CRIMSON if danger else Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.42)
+	sb_n.content_margin_left = 16; sb_n.content_margin_right = 16
+	sb_n.content_margin_top = 0; sb_n.content_margin_bottom = 2
 	var sb_h := sb_n.duplicate() as StyleBoxFlat
-	sb_h.bg_color = Color(0.24, 0.17, 0.06, 0.98) if primary else (Color(0.24, 0.06, 0.07, 0.96) if danger else Color(0.10, 0.105, 0.13, 0.96))
-	sb_h.border_color = hi
+	sb_h.bg_color = Color(0.18, 0.045, 0.055, 0.96) if danger else Color(0.095, 0.105, 0.140, 0.98)
+	sb_h.border_color = SfxtUi.CRIMSON_HI if danger else Color.WHITE
 	b.add_theme_stylebox_override("normal", sb_n)
 	b.add_theme_stylebox_override("hover", sb_h)
 	b.add_theme_stylebox_override("focus", sb_h)
 	b.add_theme_stylebox_override("pressed", sb_h)
-	b.add_theme_color_override("font_color", hi if (primary or danger) else SfxtUi.BONE)
+	b.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if danger else SfxtUi.BONE)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
 	return b
 
@@ -1152,17 +1198,9 @@ class MatchReadyCheckOverlay extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 
-		var kicker := Label.new()
-		kicker.offset_left = 240.0; kicker.offset_right = 1040.0
-		kicker.offset_top = 86.0; kicker.offset_bottom = 112.0
-		kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		kicker.text = "CHALLENGER DISCOVERED   •   CONFIRM TO ENTER ARENA"
-		SfxtUi.style_label(kicker, SfxtUi.font_header(), 14, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
-		add_child(kicker)
-
 		var title := Label.new()
 		title.offset_left = 240.0; title.offset_right = 1040.0
-		title.offset_top = 110.0; title.offset_bottom = 186.0
+		title.offset_top = 104.0; title.offset_bottom = 180.0
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.text = "MATCH FOUND!"
 		SfxtUi.style_label(title, SfxtUi.font_display(), 68, Color.WHITE, 6, Vector2i(3, 4))
@@ -1203,26 +1241,7 @@ class MatchReadyCheckOverlay extends Control:
 		_accept_btn.offset_top = 538.0; _accept_btn.offset_bottom = 602.0
 		_accept_btn.text = "ACCEPT MATCH  [ENTER]"
 		_accept_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		_accept_btn.add_theme_font_override("font", SfxtUi.font_display())
-		_accept_btn.add_theme_font_size_override("font_size", 28)
-		var sb_a := StyleBoxFlat.new()
-		sb_a.bg_color = Color(0.20, 0.14, 0.04, 0.96)
-		sb_a.set_border_width_all(2)
-		sb_a.border_width_left = 5; sb_a.border_width_right = 5
-		sb_a.border_color = SfxtUi.GOLD_HI
-		var sb_ah := sb_a.duplicate() as StyleBoxFlat
-		sb_ah.bg_color = Color(0.30, 0.21, 0.06, 1.0)
-		var sb_ad := sb_a.duplicate() as StyleBoxFlat
-		sb_ad.bg_color = Color(0.08, 0.16, 0.10, 0.94)
-		sb_ad.border_color = Color(0.32, 0.92, 0.56)
-		_accept_btn.add_theme_stylebox_override("normal", sb_a)
-		_accept_btn.add_theme_stylebox_override("hover", sb_ah)
-		_accept_btn.add_theme_stylebox_override("pressed", sb_ah)
-		_accept_btn.add_theme_stylebox_override("focus", sb_ah)
-		_accept_btn.add_theme_stylebox_override("disabled", sb_ad)
-		_accept_btn.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
-		_accept_btn.add_theme_color_override("font_hover_color", Color.WHITE)
-		_accept_btn.add_theme_color_override("font_disabled_color", Color(0.56, 0.98, 0.72))
+		UiStyle.style_button(_accept_btn, 26)
 		_accept_btn.pressed.connect(func(): accepted.emit())
 		add_child(_accept_btn)
 

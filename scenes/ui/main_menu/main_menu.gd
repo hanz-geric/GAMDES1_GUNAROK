@@ -88,7 +88,7 @@ var _default_footer := ""
 
 
 func _ready() -> void:
-	_default_footer = "[↑↓] SELECT   •   [ENTER / A] CONFIRM   •   [←→] STAGE PREVIEW"
+	_default_footer = ""
 	_load_stage_textures()
 	_setup_background_and_scrim()
 	_setup_editorial_layout()
@@ -114,13 +114,14 @@ func _on_dual_keyboard_changed(_active: bool) -> void:
 
 func _refresh_footer_status() -> void:
 	var pads := Input.get_connected_joypads()
-	var pad_str := "     •     PADS: %d CONNECTED" % pads.size() if not pads.is_empty() else ""
 	if GameState.is_dual_keyboard_active():
-		footer_lbl.text = "DUAL KEYBOARD ACTIVE   •   BOTH P1 & P2: WASD + U I O P   •   Q/E TAG"
+		footer_lbl.text = "DUAL KEYBOARD ACTIVE"
 		footer_lbl.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
-	else:
-		footer_lbl.text = _default_footer + pad_str
+	elif not pads.is_empty():
+		footer_lbl.text = "PADS: %d CONNECTED" % pads.size()
 		footer_lbl.add_theme_color_override("font_color", Color(0.78, 0.76, 0.72, 0.80))
+	else:
+		footer_lbl.text = ""
 
 
 func _load_stage_textures() -> void:
@@ -190,23 +191,8 @@ func _setup_editorial_layout() -> void:
 	add_child(rail)
 	move_child(rail, buttons_box.get_index())
 
-	# Clean editorial mode description caption with subtle vertical gold tick
-	var desc_tick := ColorRect.new()
-	desc_tick.offset_left = 54.0; desc_tick.offset_right = 57.0
-	desc_tick.offset_top = 626.0; desc_tick.offset_bottom = 646.0
-	desc_tick.color = SfxtUi.GOLD
-	desc_tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(desc_tick)
-
-	_desc_label = Label.new()
-	_desc_label.offset_left = 68.0
-	_desc_label.offset_right = 820.0
-	_desc_label.offset_top = 624.0
-	_desc_label.offset_bottom = 650.0
-	_desc_label.clip_text = true
-	_desc_label.text = MODE_DESCS[0]
-	SfxtUi.style_label(_desc_label, SfxtUi.font_header(), 13, Color(0.92, 0.90, 0.86), 3, Vector2i(1, 2))
-	add_child(_desc_label)
+	# Keep left rail clean with zero explanatory mode blurb underneath
+	_desc_label = null
 
 	footer_lbl.offset_left = 56.0
 	footer_lbl.offset_right = -390.0
@@ -369,7 +355,8 @@ func _enable_sounds() -> void:
 
 func _on_button_focused(idx: int) -> void:
 	_focused_idx = idx
-	_desc_label.text = MODE_DESCS[idx]
+	if _desc_label != null:
+		_desc_label.text = MODE_DESCS[idx]
 	for i in _items.size():
 		_items[i].set_focused(i == idx)
 	if _sounds_on:
