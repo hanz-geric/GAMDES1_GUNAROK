@@ -83,6 +83,9 @@ var _cutin_tweens: Array = [null, null]
 var _stage_overlay: Control
 var _stage_return_btn: Button
 var _stage_hint_lbl: Label
+var _stage_timer_widget: StageTimerMedallion
+var _stage_timer := 20.0
+var _stage_last_warn_sec := -1
 var _stage_bg_cur: TextureRect
 var _stage_bg_next: TextureRect
 var _stage_bg_tween: Tween
@@ -625,6 +628,13 @@ func _build_stage_overlay() -> void:
 	mu_row.add_child(_stage_p2_thumb.get_parent().get_parent())
 
 	# Clean Open Floating Stage Typography above Carousel (ZERO heavy box covering the map!)
+	_stage_timer_widget = StageTimerMedallion.new()
+	_stage_timer_widget.offset_left = 440.0; _stage_timer_widget.offset_right = 840.0
+	_stage_timer_widget.offset_top = 86.0; _stage_timer_widget.offset_bottom = 204.0
+	_stage_timer_widget.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage_timer_widget.visible = false
+	_stage_overlay.add_child(_stage_timer_widget)
+
 	_stage_counter_lbl = Label.new()
 	_stage_counter_lbl.offset_left = 62.0; _stage_counter_lbl.offset_right = 420.0
 	_stage_counter_lbl.offset_top = 368.0; _stage_counter_lbl.offset_bottom = 392.0
@@ -870,6 +880,8 @@ func _process(delta: float) -> void:
 		if _stage_bg_next.modulate.a > 0.001:
 			_stage_bg_next.scale = Vector2(s, s)
 			_stage_bg_next.position = _stage_bg_cur.position
+		if not _starting and _stage_timer_enabled():
+			_tick_stage_select_timer(delta)
 	elif GameState.is_single_pick_mode():
 		_arcade_cycle_timer += delta
 		if _arcade_cycle_timer >= 2.2:
@@ -1320,13 +1332,45 @@ func _apply_lock(i: int, send_net: bool) -> void:
 		_open_stage_select()
 
 
+func _stage_timer_enabled() -> bool:
+	return not GameState.is_training()
+
+
+func _tick_stage_select_timer(delta: float) -> void:
+	_stage_timer -= delta
+	var disp_sec := maxf(_stage_timer, 0.0)
+	if _stage_timer_widget != null:
+		_stage_timer_widget.set_timer(disp_sec, TOURNAMENT_TURN_SEC)
+	var ceil_sec := int(ceil(disp_sec))
+	if ceil_sec >= 1 and ceil_sec <= 5 and ceil_sec != _stage_last_warn_sec:
+		_stage_last_warn_sec = ceil_sec
+		AudioManager.play_sfx(&"ui_move", -2.0, 1.38)
+	if _stage_timer <= 0.0:
+		if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
+			return
+		# Time expired without confirming a map -> automatically pick a random map!
+		_confirm_stage_pick(true)
+
+
 func _open_stage_select() -> void:
 	_picking_stage = true
 	_stage_overlay.visible = true
+	_stage_timer = TOURNAMENT_TURN_SEC
+	_stage_last_warn_sec = -1
+	var use_timer := _stage_timer_enabled()
+	if _stage_timer_widget != null:
+		_stage_timer_widget.visible = use_timer
+		if use_timer:
+			_stage_timer_widget.reset_and_set(TOURNAMENT_TURN_SEC)
 	if _stage_return_btn != null:
 		_stage_return_btn.visible = not GameState.is_tournament()
 	if _stage_hint_lbl != null:
-		_stage_hint_lbl.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   PICKS LOCKED" if GameState.is_tournament() else "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   [ESC / B] BACK"
+		if GameState.is_tournament():
+			_stage_hint_lbl.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   20S MAP TIMER (TIMEOUT = RANDOM)"
+		elif use_timer:
+			_stage_hint_lbl.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   20S TIMER (TIMEOUT = RANDOM)   •   [ESC / B] BACK"
+		else:
+			_stage_hint_lbl.text = "[←→] BROWSE STAGES   •   [ENTER / A] FIGHT   •   [ESC / B] BACK"
 	_stage_overlay.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property(_stage_overlay, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -1347,16 +1391,18 @@ func _play_hero_lock_flex(i: int) -> void:
 	tw.tween_property(rdy, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-func _confirm_stage_pick() -> void:
+func _confirm_stage_pick(force_random: bool = false) -> void:
 	if _starting:
 		return
 	if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
 		return
 	_starting = true
+	if _stage_timer_widget != null:
+		_stage_timer_widget.visible = false
 	AudioManager.play_sfx(&"ui_confirm")
 	await AudioManager.wait_pick_voice_done()
 	var choices := _stage_choices()
-	var chosen_stage: StringName = choices[clampi(_stage_index, 0, choices.size() - 1)]
+	var chosen_stage: StringName = &"random" if force_random else choices[clampi(_stage_index, 0, choices.size() - 1)]
 	if chosen_stage == &"random":
 		chosen_stage = GameState.STAGE_ORDER[randi() % GameState.STAGE_ORDER.size()]
 	GameState.set_versus_stage(chosen_stage)
@@ -2146,6 +2192,33 @@ class TournamentDraftHeader extends Control:
 		pts.append(pts[0])
 		draw_polyline(pts, border, bw, true)
 
+	func _oct_verts(center: Vector2, radius: float) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		for k in 8:
+			var ang := -PI * 0.375 + float(k) * (TAU / 8.0)
+			pts.append(center + Vector2(cos(ang), sin(ang)) * radius)
+		return pts
+
+	func _oct_progress_path(center: Vector2, radius: float, ratio: float) -> PackedVector2Array:
+		var v := _oct_verts(center, radius)
+		var top_mid := (v[7] + v[0]) * 0.5
+		var loop := PackedVector2Array([top_mid, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], top_mid])
+		var total_len := 0.0
+		for i in range(loop.size() - 1):
+			total_len += loop[i].distance_to(loop[i + 1])
+		var target := clampf(ratio, 0.0, 1.0) * total_len
+		var out := PackedVector2Array([loop[0]])
+		var acc_len := 0.0
+		for i in range(loop.size() - 1):
+			var seg_len := loop[i].distance_to(loop[i + 1])
+			if acc_len + seg_len >= target:
+				var frac := (target - acc_len) / maxf(seg_len, 0.0001)
+				out.append(loop[i].lerp(loop[i + 1], frac))
+				break
+			out.append(loop[i + 1])
+			acc_len += seg_len
+		return out
+
 	func _draw() -> void:
 		var cx := size.x * 0.5
 		var ry := 70.0
@@ -2201,11 +2274,12 @@ class TournamentDraftHeader extends Control:
 			var col := SfxtUi.CRIMSON_HI if urgent else acc
 			var pulse := (0.5 + 0.5 * sin(_t * 11.0)) if urgent else (0.5 + 0.5 * sin(_t * 3.5))
 
-			# Outer danger/active aura glow behind medallion
-			draw_circle(tc, 37.0 + pulse * (5.5 if urgent else 2.0), Color(col.r, col.g, col.b, (0.22 + 0.16 * pulse) if urgent else 0.12))
+			# Layered outer octagonal danger/active halo (true octagonal silhouette — zero circle!)
+			var halo_r := 39.0 + pulse * (5.5 if urgent else 2.0)
+			draw_colored_polygon(_oct_verts(tc, halo_r), Color(col.r, col.g, col.b, (0.20 + 0.14 * pulse) if urgent else 0.11))
 
 			# Flanking Mobile Legends-style symmetric shrinking tension wings (left & right of medallion)
-			var wing_in := 38.0
+			var wing_in := 37.0
 			var wing_len := 124.0
 			var cur_wing := wing_len * _timer_ratio
 			for side_dir: float in [-1.0, 1.0]:
@@ -2236,29 +2310,26 @@ class TournamentDraftHeader extends Control:
 							Color.WHITE.lerp(col, 0.35), col,
 						])
 					)
-					draw_circle(Vector2(x_tip, tc.y), 2.8, Color.WHITE)
+					_draw_gem(Vector2(x_tip, tc.y), 3.4, Color.WHITE, col, 1.0)
 
-			# Octagonal obsidian-ink medallion body
-			var r_oct := 30.0
-			var oct := PackedVector2Array()
-			for k in 8:
-				var ang := PI / 8.0 + float(k) * (TAU / 8.0)
-				oct.append(tc + Vector2(cos(ang), sin(ang)) * r_oct)
-			draw_colored_polygon(oct, Color(0.045, 0.048, 0.065, 0.94))
+			# Octagonal obsidian-ink medallion body + brushed outer chamfer rim
+			var oct := _oct_verts(tc, 33.0)
+			draw_colored_polygon(oct, Color(0.045, 0.048, 0.065, 0.96))
 			var oct_rim := oct.duplicate()
 			oct_rim.append(oct[0])
-			draw_polyline(oct_rim, Color(col.r, col.g, col.b, 0.55), 1.6, true)
+			draw_polyline(oct_rim, Color(col.r, col.g, col.b, 0.50), 1.6, true)
 
-			# Circular recessed track + live clockwise draining radial arc + white spark tip
-			var r_arc := 25.5
-			draw_arc(tc, r_arc, 0.0, TAU, 40, Color(0.14, 0.15, 0.19, 0.72), 3.4, true)
+			# True octagonal recessed track + clockwise draining octagonal progress ring + diamond spark tip!
+			var track_oct := _oct_verts(tc, 27.5)
+			track_oct.append(track_oct[0])
+			draw_polyline(track_oct, Color(0.14, 0.15, 0.20, 0.78), 3.6, true)
 			if _timer_ratio > 0.005:
-				var start_a := -PI * 0.5
-				var end_a := start_a + TAU * _timer_ratio
-				draw_arc(tc, r_arc, start_a, end_a, 44, Color(col.r, col.g, col.b, 0.32), 7.5, true)
-				draw_arc(tc, r_arc, start_a, end_a, 44, col, 3.4, true)
-				var tip_pt := tc + Vector2(cos(end_a), sin(end_a)) * r_arc
-				draw_circle(tip_pt, 3.2, Color.WHITE)
+				var prog_pts := _oct_progress_path(tc, 27.5, _timer_ratio)
+				if prog_pts.size() >= 2:
+					draw_polyline(prog_pts, Color(col.r, col.g, col.b, 0.34), 8.0, true)
+					draw_polyline(prog_pts, col, 3.6, true)
+					var tip_pt := prog_pts[prog_pts.size() - 1]
+					_draw_gem(tip_pt, 4.2, Color.WHITE, col, 1.2)
 
 
 class OpenFighterFlank extends Control:
@@ -2395,6 +2466,168 @@ class SelectBackdrop extends Control:
 			draw_circle(Vector2.ZERO, 84.0, Color(0.0, 0.0, 0.0, 0.42))
 			draw_circle(Vector2.ZERO, 48.0, Color(0.0, 0.0, 0.0, 0.48))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+class StageTimerMedallion extends Control:
+	## True-Octagonal 20s Map Selector Chrono Medallion + Flanking Shrinking Tension Wings!
+	var timer_lbl: Label
+	var sub_lbl: Label
+	var _t := 0.0
+	var _timer_sec := 20.0
+	var _timer_ratio := 1.0
+	var _last_disp_sec := -1
+	var _tw: Tween
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		timer_lbl = Label.new()
+		timer_lbl.offset_left = 150.0; timer_lbl.offset_right = 250.0
+		timer_lbl.offset_top = 19.0; timer_lbl.offset_bottom = 69.0
+		timer_lbl.pivot_offset = Vector2(50.0, 25.0)
+		timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		timer_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		timer_lbl.text = "20"
+		SfxtUi.style_label(timer_lbl, SfxtUi.font_display(), 36, Color.WHITE, 5, Vector2i(2, 3))
+		add_child(timer_lbl)
+
+		sub_lbl = Label.new()
+		sub_lbl.offset_left = 40.0; sub_lbl.offset_right = 360.0
+		sub_lbl.offset_top = 82.0; sub_lbl.offset_bottom = 100.0
+		sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub_lbl.text = "TIME OUT = RANDOM MAP"
+		SfxtUi.style_label(sub_lbl, SfxtUi.font_header(), 11, Color(0.92, 0.88, 0.78, 0.90), 3, Vector2i(1, 1))
+		add_child(sub_lbl)
+
+	func reset_and_set(total_sec: float) -> void:
+		_last_disp_sec = -1
+		set_timer(total_sec, total_sec)
+
+	func set_timer(secs_left: float, total_sec: float) -> void:
+		_timer_sec = clampf(secs_left, 0.0, total_sec)
+		_timer_ratio = clampf(_timer_sec / maxf(total_sec, 0.001), 0.0, 1.0)
+		var disp := int(ceil(_timer_sec))
+		var urgent := disp <= 5
+		if disp != _last_disp_sec:
+			_last_disp_sec = disp
+			timer_lbl.text = "%02d" % disp
+			if urgent:
+				timer_lbl.material = null
+				timer_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI)
+			else:
+				timer_lbl.add_theme_color_override("font_color", Color.WHITE)
+				HudElements.apply_metallic_sheen(timer_lbl, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.8, 0.65, 0.0, 36.0, 2.0)
+			sub_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if urgent else Color(0.92, 0.88, 0.78, 0.90))
+			if urgent and disp > 0:
+				if _tw != null:
+					_tw.kill()
+				timer_lbl.scale = Vector2(1.28, 1.28)
+				_tw = create_tween()
+				_tw.tween_property(timer_lbl, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			else:
+				timer_lbl.scale = Vector2.ONE
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if visible:
+			_t += delta
+			queue_redraw()
+
+	func _oct_verts(center: Vector2, radius: float) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		for k in 8:
+			var ang := -PI * 0.375 + float(k) * (TAU / 8.0)
+			pts.append(center + Vector2(cos(ang), sin(ang)) * radius)
+		return pts
+
+	func _oct_progress_path(center: Vector2, radius: float, ratio: float) -> PackedVector2Array:
+		var v := _oct_verts(center, radius)
+		var top_mid := (v[7] + v[0]) * 0.5
+		var loop := PackedVector2Array([top_mid, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], top_mid])
+		var total_len := 0.0
+		for i in range(loop.size() - 1):
+			total_len += loop[i].distance_to(loop[i + 1])
+		var target := clampf(ratio, 0.0, 1.0) * total_len
+		var out := PackedVector2Array([loop[0]])
+		var acc_len := 0.0
+		for i in range(loop.size() - 1):
+			var seg_len := loop[i].distance_to(loop[i + 1])
+			if acc_len + seg_len >= target:
+				var frac := (target - acc_len) / maxf(seg_len, 0.0001)
+				out.append(loop[i].lerp(loop[i + 1], frac))
+				break
+			out.append(loop[i + 1])
+			acc_len += seg_len
+		return out
+
+	func _draw_gem(center: Vector2, r: float, fill: Color, border: Color, bw: float = 1.2) -> void:
+		var pts := PackedVector2Array([
+			center + Vector2(0.0, -r), center + Vector2(r * 0.90, 0.0),
+			center + Vector2(0.0, r), center + Vector2(-r * 0.90, 0.0),
+		])
+		draw_colored_polygon(pts, fill)
+		pts.append(pts[0])
+		draw_polyline(pts, border, bw, true)
+
+	func _draw() -> void:
+		var cx := size.x * 0.5
+		var tc := Vector2(cx, 44.0)
+		var urgent := _timer_sec <= 5.0
+		var col := SfxtUi.CRIMSON_HI if urgent else SfxtUi.GOLD_HI
+		var pulse := (0.5 + 0.5 * sin(_t * 11.0)) if urgent else (0.5 + 0.5 * sin(_t * 3.5))
+
+		# Outer octagonal halo
+		var halo_r := 40.0 + pulse * (5.5 if urgent else 2.0)
+		draw_colored_polygon(_oct_verts(tc, halo_r), Color(col.r, col.g, col.b, (0.22 + 0.14 * pulse) if urgent else 0.12))
+
+		# Flanking shrinking tension wings
+		var wing_in := 37.0
+		var wing_len := 118.0
+		var cur_wing := wing_len * _timer_ratio
+		for side_dir: float in [-1.0, 1.0]:
+			var x_in := cx + side_dir * wing_in
+			var x_out := cx + side_dir * (wing_in + wing_len)
+			draw_polygon(
+				PackedVector2Array([
+					Vector2(x_in, tc.y - 4.0), Vector2(x_out, tc.y - 1.2),
+					Vector2(x_out, tc.y + 1.2), Vector2(x_in, tc.y + 4.0),
+				]),
+				PackedColorArray([
+					Color(0.05, 0.055, 0.075, 0.88), Color(0.05, 0.055, 0.075, 0.30),
+					Color(0.05, 0.055, 0.075, 0.30), Color(0.05, 0.055, 0.075, 0.88),
+				])
+			)
+			if cur_wing > 2.0:
+				var x_tip := cx + side_dir * (wing_in + cur_wing)
+				var glow_a := (0.38 + 0.28 * pulse) if urgent else 0.24
+				draw_line(Vector2(x_in, tc.y), Vector2(x_tip, tc.y), Color(col.r, col.g, col.b, glow_a), 8.5, true)
+				draw_polygon(
+					PackedVector2Array([
+						Vector2(x_in, tc.y - 3.0), Vector2(x_tip, tc.y - 1.1),
+						Vector2(x_tip, tc.y + 1.1), Vector2(x_in, tc.y + 3.0),
+					]),
+					PackedColorArray([
+						col, Color.WHITE.lerp(col, 0.35),
+						Color.WHITE.lerp(col, 0.35), col,
+					])
+				)
+				_draw_gem(Vector2(x_tip, tc.y), 3.4, Color.WHITE, col, 1.0)
+
+		# Octagonal obsidian body + true octagonal perimeter progress ring
+		var oct := _oct_verts(tc, 33.0)
+		draw_colored_polygon(oct, Color(0.045, 0.048, 0.065, 0.96))
+		var oct_rim := oct.duplicate()
+		oct_rim.append(oct[0])
+		draw_polyline(oct_rim, Color(col.r, col.g, col.b, 0.55), 1.6, true)
+
+		var track_oct := _oct_verts(tc, 27.5)
+		track_oct.append(track_oct[0])
+		draw_polyline(track_oct, Color(0.14, 0.15, 0.20, 0.78), 3.6, true)
+		if _timer_ratio > 0.005:
+			var prog_pts := _oct_progress_path(tc, 27.5, _timer_ratio)
+			if prog_pts.size() >= 2:
+				draw_polyline(prog_pts, Color(col.r, col.g, col.b, 0.34), 8.0, true)
+				draw_polyline(prog_pts, col, 3.6, true)
+				_draw_gem(prog_pts[prog_pts.size() - 1], 4.2, Color.WHITE, col, 1.2)
 
 
 class StageCinemaScrim extends Control:
