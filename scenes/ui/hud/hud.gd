@@ -413,6 +413,18 @@ func show_pause_request(txt: String) -> void:
 	_pause_req_lbl.visible = not txt.is_empty()
 
 
+func sync_from_round_manager(rm: RoundManager) -> void:
+	if rm == null:
+		return
+	if rm.rounds_won.size() >= 2:
+		_rounds_won[0] = int(rm.rounds_won[0])
+		_rounds_won[1] = int(rm.rounds_won[1])
+		_update_markers(0)
+		_update_markers(1)
+	if rm.round_timer != null and not GameState.is_training():
+		_on_time_changed(rm.round_timer.seconds_left)
+
+
 func _play_tournament_score_slam(winner: int) -> void:
 	if _t_score_overlay == null:
 		return

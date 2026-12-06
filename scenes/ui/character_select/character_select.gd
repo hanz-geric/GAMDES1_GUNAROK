@@ -55,7 +55,7 @@ var _mortal_count := 0
 var _grid_cols := 9
 var _cheat_buffer := ""
 var _dev_code_buffer := ""
-var _stage_index := 0
+var _stage_index := 1
 var _time := 0.0
 var _arcade_cycle_timer := 0.0
 var _arcade_preview_idx := 0
@@ -149,7 +149,14 @@ func _exit_tree() -> void:
 
 
 func _online_local_slot() -> int:
-	return 0 if bool(GameState.get_net().get("is_host")) else 1
+	return clampi(int(GameState.get_net().get("local_player_index")) - 1, 0, 1)
+
+
+func _stage_choices() -> Array[StringName]:
+	var out: Array[StringName] = [&"random"]
+	for sid: StringName in GameState.STAGE_ORDER:
+		out.append(sid)
+	return out
 
 
 func _on_remote_cs_event(evt: Dictionary) -> void:
@@ -182,7 +189,7 @@ func _on_remote_cs_event(evt: Dictionary) -> void:
 				_apply_tournament_ban(slot, false)
 		"stage_move":
 			var s_idx := int(evt.get("idx", 0))
-			if s_idx >= 0 and s_idx < GameState.STAGE_ORDER.size():
+			if s_idx >= 0 and s_idx < _stage_choices().size():
 				_stage_index = s_idx
 				AudioManager.play_sfx(&"ui_move")
 				_update_stage_preview(false)
@@ -638,9 +645,11 @@ func _build_stage_overlay() -> void:
 		SfxtUi.style_label(arr, SfxtUi.font_display(), 44, SfxtUi.GOLD_HI, 4, Vector2i(2, 2))
 		arr.gui_input.connect(func(ev: InputEvent):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				var total := GameState.STAGE_ORDER.size()
+				var total := _stage_choices().size()
 				_stage_index = (_stage_index + dir + total) % total
 				AudioManager.play_sfx(&"ui_move")
+				if GameState.is_online() and bool(GameState.get_net().get("is_host")):
+					GameState.get_net().call("send_char_select_event", {"a": "stage_move", "idx": _stage_index})
 				_update_stage_preview(false)
 		)
 		_stage_overlay.add_child(arr)
@@ -680,9 +689,11 @@ func _build_stage_overlay() -> void:
 				if rel_offset == 0:
 					_confirm_stage_pick()
 				else:
-					var total := GameState.STAGE_ORDER.size()
+					var total := _stage_choices().size()
 					_stage_index = (_stage_index + rel_offset + total) % total
 					AudioManager.play_sfx(&"ui_move")
+					if GameState.is_online() and bool(GameState.get_net().get("is_host")):
+						GameState.get_net().call("send_char_select_event", {"a": "stage_move", "idx": _stage_index})
 					_update_stage_preview(false)
 		)
 		_stage_overlay.add_child(card)
@@ -730,6 +741,18 @@ func _build_stage_overlay() -> void:
 		turf_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(turf_tag)
 		_carousel_turfs.append(turf_tag)
+
+		var rnd_glyph := Label.new()
+		rnd_glyph.name = "RandomGlyph"
+		rnd_glyph.set_anchors_preset(Control.PRESET_FULL_RECT)
+		rnd_glyph.offset_bottom = -20.0
+		rnd_glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rnd_glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		rnd_glyph.text = "?"
+		rnd_glyph.visible = false
+		SfxtUi.style_label(rnd_glyph, SfxtUi.font_impact(), 54 if is_mid else 38, SfxtUi.GOLD_HI, 5, Vector2i(2, 3))
+		rnd_glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(rnd_glyph)
 
 	var shint := Label.new()
 	shint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -1253,7 +1276,10 @@ func _confirm_stage_pick() -> void:
 	_starting = true
 	AudioManager.play_sfx(&"ui_confirm")
 	await AudioManager.wait_pick_voice_done()
-	var chosen_stage: StringName = GameState.STAGE_ORDER[_stage_index]
+	var choices := _stage_choices()
+	var chosen_stage: StringName = choices[clampi(_stage_index, 0, choices.size() - 1)]
+	if chosen_stage == &"random":
+		chosen_stage = GameState.STAGE_ORDER[randi() % GameState.STAGE_ORDER.size()]
 	GameState.set_versus_stage(chosen_stage)
 	if GameState.is_online():
 		var p1_w: WarriorData = (_tag_draft[0][0] as WarriorData) if GameState.is_tag_team() else _cards[_cursor[0]].warrior
@@ -1284,7 +1310,7 @@ func _handle_stage_input(event: InputEvent) -> void:
 		return
 	if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
 		return
-	var count: int = GameState.STAGE_ORDER.size()
+	var count: int = _stage_choices().size()
 	var moved := false
 	if event.is_action_pressed(&"p1_left") or event.is_action_pressed(&"p2_left") or event.is_action_pressed(&"ui_left"):
 		_stage_index = (_stage_index - 1 + count) % count
@@ -1521,8 +1547,11 @@ func _update_arcade_preview() -> void:
 
 
 func _update_stage_preview(immediate: bool = false) -> void:
-	var total: int = GameState.STAGE_ORDER.size()
-	var stage_id: StringName = GameState.STAGE_ORDER[_stage_index]
+	var choices := _stage_choices()
+	var total: int = choices.size()
+	_stage_index = clampi(_stage_index, 0, total - 1)
+	var stage_id: StringName = choices[_stage_index]
+	var is_random := (stage_id == &"random")
 	var w1: WarriorData = _cards[_cursor[0]].warrior
 	var w2: WarriorData = _cards[_cursor[1]].warrior
 	if GameState.is_tag_team():
@@ -1538,9 +1567,14 @@ func _update_stage_preview(immediate: bool = false) -> void:
 	SfxtUi.fit_text(_stage_p1_name_lbl, n1, 210.0, 15, 11)
 	SfxtUi.fit_text(_stage_p2_name_lbl, n2, 210.0, 15, 11)
 
-	_stage_counter_lbl.text = "STAGE   %02d / %02d" % [_stage_index + 1, total]
-	_stage_name_lbl.text = GameState.stage_name(stage_id).to_upper()
-	_stage_meta_lbl.text = String(STAGE_META.get(stage_id, "GUNAROK BATTLEFIELD"))
+	if is_random:
+		_stage_counter_lbl.text = "RANDOM SELECT   •   %02d ARENAS" % GameState.STAGE_ORDER.size()
+		_stage_name_lbl.text = "RANDOM MAP"
+		_stage_meta_lbl.text = "SHUFFLES ANY GUNAROK BATTLEFIELD AT MATCH LAUNCH"
+	else:
+		_stage_counter_lbl.text = "STAGE   %02d / %02d" % [_stage_index, GameState.STAGE_ORDER.size()]
+		_stage_name_lbl.text = GameState.stage_name(stage_id).to_upper()
+		_stage_meta_lbl.text = String(STAGE_META.get(stage_id, "GUNAROK BATTLEFIELD"))
 
 	if not immediate:
 		_stage_name_lbl.offset_left = 30.0
@@ -1549,34 +1583,44 @@ func _update_stage_preview(immediate: bool = false) -> void:
 		ntw.tween_property(_stage_name_lbl, "offset_left", 54.0, 0.16).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		ntw.parallel().tween_property(_stage_name_lbl, "modulate:a", 1.0, 0.14)
 
-	var next_tex: Texture2D = _stage_textures.get(stage_id, null)
+	var next_tex: Texture2D = _stage_textures.get(&"ancient_arena" if is_random else stage_id, null)
+	_stage_bg_cur.modulate = Color(0.24, 0.22, 0.20, 1.0) if is_random else Color.WHITE
 	if immediate or _stage_bg_cur.texture == null:
 		_stage_bg_cur.texture = next_tex
 		_stage_bg_next.modulate.a = 0.0
 	else:
 		if _stage_bg_tween != null: _stage_bg_tween.kill()
 		_stage_bg_next.texture = next_tex
-		_stage_bg_next.modulate.a = 0.0
+		_stage_bg_next.modulate = Color(0.24, 0.22, 0.20, 0.0) if is_random else Color(1.0, 1.0, 1.0, 0.0)
 		_stage_bg_tween = create_tween()
 		_stage_bg_tween.tween_property(_stage_bg_next, "modulate:a", 1.0, 0.22)
 		_stage_bg_tween.tween_callback(func() -> void:
 			_stage_bg_cur.texture = next_tex
+			_stage_bg_cur.modulate = Color(0.24, 0.22, 0.20, 1.0) if is_random else Color.WHITE
 			_stage_bg_next.modulate.a = 0.0
 		)
 
 	for slot in 5:
 		var idx := (_stage_index + (slot - 2) + total) % total
-		var sid: StringName = GameState.STAGE_ORDER[idx]
-		_carousel_imgs[slot].texture = _stage_textures.get(sid, null)
-		_carousel_lbls[slot].text = GameState.stage_name(sid).to_upper()
-		var has_ht := (not GameState.is_tournament()) and ((not Balance.home_turf_for(sid, w1.id).is_empty()) or (not Balance.home_turf_for(sid, w2.id).is_empty()))
+		var sid: StringName = choices[idx]
+		var slot_rnd := (sid == &"random")
+		_carousel_imgs[slot].texture = null if slot_rnd else _stage_textures.get(sid, null)
+		_carousel_lbls[slot].text = "RANDOM MAP" if slot_rnd else GameState.stage_name(sid).to_upper()
+		var rg := _carousel_cards[slot].get_node_or_null("RandomGlyph") as Label
+		if rg != null:
+			rg.visible = slot_rnd
+		var has_ht := (not slot_rnd) and (not GameState.is_tournament()) and ((not Balance.home_turf_for(sid, w1.id).is_empty()) or (not Balance.home_turf_for(sid, w2.id).is_empty()))
 		_carousel_turfs[slot].visible = has_ht
 		if slot == 2 and not immediate:
 			_carousel_cards[2].scale = Vector2(0.92, 0.92)
 			var ctw := create_tween()
 			ctw.tween_property(_carousel_cards[2], "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-	if GameState.is_tournament():
+	if is_random:
+		_stage_turf_icon.visible = false
+		_stage_turf_lbl.text = "RANDOM COMPETITIVE ARENA   •   HOME TURF DISABLED" if GameState.is_tournament() else "RANDOM ARENA   •   ANY BATTLEFIELD CAN BE CHOSEN"
+		_stage_turf_lbl.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
+	elif GameState.is_tournament():
 		_stage_turf_icon.visible = false
 		_stage_turf_lbl.text = "NEUTRAL COMPETITIVE ARENA   •   HOME TURF DISABLED"
 		_stage_turf_lbl.add_theme_color_override("font_color", Color(0.78, 0.80, 0.86))

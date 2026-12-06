@@ -8,6 +8,7 @@ extends CanvasLayer
 ##   color-coded hit-level pills, visual keycap chips, and live tactical detail bar!)
 
 signal resume_chosen
+signal resume_requested(side: int)
 signal restart_chosen
 signal menu_chosen
 
@@ -794,6 +795,7 @@ func open() -> void:
 	_active_tab = 0
 	_main_view.visible = true
 	_movelist_view.visible = false
+	set_tournament_resume_status("")
 	_refresh_training_blade()
 	_set_main_cursor(0, false)
 
@@ -812,7 +814,24 @@ func open() -> void:
 
 func close() -> void:
 	_in_movelist = false
+	set_tournament_resume_status("")
 	visible = false
+
+
+func set_tournament_resume_status(txt: String) -> void:
+	var lbl := _main_view.get_node_or_null("TournamentResumeStatus") as Label
+	if lbl == null:
+		lbl = Label.new()
+		lbl.name = "TournamentResumeStatus"
+		lbl.offset_left = 220.0; lbl.offset_right = 1060.0
+		lbl.offset_top = 602.0; lbl.offset_bottom = 634.0
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		SfxtUi.style_label(lbl, SfxtUi.font_header(), 14, SfxtUi.GOLD_HI, 4, Vector2i(2, 2))
+		_main_view.add_child(lbl)
+	lbl.text = txt
+	lbl.visible = not txt.is_empty()
 
 
 func _open_controls_menu() -> void:
@@ -1101,6 +1120,28 @@ func _input(event: InputEvent) -> void:
 				_populate_command_list()
 		return
 
+	if GameState.is_tournament():
+		var is_esc := event.is_action_pressed(&"pause") or (event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE)
+		var is_p2_back := (event is InputEventKey and (event as InputEventKey).keycode in [KEY_BACKSPACE, KEY_BACKSLASH])
+		var is_pad_start := (event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_START)
+		if is_esc or is_p2_back or is_pad_start:
+			get_viewport().set_input_as_handled()
+			if GameState.is_online():
+				if is_esc or is_pad_start:
+					AudioManager.play_sfx(&"ui_confirm")
+					resume_requested.emit(-1)
+			else:
+				var ctrl_slot := 0
+				if is_pad_start:
+					var dev := (event as InputEventJoypadButton).device
+					var p2_dev := GameState.joy_device_for_player(2)
+					ctrl_slot = 1 if (p2_dev >= 0 and dev == p2_dev) else 0
+				elif is_p2_back:
+					ctrl_slot = 1
+				var side := (1 - ctrl_slot) if GameState.tournament_swap_controls else ctrl_slot
+				AudioManager.play_sfx(&"ui_confirm")
+				resume_requested.emit(side)
+			return
 	if _is_back_event(event):
 		get_viewport().set_input_as_handled()
 		_on_resume_pressed()
@@ -1112,10 +1153,20 @@ func _input(event: InputEvent) -> void:
 		_set_main_cursor(_main_cursor + 1)
 	elif event.is_action_pressed(&"ui_accept") or event.is_action_pressed(&"p1_light") or event.is_action_pressed(&"p2_light"):
 		get_viewport().set_input_as_handled()
-		_activate_main_item(_main_cursor)
+		if _main_cursor == 0 and GameState.is_tournament() and not GameState.is_online():
+			var c_slot := 1 if event.is_action_pressed(&"p2_light") else 0
+			var s_side := (1 - c_slot) if GameState.tournament_swap_controls else c_slot
+			AudioManager.play_sfx(&"ui_confirm")
+			resume_requested.emit(s_side)
+		else:
+			_activate_main_item(_main_cursor)
 
 
 func _on_resume_pressed() -> void:
+	if GameState.is_tournament():
+		AudioManager.play_sfx(&"ui_confirm")
+		resume_requested.emit(-1)
+		return
 	AudioManager.play_sfx(&"ui_back")
 	resume_chosen.emit()
 

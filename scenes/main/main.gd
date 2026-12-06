@@ -35,6 +35,7 @@ var _transitioning := false
 var _pending_screen: StringName = &""
 var _transition_layer: TransitionOverlay
 var _t_pause_req := [false, false]
+var _t_resume_req := [false, false]
 var _t_pause_timer := 0.0
 
 @onready var screen_holder: Node = $ScreenHolder
@@ -50,6 +51,7 @@ func _ready() -> void:
 	pause_pressed.connect(pause_menu.open)
 	pause_pressed.connect(_on_pause_pressed)
 	pause_menu.resume_chosen.connect(_resume)
+	pause_menu.resume_requested.connect(_on_tournament_resume_requested)
 	pause_menu.restart_chosen.connect(_on_restart_chosen)
 	pause_menu.menu_chosen.connect(_on_menu_chosen)
 
@@ -103,7 +105,7 @@ func _handle_tournament_pause_input(event: InputEvent) -> void:
 			return
 		get_viewport().set_input_as_handled()
 		var nm: Node = GameState.get_net()
-		var my_slot := 0 if bool(nm.get("is_host")) else 1
+		var my_slot := clampi(int(nm.get("local_player_index")) - 1, 0, 1)
 		_t_pause_req[my_slot] = true
 		_t_pause_timer = 6.0
 		nm.call("send_tournament_pause", {"a": "req", "s": my_slot})
@@ -165,17 +167,26 @@ func _on_tournament_pause_event(evt: Dictionary) -> void:
 				_notify_hud_pause_banner("%s REQUESTED PAUSE  •  PRESS [ESC] TO PAUSE" % who)
 		"open":
 			_t_pause_req = [false, false]
+			_t_resume_req = [false, false]
 			_t_pause_timer = 0.0
 			_notify_hud_pause_banner("")
 			if not pause_menu.visible:
 				pause_pressed.emit()
+		"resume_req":
+			var rs := clampi(int(evt.get("s", 1)), 0, 1)
+			_t_resume_req[rs] = true
+			if _t_resume_req[0] and _t_resume_req[1]:
+				_close_tournament_pause()
+			elif pause_menu.visible:
+				var nm_r: Node = GameState.get_net()
+				var who_r := String(nm_r.call("get_p1_username" if rs == 0 else "get_p2_username")) if nm_r != null else ("P1" if rs == 0 else "P2")
+				pause_menu.set_tournament_resume_status("%s READY TO RESUME  •  PRESS [ESC] OR RESUME TO CONTINUE" % who_r)
+		"resume_go":
+			_close_tournament_pause()
 		"close":
-			_t_pause_req = [false, false]
-			_t_pause_timer = 0.0
-			_notify_hud_pause_banner("")
-			if pause_menu.visible:
-				pause_menu.close()
-				get_tree().paused = false
+			# Ignore unilateral close in Tournament mode; both players must agree to resume!
+			if not GameState.is_tournament():
+				_close_tournament_pause()
 
 
 func _on_screen_requested(screen: StringName) -> void:
@@ -230,19 +241,58 @@ func _swap_screen_immediate(screen: StringName) -> void:
 
 
 func _on_pause_pressed() -> void:
+	_t_resume_req = [false, false]
 	# Never freeze the SceneTree during an online rollback match — peer must stay synced!
-	if not GameState.is_online():
+	if GameState.is_online():
+		if GameState.is_tournament():
+			GameState.get_net().set("tournament_paused", true)
+	else:
 		get_tree().paused = true
 
 
-func _resume() -> void:
+func _on_tournament_resume_requested(side: int) -> void:
+	if not GameState.is_tournament():
+		_resume()
+		return
+	if GameState.is_online():
+		var nm: Node = GameState.get_net()
+		var my_slot := clampi(int(nm.get("local_player_index")) - 1, 0, 1)
+		_t_resume_req[my_slot] = true
+		nm.call("send_tournament_pause", {"a": "resume_req", "s": my_slot})
+		if _t_resume_req[0] and _t_resume_req[1]:
+			nm.call("send_tournament_pause", {"a": "resume_go"})
+			_close_tournament_pause()
+		else:
+			var opp_name := String(nm.call("get_p2_username" if my_slot == 0 else "get_p1_username"))
+			pause_menu.set_tournament_resume_status("YOU ARE READY TO RESUME  •  WAITING FOR %s..." % opp_name)
+	else:
+		var use_side := side
+		if use_side < 0:
+			use_side = 0 if not _t_resume_req[0] else 1
+		_t_resume_req[use_side] = true
+		if _t_resume_req[0] and _t_resume_req[1]:
+			_close_tournament_pause()
+		else:
+			var other := 1 - use_side
+			var other_ctrl := (1 - other) if GameState.tournament_swap_controls else other
+			var req_key := "[ESC / START]" if other_ctrl == 0 else "[BACKSPACE / START]"
+			pause_menu.set_tournament_resume_status("P%d READY TO RESUME  •  P%d PRESS %s TO CONTINUE" % [use_side + 1, other + 1, req_key])
+
+
+func _close_tournament_pause() -> void:
 	_t_pause_req = [false, false]
+	_t_resume_req = [false, false]
 	_t_pause_timer = 0.0
 	_notify_hud_pause_banner("")
-	pause_menu.close()
+	if GameState.is_online():
+		GameState.get_net().set("tournament_paused", false)
+	if pause_menu.visible:
+		pause_menu.close()
 	get_tree().paused = false
-	if GameState.is_online() and GameState.is_tournament():
-		GameState.get_net().call("send_tournament_pause", {"a": "close"})
+
+
+func _resume() -> void:
+	_close_tournament_pause()
 
 
 func _on_restart_chosen() -> void:

@@ -265,7 +265,7 @@ func _build_split_screen() -> void:
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	foot.offset_top = -36.0; foot.offset_bottom = -10.0
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	foot.text = "EITHER CONTROLLER CAN SLIDE LEFT (P1) OR RIGHT (P2) AND LOCK IN   •   [ESC] BACK" if not GameState.is_online() else "BOTH PLAYERS CONFIRM READY TO CONFIGURE TOURNAMENT RULES   •   [ESC] BACK"
+	foot.text = "EITHER CONTROLLER CAN SLIDE LEFT (P1) OR RIGHT (P2) AND LOCK IN   •   [ESC] BACK" if not GameState.is_online() else "SIDES RANDOMLY ASSIGNED BY COIN FLIP   •   BOTH PLAYERS CONFIRM READY   •   [ESC] BACK"
 	SfxtUi.style_label(foot, SfxtUi.font_meta(), 12, SfxtUi.BONE_DIM, 2, Vector2i(1, 1))
 	add_child(foot)
 
@@ -485,7 +485,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if GameState.is_online():
-		var my_s := 0 if bool(_nm().get("is_host")) else 1
+		var my_s := clampi(int(_nm().get("local_player_index")) - 1, 0, 1)
 		if is_back:
 			get_viewport().set_input_as_handled()
 			if _online_ready[my_s]:
@@ -589,7 +589,7 @@ func _toggle_lock_ctrl(ci: int) -> void:
 
 func _on_side_clicked(side: int) -> void:
 	if GameState.is_online():
-		var my_s := 0 if bool(_nm().get("is_host")) else 1
+		var my_s := clampi(int(_nm().get("local_player_index")) - 1, 0, 1)
 		if side == my_s:
 			_set_online_ready(my_s, not bool(_online_ready[my_s]), true)
 		return
@@ -712,11 +712,13 @@ func _refresh_split_ui() -> void:
 	var p2_ok := _is_side_locked(1)
 	if is_on:
 		var nm: Node = _nm()
-		_p1_name_lbl.text = String(nm.call("get_p1_username"))
-		_p2_name_lbl.text = String(nm.call("get_p2_username"))
-		var host_f: bool = bool(nm.get("is_host"))
-		_p1_prompt.text = "PRESS [U / ENTER] OR CLICK TO READY" if (host_f and not p1_ok) else ("READY!" if p1_ok else "WAITING FOR HOST...")
-		_p2_prompt.text = "PRESS [U / ENTER] OR CLICK TO READY" if (not host_f and not p2_ok) else ("READY!" if p2_ok else "WAITING FOR CHALLENGER...")
+		var p1_u := String(nm.call("get_p1_username"))
+		var p2_u := String(nm.call("get_p2_username"))
+		_p1_name_lbl.text = p1_u
+		_p2_name_lbl.text = p2_u
+		var my_s := clampi(int(nm.get("local_player_index")) - 1, 0, 1)
+		_p1_prompt.text = "YOU ARE P1 (COIN FLIP)  •  PRESS [U / ENTER] OR CLICK TO READY" if (my_s == 0 and not p1_ok) else ("READY!" if p1_ok else "WAITING FOR %s..." % p1_u)
+		_p2_prompt.text = "YOU ARE P2 (COIN FLIP)  •  PRESS [U / ENTER] OR CLICK TO READY" if (my_s == 1 and not p2_ok) else ("READY!" if p2_ok else "WAITING FOR %s..." % p2_u)
 	else:
 		_p1_name_lbl.text = "PLAYER 1"
 		_p2_name_lbl.text = "PLAYER 2"

@@ -6,10 +6,10 @@ extends RefCounted
 ## - Redundant input bundles (last 6 frames) so single UDP drops cause zero stalls
 ## - Frame-advantage smoothing so faster/slower clocks stay tightly aligned
 
-const MAX_ROLLBACK := 8
-const RING_SIZE := 16
-const REDUNDANT_FRAMES := 6
-const STALL_TIMEOUT_MSEC := 8000
+const MAX_ROLLBACK := 12
+const RING_SIZE := 32
+const REDUNDANT_FRAMES := 8
+const STALL_TIMEOUT_MSEC := 12000
 
 var local_player := 1          # 1 = Host (P1), 2 = Client (P2)
 var input_delay := 2           # 0..4 frames
@@ -68,17 +68,91 @@ func stop() -> void:
 	_remote_predicted.clear()
 
 
+func touch_remote_clock() -> void:
+	_last_remote_packet_msec = Time.get_ticks_msec()
+
+
+static func compute_state_hash(state: Dictionary) -> int:
+	if state.is_empty():
+		return -1
+	var h: int = 2166136261
+	var rm: Dictionary = state.get("round_manager", {})
+	var rw: Array = rm.get("rounds_won", [0, 0])
+	var vals: Array[int] = [
+		int(rm.get("round_no", 0)),
+		int(rm.get("phase", 0)),
+		int(rm.get("phase_frames", 0)),
+		int(rw[0]) if rw.size() >= 2 else 0,
+		int(rw[1]) if rw.size() >= 2 else 0,
+	]
+	for key in ["fighter1", "fighter2"]:
+		var fd: Dictionary = state.get(key, {})
+		var p: Vector2 = fd.get("sim_pos", Vector2.ZERO)
+		vals.append(int(roundf(p.x * 10.0)))
+		vals.append(int(roundf(p.y * 10.0)))
+		vals.append(int(roundf(float(fd.get("health", 0.0)) * 10.0)))
+		vals.append(int(roundf(float(fd.get("meter", 0.0)) * 10.0)))
+		vals.append(int(fd.get("facing", 1)))
+		vals.append(int(fd.get("attack_phase", 0)))
+	for v in vals:
+		h = int((h ^ (v & 0xFFFFFFFF)) * 16777619) & 0x7FFFFFFF
+	return h
+
+
+func get_snapshot_hash(frame: int) -> int:
+	if not _snapshots.has(frame):
+		return -1
+	return compute_state_hash(_snapshots[frame] as Dictionary)
+
+
+func apply_authoritative_resync(match_node: Match, sync_frame: int, state: Dictionary) -> void:
+	if match_node == null or state.is_empty():
+		return
+	match_node.set_rollback_resim(true)
+	match_node.import_state(state)
+	match_node.set_rollback_resim(false)
+
+	current_frame = maxi(0, sync_frame)
+	last_confirmed_remote = current_frame - 1
+	remote_latest_frame = current_frame
+	peer_acked_local = current_frame - 1
+	_local_inputs.clear()
+	_remote_inputs.clear()
+	_remote_predicted.clear()
+	_snapshots.clear()
+	_drift_skip_cd = 0
+	is_stalled = false
+	_last_remote_packet_msec = Time.get_ticks_msec()
+
+	# Pre-fill the next input_delay frames with neutral inputs on BOTH peers so both resume locked in step!
+	for off in range(input_delay):
+		var f := current_frame + off
+		_local_inputs[f] = 0
+		_remote_inputs[f] = 0
+		last_confirmed_remote = f
+
+	if match_node.hud != null:
+		match_node.hud._on_health_changed(match_node.fighter1, match_node.fighter1.health)
+		match_node.hud._on_health_changed(match_node.fighter2, match_node.fighter2.health)
+		match_node.hud._on_meter_changed(match_node.fighter1, match_node.fighter1.meter)
+		match_node.hud._on_meter_changed(match_node.fighter2, match_node.fighter2.meter)
+		if match_node.hud.has_method(&"sync_from_round_manager"):
+			match_node.hud.call(&"sync_from_round_manager", match_node.round_manager)
+
+
 ## Records local input for (current_frame + input_delay) and returns a compact
 ## array of [frame, bits] pairs starting from whichever is older:
 ##   - target_frame - REDUNDANT_FRAMES + 1, OR
 ##   - peer_acked_local + 1 (so any dropped/late frame is ALWAYS resent — zero deadlock!)
+## CRITICAL GGPO RULE: NEVER overwrite an already-recorded & transmitted frame while stalled!
 func record_local_input(bits: int) -> Array:
 	var target_frame := current_frame + input_delay
-	_local_inputs[target_frame] = bits
+	if not _local_inputs.has(target_frame):
+		_local_inputs[target_frame] = bits
 	var bundle: Array = []
 	var start_f := maxi(0, target_frame - REDUNDANT_FRAMES + 1)
 	if peer_acked_local + 1 < start_f:
-		start_f = maxi(0, maxi(peer_acked_local + 1, target_frame - 15))
+		start_f = maxi(0, maxi(peer_acked_local + 1, target_frame - 28))
 	for f in range(start_f, target_frame + 1):
 		if _local_inputs.has(f):
 			bundle.append([f, int(_local_inputs[f])])
@@ -191,12 +265,14 @@ func _apply_pending_rollbacks(match_node: Match) -> void:
 		match_node.step_simulation(bits1, bits2)
 	match_node.set_rollback_resim(false)
 
-	# Sync HUD bars once after rollback settles
+	# Sync HUD bars & round markers once after rollback settles
 	if match_node.hud != null:
 		match_node.hud._on_health_changed(match_node.fighter1, match_node.fighter1.health)
 		match_node.hud._on_health_changed(match_node.fighter2, match_node.fighter2.health)
 		match_node.hud._on_meter_changed(match_node.fighter1, match_node.fighter1.meter)
 		match_node.hud._on_meter_changed(match_node.fighter2, match_node.fighter2.meter)
+		if match_node.hud.has_method(&"sync_from_round_manager"):
+			match_node.hud.call(&"sync_from_round_manager", match_node.round_manager)
 
 
 func _prune_history() -> void:

@@ -23,7 +23,7 @@ enum Transport { NONE, ENET_LAN, ENET_DIRECT, RELAY, WS_RELAY }
 
 const DEFAULT_GAME_PORT := 7777
 const LAN_DISCOVERY_PORT := 47292
-const DEFAULT_RELAY_URL := "" # Optional: set to your deployed "wss://your-relay.onrender.com" for automatic online Room Codes!
+const DEFAULT_RELAY_URL := "wss://gamdes1-gunarok-relay.onrender.com"
 const DEFAULT_RELAY_HOST := "127.0.0.1"
 const DEFAULT_RELAY_PORT := 7778
 const ROLLBACK_SCRIPT := preload("res://scripts/net/rollback_session.gd")
@@ -50,6 +50,8 @@ const PKT_PING := 2
 const PKT_PONG := 3
 const PKT_CTRL := 4
 const PKT_CTRL_ACK := 5
+const PKT_SYNC_HASH := 6
+const PKT_STATE_SYNC := 7
 
 const NET_SETTINGS_PATH := "user://gunarok_net.cfg"
 
@@ -57,7 +59,9 @@ var transport: Transport = Transport.NONE
 var online_active := false
 var is_host := false
 var peer_connected := false
-var local_player_index := 1   # 1 = Host (P1), 2 = Client (P2)
+var host_is_p1 := true
+var tournament_paused := false
+var local_player_index := 1   # 1 = P1, 2 = P2 (randomized in Online Tournament!)
 var room_code := ""
 var status_text := "OFFLINE"
 
@@ -109,8 +113,11 @@ var _next_ctrl_seq := 1
 var _pending_ctrl: Dictionary = {} # seq -> {bytes: PackedByteArray, last_sent: int, retries: int}
 var _seen_ctrl_seqs: Dictionary = {}
 
-# Rollback session
+# Rollback session & live desync-recovery state
 var rollback = ROLLBACK_SCRIPT.new()
+var _active_match: Match = null
+var _last_sync_hash_frame := -1
+var _resync_cooldown_msec := 0
 
 
 func _ready() -> void:
@@ -135,12 +142,20 @@ func set_player_name(new_name: String) -> void:
 		send_ctrl({"t": "hello", "name": player_name})
 
 
+func set_online_side_assignment(p_host_is_p1: bool) -> void:
+	host_is_p1 = p_host_is_p1
+	if is_host:
+		local_player_index = 1 if host_is_p1 else 2
+	else:
+		local_player_index = 2 if host_is_p1 else 1
+
+
 func get_p1_username() -> String:
-	return player_name if is_host else remote_player_name
+	return player_name if local_player_index == 1 else remote_player_name
 
 
 func get_p2_username() -> String:
-	return remote_player_name if is_host else player_name
+	return player_name if local_player_index == 2 else remote_player_name
 
 
 func _exit_tree() -> void:
@@ -458,6 +473,9 @@ func disconnect_session(notify_peer: bool = true) -> void:
 	online_active = false
 	is_host = false
 	peer_connected = false
+	host_is_p1 = true
+	tournament_paused = false
+	local_player_index = 1
 	_enet_remote_id = 0
 	room_code = ""
 	remote_player_name = "OPPONENT"
@@ -624,18 +642,23 @@ func send_enter_char_select() -> void:
 		return
 	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
 	if match_mode == GameState.TOURNAMENT:
+		var coin_host_p1 := (randi() % 2) == 0
+		set_online_side_assignment(coin_host_p1)
 		send_ctrl({
 			"t": "goto_t_setup",
 			"mode": match_mode,
 			"delay": input_delay,
 			"seed": match_seed,
+			"host_p1": host_is_p1,
 		})
 	else:
+		set_online_side_assignment(true)
 		send_ctrl({
 			"t": "goto_cs",
 			"mode": match_mode,
 			"delay": input_delay,
 			"seed": match_seed,
+			"host_p1": true,
 		})
 
 
@@ -719,7 +742,10 @@ func _trigger_synced_rematch() -> void:
 func start_match_rollback() -> void:
 	reset_rematch_flags()
 	local_match_ready = true
+	tournament_paused = false
 	_match_ready_resend_accum = 0.0
+	_last_sync_hash_frame = -1
+	_resync_cooldown_msec = 0
 	rollback.start(local_player_index, input_delay)
 	if peer_connected:
 		send_ctrl({"t": "m_ready"})
@@ -728,6 +754,9 @@ func start_match_rollback() -> void:
 func stop_match_rollback() -> void:
 	local_match_ready = false
 	remote_match_ready = false
+	tournament_paused = false
+	_active_match = null
+	_last_sync_hash_frame = -1
 	rollback.stop()
 
 
@@ -735,11 +764,18 @@ func stop_match_rollback() -> void:
 func tick_online_match(match_node: Match, local_input: InputSource) -> void:
 	if not online_active:
 		return
+	_active_match = match_node
 	poll_network()
 	if not peer_connected:
 		return
 	if not rollback.active:
 		start_match_rollback()
+
+	# Freeze simulation cleanly while BOTH players are in Online Tournament Pause!
+	if tournament_paused:
+		rollback.touch_remote_clock()
+		telemetry_updated.emit(ping_ms, 0, false)
+		return
 
 	# Match-start barrier: wait until BOTH peers have finished the VS loading screen
 	# so neither side runs ahead & stalls before the opponent enters Match!
@@ -753,6 +789,21 @@ func tick_online_match(match_node: Match, local_input: InputSource) -> void:
 
 	rollback.tick(match_node, local_bits, ping_ms)
 	telemetry_updated.emit(ping_ms, rollback.last_rollback_depth, rollback.is_stalled)
+
+	# Host broadcasts periodic deterministic state checksum every 30 confirmed frames (0.5s).
+	# Client auto-requests instant authoritative resync if checksum diverges OR if it lags >32f behind!
+	if is_host:
+		var check_f: int = mini(int(rollback.last_confirmed_remote), int(rollback.current_frame) - 1)
+		if check_f >= 10 and check_f >= _last_sync_hash_frame + 30:
+			var h: int = int(rollback.get_snapshot_hash(check_f))
+			if h >= 0:
+				_last_sync_hash_frame = check_f
+				_send_sync_hash(check_f, h)
+	else:
+		var lag_behind: int = int(rollback.remote_latest_frame) - int(rollback.current_frame)
+		if lag_behind > 32 and Time.get_ticks_msec() - _resync_cooldown_msec > 1400:
+			_resync_cooldown_msec = Time.get_ticks_msec()
+			send_ctrl({"t": "resync_req", "f": int(rollback.current_frame)})
 
 	if rollback.timed_out:
 		var reason := "Opponent connection timed out."
@@ -954,13 +1005,30 @@ func _send_input_bundle(bundle: Array) -> void:
 	spb.put_u8(PKT_INPUT)
 	spb.put_u32(maxi(0, rollback.current_frame))
 	spb.put_32(rollback.last_confirmed_remote)
-	var cnt := mini(bundle.size(), 16)
+	var cnt := mini(bundle.size(), 30)
 	spb.put_u8(cnt)
 	for i in cnt:
 		var pair: Array = bundle[i]
 		spb.put_u32(int(pair[0]))
 		spb.put_u16(int(pair[1]) & 0xFFFF)
 	_send_raw_game_packet(spb.data_array, false)
+
+
+func _send_sync_hash(frame: int, state_hash: int) -> void:
+	var spb := StreamPeerBuffer.new()
+	spb.put_u8(PKT_SYNC_HASH)
+	spb.put_u32(maxi(0, frame))
+	spb.put_u32(state_hash & 0x7FFFFFFF)
+	_send_raw_game_packet(spb.data_array, false)
+
+
+func _send_authoritative_state_sync(sync_frame: int, state: Dictionary) -> void:
+	var payload := var_to_bytes({"f": sync_frame, "s": state})
+	var spb := StreamPeerBuffer.new()
+	spb.put_u8(PKT_STATE_SYNC)
+	spb.put_u32(payload.size())
+	spb.put_data(payload)
+	_send_raw_game_packet(spb.data_array, true)
 
 
 func _send_ping() -> void:
@@ -1074,6 +1142,33 @@ func _on_raw_game_packet(pkt: PackedByteArray) -> void:
 				return
 			var seq := spb.get_u16()
 			_pending_ctrl.erase(seq)
+		PKT_SYNC_HASH:
+			if is_host or pkt.size() < 9:
+				return
+			var chk_frame := spb.get_u32()
+			var host_hash := spb.get_u32()
+			var local_h: int = rollback.get_snapshot_hash(chk_frame)
+			if local_h >= 0 and local_h != host_hash:
+				if Time.get_ticks_msec() - _resync_cooldown_msec > 1000:
+					_resync_cooldown_msec = Time.get_ticks_msec()
+					send_ctrl({"t": "resync_req", "f": chk_frame})
+		PKT_STATE_SYNC:
+			if is_host or pkt.size() < 5:
+				return
+			var plen := spb.get_u32()
+			if spb.get_available_bytes() < plen:
+				return
+			var raw_res := spb.get_data(plen)
+			if raw_res[0] != OK:
+				return
+			var decoded: Variant = bytes_to_var(raw_res[1] as PackedByteArray)
+			if decoded is Dictionary and _active_match != null and is_instance_valid(_active_match):
+				var d: Dictionary = decoded
+				var sf := int(d.get("f", 0))
+				var st: Variant = d.get("s", {})
+				if st is Dictionary:
+					rollback.apply_authoritative_resync(_active_match, sf, st as Dictionary)
+					_resync_cooldown_msec = Time.get_ticks_msec()
 
 
 func _handle_ctrl_message(msg: Dictionary) -> void:
@@ -1093,11 +1188,13 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 			match_mode = int(msg.get("mode", 1))
 			input_delay = clampi(int(msg.get("delay", 2)), 0, 4)
 			match_seed = int(msg.get("seed", match_seed))
+			set_online_side_assignment(bool(msg.get("host_p1", true)))
 			GameState.start_online_character_select()
 		"goto_t_setup":
 			match_mode = int(msg.get("mode", GameState.TOURNAMENT))
 			input_delay = clampi(int(msg.get("delay", 2)), 0, 4)
 			match_seed = int(msg.get("seed", match_seed))
+			set_online_side_assignment(bool(msg.get("host_p1", true)))
 			GameState.start_online_tournament_setup()
 		"cs":
 			char_select_event.emit(msg)
@@ -1118,6 +1215,13 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 				send_ctrl({"t": "m_ready_ack"})
 		"m_ready_ack":
 			remote_match_ready = true
+		"resync_req":
+			if is_host and _active_match != null and is_instance_valid(_active_match):
+				var sf: int = rollback.current_frame
+				var st: Dictionary = _active_match.export_state()
+				rollback.apply_authoritative_resync(_active_match, sf, st)
+				_last_sync_hash_frame = sf
+				_send_authoritative_state_sync(sf, st)
 		"rematch":
 			remote_rematch_ready = true
 			rematch_status_updated.emit(local_rematch_ready, remote_rematch_ready)
@@ -1150,8 +1254,13 @@ func _set_status(txt: String) -> void:
 func _load_net_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(NET_SETTINGS_PATH) != OK:
+		relay_host = DEFAULT_RELAY_URL
 		return
-	relay_host = String(cfg.get_value("net", "relay_host", DEFAULT_RELAY_HOST))
+	var saved_relay := String(cfg.get_value("net", "relay_host", DEFAULT_RELAY_URL)).strip_edges()
+	if saved_relay.is_empty() or saved_relay == "127.0.0.1" or saved_relay.to_lower() == "localhost":
+		relay_host = DEFAULT_RELAY_URL
+	else:
+		relay_host = saved_relay
 	relay_port = int(cfg.get_value("net", "relay_port", DEFAULT_RELAY_PORT))
 	last_direct_ip = String(cfg.get_value("net", "direct_ip", "127.0.0.1"))
 	last_direct_port = int(cfg.get_value("net", "direct_port", DEFAULT_GAME_PORT))
