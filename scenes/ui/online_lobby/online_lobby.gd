@@ -32,6 +32,9 @@ var _relay_port_edit: LineEdit
 var _direct_ip_edit: LineEdit
 var _direct_port_edit: LineEdit
 
+# Custom Online Username
+var _name_edit: LineEdit
+
 # Right open stage
 var _stage_kicker: Label
 var _stage_headline: Label
@@ -74,6 +77,7 @@ func _ready() -> void:
 	nm.connect(&"lan_hosts_updated", _on_lan_hosts_updated)
 	nm.connect(&"lobby_config_updated", _on_lobby_config_updated)
 	nm.connect(&"peer_disconnected_notice", _on_peer_disconnected_notice)
+	nm.connect(&"remote_name_updated", _on_remote_name_updated)
 
 	nm.call("start_lan_discovery")
 	_switch_tab(Tab.LAN)
@@ -98,6 +102,7 @@ func _exit_tree() -> void:
 		[&"lan_hosts_updated", _on_lan_hosts_updated],
 		[&"lobby_config_updated", _on_lobby_config_updated],
 		[&"peer_disconnected_notice", _on_peer_disconnected_notice],
+		[&"remote_name_updated", _on_remote_name_updated],
 	]:
 		if nm.is_connected(pair[0], pair[1]):
 			nm.disconnect(pair[0], pair[1])
@@ -146,24 +151,44 @@ func _build_top_bar() -> void:
 	add_child(ret)
 
 	var title := Label.new()
-	title.offset_left = 178.0; title.offset_right = 560.0
+	title.offset_left = 174.0; title.offset_right = 418.0
 	title.offset_top = 24.0; title.offset_bottom = 82.0
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.text = "ONLINE / LAN"
-	SfxtUi.style_label(title, SfxtUi.font_display(), 48, Color.WHITE, 5, Vector2i(2, 3))
-	HudElements.apply_metallic_sheen(title, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.4, 0.52, 0.0, 48.0, 2.0)
+	SfxtUi.style_label(title, SfxtUi.font_display(), 44, Color.WHITE, 5, Vector2i(2, 3))
+	HudElements.apply_metallic_sheen(title, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.4, 0.52, 0.0, 44.0, 2.0)
 	add_child(title)
+
+	# Custom Username input right in the top bar (always editable & persisted!)
+	var name_lbl := Label.new()
+	name_lbl.offset_left = 428.0; name_lbl.offset_right = 594.0
+	name_lbl.offset_top = 14.0; name_lbl.offset_bottom = 32.0
+	name_lbl.text = "USERNAME"
+	SfxtUi.style_label(name_lbl, SfxtUi.font_meta(), 11, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
+	add_child(name_lbl)
+
+	_name_edit = _make_input(String(_nm().get("player_name")), "WARRIOR")
+	_name_edit.max_length = 14
+	_name_edit.add_theme_font_size_override("font_size", 14)
+	_name_edit.offset_left = 428.0; _name_edit.offset_right = 596.0
+	_name_edit.offset_top = 34.0; _name_edit.offset_bottom = 70.0
+	_name_edit.text_changed.connect(func(txt: String): _nm().call("set_player_name", txt))
+	_name_edit.text_submitted.connect(func(txt: String):
+		_nm().call("set_player_name", txt)
+		_name_edit.release_focus()
+	)
+	add_child(_name_edit)
 
 	# Format pills (top-right, super clear and always accessible!)
 	var fmt_lbl := Label.new()
-	fmt_lbl.offset_left = 590.0; fmt_lbl.offset_right = 930.0
+	fmt_lbl.offset_left = 614.0; fmt_lbl.offset_right = 964.0
 	fmt_lbl.offset_top = 14.0; fmt_lbl.offset_bottom = 32.0
 	fmt_lbl.text = "MATCH FORMAT"
 	SfxtUi.style_label(fmt_lbl, SfxtUi.font_meta(), 11, SfxtUi.CHROME_HI, 2, Vector2i(1, 1))
 	add_child(fmt_lbl)
 
 	var fmt_row := HBoxContainer.new()
-	fmt_row.offset_left = 590.0; fmt_row.offset_right = 958.0
+	fmt_row.offset_left = 614.0; fmt_row.offset_right = 966.0
 	fmt_row.offset_top = 34.0; fmt_row.offset_bottom = 70.0
 	fmt_row.add_theme_constant_override("separation", 6)
 	add_child(fmt_row)
@@ -631,6 +656,10 @@ func _on_peer_disconnected_notice(_reason: String) -> void:
 	_refresh_status()
 
 
+func _on_remote_name_updated(_rname: String) -> void:
+	_refresh_status()
+
+
 func _on_lan_hosts_updated(hosts: Array) -> void:
 	_rebuild_lan_rooms(hosts)
 
@@ -694,21 +723,23 @@ func _refresh_status() -> void:
 		_stage_sub.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if is_err else SfxtUi.BONE_DIM)
 		return
 
+	var my_name: String = String(nm.get("player_name"))
+	var opp_name: String = String(nm.get("remote_player_name"))
 	_stage_sub.add_theme_color_override("font_color", SfxtUi.BONE)
 	if not rc.is_empty():
 		var spaced := ""
 		for i in rc.length():
 			if i > 0: spaced += " "
 			spaced += rc[i]
-		_stage_kicker.text = "ROOM CODE  •  %s" % ("CHALLENGER JOINED!" if conn_flag else "SHARE THIS CODE")
+		_stage_kicker.text = "ROOM CODE  •  %s VS %s" % [my_name, opp_name] if conn_flag else "ROOM CODE  •  SHARE THIS CODE"
 		_stage_headline.text = spaced
-		_stage_sub.text = "Both players connected — press Enter to start!" if (conn_flag and host_flag) else ("Connected! Waiting for Host to start..." if conn_flag else "Waiting for opponent to enter code %s..." % rc)
+		_stage_sub.text = "%s joined — press Start to enter!" % opp_name if (conn_flag and host_flag) else ("Connected to %s — waiting for Host..." % opp_name if conn_flag else "Waiting for opponent to enter code %s..." % rc)
 	elif conn_flag:
-		_stage_kicker.text = "HOST  •  PLAYER 1" if host_flag else "CHALLENGER  •  PLAYER 2"
+		_stage_kicker.text = "%s (P1)  VS  %s (P2)" % [String(nm.call("get_p1_username")), String(nm.call("get_p2_username"))]
 		_stage_headline.text = "READY"
-		_stage_sub.text = "Opponent connected — press Enter to begin!" if host_flag else "Connected! Waiting for Host to start..."
+		_stage_sub.text = "%s connected — press Start to begin!" % opp_name if host_flag else "Connected to %s — waiting for Host..." % opp_name
 	else:
-		_stage_kicker.text = "HOST  •  PLAYER 1" if host_flag else "CHALLENGER  •  PLAYER 2"
+		_stage_kicker.text = "%s  •  %s" % [my_name, "HOST (P1)" if host_flag else "CHALLENGER (P2)"]
 		_stage_headline.text = "WAITING" if host_flag else "JOINING"
 		_stage_sub.text = st_txt
 

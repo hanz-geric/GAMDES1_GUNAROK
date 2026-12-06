@@ -342,8 +342,15 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	_sync_chrome_state()
 	_set_portrait_medallion(0, p1)
 	_set_portrait_medallion(1, opponent)
-	HudElements.fit_label_text(name_labels[0] as Label, p1.display_name.to_upper(), 256.0, 21, 13)
-	HudElements.fit_label_text(name_labels[1] as Label, opponent.display_name.to_upper(), 256.0, 21, 13)
+	var p1_hud_name := p1.display_name.to_upper()
+	var p2_hud_name := opponent.display_name.to_upper()
+	if GameState.is_online():
+		var nm_u: Node = GameState.get_net()
+		if nm_u != null:
+			p1_hud_name = "%s  •  %s" % [String(nm_u.call("get_p1_username")), p1_hud_name]
+			p2_hud_name = "%s  •  %s" % [p2_hud_name, String(nm_u.call("get_p2_username"))]
+	HudElements.fit_label_text(name_labels[0] as Label, p1_hud_name, 256.0, 21, 12)
+	HudElements.fit_label_text(name_labels[1] as Label, p2_hud_name, 256.0, 21, 12)
 	info_label.text = GameState.match_label()
 	_ensure_training_and_tag_hud()
 	# In 3v3 Tag Team, shift side move labels & combo plates below the 2 bench champion squares (y=86..122) so nothing overlaps!
@@ -409,14 +416,19 @@ func show_pause_request(txt: String) -> void:
 func _play_tournament_score_slam(winner: int) -> void:
 	if _t_score_overlay == null:
 		return
-	await _wait(0.62)
+	await _wait(0.56)
 	var p1_n := (name_labels[0] as Label).text
 	var p2_n := (name_labels[1] as Label).text
+	if GameState.is_online():
+		var nm: Node = GameState.get_net()
+		if nm != null:
+			p1_n = String(nm.call("get_p1_username"))
+			p2_n = String(nm.call("get_p2_username"))
 	var target := GameState.rounds_to_win_current()
 	_t_score_overlay.trigger(p1_n, p2_n, int(_rounds_won[0]), int(_rounds_won[1]), target, winner)
-	flash_screen(SfxtUi.GOLD_HI if winner == 1 else SfxtUi.CRIMSON_HI, 0.24)
+	flash_screen(SfxtUi.GOLD_HI if winner == 1 else SfxtUi.CRIMSON_HI, 0.20)
 	AudioManager.play_sfx(&"special_ready", -1.5)
-	await _wait(1.30)
+	await _wait(1.32)
 	_t_score_overlay.fade_out()
 
 
@@ -2168,6 +2180,7 @@ class ImpactCalloutFX extends Control:
 
 
 class TournamentScoreOverlay extends Control:
+	## Sculptural open-air Tournament set-score overlay (ZERO opaque banner box — fighters stay fully visible!)
 	var _t := 0.0
 	var _winner := 1
 	var _s1 := 0
@@ -2177,88 +2190,81 @@ class TournamentScoreOverlay extends Control:
 	var _p2_lbl: Label
 	var _s1_lbl: Label
 	var _s2_lbl: Label
-	var _kicker_lbl: Label
 	var _mp_lbl: Label
 	var _tw: Tween
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-		_kicker_lbl = Label.new()
-		_kicker_lbl.offset_left = 240.0; _kicker_lbl.offset_right = 1040.0
-		_kicker_lbl.offset_top = 266.0; _kicker_lbl.offset_bottom = 292.0
-		_kicker_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		SfxtUi.style_label(_kicker_lbl, SfxtUi.font_header(), 14, SfxtUi.GOLD_HI, 3, Vector2i(1, 1))
-		add_child(_kicker_lbl)
-
+		# Crisp player callsigns floating cleanly above each sculptural numeral
 		_p1_lbl = Label.new()
-		_p1_lbl.offset_left = 70.0; _p1_lbl.offset_right = 478.0
-		_p1_lbl.offset_top = 312.0; _p1_lbl.offset_bottom = 372.0
-		_p1_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_p1_lbl.offset_left = 360.0; _p1_lbl.offset_right = 612.0
+		_p1_lbl.offset_top = 216.0; _p1_lbl.offset_bottom = 242.0
+		_p1_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_p1_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		SfxtUi.style_label(_p1_lbl, SfxtUi.font_display(), 36, SfxtUi.BONE, 5, Vector2i(2, 3))
+		_p1_lbl.clip_text = true
+		SfxtUi.style_label(_p1_lbl, SfxtUi.font_header(), 14, SfxtUi.GOLD_HI, 5, Vector2i(2, 2))
 		add_child(_p1_lbl)
 
-		_s1_lbl = Label.new()
-		_s1_lbl.offset_left = 496.0; _s1_lbl.offset_right = 610.0
-		_s1_lbl.offset_top = 286.0; _s1_lbl.offset_bottom = 398.0
-		_s1_lbl.pivot_offset = Vector2(57.0, 56.0)
-		_s1_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_s1_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		SfxtUi.style_label(_s1_lbl, SfxtUi.font_impact(), 82, SfxtUi.GOLD_HI, 6, Vector2i(3, 4))
-		add_child(_s1_lbl)
-
-		var dash := Label.new()
-		dash.offset_left = 610.0; dash.offset_right = 670.0
-		dash.offset_top = 296.0; dash.offset_bottom = 386.0
-		dash.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		dash.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		dash.text = "—"
-		SfxtUi.style_label(dash, SfxtUi.font_display(), 44, SfxtUi.CHROME_HI, 4, Vector2i(2, 2))
-		add_child(dash)
-
-		_s2_lbl = Label.new()
-		_s2_lbl.offset_left = 670.0; _s2_lbl.offset_right = 784.0
-		_s2_lbl.offset_top = 286.0; _s2_lbl.offset_bottom = 398.0
-		_s2_lbl.pivot_offset = Vector2(57.0, 56.0)
-		_s2_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_s2_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		SfxtUi.style_label(_s2_lbl, SfxtUi.font_impact(), 82, SfxtUi.CRIMSON_HI, 6, Vector2i(3, 4))
-		add_child(_s2_lbl)
-
 		_p2_lbl = Label.new()
-		_p2_lbl.offset_left = 802.0; _p2_lbl.offset_right = 1210.0
-		_p2_lbl.offset_top = 312.0; _p2_lbl.offset_bottom = 372.0
-		_p2_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_p2_lbl.offset_left = 668.0; _p2_lbl.offset_right = 920.0
+		_p2_lbl.offset_top = 216.0; _p2_lbl.offset_bottom = 242.0
+		_p2_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_p2_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		SfxtUi.style_label(_p2_lbl, SfxtUi.font_display(), 36, SfxtUi.BONE, 5, Vector2i(2, 3))
+		_p2_lbl.clip_text = true
+		SfxtUi.style_label(_p2_lbl, SfxtUi.font_header(), 14, SfxtUi.CRIMSON_HI, 5, Vector2i(2, 2))
 		add_child(_p2_lbl)
 
+		# Monumental open-air forged metallic score numerals (readable over any arena without a dark box!)
+		_s1_lbl = Label.new()
+		_s1_lbl.offset_left = 448.0; _s1_lbl.offset_right = 604.0
+		_s1_lbl.offset_top = 240.0; _s1_lbl.offset_bottom = 382.0
+		_s1_lbl.pivot_offset = Vector2(78.0, 71.0)
+		_s1_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_s1_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		HudElements.apply_aaa_style(_s1_lbl, HudElements.kinetic_display(), 108, 14, Vector2(5, 7))
+		HudElements.apply_metallic_sheen(_s1_lbl, Color(1.0, 0.99, 0.90), SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.8, 0.68, 0.0, 108.0, 8.0)
+		add_child(_s1_lbl)
+
+		_s2_lbl = Label.new()
+		_s2_lbl.offset_left = 676.0; _s2_lbl.offset_right = 832.0
+		_s2_lbl.offset_top = 240.0; _s2_lbl.offset_bottom = 382.0
+		_s2_lbl.pivot_offset = Vector2(78.0, 71.0)
+		_s2_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_s2_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		HudElements.apply_aaa_style(_s2_lbl, HudElements.kinetic_display(), 108, 14, Vector2(5, 7))
+		HudElements.apply_metallic_sheen(_s2_lbl, Color(1.0, 0.95, 0.92), SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON_DARK, 1.8, 0.66, 0.04, 108.0, 8.0)
+		add_child(_s2_lbl)
+
+		# Open-air Match Point / Set Decided floating stamp beneath the diamond progress pips
 		_mp_lbl = Label.new()
 		_mp_lbl.offset_left = 240.0; _mp_lbl.offset_right = 1040.0
-		_mp_lbl.offset_top = 402.0; _mp_lbl.offset_bottom = 434.0
+		_mp_lbl.offset_top = 416.0; _mp_lbl.offset_bottom = 456.0
+		_mp_lbl.pivot_offset = Vector2(400.0, 20.0)
 		_mp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		SfxtUi.style_label(_mp_lbl, SfxtUi.font_display(), 26, SfxtUi.GOLD_HI, 5, Vector2i(2, 3))
+		_mp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		HudElements.apply_aaa_style(_mp_lbl, SfxtUi.font_display(), 28, 8, Vector2(3, 4))
+		HudElements.apply_metallic_sheen(_mp_lbl, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.2, 0.72, 0.02, 28.0, 2.0)
 		add_child(_mp_lbl)
 
 	func trigger(p1_name: String, p2_name: String, s1: int, s2: int, target: int, winner: int) -> void:
 		_t = 0.0
 		_winner = winner
-		_s1 = s1; _s2 = s2; _target = target
-		_p1_lbl.text = p1_name
-		_p2_lbl.text = p2_name
+		_s1 = s1; _s2 = s2; _target = clampi(target, 1, 7)
+		_p1_lbl.text = p1_name.to_upper()
+		_p2_lbl.text = p2_name.to_upper()
 		_s1_lbl.text = str(s1)
 		_s2_lbl.text = str(s2)
-		_kicker_lbl.text = "TOURNAMENT SET SCORE   •   RACE TO %d" % target
-		var is_set_win := (s1 >= target or s2 >= target)
-		var is_mp := (not is_set_win) and (s1 == target - 1 or s2 == target - 1)
+
+		var is_set_win := (s1 >= _target or s2 >= _target)
+		var is_mp := (not is_set_win) and (s1 == _target - 1 or s2 == _target - 1)
 		_mp_lbl.visible = is_mp or is_set_win
 		if is_set_win:
-			_mp_lbl.text = "★  TOURNAMENT MATCH DECIDED!  ★"
-		elif s1 == target - 1 and s2 == target - 1:
-			_mp_lbl.text = "★  DOUBLE MATCH POINT  •  FINAL ROUND NEXT!  ★"
+			_mp_lbl.text = "★   TOURNAMENT SET DECIDED   ★"
+		elif s1 == _target - 1 and s2 == _target - 1:
+			_mp_lbl.text = "★   DOUBLE MATCH POINT   ★"
 		elif is_mp:
-			_mp_lbl.text = "★  MATCH POINT  —  %s  ★" % (p1_name if s1 == target - 1 else p2_name)
+			_mp_lbl.text = "★   MATCH POINT  •  %s   ★" % (p1_name.to_upper() if s1 == _target - 1 else p2_name.to_upper())
 
 		visible = true
 		modulate.a = 1.0
@@ -2266,15 +2272,21 @@ class TournamentScoreOverlay extends Control:
 			_tw.kill()
 		_tw = create_tween().set_parallel(true)
 		var win_lbl := _s1_lbl if winner == 1 else _s2_lbl
+		var other_lbl := _s2_lbl if winner == 1 else _s1_lbl
 		win_lbl.scale = Vector2(2.35, 2.35)
+		other_lbl.scale = Vector2(0.86, 0.86)
 		_tw.tween_property(win_lbl, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_tw.tween_property(other_lbl, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if _mp_lbl.visible:
+			_mp_lbl.scale = Vector2(1.42, 0.82)
+			_tw.tween_property(_mp_lbl, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		queue_redraw()
 
 	func fade_out() -> void:
 		if not visible:
 			return
 		var ftw := create_tween()
-		ftw.tween_property(self, "modulate:a", 0.0, 0.18)
+		ftw.tween_property(self, "modulate:a", 0.0, 0.20)
 		ftw.tween_callback(func(): visible = false; modulate.a = 1.0)
 
 	func _process(delta: float) -> void:
@@ -2282,18 +2294,79 @@ class TournamentScoreOverlay extends Control:
 			_t += delta
 			queue_redraw()
 
+	func _draw_diamond(center: Vector2, r: float, fill: Color, border: Color, bw: float = 1.6) -> void:
+		var pts := PackedVector2Array([
+			center + Vector2(0.0, -r),
+			center + Vector2(r * 0.92, 0.0),
+			center + Vector2(0.0, r),
+			center + Vector2(-r * 0.92, 0.0),
+		])
+		draw_colored_polygon(pts, fill)
+		pts.append(pts[0])
+		draw_polyline(pts, border, bw, true)
+
 	func _draw() -> void:
-		var w := maxf(size.x, 1280.0)
-		var cy := 346.0
-		var p := ease(clampf(_t * 6.0, 0.0, 1.0), 0.22)
+		var cx := 640.0
+		var cy := 312.0
+		var entry := ease(clampf(_t * 6.5, 0.0, 1.0), 0.24)
 		var acc := SfxtUi.GOLD_HI if _winner == 1 else SfxtUi.CRIMSON_HI
-		var band_h := 94.0 * p
-		draw_rect(Rect2(0.0, cy - band_h, w, band_h * 2.0), Color(0.015, 0.016, 0.024, 0.88))
-		draw_line(Vector2(0.0, cy - band_h), Vector2(w, cy - band_h), acc, 2.5)
-		draw_line(Vector2(0.0, cy + band_h), Vector2(w, cy + band_h), acc, 2.5)
-		# Expanding shockwave ring behind the newly scored numeral!
-		var ring_t := clampf(_t * 2.4, 0.0, 1.0)
-		var ring_a := (1.0 - ring_t) * 0.82
+		var wx := 526.0 if _winner == 1 else 754.0
+
+		# 1. Forged Center Diamond Crest + delicate outward-tapering steel hairlines (NO opaque box!)
+		var wing := 165.0 * entry
+		draw_line(Vector2(cx - 24.0, cy), Vector2(cx - 24.0 - wing, cy), Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.32 * entry), 1.5, true)
+		draw_line(Vector2(cx + 24.0, cy), Vector2(cx + 24.0 + wing, cy), Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.32 * entry), 1.5, true)
+		_draw_diamond(Vector2(cx, cy), 12.0 * entry, Color(0.04, 0.04, 0.055, 0.90), SfxtUi.CHROME_HI, 2.0)
+		_draw_diamond(Vector2(cx, cy), 5.2 * entry, acc, Color(1.0, 0.98, 0.90, 0.92), 1.0)
+
+		# 2. Forged Diamond Round-Progress Pips directly beneath each player's numeral (y = 392)
+		var pip_y := 392.0
+		var pip_step := 22.0 if _target <= 4 else 18.0
+		var pip_r := 7.2 if _target <= 4 else 6.0
+		for side in 2:
+			var won := _s1 if side == 0 else _s2
+			var base_x := 526.0 if side == 0 else 754.0
+			var span := float(_target - 1) * pip_step
+			var side_acc := SfxtUi.GOLD_HI if side == 0 else SfxtUi.CRIMSON_HI
+			var side_deep := SfxtUi.GOLD_DEEP if side == 0 else SfxtUi.CRIMSON_DARK
+			for k in _target:
+				var px := base_x - span * 0.5 + float(k) * pip_step
+				var is_filled := (k < won)
+				var is_new := is_filled and (k == won - 1) and ((side == 0 and _winner == 1) or (side == 1 and _winner == 2))
+				if is_filled:
+					var pulse := 1.0 + (0.38 * maxf(0.0, 1.0 - _t * 2.8)) if is_new else 1.0
+					if is_new:
+						var ga := maxf(0.0, 1.0 - _t * 2.2) * 0.65
+						if ga > 0.01:
+							draw_circle(Vector2(px, pip_y), pip_r * (1.8 + _t * 3.0), Color(side_acc.r, side_acc.g, side_acc.b, ga))
+					_draw_diamond(Vector2(px, pip_y), pip_r * pulse, side_acc.lerp(Color.WHITE, 0.25 if is_new else 0.0), Color(0.04, 0.04, 0.06, 0.95), 2.0)
+				else:
+					_draw_diamond(Vector2(px, pip_y), pip_r * 0.84, Color(0.05, 0.055, 0.075, 0.78), Color(side_deep.r, side_deep.g, side_deep.b, 0.55), 1.5)
+
+		# 3. Crisp Kinetic Diagonal Light-Slash across newly scored numeral (0.0 -> 0.28s)
+		var sl_t := clampf(_t * 3.8, 0.0, 1.0)
+		var sl_a := (1.0 - sl_t)
+		if sl_a > 0.02:
+			var sl_len := 115.0 + sl_t * 60.0
+			var dir := Vector2(0.76, -0.65)
+			draw_line(Vector2(wx, cy) - dir * sl_len, Vector2(wx, cy) + dir * sl_len, Color(acc.r, acc.g, acc.b, sl_a * 0.60), 10.0 * sl_a, true)
+			draw_line(Vector2(wx, cy) - dir * sl_len * 0.85, Vector2(wx, cy) + dir * sl_len * 0.85, Color(1.0, 0.99, 0.94, sl_a * 0.95), 3.0 * sl_a, true)
+
+		# 4. Twin Concentric Expanding Shockwave Rings + 8 Radial Forged Micro-Sparks
+		var ring_t := clampf(_t * 2.3, 0.0, 1.0)
+		var ring_a := (1.0 - ring_t) * 0.84
 		if ring_a > 0.02:
-			var rx := 553.0 if _winner == 1 else 727.0
-			draw_arc(Vector2(rx, cy), 32.0 + ease(ring_t, 0.30) * 165.0, 0.0, TAU, 48, Color(acc.r, acc.g, acc.b, ring_a), 3.0, true)
+			var rad := 34.0 + ease(ring_t, 0.28) * 142.0
+			draw_arc(Vector2(wx, cy), rad, 0.0, TAU, 56, Color(acc.r, acc.g, acc.b, ring_a), 2.6 * (1.0 - ring_t * 0.5), true)
+			draw_arc(Vector2(wx, cy), rad * 0.76, 0.0, TAU, 44, Color(1.0, 0.99, 0.92, ring_a * 0.55), 1.4, true)
+			for s_i in 8:
+				var ang := float(s_i) * (TAU / 8.0) + 0.35
+				var dv := Vector2(cos(ang), sin(ang))
+				var r0 := 48.0 + ease(ring_t, 0.30) * (105.0 + float(s_i % 2) * 32.0)
+				var r1 := r0 + 22.0 * (1.0 - ring_t * 0.7)
+				draw_line(Vector2(wx, cy) + dv * r0, Vector2(wx, cy) + dv * r1, Color(1.0, 0.98, 0.88, ring_a), 2.0, true)
+
+		# 5. Subtle Tapered Underline Glow beneath Match Point stamp (if visible)
+		if _mp_lbl.visible:
+			var mp_w := 240.0 * entry
+			draw_line(Vector2(cx - mp_w, 456.0), Vector2(cx + mp_w, 456.0), Color(acc.r, acc.g, acc.b, 0.65 * entry), 2.0, true)

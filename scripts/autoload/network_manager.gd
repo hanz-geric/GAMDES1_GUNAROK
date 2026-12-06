@@ -11,6 +11,7 @@ signal peer_ready_changed(connected: bool, is_host: bool)
 signal peer_disconnected_notice(reason: String)
 signal lan_hosts_updated(hosts: Array)
 signal lobby_config_updated(config: Dictionary)
+signal remote_name_updated(remote_name: String)
 signal char_select_event(evt: Dictionary)
 signal tournament_event(evt: Dictionary)
 signal tournament_pause_event(evt: Dictionary)
@@ -64,6 +65,8 @@ var match_mode := 1           # GameState.VERSUS (1) or GameState.TAG_TEAM (5)
 var match_seed := 20260401
 var input_delay := 2          # 0..4 frames (default 2f)
 var host_name := "WARRIOR"
+var player_name := "WARRIOR"
+var remote_player_name := "OPPONENT"
 var relay_host := DEFAULT_RELAY_HOST
 var relay_port := DEFAULT_RELAY_PORT
 var last_direct_ip := "127.0.0.1"
@@ -107,12 +110,33 @@ var rollback = ROLLBACK_SCRIPT.new()
 
 
 func _ready() -> void:
-	_load_net_settings()
 	var env_user := OS.get_environment("USERNAME")
 	if env_user.is_empty():
 		env_user = OS.get_environment("USER")
 	if not env_user.is_empty():
-		host_name = env_user.to_upper().left(14)
+		player_name = env_user.to_upper().left(14)
+		host_name = player_name
+	_load_net_settings()
+	host_name = player_name
+
+
+func set_player_name(new_name: String) -> void:
+	var clean := new_name.strip_edges().to_upper().left(14)
+	if clean.is_empty():
+		clean = "WARRIOR"
+	player_name = clean
+	host_name = clean
+	_save_net_settings()
+	if peer_connected:
+		send_ctrl({"t": "hello", "name": player_name})
+
+
+func get_p1_username() -> String:
+	return player_name if is_host else remote_player_name
+
+
+func get_p2_username() -> String:
+	return remote_player_name if is_host else player_name
 
 
 func _exit_tree() -> void:
@@ -351,6 +375,7 @@ func disconnect_session(notify_peer: bool = true) -> void:
 	peer_connected = false
 	_enet_remote_id = 0
 	room_code = ""
+	remote_player_name = "OPPONENT"
 	ping_ms = 0
 	local_rematch_ready = false
 	remote_rematch_ready = false
@@ -675,6 +700,7 @@ func _on_enet_peer_connected(id: int) -> void:
 	_stop_lan_broadcaster()
 	_set_status("CHALLENGER CONNECTED! READY TO ENTER ARENA.")
 	peer_ready_changed.emit(true, is_host)
+	send_ctrl({"t": "hello", "name": player_name})
 	if is_host:
 		sync_lobby_config(match_mode, input_delay)
 
@@ -752,11 +778,13 @@ func _on_relay_packet(pkt: PackedByteArray) -> void:
 			peer_connected = true
 			_set_status("JOINED ROOM %s — CONNECTED TO HOST!" % room_code)
 			peer_ready_changed.emit(true, false)
+			send_ctrl({"t": "hello", "name": player_name})
 		ROP_PEER_JOINED:
 			_relay_pending_op = 0
 			peer_connected = true
 			_set_status("CHALLENGER JOINED ROOM %s!" % room_code)
 			peer_ready_changed.emit(true, true)
+			send_ctrl({"t": "hello", "name": player_name})
 			sync_lobby_config(match_mode, input_delay)
 		ROP_ROOM_ERROR:
 			_relay_pending_op = 0
@@ -922,6 +950,11 @@ func _on_raw_game_packet(pkt: PackedByteArray) -> void:
 func _handle_ctrl_message(msg: Dictionary) -> void:
 	var t := String(msg.get("t", ""))
 	match t:
+		"hello":
+			var rn := String(msg.get("name", "OPPONENT")).strip_edges().to_upper().left(14)
+			if not rn.is_empty():
+				remote_player_name = rn
+				remote_name_updated.emit(remote_player_name)
 		"cfg":
 			match_mode = int(msg.get("mode", 1))
 			input_delay = clampi(int(msg.get("delay", 2)), 0, 4)
@@ -994,6 +1027,10 @@ func _load_net_settings() -> void:
 	last_direct_ip = String(cfg.get_value("net", "direct_ip", "127.0.0.1"))
 	last_direct_port = int(cfg.get_value("net", "direct_port", DEFAULT_GAME_PORT))
 	input_delay = clampi(int(cfg.get_value("net", "input_delay", 2)), 0, 4)
+	var saved_name := String(cfg.get_value("net", "player_name", "")).strip_edges().to_upper().left(14)
+	if not saved_name.is_empty():
+		player_name = saved_name
+		host_name = saved_name
 
 
 func _save_net_settings() -> void:
@@ -1003,4 +1040,5 @@ func _save_net_settings() -> void:
 	cfg.set_value("net", "direct_ip", last_direct_ip)
 	cfg.set_value("net", "direct_port", last_direct_port)
 	cfg.set_value("net", "input_delay", input_delay)
+	cfg.set_value("net", "player_name", player_name)
 	cfg.save(NET_SETTINGS_PATH)

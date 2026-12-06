@@ -410,8 +410,47 @@ func _make_recap_thumb(w: WarriorData, border_col: Color, sz: float, flip_x: boo
 	return frame
 
 
-func _build_versus_lower_card(winner: int, perfect: bool) -> void:
-	## Fills the lower-right editorial slot (y=434..526) in 1v1 Versus & 3v3 Tag Team so there is ZERO empty void!
+func _make_banned_thumb(w: WarriorData, sz: float) -> Control:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(sz, sz)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.055, 0.026, 0.032, 0.96)
+	sb.set_border_width_all(1)
+	sb.border_color = Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.78)
+	frame.add_theme_stylebox_override("panel", sb)
+
+	var clip := Control.new()
+	clip.custom_minimum_size = Vector2(sz - 2.0, sz - 2.0)
+	clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	clip.clip_contents = true
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(clip)
+
+	var tr := TextureRect.new()
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.offset_bottom = 4.0
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.modulate = Color(0.45, 0.28, 0.32, 0.92)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_set_portrait(tr, w)
+	clip.add_child(tr)
+
+	var x_lbl := Label.new()
+	x_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	x_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	x_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	x_lbl.text = "X"
+	SfxtUi.style_label(x_lbl, SfxtUi.font_display(), maxi(14, int(sz * 0.48)), SfxtUi.CRIMSON_HI, 3, Vector2i(1, 1))
+	x_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip.add_child(x_lbl)
+	return frame
+
+
+func _build_versus_lower_card(winner: int, perfect: bool, banned_ids: Array = [], scores: Array = []) -> void:
+	## Fills the lower-right editorial slot (y=434..526) in 1v1 Versus, 3v3 Tag Team & Tournament so there is ZERO empty void or overlap!
 	if _versus_card != null:
 		_versus_card.queue_free()
 	_versus_card = Control.new()
@@ -421,6 +460,76 @@ func _build_versus_lower_card(winner: int, perfect: bool) -> void:
 
 	var bg := NextRivalStripBg.new(SfxtUi.GOLD)
 	_versus_card.add_child(bg)
+
+	if GameState.is_tournament():
+		var w_champ: WarriorData = GameState.picks[winner - 1]
+		var l_champ: WarriorData = GameState.picks[2 - winner]
+		var has_bans := not banned_ids.is_empty()
+		var left_end := 334.0 if has_bans else 596.0
+
+		var row := HBoxContainer.new()
+		row.offset_left = 14.0; row.offset_right = left_end
+		row.offset_top = 18.0; row.offset_bottom = 74.0
+		row.add_theme_constant_override("separation", 10)
+		_versus_card.add_child(row)
+
+		row.add_child(_make_recap_thumb(w_champ, SfxtUi.GOLD, 52.0, false, false))
+
+		var mid := VBoxContainer.new()
+		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mid.alignment = BoxContainer.ALIGNMENT_CENTER
+		mid.add_theme_constant_override("separation", 2)
+
+		var sc_txt := "%d — %d" % [int(scores[0]), int(scores[1])] if scores.size() >= 2 else "FINAL"
+		var k_lbl := Label.new()
+		k_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		k_lbl.text = "SET RECAP   •   %s" % sc_txt
+		SfxtUi.style_label(k_lbl, SfxtUi.font_header(), 10, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
+		mid.add_child(k_lbl)
+
+		var v_lbl := Label.new()
+		v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v_lbl.clip_text = true
+		v_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var w_name := w_champ.display_name.to_upper() if w_champ != null else "P%d" % winner
+		var l_name := l_champ.display_name.to_upper() if l_champ != null else "RIVAL"
+		v_lbl.text = "%s DEF. %s" % [w_name, l_name]
+		SfxtUi.style_label(v_lbl, SfxtUi.font_display(), 16, SfxtUi.BONE, 3, Vector2i(1, 2))
+		mid.add_child(v_lbl)
+
+		row.add_child(mid)
+		row.add_child(_make_recap_thumb(l_champ, SfxtUi.CRIMSON_DARK, 52.0, true, true))
+
+		if has_bans:
+			var sep := ColorRect.new()
+			sep.offset_left = 342.0; sep.offset_right = 344.0
+			sep.offset_top = 14.0; sep.offset_bottom = 78.0
+			sep.color = Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.28)
+			sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_versus_card.add_child(sep)
+
+			var b_hdr := Label.new()
+			b_hdr.offset_left = 354.0; b_hdr.offset_right = 598.0
+			b_hdr.offset_top = 10.0; b_hdr.offset_bottom = 26.0
+			b_hdr.text = "BANNED THIS SET (%d)" % banned_ids.size()
+			SfxtUi.style_label(b_hdr, SfxtUi.font_header(), 10, SfxtUi.CRIMSON_HI, 2, Vector2i(1, 1))
+			_versus_card.add_child(b_hdr)
+
+			var b_row := HBoxContainer.new()
+			b_row.offset_left = 354.0; b_row.offset_right = 598.0
+			b_row.offset_top = 30.0; b_row.offset_bottom = 80.0
+			b_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+			var n_b := banned_ids.size()
+			var b_sep := 4 if n_b >= 7 else 6
+			var b_sz := clampf(floorf((244.0 - float(maxi(n_b - 1, 0)) * float(b_sep)) / float(maxi(n_b, 1))), 26.0, 44.0)
+			b_row.add_theme_constant_override("separation", b_sep)
+			_versus_card.add_child(b_row)
+
+			for bid in banned_ids:
+				var bw := GameState.find_warrior_by_id(StringName(bid))
+				if bw != null:
+					b_row.add_child(_make_banned_thumb(bw, b_sz))
+		return
 
 	if GameState.is_tag_team():
 		var win_team: Array = GameState.team_picks[winner - 1] if winner >= 1 and winner <= 2 else []
@@ -609,7 +718,13 @@ func _show(result: Dictionary) -> void:
 				title_label.text = "TEAM %d VICTORY" % winner
 			else:
 				mode_tag.text = "VERSUS  •  %s" % GameState.stage_name(GameState.current_stage()).to_upper()
-				title_label.text = "PLAYER %d WINS" % winner
+				if GameState.is_online():
+					var nm_v: Node = GameState.get_net()
+					var win_u := String(nm_v.call("get_p1_username" if winner == 1 else "get_p2_username")) if nm_v != null else ("PLAYER %d" % winner)
+					title_label.text = "%s WINS" % win_u
+					SfxtUi.fit_text(title_label, title_label.text, 610.0, 80, 42)
+				else:
+					title_label.text = "PLAYER %d WINS" % winner
 			title_label.add_theme_color_override("font_color", Color.WHITE)
 			HudElements.apply_metallic_sheen(title_label, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.6, 0.62, 0.0, 86.0, 2.0)
 			_watermark.text = "3V3 WIN" if GameState.is_tag_team() else "WINNER"
@@ -649,30 +764,28 @@ func _show(result: Dictionary) -> void:
 			accent = SfxtUi.GOLD
 			mode_tag.text = "TOURNAMENT GRAND FINALS   •   RACE TO %d   •   %s" % [tgt, GameState.stage_name(GameState.current_stage()).to_upper()]
 			mode_tag.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
-			title_label.text = "TOURNAMENT CHAMPION"
+			title_label.text = "TOURNAMENT WINNER"
 			title_label.add_theme_color_override("font_color", Color.WHITE)
 			HudElements.apply_metallic_sheen(title_label, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.0, 0.72, 0.04, 68.0, 2.0)
-			SfxtUi.fit_text(title_label, "TOURNAMENT CHAMPION", 610.0, 66, 40)
-			_watermark.text = "CHAMPION"
+			SfxtUi.fit_text(title_label, "TOURNAMENT WINNER", 610.0, 68, 40)
+			_watermark.text = "WINNER"
 			rank_badge.text = "S+" if perfect else "WIN"
 			rank_badge.add_theme_font_size_override("font_size", 32 if perfect else 24)
 			_grade_crest.is_perfect = true
 			_grade_crest.is_defeat = false
 			_grade_crest.queue_redraw()
 			rank_panel.visible = true
-			subtitle_label.text = "PLAYER %d TAKES THE CROWN   •   FINAL SCORE  %d  —  %d" % [winner, s1, s2]
+			var win_tag := "PLAYER %d" % winner
+			if GameState.is_online():
+				var nm_t: Node = GameState.get_net()
+				if nm_t != null:
+					win_tag = String(nm_t.call("get_p1_username" if winner == 1 else "get_p2_username"))
+			subtitle_label.text = "%s TAKES THE SET   •   FINAL SCORE  %d  —  %d" % [win_tag, s1, s2]
 			subtitle_label.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
+			detail_label.clip_text = true
+			detail_label.text = "★ FLAWLESS TOURNAMENT SWEEP ★" if perfect else "OFFICIAL COMPETITIVE RULESET   •   NO HOME TURF"
 			var ban_ids: Array = result.get("banned_ids", GameState.tournament_banned_ids)
-			var ban_names: Array[String] = []
-			for bid in ban_ids:
-				var bw := GameState.find_warrior_by_id(StringName(bid))
-				if bw != null:
-					ban_names.append(bw.display_name.to_upper())
-			if not ban_names.is_empty():
-				detail_label.text = "BANNED THIS SET:  %s" % "  •  ".join(ban_names)
-			else:
-				detail_label.text = "★ FLAWLESS TOURNAMENT SWEEP ★" if perfect else "OFFICIAL COMPETITIVE RULESET"
-			_build_versus_lower_card(winner, perfect)
+			_build_versus_lower_card(winner, perfect, ban_ids, [s1, s2])
 			primary_button.text = "NEW TOURNAMENT"
 			secondary_button.text = "MAIN MENU"
 			AudioManager.play_sfx(&"special_ready", 1.0)

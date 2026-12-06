@@ -154,6 +154,7 @@ var tournament_rounds_to_win := 4
 var tournament_bans_per_player := 2
 var tournament_banned_ids: Array[StringName] = []
 var tournament_last_scores := [0, 0]
+var tournament_swap_controls := false
 var _net_instance: Node = null
 var net: Node:
 	get:
@@ -720,6 +721,7 @@ func rounds_to_win_current() -> int:
 
 func start_mode(new_mode: int) -> void:
 	online_mode = false
+	tournament_swap_controls = false
 	var n: Node = get_net()
 	if n != null and bool(n.get("online_active")):
 		n.call("disconnect_session", false)
@@ -742,6 +744,7 @@ func start_online_character_select() -> void:
 
 func start_tournament_setup() -> void:
 	online_mode = false
+	tournament_swap_controls = false
 	var n: Node = get_net()
 	if n != null and bool(n.get("online_active")):
 		n.call("disconnect_session", false)
@@ -753,6 +756,7 @@ func start_tournament_setup() -> void:
 
 func start_online_tournament_setup() -> void:
 	online_mode = true
+	tournament_swap_controls = false
 	mode = TOURNAMENT
 	tournament_banned_ids.clear()
 	tournament_last_scores = [0, 0]

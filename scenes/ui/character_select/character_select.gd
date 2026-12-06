@@ -106,7 +106,7 @@ var _draft_phase: DraftPhase = DraftPhase.NONE
 var _draft_turn := 0 # 0=P1, 1=P2
 var _t_bans: Array = [[], []] # WarriorData banned by P1 and P2
 var _t_ban_thumbs: Array = [[], []]
-var _t_ban_banner: Panel
+var _t_ban_banner: TournamentDraftHeader
 var _t_ban_phase_lbl: Label
 var _t_ban_turn_lbl: Label
 
@@ -933,7 +933,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if (_t_bans[0] as Array).is_empty() and (_t_bans[1] as Array).is_empty() and not _locked[0] and not _locked[1]:
 				GameState.start_tournament_setup()
 			return
-		_handle_tournament_turn_input(turn, event, true)
+		_handle_tournament_turn_input(turn, event, false)
 		return
 	if GameState.is_online():
 		var my_slot := _online_local_slot()
@@ -1324,12 +1324,16 @@ func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 
 	var c1 := _cards[_cursor[0]]
 	var p1_tag := "TEAM 1 (%d/3)" % (_tag_draft[0] as Array).size() if GameState.is_tag_team() else "PLAYER 1"
+	if GameState.is_online():
+		p1_tag = ("T1 (%d/3) • %s" % [(_tag_draft[0] as Array).size(), _side_display_name(0)]) if GameState.is_tag_team() else ("P1  •  %s" % _side_display_name(0))
 	_update_hero_side(0, c1.warrior, c1.is_unlocked, p1_tag, animate_slide and (moved_player == -1 or moved_player == 0))
 	if single_pick:
 		_update_arcade_preview()
 	else:
 		var c2 := _cards[_cursor[1]]
 		var p2_tag := "TRAINING DUMMY" if GameState.is_training() else ("TEAM 2 (%d/3)" % (_tag_draft[1] as Array).size() if GameState.is_tag_team() else "PLAYER 2")
+		if GameState.is_online():
+			p2_tag = ("T2 (%d/3) • %s" % [(_tag_draft[1] as Array).size(), _side_display_name(1)]) if GameState.is_tag_team() else ("P2  •  %s" % _side_display_name(1))
 		_update_hero_side(1, c2.warrior, c2.is_unlocked, p2_tag, animate_slide and (moved_player == -1 or moved_player == 1))
 
 	if GameState.is_tag_team():
@@ -1352,13 +1356,15 @@ func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 	if _picking_stage:
 		_update_stage_preview()
 	elif GameState.is_tournament():
-		var active_p := "PLAYER 1" if _draft_turn == 0 else "PLAYER 2"
+		var active_p := _side_display_name(_draft_turn)
+		var active_ctrl := 1 if GameState.is_online() else ((2 - _draft_turn) if GameState.tournament_swap_controls else (_draft_turn + 1))
+		var key_hint := "[WASD + U/SPACE]" if active_ctrl == 1 else "[ARROWS + K/ENTER]"
 		if GameState.is_online() and _draft_turn != _online_local_slot():
 			_hint_label.text = "TOURNAMENT DRAFT   •   WAITING FOR %s..." % active_p
 		elif _draft_phase == DraftPhase.BAN:
-			_hint_label.text = "TOURNAMENT BAN PHASE (%s)   •   SELECT CHAMPION TO BAN   •   [U / ENTER / CLICK] BAN" % active_p
+			_hint_label.text = "TOURNAMENT BAN PHASE (%s)   •   SELECT CHAMPION TO BAN   •   %s / CLICK" % [active_p, key_hint]
 		else:
-			_hint_label.text = "TOURNAMENT PICK PHASE (%s)   •   SELECT YOUR CHAMPION   •   [U / ENTER / CLICK] LOCK IN" % active_p
+			_hint_label.text = "TOURNAMENT PICK PHASE (%s)   •   SELECT YOUR CHAMPION   •   %s / CLICK" % [active_p, key_hint]
 	elif GameState.is_online():
 		var side_name := "P1 (HOST)" if bool(GameState.get_net().get("is_host")) else "P2 (CHALLENGER)"
 		_hint_label.text = "ONLINE %s   •   WASD / ARROWS  SELECT   •   U / I / ENTER  LOCK   •   ESC  UNLOCK / LOBBY" % side_name
@@ -1563,24 +1569,29 @@ func _update_stage_preview(immediate: bool = false) -> void:
 		var sid: StringName = GameState.STAGE_ORDER[idx]
 		_carousel_imgs[slot].texture = _stage_textures.get(sid, null)
 		_carousel_lbls[slot].text = GameState.stage_name(sid).to_upper()
-		var has_ht := (not Balance.home_turf_for(sid, w1.id).is_empty()) or (not Balance.home_turf_for(sid, w2.id).is_empty())
+		var has_ht := (not GameState.is_tournament()) and ((not Balance.home_turf_for(sid, w1.id).is_empty()) or (not Balance.home_turf_for(sid, w2.id).is_empty()))
 		_carousel_turfs[slot].visible = has_ht
 		if slot == 2 and not immediate:
 			_carousel_cards[2].scale = Vector2(0.92, 0.92)
 			var ctw := create_tween()
 			ctw.tween_property(_carousel_cards[2], "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-	var t1 := Balance.home_turf_for(stage_id, w1.id)
-	var t2 := Balance.home_turf_for(stage_id, w2.id)
-	var notes: Array[String] = []
-	if not t1.is_empty():
-		notes.append("P1 %s HOME TURF  (%s)" % [w1.display_name.to_upper(), String(t1.get("desc", "")).to_upper()])
-	if not t2.is_empty():
-		notes.append("P2 %s HOME TURF  (%s)" % [w2.display_name.to_upper(), String(t2.get("desc", "")).to_upper()])
-	var has_any := not notes.is_empty()
-	_stage_turf_icon.visible = has_any
-	_stage_turf_lbl.text = "   |   ".join(notes) if has_any else "NEUTRAL BATTLEFIELD"
-	_stage_turf_lbl.add_theme_color_override("font_color", SfxtUi.GOLD_HI if has_any else Color(0.76, 0.78, 0.84))
+	if GameState.is_tournament():
+		_stage_turf_icon.visible = false
+		_stage_turf_lbl.text = "NEUTRAL COMPETITIVE ARENA   •   HOME TURF DISABLED"
+		_stage_turf_lbl.add_theme_color_override("font_color", Color(0.78, 0.80, 0.86))
+	else:
+		var t1 := Balance.home_turf_for(stage_id, w1.id)
+		var t2 := Balance.home_turf_for(stage_id, w2.id)
+		var notes: Array[String] = []
+		if not t1.is_empty():
+			notes.append("P1 %s HOME TURF  (%s)" % [w1.display_name.to_upper(), String(t1.get("desc", "")).to_upper()])
+		if not t2.is_empty():
+			notes.append("P2 %s HOME TURF  (%s)" % [w2.display_name.to_upper(), String(t2.get("desc", "")).to_upper()])
+		var has_any := not notes.is_empty()
+		_stage_turf_icon.visible = has_any
+		_stage_turf_lbl.text = "   |   ".join(notes) if has_any else "NEUTRAL BATTLEFIELD"
+		_stage_turf_lbl.add_theme_color_override("font_color", SfxtUi.GOLD_HI if has_any else Color(0.76, 0.78, 0.84))
 
 
 # --- Minimal Open Components (Zero Box Clutter!) ----------------------------
@@ -1593,32 +1604,15 @@ func _init_tournament_draft() -> void:
 	_t_bans = [[], []]
 	GameState.tournament_banned_ids.clear()
 
-	# Crisp esports Tournament Draft Banner at top-center (between RETURN & CONTROLS)
-	_t_ban_banner = Panel.new()
-	_t_ban_banner.offset_left = 360.0; _t_ban_banner.offset_right = 920.0
-	_t_ban_banner.offset_top = 14.0; _t_ban_banner.offset_bottom = 78.0
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.038, 0.040, 0.052, 0.92)
-	sb.border_width_top = 2; sb.border_width_bottom = 2
-	sb.border_width_left = 1; sb.border_width_right = 1
-	sb.border_color = SfxtUi.GOLD
-	_t_ban_banner.add_theme_stylebox_override("panel", sb)
+	# Open-air sculpted Tournament Draft Header at top-center (ZERO boxed panel — native to Gunarok!)
+	_t_ban_banner = TournamentDraftHeader.new()
+	_t_ban_banner.offset_left = 290.0; _t_ban_banner.offset_right = 990.0
+	_t_ban_banner.offset_top = 10.0; _t_ban_banner.offset_bottom = 92.0
+	_t_ban_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_t_ban_banner)
 
-	_t_ban_phase_lbl = Label.new()
-	_t_ban_phase_lbl.offset_left = 12.0; _t_ban_phase_lbl.offset_right = 548.0
-	_t_ban_phase_lbl.offset_top = 4.0; _t_ban_phase_lbl.offset_bottom = 26.0
-	_t_ban_phase_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	SfxtUi.style_label(_t_ban_phase_lbl, SfxtUi.font_header(), 12, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
-	_t_ban_banner.add_child(_t_ban_phase_lbl)
-
-	_t_ban_turn_lbl = Label.new()
-	_t_ban_turn_lbl.offset_left = 12.0; _t_ban_turn_lbl.offset_right = 548.0
-	_t_ban_turn_lbl.offset_top = 22.0; _t_ban_turn_lbl.offset_bottom = 60.0
-	_t_ban_turn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_t_ban_turn_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	SfxtUi.style_label(_t_ban_turn_lbl, SfxtUi.font_display(), 28, Color.WHITE, 4, Vector2i(2, 2))
-	_t_ban_banner.add_child(_t_ban_turn_lbl)
+	_t_ban_phase_lbl = _t_ban_banner.phase_lbl
+	_t_ban_turn_lbl = _t_ban_banner.turn_lbl
 
 	# Compact Banned-Champion portrait slots beneath both flanks (y=364..426)
 	var per_p := clampi(GameState.tournament_bans_per_player, 1, 4)
@@ -1666,9 +1660,24 @@ func _init_tournament_draft() -> void:
 	_refresh_tournament_banner()
 
 
+func _side_display_name(side: int) -> String:
+	if GameState.is_online():
+		var nm: Node = GameState.get_net()
+		if nm != null:
+			return String(nm.call("get_p1_username" if side == 0 else "get_p2_username"))
+	return "PLAYER 1" if side == 0 else "PLAYER 2"
+
+
 func _handle_tournament_turn_input(i: int, event: InputEvent, allow_ui_keys: bool) -> void:
-	var p_num := 1 if GameState.is_online() else (i + 1)
+	var p_num := 1 if GameState.is_online() else ((2 - i) if GameState.tournament_swap_controls else (i + 1))
 	var prefix := "p%d_" % p_num
+	var extra_confirm := false
+	if event is InputEventKey:
+		var kc := (event as InputEventKey).keycode
+		if p_num == 1 and kc == KEY_SPACE:
+			extra_confirm = true
+		elif p_num == 2 and (kc == KEY_ENTER or kc == KEY_KP_ENTER):
+			extra_confirm = true
 	if _pressed(event, prefix + "left", allow_ui_keys, &"ui_left") or GameState.joy_event_matches_action(p_num, event, &"left"):
 		_move_step(i, -1)
 	elif _pressed(event, prefix + "right", allow_ui_keys, &"ui_right") or GameState.joy_event_matches_action(p_num, event, &"right"):
@@ -1677,7 +1686,8 @@ func _handle_tournament_turn_input(i: int, event: InputEvent, allow_ui_keys: boo
 		_move_step(i, -_grid_cols)
 	elif _pressed(event, prefix + "crouch", allow_ui_keys, &"ui_down") or GameState.joy_event_matches_action(p_num, event, &"crouch"):
 		_move_step(i, _grid_cols)
-	elif event.is_action_pressed(prefix + "light") or event.is_action_pressed(prefix + "heavy") \
+	elif extra_confirm \
+			or event.is_action_pressed(prefix + "light") or event.is_action_pressed(prefix + "heavy") \
 			or GameState.joy_event_matches_action(p_num, event, &"light") \
 			or GameState.joy_event_matches_action(p_num, event, &"heavy") \
 			or (allow_ui_keys and event.is_action_pressed(&"ui_accept")):
@@ -1707,6 +1717,7 @@ func _apply_tournament_ban(i: int, send_net: bool) -> void:
 	(_t_bans[i] as Array).append(card.warrior)
 	GameState.tournament_banned_ids.append(card.warrior.id)
 	AudioManager.play_sfx(&"hit_heavy", -1.0, 0.85)
+	AudioManager.play_pick_voice(card.warrior.id)
 	_backdrop.trigger_lock_flash(i)
 
 	var per_p := clampi(GameState.tournament_bans_per_player, 1, 4)
@@ -1738,26 +1749,29 @@ func _refresh_tournament_banner() -> void:
 	_t_ban_banner.visible = not _picking_stage
 	var per_p := clampi(GameState.tournament_bans_per_player, 1, 4)
 	var is_p1_turn := (_draft_turn == 0)
-	var acc := SfxtUi.GOLD_HI if is_p1_turn else SfxtUi.CRIMSON_HI
-	var sb := _t_ban_banner.get_theme_stylebox("panel") as StyleBoxFlat
-	if sb != null:
-		sb.border_color = acc
-	_t_ban_phase_lbl.add_theme_color_override("font_color", acc)
+	var turn_name := _side_display_name(_draft_turn)
+	var phase_txt := ""
+	var turn_txt := ""
+	var bans_done := (_t_bans[0] as Array).size() + (_t_bans[1] as Array).size()
+	var picks_done := (1 if _locked[0] else 0) + (1 if _locked[1] else 0)
 
 	match _draft_phase:
 		DraftPhase.BAN:
 			var ban_no := (_t_bans[_draft_turn] as Array).size() + 1
-			_t_ban_phase_lbl.text = "TOURNAMENT DRAFT  •  RACE TO %d  •  BAN PHASE" % GameState.tournament_rounds_to_win
-			_t_ban_turn_lbl.text = "PLAYER %d BANNING  (%d / %d)" % [_draft_turn + 1, mini(ban_no, per_p), per_p]
+			phase_txt = "BAN PHASE   •   RACE TO %d" % GameState.tournament_rounds_to_win
+			var core := "%s  —  BAN %d OF %d" % [turn_name, mini(ban_no, per_p), per_p]
+			turn_txt = ("‹  " + core) if is_p1_turn else (core + "  ›")
 		DraftPhase.PICK_P1:
-			_t_ban_phase_lbl.text = "TOURNAMENT DRAFT  •  BANS LOCKED  •  PICK PHASE"
-			_t_ban_turn_lbl.text = "PLAYER 1 PICKS FIRST"
+			phase_txt = "PICK PHASE   •   RACE TO %d" % GameState.tournament_rounds_to_win
+			turn_txt = "‹  %s  —  SELECT CHAMPION" % _side_display_name(0)
 		DraftPhase.PICK_P2:
-			_t_ban_phase_lbl.text = "TOURNAMENT DRAFT  •  PICK PHASE"
-			_t_ban_turn_lbl.text = "PLAYER 2 COUNTER-PICKS"
+			phase_txt = "PICK PHASE   •   RACE TO %d" % GameState.tournament_rounds_to_win
+			turn_txt = "%s  —  COUNTER-PICK  ›" % _side_display_name(1)
 		_:
-			_t_ban_phase_lbl.text = "TOURNAMENT DRAFT COMPLETE"
-			_t_ban_turn_lbl.text = "SELECT STAGE"
+			phase_txt = "DRAFT COMPLETE   •   RACE TO %d" % GameState.tournament_rounds_to_win
+			turn_txt = "SELECT BATTLEFIELD"
+
+	_t_ban_banner.update_state(phase_txt, turn_txt, _draft_turn, _draft_phase == DraftPhase.BAN, per_p * 2, bans_done, picks_done)
 
 	for side in 2:
 		var list: Array = _t_bans[side]
@@ -1773,6 +1787,132 @@ func _refresh_tournament_banner() -> void:
 				tr.texture = null
 				bl.text = "BAN"
 				bl.add_theme_font_size_override("font_size", 10)
+
+
+class TournamentDraftHeader extends Control:
+	## Open-air sculptural Tournament Ban / Pick header (ZERO gray box — matches Gunarok's VS & Flank typography!)
+	var phase_lbl: Label
+	var turn_lbl: Label
+	var _t := 0.0
+	var _turn := 0
+	var _is_ban := true
+	var _total_bans := 4
+	var _bans_done := 0
+	var _picks_done := 0
+	var _last_sig := ""
+	var _tw: Tween
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		phase_lbl = Label.new()
+		phase_lbl.offset_left = 0.0; phase_lbl.offset_right = 700.0
+		phase_lbl.offset_top = 4.0; phase_lbl.offset_bottom = 24.0
+		phase_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		SfxtUi.style_label(phase_lbl, SfxtUi.font_header(), 12, SfxtUi.BONE_DIM, 3, Vector2i(1, 2))
+		add_child(phase_lbl)
+
+		turn_lbl = Label.new()
+		turn_lbl.offset_left = 0.0; turn_lbl.offset_right = 700.0
+		turn_lbl.offset_top = 22.0; turn_lbl.offset_bottom = 64.0
+		turn_lbl.pivot_offset = Vector2(350.0, 21.0)
+		turn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		turn_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		SfxtUi.style_label(turn_lbl, SfxtUi.font_display(), 34, Color.WHITE, 6, Vector2i(3, 4))
+		add_child(turn_lbl)
+
+	func update_state(p_txt: String, t_txt: String, turn: int, is_ban: bool, total_bans: int, bans_done: int, picks_done: int) -> void:
+		_turn = turn
+		_is_ban = is_ban
+		_total_bans = maxi(total_bans, 2)
+		_bans_done = bans_done
+		_picks_done = picks_done
+		phase_lbl.text = p_txt
+		SfxtUi.fit_text(turn_lbl, t_txt, 670.0, 34, 22)
+
+		var is_p1 := (turn == 0)
+		var kicker_col := (SfxtUi.CRIMSON_HI if is_ban else SfxtUi.GOLD_HI) if is_p1 else (SfxtUi.CRIMSON_HI if is_ban else Color(1.0, 0.62, 0.56))
+		phase_lbl.add_theme_color_override("font_color", kicker_col)
+		if is_p1:
+			HudElements.apply_metallic_sheen(turn_lbl, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.8, 0.62, 0.0, 34.0, 2.0)
+		else:
+			HudElements.apply_metallic_sheen(turn_lbl, Color(1.0, 0.96, 0.94), SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON_DARK, 1.8, 0.62, 0.04, 34.0, 2.0)
+
+		var sig := "%s|%s|%d" % [p_txt, t_txt, turn]
+		if sig != _last_sig:
+			_last_sig = sig
+			if _tw != null:
+				_tw.kill()
+			var shift := -18.0 if is_p1 else 18.0
+			turn_lbl.position.x = shift
+			turn_lbl.scale = Vector2(1.08, 0.94)
+			_tw = create_tween().set_parallel(true)
+			_tw.tween_property(turn_lbl, "position:x", 0.0, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+			_tw.tween_property(turn_lbl, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if visible:
+			_t += delta
+			queue_redraw()
+
+	func _draw_gem(center: Vector2, r: float, fill: Color, border: Color, bw: float = 1.4) -> void:
+		var pts := PackedVector2Array([
+			center + Vector2(0.0, -r),
+			center + Vector2(r * 0.90, 0.0),
+			center + Vector2(0.0, r),
+			center + Vector2(-r * 0.90, 0.0),
+		])
+		draw_colored_polygon(pts, fill)
+		pts.append(pts[0])
+		draw_polyline(pts, border, bw, true)
+
+	func _draw() -> void:
+		var cx := size.x * 0.5
+		var ry := 70.0
+		var acc := SfxtUi.GOLD_HI if _turn == 0 else SfxtUi.CRIMSON_HI
+		var half_w := 250.0
+
+		# Tapered forged hairline rail (fades seamlessly to 0 at edges — ZERO rectangular box!)
+		draw_polygon(
+			PackedVector2Array([
+				Vector2(cx - half_w, ry - 0.8), Vector2(cx, ry - 1.2), Vector2(cx + half_w, ry - 0.8),
+				Vector2(cx + half_w, ry + 0.8), Vector2(cx, ry + 1.2), Vector2(cx - half_w, ry + 0.8),
+			]),
+			PackedColorArray([
+				Color(acc.r, acc.g, acc.b, 0.0), Color(acc.r, acc.g, acc.b, 0.72), Color(acc.r, acc.g, acc.b, 0.0),
+				Color(acc.r, acc.g, acc.b, 0.0), Color(acc.r, acc.g, acc.b, 0.72), Color(acc.r, acc.g, acc.b, 0.0),
+			])
+		)
+
+		# Directional shimmer sweep toward the active player's flank (Left for P1, Right for P2)
+		var sw := fmod(_t * 0.9, 1.0)
+		var dir_x := -1.0 if _turn == 0 else 1.0
+		var sx := cx + dir_x * (sw * (half_w - 28.0))
+		var sa := sin(sw * PI) * 0.85
+		draw_line(Vector2(sx - 24.0, ry), Vector2(sx + 24.0, ry), Color(1.0, 0.98, 0.92, sa), 2.2, true)
+
+		# Live Draft Timeline Diamond Pips centered along the rail: [Ban Pips]  •  [Pick Pips]
+		var total_steps := _total_bans + 2
+		var active_step := _bans_done if _is_ban else (_total_bans + _picks_done)
+		var step_gap := 18.0 if total_steps <= 8 else 15.0
+		var group_gap := 14.0
+		var total_w := float(total_steps - 1) * step_gap + group_gap
+		var x0 := cx - total_w * 0.5
+		for k in total_steps:
+			var px := x0 + float(k) * step_gap + (group_gap if k >= _total_bans else 0.0)
+			var is_ban_pip := (k < _total_bans)
+			var is_done := (k < active_step)
+			var is_cur := (k == active_step)
+			if is_cur:
+				var pulse := 1.0 + 0.18 * sin(_t * 6.5)
+				draw_circle(Vector2(px, ry), 9.0 * pulse, Color(acc.r, acc.g, acc.b, 0.28))
+				_draw_gem(Vector2(px, ry), 5.6 * pulse, Color.WHITE.lerp(acc, 0.35), Color(0.04, 0.04, 0.06, 0.95), 1.6)
+			elif is_done:
+				var fill_c := SfxtUi.CRIMSON_HI if is_ban_pip else SfxtUi.GOLD_HI
+				_draw_gem(Vector2(px, ry), 4.4, fill_c, Color(0.04, 0.04, 0.06, 0.95), 1.4)
+			else:
+				var rim_c := Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.52) if is_ban_pip else Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.55)
+				_draw_gem(Vector2(px, ry), 3.8, Color(0.05, 0.055, 0.072, 0.86), rim_c, 1.3)
 
 
 class OpenFighterFlank extends Control:

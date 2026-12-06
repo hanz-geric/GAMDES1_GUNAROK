@@ -462,20 +462,20 @@ class MenuItem extends Control:
 		_idx_lbl.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 		_idx_lbl.offset_left = 12.0
 		_idx_lbl.offset_right = 36.0
-		_idx_lbl.offset_top = -1.0
-		_idx_lbl.offset_bottom = -1.0
+		_idx_lbl.offset_top = 0.0
+		_idx_lbl.offset_bottom = 0.0
 		_idx_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_idx_lbl.text = "%02d" % item_num
 		SfxtUi.style_label(_idx_lbl, SfxtUi.font_header(), 11, Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.52), 2, Vector2i(1, 1))
 		add_child(_idx_lbl)
 
-		# Sculpted bold fighting-game typography optically centered inside the selection strip
+		# Sculpted bold fighting-game typography centered cleanly inside the 36px selection strip
 		_lbl = Label.new()
 		_lbl.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 		_lbl.offset_left = 38.0
 		_lbl.offset_right = 388.0
-		_lbl.offset_top = -4.0
-		_lbl.offset_bottom = -2.0
+		_lbl.offset_top = 0.0
+		_lbl.offset_bottom = 0.0
 		_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_lbl.text = title_text
 		SfxtUi.style_label(_lbl, SfxtUi.font_display(), 24, Color(0.92, 0.91, 0.88, 0.80), 4, Vector2i(2, 3))
@@ -493,9 +493,9 @@ class MenuItem extends Control:
 		if is_on:
 			_idx_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if is_quit else SfxtUi.GOLD_HI)
 			_lbl.add_theme_color_override("font_color", Color.WHITE)
-			_lbl.add_theme_font_size_override("font_size", 29)
-			_lbl.offset_top = -5.0
-			_lbl.offset_bottom = -3.0
+			_lbl.add_theme_font_size_override("font_size", 28)
+			_lbl.offset_top = 0.0
+			_lbl.offset_bottom = 0.0
 			_lbl.add_theme_constant_override("outline_size", 5)
 			if is_quit:
 				HudElements.apply_metallic_sheen(_lbl, Color(1.0, 0.94, 0.90), SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON, 1.8, 0.55, 0.0, 30.0, 3.0)
@@ -506,8 +506,8 @@ class MenuItem extends Control:
 			_lbl.material = null
 			_lbl.add_theme_color_override("font_color", Color(0.90, 0.89, 0.86, 0.78))
 			_lbl.add_theme_font_size_override("font_size", 24)
-			_lbl.offset_top = -4.0
-			_lbl.offset_bottom = -2.0
+			_lbl.offset_top = 0.0
+			_lbl.offset_bottom = 0.0
 			_lbl.add_theme_constant_override("outline_size", 4)
 		queue_redraw()
 

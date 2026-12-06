@@ -80,7 +80,8 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	_clear_projectiles()
 	_build_stage(stage_id)
 	var tier: CpuTier = GameState.current_cpu_tier()
-	fighter1.setup(1, p1, PlayerInput.new(1), null, false)
+	var swap_local_t := (not GameState.is_online()) and GameState.is_tournament() and GameState.tournament_swap_controls
+	fighter1.setup(1, p1, PlayerInput.new(2 if swap_local_t else 1), null, false)
 	if GameState.is_cpu_opponent():
 		var match_seed := hash("%s_%s_%d" % [p1.id, opponent.id, GameState.ladder_step])
 		fighter2.setup(2, opponent, CpuBrain.new(tier, match_seed), tier, p1 == opponent)
@@ -91,7 +92,7 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 		fighter2.setup(2, opponent, dummy_src, null, p1 == opponent)
 		_training_cpu_brain.fighter = fighter2
 	else:
-		fighter2.setup(2, opponent, PlayerInput.new(2), null, p1 == opponent)
+		fighter2.setup(2, opponent, PlayerInput.new(1 if swap_local_t else 2), null, p1 == opponent)
 	fighter1.opponent = fighter2
 	fighter2.opponent = fighter1
 	var centre := stage.arena_width * 0.5

@@ -116,18 +116,19 @@ func _handle_tournament_pause_input(event: InputEvent) -> void:
 		else:
 			_notify_hud_pause_banner("PAUSE REQUESTED  •  WAITING FOR OPPONENT TO PRESS [ESC]")
 	else:
-		# Local Tournament: BOTH P1 (ESC / Pad 1 Start) AND P2 (BACKSPACE / \ / Pad 2 Start) must confirm!
-		var side := -1
+		# Local Tournament: BOTH CTRL 1 (ESC / Pad 1 Start) AND CTRL 2 (BACKSPACE / \ / Pad 2 Start) must confirm!
+		var ctrl_slot := -1
 		if is_pad_start:
 			var dev := (event as InputEventJoypadButton).device
 			var p2_dev := GameState.joy_device_for_player(2)
-			side = 1 if (p2_dev >= 0 and dev == p2_dev) else 0
+			ctrl_slot = 1 if (p2_dev >= 0 and dev == p2_dev) else 0
 		elif is_esc:
-			side = 0
+			ctrl_slot = 0
 		elif is_p2_key:
-			side = 1
-		if side < 0:
+			ctrl_slot = 1
+		if ctrl_slot < 0:
 			return
+		var side := (1 - ctrl_slot) if GameState.tournament_swap_controls else ctrl_slot
 		get_viewport().set_input_as_handled()
 		_t_pause_req[side] = true
 		_t_pause_timer = 6.0
@@ -136,10 +137,11 @@ func _handle_tournament_pause_input(event: InputEvent) -> void:
 			_t_pause_timer = 0.0
 			_notify_hud_pause_banner("")
 			pause_pressed.emit()
-		elif side == 0:
-			_notify_hud_pause_banner("P1 REQUESTED PAUSE  •  P2 PRESS [BACKSPACE / START] TO PAUSE")
 		else:
-			_notify_hud_pause_banner("P2 REQUESTED PAUSE  •  P1 PRESS [ESC / START] TO PAUSE")
+			var other_side := 1 - side
+			var other_ctrl := (1 - other_side) if GameState.tournament_swap_controls else other_side
+			var req_key := "[ESC / START]" if other_ctrl == 0 else "[BACKSPACE / START]"
+			_notify_hud_pause_banner("P%d REQUESTED PAUSE  •  P%d PRESS %s TO PAUSE" % [side + 1, other_side + 1, req_key])
 
 
 func _on_tournament_pause_event(evt: Dictionary) -> void:
@@ -158,7 +160,8 @@ func _on_tournament_pause_event(evt: Dictionary) -> void:
 				if not pause_menu.visible:
 					pause_pressed.emit()
 			else:
-				var who := "P1" if s == 0 else "P2"
+				var nm: Node = GameState.get_net()
+				var who := String(nm.call("get_p1_username" if s == 0 else "get_p2_username")) if nm != null else ("P1" if s == 0 else "P2")
 				_notify_hud_pause_banner("%s REQUESTED PAUSE  •  PRESS [ESC] TO PAUSE" % who)
 		"open":
 			_t_pause_req = [false, false]
