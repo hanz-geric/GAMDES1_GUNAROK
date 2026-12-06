@@ -62,7 +62,7 @@ const _GRAPPLER_THROW_METER_BONUS := 4.0
 const AIR_JUGGLE_POP := Vector2(105.0, -640.0)
 const AIR_ATTACKER_LIFT := Vector2(138.0, -605.0)
 const WALL_BOUNCE_VEL := Vector2(265.0, -780.0)
-const RUSH_CANCEL_COST := 25.0
+const RUSH_CANCEL_COST := Balance.RUSH_CANCEL_COST
 const JUST_GUARD_WINDOW_FRAMES := 6
 const JUGGLE_GRAVITY_SCALE := 0.62
 const HIT_SPARK_SCENE := preload("res://scenes/effects/hit_spark.tscn")
@@ -552,6 +552,9 @@ func can_be_hit(allow_otg: bool = false) -> bool:
 			and dash_frames > Balance.DASH_FRAMES - bd_invuln:
 		return false
 	if s == StateMachine.State.KNOCKDOWN:
+		# Mid-air before touching the floor: still juggleable by normal combo follow-ups!
+		if not _kd_landed and not grounded:
+			return health > 0.0
 		if otg_hits_taken >= OTG_MAX_HITS:
 			return false
 		return allow_otg and health > 0.0
@@ -812,18 +815,53 @@ func sample_input_bits() -> int:
 
 
 ## Street Fighter 6 / Tekken 8 Hitstop Input Buffering:
-## Captures button presses, Super-Jump Chase (W), and Rush Dash Cancels (fwd, fwd)
-## DURING impact hitstop freeze frames so NO combo input is EVER dropped!
+## Captures button presses, 2-button chord upgrades (F+G / F+H / G+H), directional memory,
+## Super-Jump Chase (W), and Rush Dash Cancels (fwd, fwd) DURING impact hitstop freeze frames
+## so NO combo input or chord is EVER dropped!
 func capture_hitstop_input(bits: int) -> void:
 	if data == null or not input_enabled:
 		prev_input_bits = bits
 		return
 	var pressed := bits & ~prev_input_bits
 	prev_input_bits = bits
+	var live_mdir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
+	if live_mdir != 0:
+		_recent_move_dir = live_mdir
+		_recent_dir_frames = 10
+	if (bits & InputSource.DOWN) != 0:
+		_recent_down_frames = 10
 	if pressed == 0:
 		return
+	_buffer_input_snapshot(bits, pressed)
+
+
+func _buffer_input_snapshot(bits: int, pressed: int) -> void:
+	var live_mdir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
 	var buf_atk := _peek_buffered_attack(bits, pressed)
 	if buf_atk != &"":
+		# Seamless 2-button chord upgrade if the 2nd button lands 1-3 frames after the 1st (even during hitstop!):
+		if buffer_frames > 0 and ((buffered_attack in LIGHT_FAMILY and (pressed & InputSource.HEAVY) != 0) or (buffered_attack in HEAVY_FAMILY and (pressed & InputSource.LIGHT) != 0)):
+			var b_air := (not grounded) or ((bits & InputSource.UP) != 0) or (buffered_attack in [&"jump_light", &"jump_heavy"])
+			var b_low := ((bits & InputSource.DOWN) != 0) or (_recent_down_frames > 0) or (buffered_attack in [&"crouch_light", &"crouch_heavy"])
+			var b_dir := live_mdir if live_mdir != 0 else _recent_move_dir
+			if b_dir == 0:
+				if buffered_attack in [&"back_light", &"back_heavy"]:
+					b_dir = -facing
+				elif buffered_attack in [&"forward_light", &"forward_heavy"]:
+					b_dir = facing
+			buf_atk = _chord_skill_name(b_air, b_low, b_dir)
+		elif buffer_frames > 0 and ((buffered_attack in LIGHT_FAMILY and (pressed & InputSource.SEIZE) != 0) or (buffered_attack in [&"seize", &"forward_seize", &"back_seize", &"crouch_seize", &"jump_seize"] and (pressed & InputSource.LIGHT) != 0)):
+			var bg_air := (not grounded) or ((bits & InputSource.UP) != 0) or (buffered_attack in [&"jump_light", &"jump_seize"])
+			var bg_low := ((bits & InputSource.DOWN) != 0) or (_recent_down_frames > 0) or (buffered_attack in [&"crouch_light", &"crouch_seize"])
+			var bg_dir := live_mdir if live_mdir != 0 else _recent_move_dir
+			if bg_dir == 0:
+				if buffered_attack in [&"back_light", &"back_seize"]:
+					bg_dir = -facing
+				elif buffered_attack in [&"forward_light", &"forward_seize"]:
+					bg_dir = facing
+			buf_atk = _chord_grab_name(bg_air, bg_low, bg_dir)
+		elif buffer_frames > 0 and grounded and ((buffered_attack in HEAVY_FAMILY and (pressed & InputSource.SEIZE) != 0) or (buffered_attack in [&"seize", &"forward_seize", &"back_seize", &"crouch_seize"] and (pressed & InputSource.HEAVY) != 0)):
+			buf_atk = &"power_launcher"
 		buffered_attack = buf_atk
 		buffer_frames = Balance.INPUT_BUFFER_FRAMES
 	if (pressed & InputSource.UP) != 0:
@@ -838,6 +876,66 @@ func capture_hitstop_input(bits: int) -> void:
 		else:
 			last_tap_dir = tap_dir
 			last_tap_frames = Balance.DASH_TAP_WINDOW_FRAMES
+
+
+## Immediately consumes any buffered attack / dash / jump on the exact frame a fighter
+## exits hitstun, blockstun, getup, landing lag, or attack recovery (zero 1-frame dead tick!).
+func _consume_buffered_action_on_free(bits: int) -> bool:
+	if not input_enabled:
+		return false
+	if grounded:
+		_face_opponent()
+		if buffered_attack != &"" and _can_use(buffered_attack):
+			var atk := buffered_attack
+			buffered_attack = &""
+			buffer_frames = 0
+			_clear_parry_hold()
+			if Balance.ATTACKS[atk].get("air_only", false):
+				var move_dir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
+				sim_vel.y = Balance.JUMP_VELOCITY * (0.72 if atk == &"skill_air" else 0.62)
+				sim_vel.x = float(move_dir) * Balance.JUMP_FORWARD_SPEED
+				grounded = false
+			_start_attack(atk)
+			return true
+		if buffered_dash_dir != 0 and dash_cooldown_frames <= 0:
+			var ddir := buffered_dash_dir
+			buffered_dash_dir = 0
+			buffered_dash_frames = 0
+			_start_dash(ddir)
+			return true
+		if buffered_jump_frames > 0 and chord_pending_bit == 0:
+			buffered_jump_frames = 0
+			_clear_chord()
+			_clear_parry_hold()
+			var move_dir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
+			var corner_vault := is_cornered() and move_dir != 0 and move_dir == facing
+			sim_vel.y = Balance.JUMP_VELOCITY * (1.06 if corner_vault else 1.0)
+			sim_vel.x = float(move_dir) * Balance.JUMP_FORWARD_SPEED * (1.28 if corner_vault else 1.0)
+			grounded = false
+			hurtbox.set_crouching(false)
+			state_machine.change(StateMachine.State.JUMP)
+			if effects_layer != null:
+				CombatVfx.spawn_dust_puff(effects_layer, sim_pos, move_dir if corner_vault else 0, 9 if corner_vault else 7)
+			_play(&"jump", 1.08 if corner_vault else 1.0)
+			return true
+	elif buffered_attack != &"":
+		var mapped_buf := buffered_attack
+		if mapped_buf in LIGHT_FAMILY and mapped_buf != &"jump_light":
+			mapped_buf = &"jump_light"
+		elif mapped_buf in HEAVY_FAMILY and mapped_buf != &"jump_heavy":
+			mapped_buf = &"jump_heavy"
+		elif Balance.SKILL_COOLDOWNS.has(mapped_buf) and mapped_buf != &"skill_air":
+			mapped_buf = &"skill_air"
+		elif mapped_buf in [&"seize", &"forward_seize", &"back_seize", &"crouch_seize"]:
+			mapped_buf = &"jump_seize"
+		elif mapped_buf in [&"grab_ground", &"grab_forward", &"grab_back", &"grab_low"]:
+			mapped_buf = &"grab_air"
+		if mapped_buf in [&"jump_light", &"jump_heavy", &"jump_seize", &"skill_air", &"grab_air"] and _can_use(mapped_buf):
+			buffered_attack = &""
+			buffer_frames = 0
+			_start_attack(mapped_buf)
+			return true
+	return false
 
 
 func step_tick(bits: int, sim_frame: int) -> void:
@@ -979,52 +1077,18 @@ func step_tick(bits: int, sim_frame: int) -> void:
 	elif _recent_down_frames > 0:
 		_recent_down_frames -= 1
 
-	# SF6 / Tekken 10-frame Input Buffer during ACTIVE, RECOVERY, HITSTUN, BLOCKSTUN, GETUP, PARRY,
-	# AND the final 10 frames of SEIZE_THROW so post-grab follow-ups execute cleanly on Frame 1 of recovery!
+	# SF6 / Tekken 13-frame Input Buffer across ALL non-free states (including landing lag & late knockdown!)
 	var in_bufferable_state := state_machine.state == StateMachine.State.HITSTUN \
 		or state_machine.state == StateMachine.State.GETUP \
 		or state_machine.state == StateMachine.State.PARRY \
+		or state_machine.state == StateMachine.State.PARRY_FAIL \
+		or state_machine.state == StateMachine.State.PARRIED \
+		or (state_machine.state == StateMachine.State.KNOCKDOWN and _kd_landed) \
 		or _blockstun_frames > 0 \
-		or (state_machine.state == StateMachine.State.SEIZE_THROW and seize_frames <= 10) \
+		or (state_machine.state == StateMachine.State.SEIZE_THROW and seize_frames <= 12) \
 		or (state_machine.state == StateMachine.State.ATTACK and (attack_phase == Phase.ACTIVE or attack_phase == Phase.RECOVERY))
 	if input_enabled and in_bufferable_state and pressed != 0:
-		var buf_atk := _peek_buffered_attack(bits, pressed)
-		if buf_atk != &"":
-			# If we already buffered a Light/Heavy/Seize normal and the 2nd chord button just landed, upgrade cleanly!
-			if buffer_frames > 0 and ((buffered_attack in LIGHT_FAMILY and (pressed & InputSource.HEAVY) != 0) or (buffered_attack in HEAVY_FAMILY and (pressed & InputSource.LIGHT) != 0)):
-				var b_air := (not grounded) or ((bits & InputSource.UP) != 0)
-				var b_low := ((bits & InputSource.DOWN) != 0) or (_recent_down_frames > 0) or (buffered_attack in [&"crouch_light", &"crouch_heavy"])
-				var b_dir := _live_mdir if _live_mdir != 0 else _recent_move_dir
-				if b_dir == 0:
-					if buffered_attack in [&"back_light", &"back_heavy"]:
-						b_dir = -facing
-					elif buffered_attack in [&"forward_light", &"forward_heavy"]:
-						b_dir = facing
-				buf_atk = _chord_skill_name(b_air, b_low, b_dir)
-			elif buffer_frames > 0 and ((buffered_attack in LIGHT_FAMILY and (pressed & InputSource.SEIZE) != 0) or (buffered_attack in [&"seize", &"forward_seize", &"back_seize", &"crouch_seize", &"jump_seize"] and (pressed & InputSource.LIGHT) != 0)):
-				var bg_air := (not grounded) or ((bits & InputSource.UP) != 0) or (buffered_attack in [&"jump_light", &"jump_seize"])
-				var bg_low := ((bits & InputSource.DOWN) != 0) or (_recent_down_frames > 0) or (buffered_attack in [&"crouch_light", &"crouch_seize"])
-				var bg_dir := _live_mdir if _live_mdir != 0 else _recent_move_dir
-				if bg_dir == 0:
-					if buffered_attack in [&"back_light", &"back_seize"]:
-						bg_dir = -facing
-					elif buffered_attack in [&"forward_light", &"forward_seize"]:
-						bg_dir = facing
-				buf_atk = _chord_grab_name(bg_air, bg_low, bg_dir)
-			buffered_attack = buf_atk
-			buffer_frames = Balance.INPUT_BUFFER_FRAMES
-		if (pressed & InputSource.UP) != 0:
-			buffered_jump_frames = Balance.INPUT_BUFFER_FRAMES
-		var b_tap := int((pressed & InputSource.RIGHT) != 0) - int((pressed & InputSource.LEFT) != 0)
-		if b_tap != 0:
-			if b_tap == last_tap_dir and last_tap_frames > 0:
-				buffered_dash_dir = b_tap
-				buffered_dash_frames = Balance.INPUT_BUFFER_FRAMES
-				last_tap_dir = 0
-				last_tap_frames = 0
-			else:
-				last_tap_dir = b_tap
-				last_tap_frames = Balance.DASH_TAP_WINDOW_FRAMES
+		_buffer_input_snapshot(bits, pressed)
 
 	# Clear legacy parry_active_hold cleanly on Hold-Back guard (no parry_fail penalty when releasing Back!)
 	if parry_active_hold:
@@ -1062,15 +1126,15 @@ func step_tick(bits: int, sim_frame: int) -> void:
 		StateMachine.State.DASH:
 			_process_dash(bits, pressed)
 		StateMachine.State.SEIZE_THROW:
-			_process_seize_throw(sim_frame)
+			_process_seize_throw(bits, sim_frame)
 		StateMachine.State.GRABBED:
 			_process_grabbed(pressed)
 		StateMachine.State.PARRY, StateMachine.State.PARRY_FAIL, StateMachine.State.PARRIED:
-			_process_timed_recovery()
+			_process_timed_recovery(bits)
 		StateMachine.State.HITSTUN:
 			if _try_hitstun_escape(bits, pressed):
 				return
-			_process_timed_recovery()
+			_process_timed_recovery(bits)
 		StateMachine.State.KNOCKDOWN:
 			_process_knockdown(bits, pressed)
 		StateMachine.State.GETUP:
@@ -1189,10 +1253,12 @@ func _process_free(bits: int, pressed: int) -> void:
 		var jg_tap := int((pressed & InputSource.RIGHT) != 0) - int((pressed & InputSource.LEFT) != 0)
 		if jg_tap == -facing and _blockstun_frames <= JUST_GUARD_WINDOW_FRAMES:
 			parry_window_frames = 7
-		_apply_friction()
-		hurtbox.set_crouching(crouching)
-		state_machine.change(StateMachine.State.CROUCH_BLOCK if crouching else StateMachine.State.BLOCK)
-		return
+		if _blockstun_frames > 0:
+			_apply_friction()
+			hurtbox.set_crouching(crouching)
+			state_machine.change(StateMachine.State.CROUCH_BLOCK if crouching else StateMachine.State.BLOCK)
+			return
+		# Blockstun just finished on this exact frame -> fall straight through for 0-frame punish responsiveness!
 
 	var move_dir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
 	var up_held := (bits & InputSource.UP) != 0
@@ -1315,6 +1381,10 @@ func _process_dash(bits: int, pressed: int) -> void:
 		return
 	_face_opponent()
 	var attack := _resolve_attack_input(bits, pressed, false)
+	if attack == &"" and buffered_attack != &"" and _can_use(buffered_attack):
+		attack = buffered_attack
+		buffered_attack = &""
+		buffer_frames = 0
 	if attack != &"" and _can_use(attack):
 		# Carry forward dash momentum smoothly into dash-normals (SF6 Drive Rush / Tekken dash-jab kinetic feel!)
 		var carry_ratio := 0.72 if _rush_dash_active else 0.58
@@ -1326,7 +1396,8 @@ func _process_dash(bits: int, pressed: int) -> void:
 			grounded = false
 		_start_attack(attack)
 		return
-	if (bits & InputSource.UP) != 0 and chord_pending_bit == 0:
+	if ((bits & InputSource.UP) != 0 or buffered_jump_frames > 0) and chord_pending_bit == 0:
+		buffered_jump_frames = 0
 		dash_frames = 0
 		_rush_dash_active = false
 		sim_vel.y = Balance.JUMP_VELOCITY
@@ -1418,7 +1489,7 @@ func _process_jump(bits: int, pressed: int) -> void:
 		_face_opponent()
 
 
-func _process_timed_recovery() -> void:
+func _process_timed_recovery(bits: int) -> void:
 	if grounded:
 		_apply_friction()
 	_stun_frames -= 1
@@ -1431,6 +1502,7 @@ func _process_timed_recovery() -> void:
 			otg_hits_taken = 0
 			wall_bounce_used = false
 			_face_opponent()
+		_consume_buffered_action_on_free(bits)
 
 
 func _process_knockdown(bits: int, pressed: int) -> void:
@@ -1508,7 +1580,7 @@ func _trigger_otg_safe_wakeup() -> void:
 	_play(&"whoosh_punch", 1.22)
 
 
-func _process_getup(_bits: int) -> void:
+func _process_getup(bits: int) -> void:
 	combo_taken = 0
 	_throw_started_combo = false
 	wall_bounce_used = false
@@ -1528,6 +1600,7 @@ func _process_getup(_bits: int) -> void:
 		wakeup_invuln_frames = maxi(wakeup_invuln_frames, Balance.WAKEUP_INVULN_FRAMES)
 		state_machine.change(StateMachine.State.IDLE)
 		_face_opponent()
+		_consume_buffered_action_on_free(bits)
 
 
 func simo_consume_ammo(count: int = 1) -> bool:
@@ -1672,7 +1745,7 @@ func _is_grab_combo_extender(cid: StringName, g_move: StringName) -> bool:
 	return false
 
 
-func _process_seize_throw(sim_frame: int) -> void:
+func _process_seize_throw(bits: int, sim_frame: int) -> void:
 	sim_vel = Vector2.ZERO
 	if opponent == null or opponent.state_machine.state != StateMachine.State.GRABBED:
 		_grab_anim_override = &"seize_throw"
@@ -2103,22 +2176,25 @@ func _process_seize_throw(sim_frame: int) -> void:
 			var is_ext := _is_grab_combo_extender(cid, g_move)
 			var _did_combo_setup := false
 			if g_move == &"seize":
-				# Universal throw: crisp knockdown within realistic dash/poke follow-up distance (never full-screen!)
-				opponent.sim_vel = Vector2(away * 245.0, -320.0)
+				# Universal throw: crisp close-range comboable bounce (respects THROW_FOLLOWUP_DAMAGE_SCALE)!
+				opponent.sim_vel = Vector2(away * 135.0, -540.0)
 				opponent.grounded = false
+				opponent._stun_frames = 52
+				opponent.state_machine.force(StateMachine.State.HITSTUN)
+				_did_combo_setup = true
 			elif is_low:
 				if is_ext:
 					# Heavy Grappler Signature Combo Extender: tight front Earthshaker Ground-Bounce Launch!
-					opponent.sim_vel = Vector2(away * 102.0, -820.0)
+					opponent.sim_vel = Vector2(away * 95.0, -720.0)
 					opponent.grounded = false
-					opponent._stun_frames = 48
+					opponent._stun_frames = 68
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
 					_did_combo_setup = true
 				else:
 					# Low slam throw: crisp predictable ground-bounce arc within follow-up reach!
-					opponent.sim_vel = Vector2(away * 155.0, -640.0)
+					opponent.sim_vel = Vector2(away * 125.0, -580.0)
 					opponent.grounded = false
-					opponent._stun_frames = 38
+					opponent._stun_frames = 56
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
 					_did_combo_setup = true
 			elif is_back:
@@ -2127,16 +2203,17 @@ func _process_seize_throw(sim_frame: int) -> void:
 				var new_away := 1.0 if opponent.sim_pos.x >= sim_pos.x else -1.0
 				if is_ext:
 					# Tactical Trickster Signature Combo Extender: tight Side-Switch Crumple Stun!
-					opponent.sim_vel = Vector2(new_away * 72.0, 0.0)
+					opponent.sim_pos.y = Balance.FLOOR_Y
+					opponent.sim_vel = Vector2(new_away * 64.0, 0.0)
 					opponent.grounded = true
-					opponent._stun_frames = 44
+					opponent._stun_frames = 48
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
 					_did_combo_setup = true
 				else:
 					# Controlled Corner-Escape Side-Switch pop within follow-up poke/dash distance!
-					opponent.sim_vel = Vector2(new_away * 175.0, -560.0)
+					opponent.sim_vel = Vector2(new_away * 130.0, -560.0)
 					opponent.grounded = false
-					opponent._stun_frames = 36
+					opponent._stun_frames = 54
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
 					_did_combo_setup = true
 			elif is_air:
@@ -2166,7 +2243,7 @@ func _process_seize_throw(sim_frame: int) -> void:
 					opponent.sim_vel = Vector2(away * 92.0, -640.0)
 					opponent.grounded = false
 					opponent.air_juggle_hits = maxi(0, opponent.air_juggle_hits - 1)
-					opponent._stun_frames = 50
+					opponent._stun_frames = 58
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
 					_did_combo_setup = true
 				else:
@@ -2175,9 +2252,9 @@ func _process_seize_throw(sim_frame: int) -> void:
 					grounded = true
 					sim_vel = Vector2.ZERO
 					opponent.sim_pos.y = Balance.FLOOR_Y
-					opponent.sim_vel = Vector2(away * 150.0, -660.0)
+					opponent.sim_vel = Vector2(away * 125.0, -600.0)
 					opponent.grounded = false
-					opponent._stun_frames = 40
+					opponent._stun_frames = 58
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
 					if effects_layer != null:
 						CombatVfx.spawn_ground_shatter(effects_layer, Vector2(opponent.sim_pos.x, Balance.FLOOR_Y), acc_col, 1.15)
@@ -2185,32 +2262,32 @@ func _process_seize_throw(sim_frame: int) -> void:
 			elif is_fwd:
 				if is_ext or opponent.sim_pos.x <= opponent._min_x() + 190.0 or opponent.sim_pos.x >= opponent._max_x() - 190.0:
 					# Rushdown/Vanguard Signature Extender (or Corner Wall-Bounce): crisp front bounce for combo!
-					opponent.sim_vel = Vector2(-away * Balance.WALL_BOUNCE_VEL.x * 0.62, -740.0)
+					opponent.sim_vel = Vector2(-away * Balance.WALL_BOUNCE_VEL.x * 0.52, -680.0)
 					opponent.grounded = false
-					opponent._stun_frames = 46
+					opponent._stun_frames = 64
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
 					_did_combo_setup = true
 				else:
 					# Controlled forward slam bounce within dash/poke follow-up distance!
-					opponent.sim_vel = Vector2(away * 185.0, -660.0)
+					opponent.sim_vel = Vector2(away * 135.0, -580.0)
 					opponent.grounded = false
-					opponent._stun_frames = 38
+					opponent._stun_frames = 56
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
 					_did_combo_setup = true
 			elif g_move == &"grab_ground":
 				if cid in [&"ragnar", &"julius_caesar", &"lapu_lapu", &"crazy_horse", &"susanoo", &"poseidon", &"dev_king", &"dev_kharl", &"dev_jenny"]:
-					opponent.sim_vel = Vector2(away * 104.0, -800.0)
+					opponent.sim_vel = Vector2(away * 96.0, -720.0)
 					opponent.grounded = false
-					opponent._stun_frames = 46
+					opponent._stun_frames = 68
 					opponent.state_machine.force(StateMachine.State.HITSTUN)
 					_did_combo_setup = true
 				else:
 					match cid:
 						&"leonidas", &"magellan", &"simo_hayha":
 							# Controlled push-bounce within realistic dash/poke follow-up distance!
-							opponent.sim_vel = Vector2(away * 280.0, -540.0)
+							opponent.sim_vel = Vector2(away * 145.0, -540.0)
 							opponent.grounded = false
-							opponent._stun_frames = 34
+							opponent._stun_frames = 52
 							opponent.state_machine.force(StateMachine.State.HITSTUN)
 							_did_combo_setup = true
 							if cid == &"simo_hayha":
@@ -2222,39 +2299,48 @@ func _process_seize_throw(sim_frame: int) -> void:
 							opponent.meter_changed.emit(opponent, opponent.meter)
 							add_meter(stolen + 6.0)
 							heal_hp(8.0, "SOUL DRAIN!")
-							opponent.sim_vel = Vector2(away * 68.0, 0.0)
-							opponent._stun_frames = 44
+							opponent.sim_pos.y = Balance.FLOOR_Y
+							opponent.grounded = true
+							opponent.sim_vel = Vector2(away * 56.0, 0.0)
+							opponent._stun_frames = 48
 							opponent.state_machine.force(StateMachine.State.HITSTUN)
 							_did_combo_setup = true
 						&"joan_of_arc":
 							add_meter(15.0)
-							opponent.sim_vel = Vector2(away * 68.0, 0.0)
-							opponent._stun_frames = 44
+							opponent.sim_pos.y = Balance.FLOOR_Y
+							opponent.grounded = true
+							opponent.sim_vel = Vector2(away * 56.0, 0.0)
+							opponent._stun_frames = 48
 							opponent.state_machine.force(StateMachine.State.HITSTUN)
 							_did_combo_setup = true
 						&"dev_hans":
 							hans_pump_stacks = mini(5, hans_pump_stacks + 1)
 							hans_pump_decay = 300
-							opponent.sim_vel = Vector2(away * 68.0, 0.0)
-							opponent._stun_frames = 44
+							opponent.sim_pos.y = Balance.FLOOR_Y
+							opponent.grounded = true
+							opponent.sim_vel = Vector2(away * 56.0, 0.0)
+							opponent._stun_frames = 48
 							opponent.state_machine.force(StateMachine.State.HITSTUN)
 							_did_combo_setup = true
 						&"musashi", &"sun_tzu":
-							opponent.sim_vel = Vector2(away * 68.0, 0.0)
-							opponent._stun_frames = 46
+							opponent.sim_pos.y = Balance.FLOOR_Y
+							opponent.grounded = true
+							opponent.sim_vel = Vector2(away * 56.0, 0.0)
+							opponent._stun_frames = 48
 							opponent.state_machine.force(StateMachine.State.HITSTUN)
 							_did_combo_setup = true
 						_:
 							# Ground-bounce slam for remaining champions (Zeus, Thor, Genghis, Nai, Jack, Kei)
-							opponent.sim_vel = Vector2(away * 145.0, -680.0)
+							opponent.sim_vel = Vector2(away * 120.0, -600.0)
 							opponent.grounded = false
-							opponent._stun_frames = 40
+							opponent._stun_frames = 58
 							opponent.state_machine.force(StateMachine.State.HITSTUN)
 							_did_combo_setup = true
 			if _did_combo_setup:
 				opponent.air_juggle_hits = maxi(opponent.air_juggle_hits, 1)
 		state_machine.change(StateMachine.State.JUMP if not grounded else StateMachine.State.IDLE)
 		_face_opponent()
+		_consume_buffered_action_on_free(bits)
 
 
 func _process_grabbed(pressed: int) -> void:
@@ -3095,12 +3181,12 @@ func _process_attack(bits: int, pressed: int) -> void:
 				next_move = buffered_attack
 				used_buffer = true
 			if next_move != &"" and _can_use(next_move):
-				# Round 3 3-Hit Target Combo Chains: light -> light_2 -> light_3 and heavy -> heavy_2 -> heavy_3!
+				# User-friendly 3-Hit Target Combo Chains (works even while holding Forward!) + Magic-Series L->H links:
 				var is_target_chain := false
-				if next_move == &"light" and attack_name == &"light":
+				if next_move in [&"light", &"forward_light"] and attack_name in [&"light", &"crouch_light", &"forward_light"]:
 					next_move = &"light_2"
 					is_target_chain = true
-				elif next_move == &"light" and attack_name == &"light_2":
+				elif next_move in [&"light", &"forward_light"] and attack_name == &"light_2":
 					next_move = &"light_3"
 					is_target_chain = true
 				elif next_move == &"heavy" and attack_name == &"heavy":
@@ -3110,12 +3196,16 @@ func _process_attack(bits: int, pressed: int) -> void:
 					next_move = &"heavy_3"
 					is_target_chain = true
 				var next_tier: int = int(Balance.ATTACKS[next_move].get("cancel_tier", 0))
+				var next_is_grab: bool = bool(Balance.ATTACKS[next_move].get("is_grab", false))
 				var allow_jab_chain := (cur_tier == 1 and next_tier == 1 and not _jab_chain_used)
-				var allow_air_grab_cancel := (not grounded and next_move == &"grab_air" and attack_name != &"grab_air" and combo_hit_landed)
+				# Magic-Series L->H progression: lets light_3 / forward_light / feint_step chain smoothly into heavy on hit!
+				var allow_light_to_heavy := (combo_hit_landed and next_move == &"heavy" and attack_name in [&"light_3", &"forward_light", &"feint_step"])
+				# Hit-confirmed normals can cancel cleanly into universal seize or directional command grabs (never on block!).
+				var allow_grab_cancel := (next_is_grab and combo_hit_landed and attack_name != next_move and (cur_tier <= 3 or (not grounded and next_move == &"grab_air")))
 				# Allow chaining into a DIFFERENT ready directional skill on hit (cooldown-bounded so combos flow smoothly!)
 				var allow_skill_chain := (cur_tier == 4 and next_tier == 4 and combo_hit_landed \
 					and next_move != attack_name and Balance.SKILL_COOLDOWNS.has(attack_name) and Balance.SKILL_COOLDOWNS.has(next_move))
-				if next_tier > cur_tier or allow_jab_chain or is_target_chain or allow_air_grab_cancel or allow_skill_chain:
+				if (next_tier > cur_tier and not next_is_grab) or allow_jab_chain or is_target_chain or allow_light_to_heavy or allow_grab_cancel or allow_skill_chain:
 					if allow_jab_chain and not is_target_chain:
 						_jab_chain_used = true
 					if used_buffer:
@@ -3182,10 +3272,19 @@ func _process_attack(bits: int, pressed: int) -> void:
 				var opp_dist := absf(opp_dx)
 				var opp_comboed := opponent.state_machine.state in [StateMachine.State.HITSTUN, StateMachine.State.PARRIED, StateMachine.State.KNOCKDOWN]
 				var is_adv_skill := attack_name in [&"skill_ground", &"skill_forward", &"skill_low"] or (data != null and data.id == &"nai_khanom_tom" and attack_name == &"skill_back")
+				var is_combo_normal := attack_name in [&"light_2", &"light_3", &"heavy", &"heavy_2", &"heavy_3", &"back_heavy", &"crouch_heavy"]
 				if opp_comboed and is_adv_skill and opp_ahead and opp_dist > 96.0 and opp_dist <= 255.0 and data != null and data.id != &"simo_hayha" and data.id != &"dev_hans":
 					lunge = maxf(lunge, clampf((opp_dist - 68.0) * 5.2, 260.0, 580.0))
-				if lunge > 160.0 and opp_ahead and opp_dist <= 86.0:
-					lunge = minf(lunge, 120.0)
+				elif opp_comboed and is_combo_normal and opp_ahead and opp_dist > 88.0 and opp_dist <= 215.0 and data != null and data.id != &"simo_hayha":
+					# Gentle combo-link micro step-in prevents pushback from making 2nd/3rd combo hits whiff!
+					lunge = maxf(lunge, clampf((opp_dist - 76.0) * 3.8, 120.0, 310.0))
+				if lunge > 0.0 and opp_ahead:
+					# Hard anti-overshoot brake: fast advancing skills NEVER slide underneath/past an airborne or close target!
+					var stop_dist := 74.0
+					if opp_dist <= stop_dist:
+						lunge = 0.0
+					elif opp_dist <= 135.0:
+						lunge = minf(lunge, maxf(0.0, (opp_dist - stop_dist) / Balance.DT))
 			if not is_zero_approx(lunge):
 				# Never override our forward Corner Wall-Kick Vault velocity with backward lunge!
 				if not (lunge < 0.0 and not grounded and signf(sim_vel.x) == float(facing)):
@@ -3195,7 +3294,8 @@ func _process_attack(bits: int, pressed: int) -> void:
 			if _phase_frames >= _startup_frames:
 				attack_phase = Phase.ACTIVE
 				_phase_frames = 0
-				if attack_name != &"back_seize" and (attack_name != &"skill_back" or (data != null and data.id == &"nai_khanom_tom")):
+				var close_opp := opponent != null and absf(opponent.sim_pos.x - sim_pos.x) <= 175.0
+				if attack_name != &"back_seize" and (attack_name != &"skill_back" or close_opp or (data != null and data.id == &"nai_khanom_tom")):
 					_face_opponent()
 				hitbox.facing = facing
 				if _counter_stance_frames <= 0:
@@ -3267,8 +3367,19 @@ func _process_attack(bits: int, pressed: int) -> void:
 
 			if attack_name == &"ultimate":
 				_step_ultimate_choreography()
-			elif grounded:
-				_apply_friction()
+			else:
+				# Prevent fast advancing skills from carrying residual momentum past a close/airborne target during ACTIVE!
+				if opponent != null and Balance.SKILL_COOLDOWNS.has(attack_name) \
+						and not (data != null and data.id in [&"crazy_horse", &"jack_the_ripper"] and attack_name == &"skill_forward"):
+					var act_dx := opponent.sim_pos.x - sim_pos.x
+					if signf(act_dx) == float(facing) and sim_vel.x * float(facing) > 120.0:
+						var act_dist := absf(act_dx)
+						if act_dist <= 58.0:
+							sim_vel.x = 0.0
+						elif act_dist <= 78.0:
+							sim_vel.x = float(facing) * 120.0
+				if grounded:
+					_apply_friction()
 			if _phase_frames >= _active_frames:
 				attack_phase = Phase.RECOVERY
 				_phase_frames = 0
@@ -3285,6 +3396,7 @@ func _process_attack(bits: int, pressed: int) -> void:
 				state_machine.change(StateMachine.State.IDLE if grounded else StateMachine.State.JUMP)
 				if grounded:
 					_face_opponent()
+				_consume_buffered_action_on_free(bits)
 
 
 ## Dynamic multi-beat movement choreography during every champion's Ultimate
@@ -3508,20 +3620,43 @@ func evaluate_hitbox_against(defender: Fighter) -> StringName:
 	if not hitbox.monster_hand_mode:
 		if hitbox.height == &"high" and defender.is_crouching():
 			return &""
-		# Low strikes/skills NEVER whiff against an opponent who is actively in hitstun/juggle/knockdown being comboed!
-		if hitbox.height == &"low" and defender.is_airborne() and not def_in_combo:
+		# Low strikes/skills only get hopped by genuine jumps (28px+ off floor) and NEVER whiff on comboed foes!
+		if hitbox.height == &"low" and defender.is_airborne() and defender.sim_pos.y < Balance.FLOOR_Y - 28.0 and not def_in_combo:
 			return &""
-		if hitbox.height == &"grab" and hitbox.attack_name != &"grab_air" and defender.is_airborne() and defender.sim_pos.y < Balance.FLOOR_Y - 22.0:
+		var grab_air_cap := 58.0 if def_in_combo else 22.0
+		if hitbox.height == &"grab" and hitbox.attack_name != &"grab_air" and defender.is_airborne() and defender.sim_pos.y < Balance.FLOOR_Y - grab_air_cap:
 			return &""
 	var defend_rect := defender.hurtbox.get_rect(defender.sim_pos)
-	# Combo-juggle forgiveness for Skills & Ultimates on an opponent who JUST got hit/launched/wall-bounced,
-	# so multi-skill chains (e.g. skill -> S+U+I) never whiff underneath a launched/wall-bounced target!
-	if def_in_combo and not hitbox.is_grab and (Balance.SKILL_COOLDOWNS.has(hitbox.attack_name) or hitbox.attack_name == &"ultimate"):
+	# Combo-juggle & close-skill hit forgiveness so skills and grab follow-ups connect reliably when visually overlapping!
+	if def_in_combo:
+		if hitbox.is_grab:
+			attack_rect = Rect2(
+				attack_rect.position.x - 16.0,
+				attack_rect.position.y - 24.0,
+				attack_rect.size.x + 38.0,
+				attack_rect.size.y + 32.0
+			)
+		elif Balance.SKILL_COOLDOWNS.has(hitbox.attack_name) or hitbox.attack_name == &"ultimate":
+			attack_rect = Rect2(
+				attack_rect.position.x - 36.0,
+				attack_rect.position.y - 175.0,
+				attack_rect.size.x + 72.0,
+				attack_rect.size.y + 195.0
+			)
+		else:
+			# Normal follow-ups after grabs/launchers cleanly catch bouncing targets without whiffing beneath their ankles!
+			attack_rect = Rect2(
+				attack_rect.position.x - 14.0,
+				attack_rect.position.y - 44.0,
+				attack_rect.size.x + 28.0,
+				attack_rect.size.y + 52.0
+			)
+	elif not hitbox.is_grab and Balance.SKILL_COOLDOWNS.has(hitbox.attack_name):
 		attack_rect = Rect2(
-			attack_rect.position.x - 36.0,
-			attack_rect.position.y - 175.0,
-			attack_rect.size.x + 72.0,
-			attack_rect.size.y + 195.0
+			attack_rect.position.x,
+			attack_rect.position.y - 14.0,
+			attack_rect.size.x,
+			attack_rect.size.y + 24.0
 		)
 	if not attack_rect.intersects(defend_rect):
 		return &""
@@ -3668,6 +3803,7 @@ static func resolve_seize_tech(attacker: Fighter, defender: Fighter) -> void:
 
 
 func receive_seize_beat_damage(attacker: Fighter, damage: float, sim_frame: int) -> void:
+	combo_taken = maxi(combo_taken + 1, 1)
 	health = maxf(health - damage, 1.0)
 	attacker._seize_beat_dmg_dealt += damage
 	attacker.register_hit_dealt(damage, 0.0, sim_frame)
@@ -3676,7 +3812,7 @@ func receive_seize_beat_damage(attacker: Fighter, damage: float, sim_frame: int)
 	_flash_visual(Color(1.0, 0.92, 0.72))
 	_play_hit(&"hit_heavy", 1.04, 0.3)
 	health_changed.emit(self, health)
-	hit_landed.emit(attacker, self, damage, false, &"seize", false, 1)
+	hit_landed.emit(attacker, self, damage, false, &"seize", false, combo_taken)
 
 
 func receive_seize_throw_damage(attacker: Fighter, damage: float, meter_gain: float, sim_frame: int) -> void:
@@ -4421,7 +4557,8 @@ func register_hit_dealt(damage: float, meter_gain: float, sim_frame: int) -> voi
 	match_damage_dealt += damage
 	last_hit_frame = sim_frame
 	if meter_gain > 0.0:
-		add_meter(meter_gain)
+		var combo_hit_idx := maxi(1, opponent.combo_taken) if opponent != null else 1
+		add_meter(meter_gain * Balance.combo_meter_scale(combo_hit_idx))
 
 
 func register_chip_dealt(damage: float, sim_frame: int) -> void:
@@ -4432,7 +4569,9 @@ func register_chip_dealt(damage: float, sim_frame: int) -> void:
 func add_meter(amount: float) -> void:
 	if data != null and data.id == &"dev_kei" and kei_monster_frames > 0:
 		return
-	var mult := 1.25 if (data != null and data.id == &"ragnar" and _berserker_active and amount > 0.0) else 1.0
+	var mult := Balance.METER_GAIN_GLOBAL_SCALE if amount > 0.0 else 1.0
+	if data != null and data.id == &"ragnar" and _berserker_active and amount > 0.0:
+		mult *= 1.25
 	if amount > 0.0:
 		mult *= float(home_turf_buff.get("meter_mult", 1.0))
 	meter = minf(meter + amount * mult, Balance.METER_MAX)

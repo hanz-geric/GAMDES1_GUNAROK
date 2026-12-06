@@ -34,34 +34,37 @@ func _init(index: int = 1) -> void:
 
 func sample_bits() -> int:
 	var bits := 0
-	# 1. Keyboard + Dual-Keyboard UDP bridge actions
-	if Input.is_action_pressed(_left):
-		bits |= LEFT
-	if Input.is_action_pressed(_right):
-		bits |= RIGHT
-	if Input.is_action_pressed(_jump):
-		bits |= UP
-	if Input.is_action_pressed(_crouch):
-		bits |= DOWN
-	if Input.is_action_pressed(_light):
-		bits |= LIGHT
-	if Input.is_action_pressed(_heavy):
-		bits |= HEAVY
-	if Input.is_action_pressed(_seize):
-		bits |= SEIZE
-	if Input.is_action_pressed(_block):
-		bits |= BLOCK
-	if Input.is_action_pressed(_ultimate):
-		bits |= ULTIMATE
-	if InputMap.has_action(_tag) and Input.is_action_pressed(_tag):
-		bits |= TAG
+	# 1. Keyboard OR Zero-Drop Dual-Keyboard UDP Bridge (edge-latched at 60 Hz!)
+	if GameState.is_dual_keyboard_active():
+		bits |= GameState.consume_dual_kb_bits(player_index)
+	else:
+		if Input.is_action_pressed(_left):
+			bits |= LEFT
+		if Input.is_action_pressed(_right):
+			bits |= RIGHT
+		if Input.is_action_pressed(_jump):
+			bits |= UP
+		if Input.is_action_pressed(_crouch):
+			bits |= DOWN
+		if Input.is_action_pressed(_light):
+			bits |= LIGHT
+		if Input.is_action_pressed(_heavy):
+			bits |= HEAVY
+		if Input.is_action_pressed(_seize):
+			bits |= SEIZE
+		if Input.is_action_pressed(_block):
+			bits |= BLOCK
+		if Input.is_action_pressed(_ultimate):
+			bits |= ULTIMATE
+		if InputMap.has_action(_tag) and Input.is_action_pressed(_tag):
+			bits |= TAG
 
-	var skill_kb := StringName(_prefix + "skill_macro")
-	if InputMap.has_action(skill_kb) and Input.is_action_pressed(skill_kb):
-		bits |= LIGHT | HEAVY
-	var burst_kb := StringName(_prefix + "burst_macro")
-	if InputMap.has_action(burst_kb) and Input.is_action_pressed(burst_kb):
-		bits |= LIGHT | HEAVY | SEIZE
+		var skill_kb := StringName(_prefix + "skill_macro")
+		if InputMap.has_action(skill_kb) and Input.is_action_pressed(skill_kb):
+			bits |= LIGHT | HEAVY
+		var burst_kb := StringName(_prefix + "burst_macro")
+		if InputMap.has_action(burst_kb) and Input.is_action_pressed(burst_kb):
+			bits |= LIGHT | HEAVY | SEIZE
 
 	# 2. Assigned Controller / Arcade Fightstick (plug-and-play P1 & P2)
 	var dev := GameState.joy_device_for_player(player_index)

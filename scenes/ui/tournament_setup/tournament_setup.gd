@@ -779,8 +779,8 @@ func _refresh_rules_ui() -> void:
 			l.material = null
 		_ban_lines[i].visible = active
 
-	_summary_lbl.text = "FIRST TO %d WINS   •   %d BAN%s EACH (%d TOTAL BANS)   •   NO GODS / NO HOME TURF" % [
-		_rounds_target, _bans_per_player, "" if _bans_per_player == 1 else "S", _bans_per_player * 2
+	_summary_lbl.text = "FIRST TO %d WINS   •   %d BAN%s EACH (20S BAN & PICK)   •   NO GODS / NO HOME TURF" % [
+		_rounds_target, _bans_per_player, "" if _bans_per_player == 1 else "S"
 	]
 	_begin_btn.disabled = not can_edit
 	_begin_lbl.text = "BEGIN BAN / PICK DRAFT  ›" if can_edit else "WAITING FOR HOST TO START DRAFT..."

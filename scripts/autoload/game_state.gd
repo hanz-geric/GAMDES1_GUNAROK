@@ -15,6 +15,7 @@ const DUAL_KB_TIMEOUT := 1.5
 const DUAL_KB_BITS := [
 	&"left", &"right", &"jump", &"crouch",
 	&"light", &"heavy", &"seize", &"block", &"ultimate", &"tag",
+	&"skill_macro", &"burst_macro",
 ]
 
 const ARCADE := 0
@@ -189,11 +190,17 @@ var _dual_kb_udp: PacketPeerUDP
 var _dual_kb_active := false
 var _dual_kb_last_seen := -10.0
 var _dual_kb_masks: Array[int] = [0, 0]
+var _dual_kb_latched: Array[int] = [0, 0]
+var _dual_kb_saw_release: Array[int] = [0, 0]
+var _dual_kb_last_sampled: Array[int] = [0, 0]
+var _dual_kb_repress: Array[int] = [0, 0]
+var _dual_kb_seq := -1
 var _dual_kb_saved_keys: Dictionary = {} # StringName -> Array[InputEvent]
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_physics_priority = -100 # Poll dual-keyboard UDP BEFORE Match._physics_process() samples PlayerInput!
 	_apply_default_keybinds()
 	for dpath in DEV_PATHS:
 		var dw := load(dpath) as WarriorData
@@ -223,7 +230,15 @@ func _exit_tree() -> void:
 		_dual_kb_udp = null
 
 
+func _physics_process(_delta: float) -> void:
+	_poll_dual_keyboard_udp()
+
+
 func _process(_delta: float) -> void:
+	_poll_dual_keyboard_udp()
+
+
+func _poll_dual_keyboard_udp() -> void:
 	if _dual_kb_udp == null:
 		return
 	var now := Time.get_ticks_msec() * 0.001
@@ -231,22 +246,36 @@ func _process(_delta: float) -> void:
 		var pkt: PackedByteArray = _dual_kb_udp.get_packet()
 		if pkt.size() < 10:
 			continue
-		# Magic header "GK2K"
-		if pkt[0] != 71 or pkt[1] != 75 or pkt[2] != 50 or pkt[3] != 75:
+		var is_v2 := pkt.size() >= 16 and pkt[0] == 71 and pkt[1] == 75 and pkt[2] == 50 and pkt[3] == 86 # "GK2V"
+		var is_v1 := (not is_v2) and pkt[0] == 71 and pkt[1] == 75 and pkt[2] == 50 and pkt[3] == 75 # "GK2K"
+		if not is_v2 and not is_v1:
 			continue
 		var p1_m := int(pkt[4]) | (int(pkt[5]) << 8)
 		var p2_m := int(pkt[6]) | (int(pkt[7]) << 8)
 		var flags := int(pkt[8]) | (int(pkt[9]) << 8)
+		var p1_edge := 0
+		var p2_edge := 0
+		if is_v2:
+			p1_edge = int(pkt[10]) | (int(pkt[11]) << 8)
+			p2_edge = int(pkt[12]) | (int(pkt[13]) << 8)
+			var seq := int(pkt[14]) | (int(pkt[15]) << 8)
+			if _dual_kb_seq >= 0:
+				var diff := (seq - _dual_kb_seq) & 0xFFFF
+				if diff == 0 or diff >= 0x8000:
+					continue # Ignore duplicate/out-of-order UDP packet
+			_dual_kb_seq = seq
 		if (flags & 1) != 0:
 			_dual_kb_last_seen = now
 			if not _dual_kb_active:
 				_set_dual_kb_active(true)
-			_apply_dual_kb_mask(0, p1_m)
-			_apply_dual_kb_mask(1, p2_m)
+			_ingest_dual_kb_state(0, p1_m, p1_edge)
+			_ingest_dual_kb_state(1, p2_m, p2_edge)
 		else:
+			_dual_kb_seq = -1
 			if _dual_kb_active:
 				_set_dual_kb_active(false)
 	if _dual_kb_active and (now - _dual_kb_last_seen) > DUAL_KB_TIMEOUT:
+		_dual_kb_seq = -1
 		_set_dual_kb_active(false)
 
 
@@ -278,11 +307,19 @@ func _set_dual_kb_active(active: bool) -> void:
 					for kev in kept:
 						InputMap.action_erase_event(act, kev)
 		_dual_kb_masks = [0, 0]
+		_dual_kb_latched = [0, 0]
+		_dual_kb_saw_release = [0, 0]
+		_dual_kb_last_sampled = [0, 0]
+		_dual_kb_repress = [0, 0]
 		_dual_kb_active = true
 		dual_keyboard_changed.emit(true)
 	else:
 		_apply_dual_kb_mask(0, 0)
 		_apply_dual_kb_mask(1, 0)
+		_dual_kb_latched = [0, 0]
+		_dual_kb_saw_release = [0, 0]
+		_dual_kb_last_sampled = [0, 0]
+		_dual_kb_repress = [0, 0]
 		for act_key in _dual_kb_saved_keys.keys():
 			var act: StringName = act_key
 			if not InputMap.has_action(act):
@@ -297,6 +334,18 @@ func _set_dual_kb_active(active: bool) -> void:
 		dual_keyboard_changed.emit(false)
 
 
+func _ingest_dual_kb_state(side: int, new_mask: int, edge_mask: int) -> void:
+	var prev: int = _dual_kb_masks[side]
+	var rising := (new_mask & ~prev) | edge_mask
+	var falling := prev & ~new_mask
+	if rising != 0:
+		_dual_kb_latched[side] = int(_dual_kb_latched[side]) | rising
+	if falling != 0:
+		_dual_kb_saw_release[side] = int(_dual_kb_saw_release[side]) | falling
+	if new_mask != prev:
+		_apply_dual_kb_mask(side, new_mask)
+
+
 func _apply_dual_kb_mask(side: int, new_mask: int) -> void:
 	var prev: int = _dual_kb_masks[side]
 	if new_mask == prev:
@@ -308,12 +357,47 @@ func _apply_dual_kb_mask(side: int, new_mask: int) -> void:
 		var bit := 1 << bit_i
 		if (changed & bit) == 0:
 			continue
+		var act := StringName(prefix + String(DUAL_KB_BITS[bit_i]))
+		if not InputMap.has_action(act):
+			continue
 		var pressed := (new_mask & bit) != 0
 		var ev := InputEventAction.new()
-		ev.action = StringName(prefix + String(DUAL_KB_BITS[bit_i]))
+		ev.action = act
 		ev.pressed = pressed
 		ev.strength = 1.0 if pressed else 0.0
 		Input.parse_input_event(ev)
+
+
+## Direct zero-lag 60 Hz match sampler for PlayerInput: guarantees no fast tap
+## or rapid double-tap between physics ticks is EVER swallowed!
+func consume_dual_kb_bits(player_index: int) -> int:
+	if not _dual_kb_active:
+		return 0
+	var side := clampi(player_index - 1, 0, 1)
+	var held: int = _dual_kb_masks[side]
+	var latched: int = _dual_kb_latched[side]
+	var saw_rel: int = _dual_kb_saw_release[side]
+	var last_s: int = _dual_kb_last_sampled[side]
+	var pending_repress: int = _dual_kb_repress[side]
+	_dual_kb_latched[side] = 0
+	_dual_kb_saw_release[side] = 0
+	_dual_kb_repress[side] = 0
+
+	# If a key was held on the previous physics tick, released AND repressed before THIS tick,
+	# emit 0 on this tick and queue it for next tick so Fighter sees a clean 1 -> 0 -> 1 edge!
+	var sub_frame_repress := last_s & saw_rel & latched
+	var raw := (held | latched | pending_repress) & ~sub_frame_repress
+	if sub_frame_repress != 0:
+		_dual_kb_repress[side] = sub_frame_repress
+	_dual_kb_last_sampled[side] = raw
+
+	# Map bits 0..9 directly to InputSource flags and expand J (skill_macro) & SPACE (burst_macro):
+	var out_bits := raw & 0x03FF
+	if (raw & (1 << 10)) != 0:
+		out_bits |= InputSource.LIGHT | InputSource.HEAVY
+	if (raw & (1 << 11)) != 0:
+		out_bits |= InputSource.LIGHT | InputSource.HEAVY | InputSource.SEIZE
+	return out_bits
 
 
 func is_dual_keyboard_active() -> bool:
@@ -369,7 +453,11 @@ func _sync_keyboard_input_map() -> void:
 				var kev := InputEventKey.new()
 				kev.physical_keycode = kc
 				kev.keycode = kc
-				InputMap.action_add_event(action, kev)
+				if _dual_kb_active and suffix in DUAL_KB_BITS:
+					# Keep raw OS keys detached while Dual-Keyboard Bridge is active, saving updated bind for restore!
+					_dual_kb_saved_keys[action] = [kev]
+				else:
+					InputMap.action_add_event(action, kev)
 	# Keep pause mapped to ESC + Start button on any pad
 	if InputMap.has_action(&"pause"):
 		var has_start := false

@@ -9,6 +9,7 @@ enum Kind { TRAVEL, SKY_STRIKE, VISUAL_ONLY }
 var owner_fighter: Fighter
 var kind: Kind = Kind.TRAVEL
 var sim_pos := Vector2.ZERO
+var _prev_sim_pos := Vector2.ZERO
 var sim_vel := Vector2.ZERO
 var gravity := 0.0
 var facing := 1
@@ -102,6 +103,12 @@ func setup_travel(
 	facing = attacker.facing
 	sim_pos = start_pos
 	sim_vel = vel
+	if vel.length_squared() > 1.0:
+		# Sweep frame-1 back toward the caster's torso so point-blank bullets/waves never spawn past a close opponent!
+		var back_dist := minf(48.0, absf(start_pos.x - attacker.sim_pos.x))
+		_prev_sim_pos = start_pos - vel.normalized() * back_dist
+	else:
+		_prev_sim_pos = start_pos
 	gravity = float(opts.get("gravity", 0.0))
 	box_size = size
 	damage = dmg
@@ -336,6 +343,10 @@ func step_tick(arena_width: float) -> void:
 		if delay_frames == 0:
 			visible = true
 			_active_started = true
+			if kind == Kind.TRAVEL and sim_vel.length_squared() > 1.0:
+				_prev_sim_pos = sim_pos - sim_vel.normalized() * 38.0
+			else:
+				_prev_sim_pos = sim_pos
 			if kind == Kind.SKY_STRIKE:
 				if _telegraph_sprite != null:
 					_telegraph_sprite.visible = false
@@ -376,6 +387,9 @@ func step_tick(arena_width: float) -> void:
 		clash_fx_cooldown -= 1
 
 	if kind == Kind.TRAVEL:
+		# Preserve frame-1 torso sweep on the very first active tick; continuously sweep every tick thereafter.
+		if _tick_count > 1:
+			_prev_sim_pos = sim_pos
 		if homing_strength > 0.0 and owner_fighter != null and owner_fighter.opponent != null and owner_fighter.opponent.health > 0.0:
 			var tgt := owner_fighter.opponent.sim_pos + Vector2(0.0, -96.0)
 			var to_tgt := tgt - sim_pos
@@ -535,6 +549,10 @@ func check_hit(defender: Fighter) -> StringName:
 	if not is_active_combat() or hit_cooldown > 0:
 		return &""
 	var rect := get_rect()
+	if kind == Kind.TRAVEL and _prev_sim_pos.distance_squared_to(sim_pos) > 1.0:
+		# Continuous swept AABB between _prev_sim_pos and sim_pos prevents fast shots/waves from tunneling past close/dashing foes.
+		var prev_rect := Rect2(_prev_sim_pos.x - box_size.x * 0.5, _prev_sim_pos.y - box_size.y * 0.5, box_size.x, box_size.y)
+		rect = rect.merge(prev_rect)
 	var allow_otg := is_ultimate or hits_otg or height == &"low" \
 		or move_name in [&"skill_low", &"skill_ground", &"skill_neutral", &"skill_forward", &"skill_back", &"skill_air", &"crouch_light", &"crouch_heavy", &"crouch_seize"] \
 		or (rect.end.y >= Balance.FLOOR_Y - 48.0)
@@ -543,7 +561,8 @@ func check_hit(defender: Fighter) -> StringName:
 	if height == &"high" and defender.is_crouching():
 		return &""
 	var def_in_combo := defender.state_machine.state in [StateMachine.State.HITSTUN, StateMachine.State.PARRIED, StateMachine.State.KNOCKDOWN]
-	if height == &"low" and defender.is_airborne() and not def_in_combo:
+	# Only let genuinely airborne jumps (28px+ off the floor) hop over low skill projectiles!
+	if height == &"low" and defender.is_airborne() and defender.sim_pos.y < Balance.FLOOR_Y - 28.0 and not def_in_combo:
 		return &""
 	if def_in_combo and (is_ultimate or Balance.SKILL_COOLDOWNS.has(move_name)):
 		rect = Rect2(rect.position.x - 18.0, rect.position.y - 68.0, rect.size.x + 36.0, rect.size.y + 84.0)
@@ -585,6 +604,7 @@ func export_state() -> Dictionary:
 		"owner_idx": owner_fighter.player_index if owner_fighter != null else 0,
 		"kind": int(kind),
 		"sim_pos": sim_pos,
+		"prev_sim_pos": _prev_sim_pos,
 		"sim_vel": sim_vel,
 		"gravity": gravity,
 		"facing": facing,
@@ -649,6 +669,7 @@ func import_state(d: Dictionary, owner_f: Fighter) -> void:
 	owner_fighter = owner_f
 	kind = int(d["kind"]) as Kind
 	sim_pos = d["sim_pos"]
+	_prev_sim_pos = d.get("prev_sim_pos", sim_pos)
 	sim_vel = d["sim_vel"]
 	gravity = float(d["gravity"])
 	facing = int(d["facing"])

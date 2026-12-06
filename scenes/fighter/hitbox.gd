@@ -104,7 +104,12 @@ func get_rect(origin: Vector2) -> Rect2:
 		return Rect2(m_left, origin.y + m_centre_y - m_size_y * 0.5, hand_span, m_size_y)
 	var size_y: float = HEIGHT_SIZE[height]
 	var centre_y: float = HEIGHT_Y[height]
-	var inner_off := -8.0 if is_grab else (-24.0 if attack_name in [&"skill_air", &"jump_seize"] else INNER_OFFSET)
+	if attack_name == &"skill_air":
+		# Diving air skills cover slightly lower below the caster's feet so visually-touching dives never whiff over grounded/crouching foes.
+		size_y = 216.0
+		centre_y = -52.0
+	var is_skill := Balance.SKILL_COOLDOWNS.has(attack_name)
+	var inner_off := -8.0 if is_grab else (-28.0 if is_skill else (-24.0 if attack_name == &"jump_seize" else INNER_OFFSET))
 	var span := (Balance.BODY_HALF_WIDTH - inner_off) + length
 	var left := origin.x + inner_off if facing >= 0 else origin.x - inner_off - span
 	return Rect2(left, origin.y + centre_y - size_y * 0.5, span, size_y)

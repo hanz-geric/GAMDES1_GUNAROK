@@ -13,6 +13,7 @@ const LOCK_CREST_TEX := preload("res://assets/sprites/ui/lock_crest_pixel.png")
 var warrior: WarriorData
 var is_unlocked := true
 var is_banned := false
+var is_random := false
 var _p1_state := 0 # 0=none, 1=hover, 2=locked
 var _p2_state := 0
 var _time := 0.0
@@ -25,6 +26,7 @@ var _name_lbl: Label
 var _tag_p1: Label
 var _tag_p2: Label
 var _ban_lbl: Label
+var _random_lbl: Label
 var _frame_overlay: _CardFrameOverlay
 
 
@@ -129,6 +131,17 @@ func _ready() -> void:
 	SfxtUi.style_label(_ban_lbl, SfxtUi.font_display(), 18, SfxtUi.CRIMSON_HI, 4, Vector2i(1, 2))
 	add_child(_ban_lbl)
 
+	_random_lbl = Label.new()
+	_random_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_random_lbl.offset_bottom = -16.0
+	_random_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_random_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_random_lbl.text = "?"
+	_random_lbl.visible = false
+	_random_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	SfxtUi.style_label(_random_lbl, SfxtUi.font_display(), 36, SfxtUi.GOLD_HI, 4, Vector2i(2, 2))
+	_clip.add_child(_random_lbl)
+
 	resized.connect(_sync_geometry)
 	mouse_entered.connect(func(): card_hovered.emit(self))
 	_sync_geometry()
@@ -158,22 +171,49 @@ func _sync_geometry() -> void:
 	_tag_p1.offset_right = 2.0 + p1_w
 	_tag_p2.offset_left = w - 2.0 - p2_w
 	_tag_p2.offset_right = w - 2.0
-	if warrior != null:
+	if is_random:
+		_fit_name(w, compact)
+		if _random_lbl != null:
+			_random_lbl.offset_bottom = -bar_h
+			_random_lbl.add_theme_font_size_override("font_size", 28 if compact else 38)
+	elif warrior != null:
 		_fit_name(w, compact)
 
 
 func _fit_name(w: float, compact: bool = false) -> void:
 	var max_w := maxf(w - 10.0, 56.0)
 	var max_px := 9 if compact else 10
-	if warrior.is_boss and not is_unlocked:
+	if is_random:
+		SfxtUi.fit_text(_name_lbl, "RANDOM", max_w, max_px, 8)
+	elif warrior.is_boss and not is_unlocked:
 		SfxtUi.fit_text(_name_lbl, "LOCKED", max_w, max_px, 8)
 	else:
 		SfxtUi.fit_text(_name_lbl, warrior.display_name.to_upper(), max_w, max_px, 8)
 
 
+func setup_random() -> void:
+	warrior = null
+	is_random = true
+	is_unlocked = true
+	is_banned = false
+	_portrait_rect.texture = null
+	_lock_icon.visible = false
+	if _random_lbl != null:
+		_random_lbl.visible = true
+		HudElements.apply_metallic_sheen(_random_lbl, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.8, 0.65, 0.0, 36.0, 2.0)
+	var w := maxf(size.x, custom_minimum_size.x)
+	var h := maxf(size.y, custom_minimum_size.y)
+	_fit_name(w, h < 68.0)
+	_refresh_name_color()
+	_redraw_all()
+
+
 func setup(new_warrior: WarriorData, unlocked: bool = true) -> void:
 	warrior = new_warrior
+	is_random = false
 	is_unlocked = unlocked
+	if _random_lbl != null:
+		_random_lbl.visible = false
 	if new_warrior.cutin_texture != null:
 		_portrait_rect.texture = new_warrior.cutin_texture
 	elif new_warrior.sprite_frames != null and new_warrior.sprite_frames.has_animation(&"idle"):
@@ -194,9 +234,12 @@ func setup(new_warrior: WarriorData, unlocked: bool = true) -> void:
 
 
 func _refresh_name_color() -> void:
+	var active := (_p1_state > 0 or _p2_state > 0)
+	if is_random:
+		_name_lbl.add_theme_color_override("font_color", Color.WHITE if active else SfxtUi.GOLD_HI)
+		return
 	if warrior == null:
 		return
-	var active := (_p1_state > 0 or _p2_state > 0)
 	if warrior.is_boss and not is_unlocked:
 		_name_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if active else Color(0.54, 0.50, 0.46))
 	elif active:
@@ -323,5 +366,5 @@ class _CardFrameOverlay extends Control:
 			draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.24), false, 1.0)
 			if is_dev:
 				draw_rect(Rect2(1.0, h - 2.5, w - 2.0, 2.0), Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.72))
-			elif is_god and _card.is_unlocked:
-				draw_rect(Rect2(1.0, h - 2.5, w - 2.0, 2.0), Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.72))
+			elif _card.is_random or (is_god and _card.is_unlocked):
+				draw_rect(Rect2(1.0, h - 2.5, w - 2.0, 2.0), Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.78))

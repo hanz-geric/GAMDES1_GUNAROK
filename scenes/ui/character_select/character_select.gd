@@ -104,13 +104,18 @@ var _stage_textures: Dictionary = {}
 
 # Tournament Mode Ban / Pick Draft state
 enum DraftPhase { NONE, BAN, PICK_P1, PICK_P2, DONE }
+const TOURNAMENT_TURN_SEC := 20.0
+const TOURNAMENT_NET_GRACE_SEC := 1.5
 var _draft_phase: DraftPhase = DraftPhase.NONE
 var _draft_turn := 0 # 0=P1, 1=P2
-var _t_bans: Array = [[], []] # WarriorData banned by P1 and P2
+var _t_bans: Array = [[], []] # Array of WarriorData (or null when a 20s ban turn times out with no ban)
 var _t_ban_thumbs: Array = [[], []]
 var _t_ban_banner: TournamentDraftHeader
 var _t_ban_phase_lbl: Label
 var _t_ban_turn_lbl: Label
+var _t_draft_timer := TOURNAMENT_TURN_SEC
+var _t_last_warn_sec := -1
+var _random_card: WarriorCard = null
 
 @onready var background_tex: TextureRect = $Background
 
@@ -185,10 +190,18 @@ func _on_remote_cs_event(evt: Dictionary) -> void:
 			AudioManager.play_sfx(&"ui_back")
 			_refresh(false)
 		"t_ban":
+			var cur_done := (_t_bans[0] as Array).size() + (_t_bans[1] as Array).size()
+			if evt.has("turn") and int(evt.get("turn", -1)) != cur_done:
+				return
 			var idx := int(evt.get("idx", _cursor[slot]))
 			if idx >= 0 and idx < _cards.size():
 				_cursor[slot] = idx
 				_apply_tournament_ban(slot, false)
+		"t_ban_skip":
+			var cur_done := (_t_bans[0] as Array).size() + (_t_bans[1] as Array).size()
+			if evt.has("turn") and int(evt.get("turn", -1)) != cur_done:
+				return
+			_apply_tournament_ban_skip(slot, false)
 		"stage_move":
 			var s_idx := int(evt.get("idx", 0))
 			if s_idx >= 0 and s_idx < _stage_choices().size():
@@ -201,6 +214,8 @@ func _on_remote_cs_event(evt: Dictionary) -> void:
 			if GameState.is_tournament():
 				_draft_phase = DraftPhase.PICK_P1
 				_draft_turn = 0
+				_t_draft_timer = TOURNAMENT_TURN_SEC
+				_t_last_warn_sec = -1
 				_advance_cursor_past_banned(0)
 			if GameState.is_tag_team():
 				for side in 2:
@@ -425,7 +440,22 @@ func _build_roster_dock() -> void:
 	for god in GameState.bosses:
 		_spawn_card(god, GameState.is_warrior_unlocked(god), GameState.gods_selectable())
 
+	# Add a dedicated RANDOM champion card to every non-tournament mode (Arcade, 1v1, 3v3, God Rush, Survival, Training, Online!)
+	if not GameState.is_tournament():
+		_spawn_random_card()
+
 	_layout_roster_grids()
+
+
+func _spawn_random_card() -> void:
+	var card := CARD_SCENE.instantiate() as WarriorCard
+	_roster_grid.add_child(card)
+	card.setup_random()
+	card.visible = true
+	card.card_hovered.connect(_on_card_mouse_hovered)
+	card.card_clicked.connect(_on_card_mouse_clicked)
+	_cards.append(card)
+	_random_card = card
 
 
 func _spawn_card(w: WarriorData, unlocked: bool, vis: bool) -> void:
@@ -847,6 +877,8 @@ func _process(delta: float) -> void:
 			var pool := GameState.bosses if GameState.is_god_rush() else GameState.roster
 			_arcade_preview_idx = (_arcade_preview_idx + 1) % maxi(pool.size(), 1)
 			_update_arcade_preview()
+	elif GameState.is_tournament() and _draft_phase in [DraftPhase.BAN, DraftPhase.PICK_P1, DraftPhase.PICK_P2] and not _starting:
+		_tick_tournament_timer(delta)
 
 
 # --- Input & Cheat Handling -------------------------------------------------
@@ -1106,6 +1138,18 @@ func _feed_dev_code(event: InputEvent) -> bool:
 		(_tag_draft[0] as Array).clear(); (_tag_draft[1] as Array).clear()
 		for dev_w in GameState.dev_roster:
 			_spawn_card(dev_w, true, true)
+		if _random_card != null and is_instance_valid(_random_card):
+			# Keep RANDOM cleanly at the last grid slot after Dev characters appear!
+			var r_idx := _cards.find(_random_card)
+			if r_idx >= 0:
+				_cards.remove_at(r_idx)
+				_cards.append(_random_card)
+				_roster_grid.move_child(_random_card, _roster_grid.get_child_count() - 1)
+				for side in 2:
+					if _cursor[side] == r_idx:
+						_cursor[side] = _cards.size() - 1
+					elif _cursor[side] > r_idx:
+						_cursor[side] -= 1
 		_layout_roster_grids()
 		AudioManager.play_sfx(&"special_ready", 2.5)
 		_backdrop.trigger_lock_flash(0); _backdrop.trigger_lock_flash(1)
@@ -1155,13 +1199,39 @@ func _lock(i: int) -> void:
 	_apply_lock(i, true)
 
 
+func _pick_random_card_index(side: int) -> int:
+	var pool: Array[int] = []
+	var fallback: Array[int] = []
+	var drafted: Array = (_tag_draft[side] as Array) if GameState.is_tag_team() else []
+	for idx in _cards.size():
+		if not _is_card_navigable(idx):
+			continue
+		var c := _cards[idx]
+		if c == null or c.is_random or c.warrior == null or not c.is_unlocked or c.is_banned:
+			continue
+		fallback.append(idx)
+		if not (c.warrior in drafted):
+			pool.append(idx)
+	if not pool.is_empty():
+		return pool[randi() % pool.size()]
+	if not fallback.is_empty():
+		return fallback[randi() % fallback.size()]
+	return 0
+
+
 func _apply_lock(i: int, send_net: bool) -> void:
 	var card := _cards[_cursor[i]]
-	if not card.is_unlocked or card.is_banned:
+	if card != null and card.is_random:
+		# Roll an eligible unlocked/non-banned champion (avoiding duplicate teammates in 3v3 Tag Team!)
+		var rolled := _pick_random_card_index(i)
+		_cursor[i] = rolled
+		card = _cards[rolled]
+	if card == null or card.warrior == null or not card.is_unlocked or card.is_banned:
 		if send_net:
 			get_viewport().set_input_as_handled()
 		AudioManager.play_sfx(&"ui_back")
-		card.trigger_deny_shake()
+		if card != null:
+			card.trigger_deny_shake()
 		return
 	if send_net:
 		get_viewport().set_input_as_handled()
@@ -1176,6 +1246,8 @@ func _apply_lock(i: int, send_net: bool) -> void:
 		if _draft_phase == DraftPhase.PICK_P1 and i == 0:
 			_draft_phase = DraftPhase.PICK_P2
 			_draft_turn = 1
+			_t_draft_timer = TOURNAMENT_TURN_SEC
+			_t_last_warn_sec = -1
 			_advance_cursor_past_banned(1)
 			_refresh(false)
 			return
@@ -1396,9 +1468,9 @@ func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 		if GameState.is_online() and _draft_turn != _online_local_slot():
 			_hint_label.text = "TOURNAMENT DRAFT   •   WAITING FOR %s..." % active_p
 		elif _draft_phase == DraftPhase.BAN:
-			_hint_label.text = "TOURNAMENT BAN PHASE (%s)   •   SELECT CHAMPION TO BAN   •   %s / CLICK" % [active_p, key_hint]
+			_hint_label.text = "TOURNAMENT BAN PHASE (%s)   •   20S TO BAN (TIMEOUT = NO BAN)   •   %s / CLICK" % [active_p, key_hint]
 		else:
-			_hint_label.text = "TOURNAMENT PICK PHASE (%s)   •   SELECT YOUR CHAMPION   •   %s / CLICK" % [active_p, key_hint]
+			_hint_label.text = "TOURNAMENT PICK PHASE (%s)   •   20S TO PICK (TIMEOUT = RANDOM)   •   %s / CLICK" % [active_p, key_hint]
 	elif GameState.is_online():
 		var side_name := "P1 (HOST)" if bool(GameState.get_net().get("is_host")) else "P2 (CHALLENGER)"
 		_hint_label.text = "ONLINE %s   •   WASD / ARROWS  SELECT   •   U / I / ENTER  LOCK   •   ESC  UNLOCK / LOBBY" % side_name
@@ -1456,6 +1528,21 @@ func _update_hero_side(i: int, warrior: WarriorData, unlocked: bool, tag_text: S
 	var is_p2 := (i == 1)
 	_backdrop.p1_accent = SfxtUi.GOLD
 	_backdrop.p2_accent = SfxtUi.CRIMSON
+
+	if warrior == null:
+		# Hovering the RANDOM card: show mystery flank cleanly with no sprite/bust error!
+		_hero_locks[i].visible = false
+		_hero_ready[i].visible = false
+		_hero_busts[i].visible = false
+		_hero_sprites[i].visible = false
+		_hero_flanks[i].set_data(
+			tag_text,
+			"RANDOM",
+			"MYSTERY CHAMPION  •  PRESS TO ROLL",
+			[0, 0, 0],
+			SfxtUi.CRIMSON if is_p2 else SfxtUi.GOLD
+		)
+		return
 
 	_hero_locks[i].visible = not unlocked
 	_hero_ready[i].visible = _locked[i] and unlocked
@@ -1654,12 +1741,14 @@ func _init_tournament_draft() -> void:
 	_draft_phase = DraftPhase.BAN
 	_draft_turn = 0
 	_t_bans = [[], []]
+	_t_draft_timer = TOURNAMENT_TURN_SEC
+	_t_last_warn_sec = -1
 	GameState.tournament_banned_ids.clear()
 
-	# Open-air sculpted Tournament Draft Header at top-center (ZERO boxed panel — native to Gunarok!)
+	# Open-air sculpted Tournament Draft Header + 20s Esports Ban/Pick Chrono Medallion at top-center
 	_t_ban_banner = TournamentDraftHeader.new()
 	_t_ban_banner.offset_left = 290.0; _t_ban_banner.offset_right = 990.0
-	_t_ban_banner.offset_top = 10.0; _t_ban_banner.offset_bottom = 92.0
+	_t_ban_banner.offset_top = 8.0; _t_ban_banner.offset_bottom = 172.0
 	_t_ban_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_t_ban_banner)
 
@@ -1749,6 +1838,68 @@ func _handle_tournament_turn_input(i: int, event: InputEvent, allow_ui_keys: boo
 			_lock(i)
 
 
+func _tick_tournament_timer(delta: float) -> void:
+	_t_draft_timer -= delta
+	var disp_sec := maxf(_t_draft_timer, 0.0)
+	if _t_ban_banner != null:
+		_t_ban_banner.set_draft_timer(disp_sec, TOURNAMENT_TURN_SEC, _draft_phase == DraftPhase.BAN)
+	var ceil_sec := int(ceil(disp_sec))
+	if ceil_sec >= 1 and ceil_sec <= 5 and ceil_sec != _t_last_warn_sec:
+		_t_last_warn_sec = ceil_sec
+		AudioManager.play_sfx(&"ui_move", -2.0, 1.38)
+	var is_ban := (_draft_phase == DraftPhase.BAN)
+	if GameState.is_online():
+		if _draft_turn == _online_local_slot():
+			if _t_draft_timer <= 0.0:
+				if is_ban:
+					_apply_tournament_ban_skip(_draft_turn, true)
+				else:
+					_apply_tournament_pick_timeout(_draft_turn, true)
+		elif _t_draft_timer <= -TOURNAMENT_NET_GRACE_SEC:
+			# Failsafe if remote peer stalls past grace window so the online draft never soft-locks.
+			if is_ban:
+				_apply_tournament_ban_skip(_draft_turn, false)
+			else:
+				_apply_tournament_pick_timeout(_draft_turn, false, true)
+	elif _t_draft_timer <= 0.0:
+		if is_ban:
+			_apply_tournament_ban_skip(_draft_turn, false)
+		else:
+			_apply_tournament_pick_timeout(_draft_turn, false)
+
+
+func _apply_tournament_pick_timeout(i: int, send_net: bool, deterministic_fallback: bool = false) -> void:
+	if not (_draft_phase in [DraftPhase.PICK_P1, DraftPhase.PICK_P2]) or i != _draft_turn:
+		return
+	var pick_idx := -1
+	if deterministic_fallback:
+		for idx in _cards.size():
+			var c := _cards[idx]
+			if _is_card_navigable(idx) and c != null and not c.is_random and c.warrior != null and c.is_unlocked and not c.is_banned:
+				pick_idx = idx
+				break
+	if pick_idx < 0:
+		pick_idx = _pick_random_card_index(i)
+	_cursor[i] = pick_idx
+	_apply_lock(i, send_net)
+
+
+func _advance_tournament_ban_turn(last_side: int) -> void:
+	var per_p := clampi(GameState.tournament_bans_per_player, 1, 4)
+	var total_done := (_t_bans[0] as Array).size() + (_t_bans[1] as Array).size()
+	_t_draft_timer = TOURNAMENT_TURN_SEC
+	_t_last_warn_sec = -1
+	if total_done >= per_p * 2:
+		_draft_phase = DraftPhase.PICK_P1
+		_draft_turn = 0
+		_advance_cursor_past_banned(0)
+		_advance_cursor_past_banned(1)
+		AudioManager.play_sfx(&"special_ready", -2.0)
+	else:
+		_draft_turn = 1 - last_side
+		_advance_cursor_past_banned(_draft_turn)
+
+
 func _apply_tournament_ban(i: int, send_net: bool) -> void:
 	if _draft_phase != DraftPhase.BAN or i != _draft_turn:
 		return
@@ -1760,10 +1911,11 @@ func _apply_tournament_ban(i: int, send_net: bool) -> void:
 		if card != null:
 			card.trigger_deny_shake()
 		return
+	var turn_no := (_t_bans[0] as Array).size() + (_t_bans[1] as Array).size()
 	if send_net:
 		get_viewport().set_input_as_handled()
 		if GameState.is_online() and i == _online_local_slot():
-			GameState.get_net().call("send_char_select_event", {"a": "t_ban", "s": i, "idx": _cursor[i]})
+			GameState.get_net().call("send_char_select_event", {"a": "t_ban", "s": i, "idx": _cursor[i], "turn": turn_no})
 
 	card.set_banned(true)
 	(_t_bans[i] as Array).append(card.warrior)
@@ -1771,18 +1923,20 @@ func _apply_tournament_ban(i: int, send_net: bool) -> void:
 	AudioManager.play_sfx(&"hit_heavy", -1.0, 0.85)
 	AudioManager.play_pick_voice(card.warrior.id)
 	_backdrop.trigger_lock_flash(i)
+	_advance_tournament_ban_turn(i)
+	_refresh(false)
 
-	var per_p := clampi(GameState.tournament_bans_per_player, 1, 4)
-	var total_done := (_t_bans[0] as Array).size() + (_t_bans[1] as Array).size()
-	if total_done >= per_p * 2:
-		_draft_phase = DraftPhase.PICK_P1
-		_draft_turn = 0
-		_advance_cursor_past_banned(0)
-		_advance_cursor_past_banned(1)
-		AudioManager.play_sfx(&"special_ready", -2.0)
-	else:
-		_draft_turn = 1 - i
-		_advance_cursor_past_banned(_draft_turn)
+
+func _apply_tournament_ban_skip(i: int, send_net: bool) -> void:
+	if _draft_phase != DraftPhase.BAN or i != _draft_turn:
+		return
+	var turn_no := (_t_bans[0] as Array).size() + (_t_bans[1] as Array).size()
+	if send_net and GameState.is_online() and i == _online_local_slot():
+		GameState.get_net().call("send_char_select_event", {"a": "t_ban_skip", "s": i, "turn": turn_no})
+	# Forfeit this ban turn (no champion is banned, matching Mobile Legends draft pick timeout).
+	(_t_bans[i] as Array).append(null)
+	AudioManager.play_sfx(&"ui_back", 0.0, 0.85)
+	_advance_tournament_ban_turn(i)
 	_refresh(false)
 
 
@@ -1823,7 +1977,9 @@ func _refresh_tournament_banner() -> void:
 			phase_txt = "DRAFT COMPLETE   •   RACE TO %d" % GameState.tournament_rounds_to_win
 			turn_txt = "SELECT BATTLEFIELD"
 
-	_t_ban_banner.update_state(phase_txt, turn_txt, _draft_turn, _draft_phase == DraftPhase.BAN, per_p * 2, bans_done, picks_done)
+	var show_timer := _draft_phase in [DraftPhase.BAN, DraftPhase.PICK_P1, DraftPhase.PICK_P2]
+	_t_ban_banner.update_state(phase_txt, turn_txt, _draft_turn, _draft_phase == DraftPhase.BAN, show_timer, per_p * 2, bans_done, picks_done)
+	_t_ban_banner.set_draft_timer(maxf(_t_draft_timer, 0.0), TOURNAMENT_TURN_SEC, _draft_phase == DraftPhase.BAN)
 
 	for side in 2:
 		var list: Array = _t_bans[side]
@@ -1832,52 +1988,123 @@ func _refresh_tournament_banner() -> void:
 			var tr: TextureRect = thumbs[k][0]
 			var bl: Label = thumbs[k][1]
 			if k < list.size():
-				tr.texture = (list[k] as WarriorData).cutin_texture
-				bl.text = "X"
-				bl.add_theme_font_size_override("font_size", 22)
+				var banned_w: WarriorData = list[k] as WarriorData
+				if banned_w != null:
+					tr.texture = banned_w.cutin_texture
+					bl.text = "X"
+					bl.add_theme_font_size_override("font_size", 22)
+					bl.add_theme_color_override("font_color", Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, 0.90))
+				else:
+					tr.texture = null
+					bl.text = "NO BAN"
+					bl.add_theme_font_size_override("font_size", 10)
+					bl.add_theme_color_override("font_color", Color(0.68, 0.70, 0.76, 0.85))
 			else:
 				tr.texture = null
 				bl.text = "BAN"
 				bl.add_theme_font_size_override("font_size", 10)
+				bl.add_theme_color_override("font_color", Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, 0.72))
 
 
 class TournamentDraftHeader extends Control:
-	## Open-air sculptural Tournament Ban / Pick header (ZERO gray box — matches Gunarok's VS & Flank typography!)
+	## Sculpted AAA Esports Tournament Ban / Pick Header + Mobile Legends-style Octagonal 20s Chrono Medallion!
 	var phase_lbl: Label
 	var turn_lbl: Label
+	var timer_lbl: Label
+	var timer_sub_lbl: Label
 	var _t := 0.0
 	var _turn := 0
 	var _is_ban := true
+	var _show_timer := true
 	var _total_bans := 4
 	var _bans_done := 0
 	var _picks_done := 0
+	var _timer_ratio := 1.0
+	var _timer_sec := 20.0
+	var _last_disp_sec := -1
 	var _last_sig := ""
 	var _tw: Tween
+	var _timer_tw: Tween
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		phase_lbl = Label.new()
 		phase_lbl.offset_left = 0.0; phase_lbl.offset_right = 700.0
-		phase_lbl.offset_top = 4.0; phase_lbl.offset_bottom = 24.0
+		phase_lbl.offset_top = 2.0; phase_lbl.offset_bottom = 22.0
 		phase_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		SfxtUi.style_label(phase_lbl, SfxtUi.font_header(), 12, SfxtUi.BONE_DIM, 3, Vector2i(1, 2))
 		add_child(phase_lbl)
 
 		turn_lbl = Label.new()
 		turn_lbl.offset_left = 0.0; turn_lbl.offset_right = 700.0
-		turn_lbl.offset_top = 22.0; turn_lbl.offset_bottom = 64.0
-		turn_lbl.pivot_offset = Vector2(350.0, 21.0)
+		turn_lbl.offset_top = 20.0; turn_lbl.offset_bottom = 60.0
+		turn_lbl.pivot_offset = Vector2(350.0, 20.0)
 		turn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		turn_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		SfxtUi.style_label(turn_lbl, SfxtUi.font_display(), 34, Color.WHITE, 6, Vector2i(3, 4))
+		SfxtUi.style_label(turn_lbl, SfxtUi.font_display(), 32, Color.WHITE, 6, Vector2i(3, 4))
 		add_child(turn_lbl)
 
-	func update_state(p_txt: String, t_txt: String, turn: int, is_ban: bool, total_bans: int, bans_done: int, picks_done: int) -> void:
+		timer_lbl = Label.new()
+		timer_lbl.offset_left = 300.0; timer_lbl.offset_right = 400.0
+		timer_lbl.offset_top = 86.0; timer_lbl.offset_bottom = 136.0
+		timer_lbl.pivot_offset = Vector2(50.0, 25.0)
+		timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		timer_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		timer_lbl.text = "20"
+		SfxtUi.style_label(timer_lbl, SfxtUi.font_display(), 36, Color.WHITE, 5, Vector2i(2, 3))
+		add_child(timer_lbl)
+
+		timer_sub_lbl = Label.new()
+		timer_sub_lbl.offset_left = 180.0; timer_sub_lbl.offset_right = 520.0
+		timer_sub_lbl.offset_top = 144.0; timer_sub_lbl.offset_bottom = 162.0
+		timer_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		timer_sub_lbl.text = "TIME OUT = NO BAN"
+		SfxtUi.style_label(timer_sub_lbl, SfxtUi.font_header(), 10, Color(0.88, 0.84, 0.76, 0.84), 2, Vector2i(1, 1))
+		add_child(timer_sub_lbl)
+
+	func set_draft_timer(secs_left: float, total_sec: float, is_ban_phase: bool) -> void:
+		_timer_sec = clampf(secs_left, 0.0, total_sec)
+		_timer_ratio = clampf(_timer_sec / maxf(total_sec, 0.001), 0.0, 1.0)
+		_is_ban = is_ban_phase
+		timer_lbl.visible = _show_timer
+		timer_sub_lbl.visible = _show_timer
+		if not _show_timer:
+			return
+		timer_sub_lbl.text = "TIME OUT = NO BAN" if _is_ban else "TIME OUT = RANDOM PICK"
+		var disp := int(ceil(_timer_sec))
+		var urgent := disp <= 5
+		if disp != _last_disp_sec:
+			_last_disp_sec = disp
+			timer_lbl.text = "%02d" % disp
+			if urgent:
+				timer_lbl.material = null
+				timer_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI)
+			elif _turn == 0:
+				timer_lbl.add_theme_color_override("font_color", Color.WHITE)
+				HudElements.apply_metallic_sheen(timer_lbl, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.8, 0.65, 0.0, 36.0, 2.0)
+			else:
+				timer_lbl.add_theme_color_override("font_color", Color.WHITE)
+				HudElements.apply_metallic_sheen(timer_lbl, Color(1.0, 0.96, 0.94), SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON_DARK, 1.8, 0.65, 0.04, 36.0, 2.0)
+			timer_sub_lbl.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if urgent else Color(0.88, 0.84, 0.76, 0.84))
+			if urgent and disp > 0:
+				if _timer_tw != null:
+					_timer_tw.kill()
+				timer_lbl.scale = Vector2(1.28, 1.28)
+				_timer_tw = create_tween()
+				_timer_tw.tween_property(timer_lbl, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			else:
+				timer_lbl.scale = Vector2.ONE
+		queue_redraw()
+
+	func update_state(p_txt: String, t_txt: String, turn: int, is_ban: bool, show_timer: bool, total_bans: int, bans_done: int, picks_done: int) -> void:
 		_turn = turn
 		_is_ban = is_ban
+		_show_timer = show_timer
 		_total_bans = maxi(total_bans, 2)
 		_bans_done = bans_done
 		_picks_done = picks_done
+		timer_lbl.visible = _show_timer
+		timer_sub_lbl.visible = _show_timer
 		phase_lbl.text = p_txt
 		SfxtUi.fit_text(turn_lbl, t_txt, 670.0, 34, 22)
 
@@ -1892,6 +2119,7 @@ class TournamentDraftHeader extends Control:
 		var sig := "%s|%s|%d" % [p_txt, t_txt, turn]
 		if sig != _last_sig:
 			_last_sig = sig
+			_last_disp_sec = -1
 			if _tw != null:
 				_tw.kill()
 			var shift := -18.0 if is_p1 else 18.0
@@ -1965,6 +2193,72 @@ class TournamentDraftHeader extends Control:
 			else:
 				var rim_c := Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.52) if is_ban_pip else Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.55)
 				_draw_gem(Vector2(px, ry), 3.8, Color(0.05, 0.055, 0.072, 0.86), rim_c, 1.3)
+
+		# Sculpted Esports Octagonal Chrono Medallion + Radial Arc + Flanking Shrinking Tension Wings!
+		if _show_timer:
+			var tc := Vector2(cx, 111.0)
+			var urgent := _timer_sec <= 5.0
+			var col := SfxtUi.CRIMSON_HI if urgent else acc
+			var pulse := (0.5 + 0.5 * sin(_t * 11.0)) if urgent else (0.5 + 0.5 * sin(_t * 3.5))
+
+			# Outer danger/active aura glow behind medallion
+			draw_circle(tc, 37.0 + pulse * (5.5 if urgent else 2.0), Color(col.r, col.g, col.b, (0.22 + 0.16 * pulse) if urgent else 0.12))
+
+			# Flanking Mobile Legends-style symmetric shrinking tension wings (left & right of medallion)
+			var wing_in := 38.0
+			var wing_len := 124.0
+			var cur_wing := wing_len * _timer_ratio
+			for side_dir: float in [-1.0, 1.0]:
+				var x_in := cx + side_dir * wing_in
+				var x_out := cx + side_dir * (wing_in + wing_len)
+				# Recessed dark wing track
+				draw_polygon(
+					PackedVector2Array([
+						Vector2(x_in, tc.y - 4.0), Vector2(x_out, tc.y - 1.2),
+						Vector2(x_out, tc.y + 1.2), Vector2(x_in, tc.y + 4.0),
+					]),
+					PackedColorArray([
+						Color(0.05, 0.055, 0.075, 0.88), Color(0.05, 0.055, 0.075, 0.30),
+						Color(0.05, 0.055, 0.075, 0.30), Color(0.05, 0.055, 0.075, 0.88),
+					])
+				)
+				if cur_wing > 2.0:
+					var x_tip := cx + side_dir * (wing_in + cur_wing)
+					var glow_a := (0.38 + 0.28 * pulse) if urgent else 0.24
+					draw_line(Vector2(x_in, tc.y), Vector2(x_tip, tc.y), Color(col.r, col.g, col.b, glow_a), 8.5, true)
+					draw_polygon(
+						PackedVector2Array([
+							Vector2(x_in, tc.y - 3.0), Vector2(x_tip, tc.y - 1.1),
+							Vector2(x_tip, tc.y + 1.1), Vector2(x_in, tc.y + 3.0),
+						]),
+						PackedColorArray([
+							col, Color.WHITE.lerp(col, 0.35),
+							Color.WHITE.lerp(col, 0.35), col,
+						])
+					)
+					draw_circle(Vector2(x_tip, tc.y), 2.8, Color.WHITE)
+
+			# Octagonal obsidian-ink medallion body
+			var r_oct := 30.0
+			var oct := PackedVector2Array()
+			for k in 8:
+				var ang := PI / 8.0 + float(k) * (TAU / 8.0)
+				oct.append(tc + Vector2(cos(ang), sin(ang)) * r_oct)
+			draw_colored_polygon(oct, Color(0.045, 0.048, 0.065, 0.94))
+			var oct_rim := oct.duplicate()
+			oct_rim.append(oct[0])
+			draw_polyline(oct_rim, Color(col.r, col.g, col.b, 0.55), 1.6, true)
+
+			# Circular recessed track + live clockwise draining radial arc + white spark tip
+			var r_arc := 25.5
+			draw_arc(tc, r_arc, 0.0, TAU, 40, Color(0.14, 0.15, 0.19, 0.72), 3.4, true)
+			if _timer_ratio > 0.005:
+				var start_a := -PI * 0.5
+				var end_a := start_a + TAU * _timer_ratio
+				draw_arc(tc, r_arc, start_a, end_a, 44, Color(col.r, col.g, col.b, 0.32), 7.5, true)
+				draw_arc(tc, r_arc, start_a, end_a, 44, col, 3.4, true)
+				var tip_pt := tc + Vector2(cos(end_a), sin(end_a)) * r_arc
+				draw_circle(tip_pt, 3.2, Color.WHITE)
 
 
 class OpenFighterFlank extends Control:

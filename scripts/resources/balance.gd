@@ -32,35 +32,37 @@ const INTRO_CARD_TIME := 2.0
 const BANNER_TIME := 1.6
 const ROUND_END_TIME := 2.4
 
-# Ultimate bar (tuned so active play earns Ultimates & Rush Cancels organically!)
+# Ultimate bar (tuned so Ultimates feel earned & strategic, while Rush Cancels stay accessible!)
 const METER_MAX := 100.0
 const ULTIMATE_COST := 100.0
+const METER_GAIN_GLOBAL_SCALE := 0.78 # balanced slower Ultimate charge across all hits, passives, grabs & blocks
+const COMBO_METER_SCALING := [1.0, 0.86, 0.74, 0.64, 0.56, 0.50] # prevents single long combos from dumping full Ult bar
 ## Kei's Monster Form (King Crimson) damage boost: applies to his melee, his skills/projectiles AND the Ultimate Clash cleaves.
 const KEI_MONSTER_DAMAGE_MULT := 1.5
-const RUSH_CANCEL_COST := 25.0 # SF6 Drive-Rush-style forward dash-cancel on hit!
-const METER_GAIN_LIGHT := 5.5
-const METER_GAIN_HEAVY := 9.5
-const METER_GAIN_SEIZE := 12.0
-const METER_GAIN_SKILL := 9.0
-const METER_GAIN_PARRY := 16.0
-const METER_GAIN_BLOCKED_ATTACKER := 2.5
-const METER_GAIN_BLOCKED_DEFENDER := 5.5
-const METER_PER_DAMAGE_TAKEN := 0.22 # comeback meter on damage taken (scaled for 220 HP rounds)
+const RUSH_CANCEL_COST := 20.0 # SF6 Drive-Rush-style forward dash-cancel on hit (stays accessible with slower Ult fill!)
+const METER_GAIN_LIGHT := 4.5
+const METER_GAIN_HEAVY := 8.0
+const METER_GAIN_SEIZE := 10.0
+const METER_GAIN_SKILL := 7.8
+const METER_GAIN_PARRY := 14.5
+const METER_GAIN_BLOCKED_ATTACKER := 2.0
+const METER_GAIN_BLOCKED_DEFENDER := 4.5
+const METER_PER_DAMAGE_TAKEN := 0.18 # comeback meter on damage taken (further scaled by METER_GAIN_GLOBAL_SCALE)
 
 # Damage, chip, combos & counter-hits (balanced for 220 HP Mortals / 280 HP Gods)
 const CHIP_RATIO := 0.14
 const ULTIMATE_CHIP_RATIO := 0.35
 const DAMAGE_BY_RATING := [0.90, 0.95, 1.00, 1.04, 1.08]
-const COMBO_SCALING := [1.0, 0.86, 0.72, 0.58, 0.46, 0.36, 0.28]
+const COMBO_SCALING := [1.0, 0.88, 0.76, 0.64, 0.52, 0.42, 0.34]
 const COUNTER_DAMAGE_MULT := 1.25
 const COUNTER_EXTRA_HITSTUN := 7
 
-# Hitstop (crisp SF6/Tekken impact freeze frames; inputs are buffered DURING hitstop!)
-const HITSTOP_LIGHT := 4
-const HITSTOP_HEAVY := 7
-const HITSTOP_SKILL := 6
-const HITSTOP_PARRY := 10
-const HITSTOP_COUNTER := 9
+# Hitstop (crisp SF6/Tekken impact freeze frames; snappier lights/skills, chunky heavies/ultimates!)
+const HITSTOP_LIGHT := 3
+const HITSTOP_HEAVY := 6
+const HITSTOP_SKILL := 5
+const HITSTOP_PARRY := 9
+const HITSTOP_COUNTER := 8
 const HITSTOP_ULTIMATE := 11
 
 # Blockstun frames (authentic fighting-game frame advantage & punishability!)
@@ -75,10 +77,10 @@ const WALL_BOUNCE_VEL := Vector2(265.0, -780.0)
 
 # Input cancels, anti-spam punish, landing recovery, parry & seize
 const CHORD_BUFFER_FRAMES := 0 # ZERO input lag! Normals fire on Frame 1; startup-cancel upgrades F+G / F+H / G+H!
-const SKILL_CANCEL_WINDOW_FRAMES := 10 # forgiving 166ms window where 2nd chord button seamlessly upgrades to U+I / U+O / I+O
-const COMBO_CANCEL_EXTRA_FRAMES := 14 # generous recovery cancel window on hit OR block!
+const SKILL_CANCEL_WINDOW_FRAMES := 12 # forgiving 200ms window where 2nd chord button seamlessly upgrades to F+G / F+H / G+H
+const COMBO_CANCEL_EXTRA_FRAMES := 17 # generous recovery cancel window on hit OR block!
 const SPAM_MEMORY_FRAMES := 150 # 2.5 s decay window (only penalizes repetitive 3-4x identical spam, never real strings!)
-const LANDING_RECOVERY_FRAMES := 10 # landing recovery on whiffed/blocked dive attacks (0f on hit!)
+const LANDING_RECOVERY_FRAMES := 8 # brisk landing recovery on whiffed/blocked dive attacks (0f on hit!)
 const PARRY_WINDOW_FRAMES := 10 # ~0.167 s rewarding Perfect Parry window
 const JUST_GUARD_WINDOW_FRAMES := 6 # tapping Block right as blockstun ends parries the next blockstring hit!
 const PARRY_HOLD_THRESHOLD_FRAMES := 8 # quick deliberate parry tap only; normal guard checks never lock out!
@@ -390,13 +392,13 @@ const DOUBLE_JUMP_VELOCITY := -980.0 # mid-air second jump to vault over opponen
 const JUMP_FORWARD_SPEED := 375.0
 const AIR_DRIFT_ACCEL := 1250.0
 const AIR_MAX_SPEED := 395.0
-const DASH_TAP_WINDOW_FRAMES := 15 # forgiving SF/Tekken double-tap window (0.25 s)
+const DASH_TAP_WINDOW_FRAMES := 17 # forgiving SF6/Tekken double-tap window (0.28 s)
 const DASH_FRAMES := 11
-const DASH_COOLDOWN_FRAMES := 8
+const DASH_COOLDOWN_FRAMES := 5
 const DASH_FORWARD_SPEED := 790.0
 const DASH_BACK_SPEED := 680.0
 const BACKDASH_INVULN_FRAMES := 6 # crisp Tekken backdash evade frames!
-const INPUT_BUFFER_FRAMES := 10 # generous SF6/Tekken 10-frame buffer (captures during hitstop too!)
+const INPUT_BUFFER_FRAMES := 13 # buttery SF6/Tekken 13-frame buffer (~216ms, captures chords during hitstop too!)
 const GROUND_FRICTION := 3200.0
 const KNOCKDOWN_FRAMES := 30 # 0.50 s snappy knockdown (or instant Tekken Quick-Rise on button tap!)
 const GETUP_FRAMES := 13 # 0.22 s brisk recovery (no ghost frames while already standing!)
@@ -404,7 +406,7 @@ const WAKEUP_INVULN_FRAMES := 2 # crisp 2f anti-unblockable grace (immediately c
 const BURST_METER_COST := 50.0 # High-stakes Burst Escape / Guard Reversal (10s CD, 50% Meter!)
 const BURST_PUSHBACK := 540.0
 const CORNER_WALL_BOUNCE_X := 240.0
-const JUMP_LAND_GRACE_FRAMES := 3 # 0.05 s
+const JUMP_LAND_GRACE_FRAMES := 2 # 0.033 s crisp landing snap
 const HIT_PUSHBACK := 160.0
 const BLOCK_PUSHBACK := 175.0
 const PARRY_PUSHBACK := 145.0
@@ -624,6 +626,11 @@ static func scale_frames(base_frames: int, scale: float) -> int:
 static func combo_scale(combo_hit_index: int) -> float:
 	var idx := clampi(combo_hit_index - 1, 0, COMBO_SCALING.size() - 1)
 	return COMBO_SCALING[idx]
+
+
+static func combo_meter_scale(combo_hit_index: int) -> float:
+	var idx := clampi(combo_hit_index - 1, 0, COMBO_METER_SCALING.size() - 1)
+	return COMBO_METER_SCALING[idx]
 
 
 ## Simo Häyhä ("The White Death") distance sniper multiplier:
