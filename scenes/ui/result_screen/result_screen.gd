@@ -157,6 +157,8 @@ var _rule_bar: Control
 var _rule_accent := SfxtUi.GOLD
 var _watermark: Label
 var _find_new_btn: Button = null
+var _replay_btn: Button = null
+var _stats_lbl: Label = null
 var _online_action_sent := false
 
 @onready var victory_fx: VictoryFx = $VictoryFx
@@ -301,12 +303,32 @@ func _ready() -> void:
 	SfxtUi.style_label(detail_label, SfxtUi.font_meta(), 14, Color(0.84, 0.83, 0.80), 2, Vector2i(1, 1))
 	SfxtUi.style_label(next_info, SfxtUi.font_header(), 14, SfxtUi.BONE, 2, Vector2i(1, 2))
 
+	_stats_lbl = Label.new()
+	_stats_lbl.offset_left = 0.0; _stats_lbl.offset_right = 564.0
+	_stats_lbl.offset_top = 524.0; _stats_lbl.offset_bottom = 548.0
+	_stats_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stats_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_stats_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	SfxtUi.style_label(_stats_lbl, SfxtUi.font_header(), 11, Color(0.84, 0.90, 0.98), 2, Vector2i(1, 1))
+	right_col.add_child(_stats_lbl)
+
 	for button: Button in [primary_button, secondary_button]:
 		UiStyle.style_button(button, 18)
 	primary_button.pressed.connect(_on_primary_pressed)
 	secondary_button.pressed.connect(_on_secondary_pressed)
 	primary_button.focus_entered.connect(_on_focus_changed)
 	secondary_button.focus_entered.connect(_on_focus_changed)
+	if not GameState.is_online() and GameState.has_replay():
+		_replay_btn = Button.new()
+		_replay_btn.text = "REPLAY"
+		_replay_btn.custom_minimum_size = Vector2(118.0, 0.0)
+		UiStyle.style_button(_replay_btn, 16)
+		_replay_btn.add_theme_color_override("font_color", Color(0.56, 0.92, 1.0))
+		_replay_btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx(&"ui_confirm")
+			GameState.start_last_replay()
+		)
+		buttons_row.add_child(_replay_btn)
 	if GameState.is_online() and bool(GameState.get_net().get("is_random_queue_match")):
 		_find_new_btn = Button.new()
 		_find_new_btn.text = "FIND NEW OPPONENT"
@@ -861,6 +883,20 @@ func _show(result: Dictionary) -> void:
 		hero_origin.text = "%s  •  %s" % [featured.homeland.to_upper(), featured.era.to_upper()]
 		hero_quote.text = String(VICTORY_QUOTES.get(featured.id, "\"Victory belongs to the bold.\""))
 		victory_fx.configure(SfxtUi.GOLD, SfxtUi.STEEL_DARK, is_defeat)
+	if _stats_lbl != null:
+		var st: Dictionary = GameState.last_match_stats
+		if not st.is_empty():
+			var rank_part := "  |  RANK %s (%d)" % [GameState.online_rank_name(), GameState.online_elo] if GameState.is_online() else ""
+			_stats_lbl.text = "DMG %d/%d  •  MAX COMBO %d/%d  •  PARRY %d/%d  •  CRUSH %d/%d%s" % [
+				int(st.get("p1_dmg", 0)), int(st.get("p2_dmg", 0)),
+				int(st.get("p1_combo", 0)), int(st.get("p2_combo", 0)),
+				int(st.get("p1_parries", 0)), int(st.get("p2_parries", 0)),
+				int(st.get("p1_gc", 0)), int(st.get("p2_gc", 0)),
+				rank_part,
+			]
+			_stats_lbl.visible = true
+		else:
+			_stats_lbl.visible = false
 
 
 func _play_entrance_anim() -> void:

@@ -20,8 +20,13 @@ var _guard_low := false
 var _read_frames := -1
 var _reaction_frames := -1
 var _seen_attack_serial := -1
-var _parry_tap_next := false
+var _parry_hold_frames := 0
 var _grab_tech_checked := false
+var _grab_tech_wait := 0
+var _ult_react_wait := -1
+var _proj_react_wait := -1
+var _anti_air_wait := -1
+var _punish_checked_serial := -1
 var _dash_seq: Array[int] = []
 var _shimmy_dir := 0
 var _shimmy_frames := 0
@@ -44,8 +49,13 @@ func reset_for_round(round_no: int) -> void:
 	_read_frames = -1
 	_reaction_frames = -1
 	_seen_attack_serial = -1
-	_parry_tap_next = false
+	_parry_hold_frames = 0
 	_grab_tech_checked = false
+	_grab_tech_wait = 0
+	_ult_react_wait = -1
+	_proj_react_wait = -1
+	_anti_air_wait = -1
+	_punish_checked_serial = -1
 	_dash_seq.clear()
 	_shimmy_dir = 0
 	_shimmy_frames = 0
@@ -63,42 +73,70 @@ func sample_bits() -> int:
 	if not _dash_seq.is_empty():
 		return _dash_seq.pop_front()
 
-	# Throw-tech reaction when grabbed (higher tiers tech reliably).
+	var reaction_frames := maxi(2, roundi(tier.reaction_delay * float(Balance.TICK_RATE)))
+
+	# Fair Throw-Tech reaction: respects tier.reaction_delay instead of Frame-1 input reading!
 	if fighter.state_machine.state == StateMachine.State.GRABBED:
 		if not _grab_tech_checked:
 			_grab_tech_checked = true
-			if _rng.randf() < tier.capped_block_chance() * 0.65:
+			_grab_tech_wait = mini(reaction_frames, Balance.SEIZE_TECH_WINDOW_FRAMES - 1) if _rng.randf() < tier.capped_block_chance() * 0.68 else -1
+		if _grab_tech_wait > 0:
+			_grab_tech_wait -= 1
+			if _grab_tech_wait == 0:
+				_grab_tech_wait = -1
 				return SEIZE
 		return 0
 	_grab_tech_checked = false
+	_grab_tech_wait = 0
 
 	var dx := opponent.sim_pos.x - fighter.sim_pos.x
 	var dist := absf(dx)
 	var toward := 1 if dx > 0.0 else -1
 	var skill_lvl := tier.capped_block_chance()
 
-	# Corner Escape Burst (Block + Seize): if corner-pinned for 3+ hits, break out cleanly!
-	if fighter.is_cornered() and fighter.can_burst_escape() and fighter.corner_hits_taken >= 3 \
-			and _rng.randf() < 0.22 + skill_lvl * 0.55:
+	# Corner/Pressure Escape Burst: respects real burst gates!
+	if fighter.can_burst_escape() and (fighter.is_cornered() or fighter.combo_taken >= 4) \
+			and _rng.randf() < 0.06 + skill_lvl * 0.14:
 		return LIGHT | HEAVY | SEIZE
+
+	# Mid-Air Juggle Follow-Up after Super-Jump Chase!
+	if not fighter.grounded and opponent.state_machine.state == StateMachine.State.HITSTUN and not opponent.grounded and dist <= 220.0:
+		if fighter.is_move_ready(&"grab_air") and dist <= 165.0 and _rng.randf() < 0.24:
+			return _compose_bits(0, &"grab_air", false, false, false)
+		if fighter.is_skill_ready(&"skill_air") and _rng.randf() < 0.28:
+			return _compose_bits(0, &"skill_air", false, false, false)
+		if _rng.randf() < 0.36:
+			return _compose_bits(0, &"jump_light" if _rng.randf() < 0.55 else &"jump_heavy", false, false, false)
 
 	# Double-Jump vault over opponent when airborne and cornered!
 	if not fighter.grounded and fighter.air_jumps_left > 0 and fighter.is_cornered() \
-			and dist < 210.0 and _rng.randf() < 0.14 + skill_lvl * 0.25:
+			and dist < 210.0 and _rng.randf() < 0.08 + skill_lvl * 0.14:
 		return UP | (RIGHT if toward > 0 else LEFT)
 
-	# Dramatic Counter-Ultimate! If player fires Ultimate and CPU has full meter, CLASH!
-	if opponent.is_attacking() and opponent.attack_name == &"ultimate" \
-			and fighter.meter >= Balance.ULTIMATE_COST \
-			and _rng.randf() < 0.25 + skill_lvl * 0.60:
-		return ULTIMATE
+	# Fair Counter-Ultimate Clash: gated by reaction_delay instead of per-frame Frame-1 rolling!
+	if opponent.is_attacking() and opponent.attack_name == &"ultimate" and fighter.meter >= Balance.ULTIMATE_COST:
+		if _ult_react_wait < 0:
+			_ult_react_wait = reaction_frames if _rng.randf() < (0.28 + skill_lvl * 0.58) else 999
+		elif _ult_react_wait < 999:
+			_ult_react_wait -= 1
+			if _ult_react_wait <= 0:
+				_ult_react_wait = 999
+				return ULTIMATE
+	else:
+		_ult_react_wait = -1
 
 	_update_guard(opponent, dist)
 
-	# Simo Häyhä AI: manually reloads via S+P (DOWN | BLOCK) when magazine is empty or low at safe range!
+	# Simo Häyhä AI: manually reloads via Double-Tap Down when magazine is empty or low at safe range!
 	if fighter.data.id == &"simo_hayha" and fighter.grounded and fighter.simo_reload_frames <= 0 and _guard_frames <= 0:
 		if fighter.simo_ammo <= 0 or (fighter.simo_ammo <= 1 and dist > 290.0):
 			return DOWN if (fighter.state_machine.frames_in_state % 2 == 0) else 0
+
+	# Wojtek AI: prioritizes Resupply (↓+U+I) when out of shells at safe mid/long range!
+	if fighter.data.id == &"wojtek" and fighter.grounded and _guard_frames <= 0 and _attack_frames <= 0 \
+			and fighter.wojtek_shells <= 0 and dist > 250.0 and fighter.is_skill_ready(&"skill_low"):
+		_attack_frames = _next_gap_frames()
+		return _compose_bits(0, &"skill_low", false, false, false)
 
 	# Simo Häyhä AI: uses evasive tools occasionally when pressured (gated on attack gap so he isn't uncatchable!)
 	if fighter.data.id == &"simo_hayha" and dist < 190.0 and fighter.grounded and _guard_frames <= 0 and _attack_frames <= 0:
@@ -113,23 +151,36 @@ func sample_bits() -> int:
 				_attack_frames = _next_gap_frames()
 				return _compose_bits(0, &"back_seize", false, false, false)
 
-	# Block incoming projectiles cleanly!
+	# Fair Projectile Defense: gated on reaction_delay instead of Frame-1 per-frame rolling!
 	if _has_incoming_projectile():
-		if fighter.grounded and _rng.randf() < 0.20 + skill_lvl * 0.72:
-			_guard_frames = maxi(_guard_frames, 22)
-			_guard_low = false
-		elif fighter.grounded and dist > 260.0 and _rng.randf() < 0.14:
-			return UP | (RIGHT if toward > 0 else LEFT)
+		if _proj_react_wait < 0:
+			_proj_react_wait = maxi(2, reaction_frames / 2)
+		elif _proj_react_wait > 0:
+			_proj_react_wait -= 1
+		if _proj_react_wait == 0:
+			_proj_react_wait = 18
+			if fighter.grounded and _rng.randf() < 0.30 + skill_lvl * 0.62:
+				_guard_frames = maxi(_guard_frames, 22)
+				_guard_low = false
+			elif fighter.grounded and dist > 260.0 and _rng.randf() < 0.28:
+				return UP | (RIGHT if toward > 0 else LEFT)
+	else:
+		_proj_react_wait = -1
 
-	# Punish airborne jump-ins / W+G dives with Rising Anti-Air (Back+G) or Air Skill!
-	if opponent.is_airborne() and dist <= fighter.attack_range(&"back_heavy") + 35.0 \
-			and fighter.grounded and _rng.randf() < 0.25 + skill_lvl * 0.70:
-		if fighter.is_move_ready(&"back_heavy"):
-			_guard_frames = 0
-			return _compose_bits(0, &"back_heavy", false, false, false)
-		if fighter.is_skill_ready(&"skill_air"):
-			_guard_frames = 0
-			return _compose_bits(0, &"skill_air", false, false, false)
+	# Fair Anti-Air: gated on reaction_delay instead of Frame-1 jump reading!
+	if opponent.is_airborne() and dist <= fighter.attack_range(&"back_heavy") + 35.0 and fighter.grounded:
+		if _anti_air_wait < 0:
+			_anti_air_wait = reaction_frames if _rng.randf() < (0.28 + skill_lvl * 0.62) else 999
+		elif _anti_air_wait < 999:
+			_anti_air_wait -= 1
+			if _anti_air_wait <= 0:
+				_anti_air_wait = 999
+				_guard_frames = 0
+				if fighter.is_skill_ready(&"skill_air") and _rng.randf() < 0.35:
+					return _compose_bits(0, &"skill_air", false, false, false)
+				return _compose_bits(0, &"back_heavy", false, false, false)
+	else:
+		_anti_air_wait = -1
 
 	# Tekken Quick-Rise on knockdown (higher tiers quick-tech smoothly instead of lying flat!)
 	if fighter.state_machine.state == StateMachine.State.KNOCKDOWN and fighter.grounded \
@@ -165,18 +216,21 @@ func sample_bits() -> int:
 				if fighter.is_skill_ready(&"skill_low") and _rng.randf() < 0.55:
 					return _compose_bits(0, &"skill_low", false, false, false)
 
-	# Whiff-Punish / Anti-Spam Punish: opponent stuck in unsafe recovery or parry fail!
-	if (opponent.is_counter_vulnerable() or opponent.state_machine.state == StateMachine.State.PARRIED) \
-			and _guard_frames <= 0 and fighter.grounded:
-		if dist <= fighter.attack_range(&"forward_heavy") + 15.0 and _rng.randf() < 0.28 + skill_lvl * 0.65:
-			if fighter.meter >= Balance.ULTIMATE_COST and _rng.randf() < 0.65:
+	# Honest Whiff-Punish: ONLY reacts to opponent Recovery / Parried / Parry-Fail (NEVER Frame-1 Startup input reading!)
+	var opp_punishable := opponent.state_machine.state == StateMachine.State.PARRIED \
+		or opponent.state_machine.state == StateMachine.State.PARRY_FAIL \
+		or (opponent.state_machine.state == StateMachine.State.ATTACK and opponent.attack_phase == Fighter.Phase.RECOVERY)
+	if opp_punishable and _guard_frames <= 0 and fighter.grounded and opponent.attack_serial != _punish_checked_serial:
+		_punish_checked_serial = opponent.attack_serial
+		if dist <= fighter.attack_range(&"forward_heavy") + 15.0 and _rng.randf() < 0.24 + skill_lvl * 0.56:
+			if fighter.meter >= Balance.ULTIMATE_COST and _rng.randf() < 0.55:
 				return _compose_bits(0, &"ultimate", false, false, false)
-			if fighter.is_skill_ready(&"skill_ground") and _rng.randf() < 0.55:
+			if fighter.is_skill_ready(&"skill_ground") and _rng.randf() < 0.50:
 				return _compose_bits(0, &"skill_ground", false, false, false)
 			if fighter.is_move_ready(&"forward_heavy"):
 				return _compose_bits(0, &"forward_heavy", false, false, false)
 			return _compose_bits(0, &"heavy", false, false, false)
-		elif dist <= 360.0 and fighter.dash_cooldown_frames <= 0 and _rng.randf() < 0.18 + skill_lvl * 0.35:
+		elif dist <= 340.0 and fighter.dash_cooldown_frames <= 0 and _rng.randf() < 0.16 + skill_lvl * 0.30:
 			_queue_dash(toward)
 			return _dash_seq.pop_front()
 
@@ -234,12 +288,12 @@ func _has_incoming_projectile() -> bool:
 func _effective_attack_range(atk: StringName) -> float:
 	var id := fighter.data.id
 	if atk == &"ultimate":
-		return 720.0 if id in [&"zeus", &"thor", &"susanoo", &"anubis", &"simo_hayha", &"julius_caesar", &"musashi", &"lapu_lapu", &"ragnar"] else 280.0
+		return 720.0 if id in [&"zeus", &"thor", &"susanoo", &"anubis", &"simo_hayha", &"julius_caesar", &"musashi", &"lapu_lapu", &"ragnar", &"magellan", &"genghis_khan", &"sun_tzu", &"joan_of_arc", &"poseidon", &"wojtek"] else 280.0
 	if id == &"simo_hayha" and (atk == &"heavy" or atk == &"forward_heavy"):
 		return 640.0
-	if atk == &"skill_ground" and id in [&"zeus", &"thor", &"susanoo", &"anubis", &"simo_hayha", &"ragnar", &"musashi", &"lapu_lapu"]:
+	if atk == &"skill_ground" and id in [&"zeus", &"thor", &"susanoo", &"anubis", &"simo_hayha", &"ragnar", &"musashi", &"lapu_lapu", &"magellan", &"genghis_khan", &"sun_tzu", &"joan_of_arc", &"poseidon", &"wojtek"]:
 		return 600.0
-	if atk == &"skill_low" and id in [&"zeus", &"thor", &"susanoo", &"anubis", &"julius_caesar", &"ragnar", &"simo_hayha", &"musashi", &"lapu_lapu"]:
+	if atk == &"skill_low" and id in [&"zeus", &"thor", &"susanoo", &"anubis", &"julius_caesar", &"ragnar", &"simo_hayha", &"musashi", &"lapu_lapu", &"magellan", &"genghis_khan", &"sun_tzu", &"poseidon"]:
 		return 440.0
 	return fighter.attack_range(atk) - 8.0
 
@@ -281,23 +335,24 @@ func _roll_defense(prefer_low: bool) -> void:
 		return
 	var chance := tier.capped_block_chance()
 	if _rng.randf() < chance:
-		# Higher tiers occasionally attempt a crisp parry tap against non-low strikes.
-		if not prefer_low and chance >= 0.35 and _rng.randf() < 0.28:
-			_parry_tap_next = true
+		# Higher tiers occasionally attempt a crisp 4-frame parry tap against non-low strikes.
+		if not prefer_low and chance >= 0.35 and _rng.randf() < 0.26:
+			_parry_hold_frames = 4
 		else:
 			_guard_frames = GUARD_FRAMES
 			_guard_low = prefer_low
 
 
 func _consume_parry_tap() -> bool:
-	var tap := _parry_tap_next
-	_parry_tap_next = false
-	return tap
+	if _parry_hold_frames > 0:
+		_parry_hold_frames -= 1
+		return true
+	return false
 
 
 func _choose_attack(opponent: Fighter, dist: float) -> StringName:
 	var id := fighter.data.id
-	var is_zoner := id in [&"simo_hayha", &"zeus"]
+	var is_zoner := id in [&"simo_hayha", &"zeus", &"magellan", &"sun_tzu", &"poseidon"]
 
 	if fighter.meter >= Balance.ULTIMATE_COST and _rng.randf() < maxf(tier.special_weight, 0.55):
 		return &"ultimate"
@@ -350,8 +405,8 @@ func _choose_attack(opponent: Fighter, dist: float) -> StringName:
 		return &"skill_low"
 	if fighter.is_move_ready(&"power_launcher") and _rng.randf() < 0.14:
 		return &"power_launcher"
-	if fighter.is_move_ready(&"feint_step") and _rng.randf() < 0.14:
-		return &"feint_step"
+	if opponent.is_blocking() and fighter.is_move_ready(&"forward_seize") and _rng.randf() < 0.22:
+		return &"forward_seize"
 
 	var roll := _rng.randf()
 	if roll < 0.22:
@@ -373,8 +428,8 @@ func _choose_attack(opponent: Fighter, dist: float) -> StringName:
 
 func _positioning(opponent: Fighter, dist: float, toward: int, skill_lvl: float) -> int:
 	var id := fighter.data.id
-	var is_zoner := id in [&"simo_hayha", &"zeus"]
-	var is_rushdown := id in [&"nai_khanom_tom", &"musashi", &"ragnar"]
+	var is_zoner := id in [&"simo_hayha", &"zeus", &"magellan", &"sun_tzu", &"poseidon"]
+	var is_rushdown := id in [&"nai_khanom_tom", &"musashi", &"ragnar", &"jack_the_ripper", &"genghis_khan", &"wojtek", &"joan_of_arc"]
 
 	var ideal := fighter.attack_range(&"heavy") + 32.0
 	if id == &"simo_hayha":

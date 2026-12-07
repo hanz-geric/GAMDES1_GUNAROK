@@ -127,6 +127,7 @@ var _t_ban_turn_lbl: Label
 var _t_draft_timer := TOURNAMENT_TURN_SEC
 var _t_last_warn_sec := -1
 var _random_card: WarriorCard = null
+var _vs_cpu_btn: Button = null
 
 @onready var background_tex: TextureRect = $Background
 
@@ -150,6 +151,7 @@ func _ready() -> void:
 	_build_roster_dock()
 	_build_stage_overlay()
 	_build_footer()
+	_build_versus_cpu_toggle()
 	if GameState.is_tournament():
 		_init_tournament_draft()
 	elif GameState.is_online():
@@ -169,6 +171,44 @@ func _exit_tree() -> void:
 			nm.disconnect(&"match_launch_received", _on_remote_match_launch)
 		if nm.is_connected(&"remote_name_updated", _on_remote_name_updated):
 			nm.disconnect(&"remote_name_updated", _on_remote_name_updated)
+
+
+func _build_versus_cpu_toggle() -> void:
+	if GameState.mode != GameState.VERSUS or GameState.is_online():
+		return
+	_vs_cpu_btn = Button.new()
+	_vs_cpu_btn.offset_left = 980.0
+	_vs_cpu_btn.offset_right = 1258.0
+	_vs_cpu_btn.offset_top = 12.0
+	_vs_cpu_btn.offset_bottom = 44.0
+	_vs_cpu_btn.focus_mode = Control.FOCUS_NONE
+	UiStyle.style_button(_vs_cpu_btn, 13)
+	_vs_cpu_btn.pressed.connect(_cycle_versus_cpu)
+	add_child(_vs_cpu_btn)
+	_refresh_versus_cpu_btn()
+
+
+func _cycle_versus_cpu() -> void:
+	if not GameState.versus_p2_cpu:
+		GameState.versus_p2_cpu = true
+		GameState.versus_cpu_tier = 2 # Start at Tier 3 (Balanced)
+	elif GameState.versus_cpu_tier < 7:
+		GameState.versus_cpu_tier += 1
+	else:
+		GameState.versus_p2_cpu = false
+	AudioManager.play_sfx(&"ui_move")
+	_refresh_versus_cpu_btn()
+
+
+func _refresh_versus_cpu_btn() -> void:
+	if _vs_cpu_btn == null:
+		return
+	if GameState.versus_p2_cpu:
+		_vs_cpu_btn.text = "P2: CPU LV.%d  [TAB]" % (GameState.versus_cpu_tier + 1)
+		_vs_cpu_btn.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
+	else:
+		_vs_cpu_btn.text = "P2: HUMAN  [TAB]"
+		_vs_cpu_btn.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
 
 
 func _on_remote_name_updated(_rname: String) -> void:
@@ -1246,7 +1286,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		AudioManager.play_sfx(&"ui_back")
 		_refresh(false)
 		return
-	if GameState.is_training():
+	if GameState.mode == GameState.VERSUS and not GameState.is_online() and event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_TAB:
+		_cycle_versus_cpu()
+		get_viewport().set_input_as_handled()
+		return
+	if GameState.is_training() or GameState.is_versus_cpu():
 		var active_slot := 1 if _locked[0] else 0
 		_handle_player_input(active_slot, event, true)
 		return
@@ -1256,7 +1300,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _is_deselect_pressed(i: int, event: InputEvent, allow_ui_keys: bool) -> bool:
-	var p_num := 1 if (GameState.is_online() or (GameState.is_training() and i == 1)) else (i + 1)
+	var p_num := 1 if (GameState.is_online() or ((GameState.is_training() or GameState.is_versus_cpu()) and i == 1)) else (i + 1)
 	var prefix := "p%d_" % p_num
 	if event.is_action_pressed(prefix + "block") or event.is_action_pressed(prefix + "seize") or event.is_action_pressed(prefix + "ultimate"):
 		return true

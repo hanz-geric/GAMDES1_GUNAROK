@@ -20,6 +20,8 @@ var phase: Phase = Phase.IDLE
 var phase_frames := 0
 var _pending_winner := 0
 var _pending_no_contest := false
+## Optional provider returning [p1_ratio, p2_ratio] for 3v3 Tag Team timeout fairness.
+var team_hp_ratio_provider: Callable = Callable()
 
 @onready var round_timer: RoundTimer = $RoundTimer
 
@@ -97,12 +99,17 @@ func _start_round() -> void:
 func _on_time_up() -> void:
 	if phase != Phase.LIVE:
 		return
-	var h1 := fighters[0].health
-	var h2 := fighters[1].health
-	if is_equal_approx(h1, h2):
+	var r1 := fighters[0].health / maxf(fighters[0].max_health, 1.0)
+	var r2 := fighters[1].health / maxf(fighters[1].max_health, 1.0)
+	if team_hp_ratio_provider.is_valid():
+		var ratios: Array = team_hp_ratio_provider.call()
+		if ratios.size() >= 2:
+			r1 = float(ratios[0])
+			r2 = float(ratios[1])
+	if is_equal_approx(r1, r2):
 		_end_round(0, &"TIME")
 	else:
-		_end_round(1 if h1 > h2 else 2, &"TIME")
+		_end_round(1 if r1 > r2 else 2, &"TIME")
 
 
 func _end_round(winner: int, reason: StringName) -> void:

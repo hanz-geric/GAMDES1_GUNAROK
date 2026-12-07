@@ -19,8 +19,9 @@ func get_rect(origin: Vector2) -> Rect2:
 
 
 func export_state() -> Dictionary:
-	return {"crouching": crouching}
+	return {"crouching": crouching, "heavy_bear_mode": heavy_bear_mode}
 
 
 func import_state(data: Dictionary) -> void:
-	crouching = data["crouching"]
+	crouching = bool(data.get("crouching", false))
+	heavy_bear_mode = bool(data.get("heavy_bear_mode", false))

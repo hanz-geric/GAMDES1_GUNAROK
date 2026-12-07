@@ -7,6 +7,7 @@ extends Node2D
 ## multi-phase champion spectacles, beam clashes, and slow-motion K.O. finish.
 
 const PROJECTILE_SCRIPT := preload("res://scenes/match/projectile.gd")
+const TRAINING_LAB_SCRIPT := preload("res://scenes/match/training_lab_overlay.gd")
 const TAG_WARRIOR_HP := 155.0
 
 var stage: Stage
@@ -24,6 +25,8 @@ var _final_slowmo_tick := 0
 var final_slowmo_cooldown := 0
 var _tag_teams: Array = [[], []]
 var _tag_hp: Array = [[], []]
+var _tag_rec_cap: Array = [[], []]
+var _tag_slots: Array = [[], []]
 var _tag_active := [0, 0]
 var _tag_cd := [0, 0]
 var _prev_tag_bits := [0, 0]
@@ -34,6 +37,12 @@ var _cached_pause_menu: Control = null
 var _stage_id: StringName = &"ancient_arena"
 var _training_regen_timer := [0, 0]
 var _training_cpu_brain: CpuBrain
+var _training_lab: Node2D = null
+var _rec_bits1: PackedInt32Array = PackedInt32Array()
+var _rec_bits2: PackedInt32Array = PackedInt32Array()
+var _playback_bits1: PackedInt32Array = PackedInt32Array()
+var _playback_bits2: PackedInt32Array = PackedInt32Array()
+var _playback_idx := 0
 var projectiles: Array[Projectile] = []
 
 @onready var fighter1: Fighter = $Fighter1
@@ -73,20 +82,32 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	final_slowmo_cooldown = 0
 	_tag_teams = [[], []]
 	_tag_hp = [[], []]
+	_tag_rec_cap = [[], []]
+	_tag_slots = [[], []]
 	_tag_active = [0, 0]
 	_tag_cd = [0, 0]
 	_prev_tag_bits = [0, 0]
 	is_rollback_resim = false
 	_training_regen_timer = [0, 0]
 	_training_cpu_brain = null
+	_rec_bits1 = PackedInt32Array()
+	_rec_bits2 = PackedInt32Array()
+	_playback_idx = 0
+	if GameState.replay_playback and GameState.has_replay():
+		_playback_bits1 = (GameState.last_replay.get("bits1", PackedInt32Array()) as PackedInt32Array).duplicate()
+		_playback_bits2 = (GameState.last_replay.get("bits2", PackedInt32Array()) as PackedInt32Array).duplicate()
+	else:
+		_playback_bits1 = PackedInt32Array()
+		_playback_bits2 = PackedInt32Array()
 	_clear_projectiles()
 	_build_stage(stage_id)
 	var tier: CpuTier = GameState.current_cpu_tier()
 	var swap_local_t := (not GameState.is_online()) and GameState.is_tournament() and GameState.tournament_swap_controls
 	fighter1.setup(1, p1, PlayerInput.new(2 if swap_local_t else 1), null, false)
-	if GameState.is_cpu_opponent():
+	if GameState.is_cpu_opponent() or GameState.is_versus_cpu():
 		var match_seed := hash("%s_%s_%d" % [p1.id, opponent.id, GameState.ladder_step])
-		fighter2.setup(2, opponent, CpuBrain.new(tier, match_seed), tier, p1 == opponent)
+		var cpu_t: CpuTier = tier
+		fighter2.setup(2, opponent, CpuBrain.new(cpu_t, match_seed), null if GameState.is_versus_cpu() else cpu_t, p1 == opponent)
 	elif GameState.is_training():
 		var dummy_src := TrainingDummyInput.new()
 		_training_cpu_brain = CpuBrain.new(tier, 2026)
@@ -109,7 +130,10 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 		fighter.set_home_turf(stage_id)
 		fighter.sync_visuals()
 	var net_mgr: Node = GameState.get_net()
-	if net_mgr != null and bool(net_mgr.get("online_active")):
+	if GameState.replay_playback and GameState.has_replay():
+		_match_seed = int(GameState.last_replay.get("seed", 20260401))
+		_local_online_input = null
+	elif net_mgr != null and bool(net_mgr.get("online_active")):
 		_match_seed = int(net_mgr.get("match_seed"))
 		_local_online_input = PlayerInput.new(1)
 	else:
@@ -125,11 +149,18 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	elif GameState.is_training():
 		fighter1.meter = Balance.METER_MAX
 		fighter2.meter = Balance.METER_MAX
+		if _training_lab == null:
+			_training_lab = TRAINING_LAB_SCRIPT.new()
+			add_child(_training_lab)
+		_training_lab.call(&"setup", self)
+		_training_lab.call(&"reset_display")
 
 	_wire_signals()
+	round_manager.team_hp_ratio_provider = Callable()
 	if GameState.is_tag_team():
 		hud.sync_tag_team(0, _tag_teams[0], _tag_hp[0], 0, TAG_WARRIOR_HP)
 		hud.sync_tag_team(1, _tag_teams[1], _tag_hp[1], 0, TAG_WARRIOR_HP)
+		round_manager.team_hp_ratio_provider = Callable(self, "_get_tag_team_hp_ratios")
 	elif GameState.is_survival() and GameState.survival_carry_hp > 0.0:
 		fighter1.health_changed.emit(fighter1, fighter1.health)
 	elif GameState.is_training():
@@ -142,16 +173,36 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 		GameState.get_net().call("start_match_rollback")
 
 
+func _get_tag_team_hp_ratios() -> Array:
+	var out: Array = [0.0, 0.0]
+	for side in 2:
+		var f: Fighter = fighter1 if side == 0 else fighter2
+		var cur: int = _tag_active[side]
+		var hp_list: Array = _tag_hp[side]
+		var total := 0.0
+		var max_total := maxf(1.0, float(hp_list.size()) * TAG_WARRIOR_HP)
+		for idx in hp_list.size():
+			total += maxf(f.health, 0.0) if idx == cur else maxf(float(hp_list[idx]), 0.0)
+		out[side] = total / max_total
+	return out
+
+
 func _init_tag_teams() -> void:
 	for side in 2:
 		var src_team: Array = GameState.team_picks[side]
 		var team_copy: Array = []
 		var hp_list: Array = []
+		var cap_list: Array = []
+		var slot_list: Array = []
 		for k in src_team.size():
 			team_copy.append(src_team[k])
 			hp_list.append(TAG_WARRIOR_HP)
+			cap_list.append(TAG_WARRIOR_HP)
+			slot_list.append({})
 		_tag_teams[side] = team_copy
 		_tag_hp[side] = hp_list
+		_tag_rec_cap[side] = cap_list
+		_tag_slots[side] = slot_list
 		_tag_active[side] = 0
 		_tag_cd[side] = 0
 		var f: Fighter = fighter1 if side == 0 else fighter2
@@ -170,9 +221,12 @@ func _build_stage(stage_id: StringName) -> void:
 
 
 func _wire_signals() -> void:
+	hud.bind_fighters(fighter1, fighter2)
 	for fighter: Fighter in [fighter1, fighter2]:
 		fighter.health_changed.connect(hud._on_health_changed)
 		fighter.meter_changed.connect(hud._on_meter_changed)
+		fighter.guard_changed.connect(hud._on_guard_changed)
+		fighter.punish_landed.connect(hud._on_punish_landed)
 		fighter.simo_ammo_changed.connect(hud._on_simo_ammo_changed)
 		fighter.wojtek_shells_changed.connect(hud._on_wojtek_shells_changed)
 		fighter.cooldowns_changed.connect(hud._on_cooldowns_changed)
@@ -199,7 +253,36 @@ func _wire_signals() -> void:
 	round_manager.round_timer.time_changed.connect(hud._on_time_changed)
 	round_manager.round_ended.connect(_on_round_ended)
 	round_manager.round_ended.connect(GameState.on_round_ended)
+	round_manager.match_ended.connect(_on_match_ended_record)
 	round_manager.match_ended.connect(GameState.on_match_ended)
+
+
+func _on_match_ended_record(_winner: int, _perfect: bool, _winner_health: int) -> void:
+	if fighter1 != null and fighter2 != null:
+		GameState.last_match_stats = {
+			"p1_dmg": roundi(fighter1.match_damage_dealt),
+			"p2_dmg": roundi(fighter2.match_damage_dealt),
+			"p1_combo": fighter1.match_max_combo,
+			"p2_combo": fighter2.match_max_combo,
+			"p1_parries": fighter1.match_parries,
+			"p2_parries": fighter2.match_parries,
+			"p1_gc": fighter1.match_guard_crushes,
+			"p2_gc": fighter2.match_guard_crushes,
+			"p1_ults": fighter1.match_ultimates,
+			"p2_ults": fighter2.match_ultimates,
+		}
+	if not GameState.replay_playback and not GameState.is_training() and not GameState.is_tag_team() and _rec_bits1.size() > 30:
+		GameState.save_replay({
+			"mode": GameState.mode,
+			"stage": _stage_id,
+			"seed": _match_seed,
+			"p1": fighter1.data.id if fighter1 != null and fighter1.data != null else &"leonidas",
+			"p2": fighter2.data.id if fighter2 != null and fighter2.data != null else &"julius_caesar",
+			"versus_p2_cpu": GameState.versus_p2_cpu,
+			"versus_cpu_tier": GameState.versus_cpu_tier,
+			"bits1": _rec_bits1.duplicate(),
+			"bits2": _rec_bits2.duplicate(),
+		})
 
 
 func _on_round_started(_round_no: int) -> void:
@@ -223,6 +306,10 @@ func _on_round_started(_round_no: int) -> void:
 			_tag_cd[side] = 0
 			for k in (_tag_hp[side] as Array).size():
 				_tag_hp[side][k] = TAG_WARRIOR_HP
+				if k < (_tag_rec_cap[side] as Array).size():
+					_tag_rec_cap[side][k] = TAG_WARRIOR_HP
+				if k < (_tag_slots[side] as Array).size():
+					_tag_slots[side][k] = {}
 			_tag_active[side] = 0
 			var f: Fighter = fighter1 if side == 0 else fighter2
 			var lead: WarriorData = _tag_teams[side][0]
@@ -381,6 +468,12 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 		_showdown_impact_cd = 0
 		fighter1.clash_super_armor = true
 		fighter2.clash_super_armor = true
+		# Fair Clash Symmetry: if the first mover already entered ACTIVE before Counter-Ult, boost their active waves & trigger Overdrive too!
+		if other_f != null and other_f.state_machine.state == StateMachine.State.ATTACK and other_f.attack_name == &"ultimate" and other_f.attack_phase == Fighter.Phase.ACTIVE:
+			for p: Projectile in projectiles:
+				if not p.finished and p.owner_fighter == other_f and p.is_ultimate:
+					p.damage *= 1.24
+			_spawn_overdrive_clash_bonus(other_f)
 		camera_rig.clear_focus()
 		camera_rig.add_shake(1.35)
 		camera_rig.punch_zoom(0.32)
@@ -481,8 +574,86 @@ func _on_round_ended(winner: int, reason: StringName) -> void:
 		hud._on_round_ended(winner, reason)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not GameState.is_training() or stage == null or get_tree().paused:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kc: Key = (event as InputEventKey).keycode
+		if kc == KEY_F1 and _training_lab != null:
+			var next_hb := not bool(_training_lab.get(&"show_hitboxes"))
+			_training_lab.set(&"show_hitboxes", next_hb)
+			hud._show_callout("HITBOXES: %s" % ("ON" if next_hb else "OFF"), 0.55, Color(0.42, 0.96, 0.62))
+			get_viewport().set_input_as_handled()
+		elif kc == KEY_F2 and _training_lab != null:
+			var next_fd := not bool(_training_lab.get(&"show_frame_data"))
+			_training_lab.set(&"show_frame_data", next_fd)
+			hud._show_callout("FRAME DATA: %s" % ("ON" if next_fd else "OFF"), 0.55, Color(1.0, 0.86, 0.36))
+			get_viewport().set_input_as_handled()
+		elif kc == KEY_F3 and _training_lab != null:
+			var next_ih := not bool(_training_lab.get(&"show_input_history"))
+			_training_lab.set(&"show_input_history", next_ih)
+			hud._show_callout("INPUT HISTORY: %s" % ("ON" if next_ih else "OFF"), 0.55, Color(0.55, 0.90, 1.0))
+			get_viewport().set_input_as_handled()
+		elif kc == KEY_R:
+			var left_held := Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)
+			var right_held := Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)
+			training_reset_positions(-1 if left_held else (1 if right_held else 0))
+			get_viewport().set_input_as_handled()
+
+
+func training_reset_positions(anchor: int = 0) -> void:
+	if stage == null or fighter1 == null or fighter2 == null:
+		return
+	_clear_projectiles()
+	hitstop_frames = 0
+	cutin_frames = 0
+	var aw := stage.arena_width
+	var p1_x := aw * 0.5 - Balance.SPAWN_OFFSET
+	var p2_x := aw * 0.5 + Balance.SPAWN_OFFSET
+	var tag := "CENTER RESET"
+	if anchor < 0:
+		p1_x = Balance.WALL_THICKNESS + 240.0
+		p2_x = Balance.WALL_THICKNESS + 76.0
+		tag = "LEFT CORNER RESET"
+	elif anchor > 0:
+		p1_x = aw - Balance.WALL_THICKNESS - 240.0
+		p2_x = aw - Balance.WALL_THICKNESS - 76.0
+		tag = "RIGHT CORNER RESET"
+	var xs := [p1_x, p2_x]
+	var fs: Array[Fighter] = [fighter1, fighter2]
+	for idx in 2:
+		var f := fs[idx]
+		f.health = f.max_health
+		f.meter = Balance.METER_MAX
+		f.sim_pos = Vector2(float(xs[idx]), Balance.FLOOR_Y)
+		f.sim_vel = Vector2.ZERO
+		f.grounded = true
+		f._reset_round_state()
+		f.state_machine.force(StateMachine.State.IDLE)
+		f.set_input_enabled(true)
+		f.health_changed.emit(f, f.health)
+		f.meter_changed.emit(f, f.meter)
+		f.cooldowns_changed.emit(f, f.skill_cooldowns.duplicate())
+		f.sync_visuals()
+	fighter1._face_opponent()
+	fighter2._face_opponent()
+	if _training_lab != null:
+		_training_lab.call(&"reset_display")
+	hud._show_callout(tag, 0.50, Color(0.55, 0.94, 1.0))
+
+
 func _physics_process(_delta: float) -> void:
 	if stage == null:
+		return
+	if GameState.replay_playback:
+		if _playback_idx < _playback_bits1.size():
+			var rb1: int = _playback_bits1[_playback_idx]
+			var rb2: int = _playback_bits2[_playback_idx]
+			_playback_idx += 1
+			step_simulation(rb1, rb2)
+		else:
+			GameState.stop_replay()
+			GameState.screen_requested.emit(&"result")
 		return
 	if GameState.is_online():
 		var local_in: InputSource = null if (_cached_pause_menu != null and is_instance_valid(_cached_pause_menu) and _cached_pause_menu.visible) else _local_online_input
@@ -490,6 +661,9 @@ func _physics_process(_delta: float) -> void:
 		return
 	var bits1 := fighter1.sample_input_bits()
 	var bits2 := fighter2.sample_input_bits()
+	if not GameState.is_training() and not GameState.is_tag_team() and _rec_bits1.size() < 36000:
+		_rec_bits1.append(bits1)
+		_rec_bits2.append(bits2)
 	step_simulation(bits1, bits2)
 
 
@@ -598,6 +772,8 @@ func step_simulation(bits1: int, bits2: int) -> void:
 		elif GameState.is_training():
 			_step_training_regen()
 		round_manager.check_ko()
+	if GameState.is_training() and _training_lab != null:
+		_training_lab.call(&"record_sim_tick", bits1)
 	_update_z_order()
 	fighter1.sync_visuals()
 	fighter2.sync_visuals()
@@ -636,6 +812,26 @@ func _sync_tag_hp_and_forced_switches() -> void:
 		var f: Fighter = fighters_arr[side]
 		var cur: int = _tag_active[side]
 		_tag_hp[side][cur] = maxf(f.health, 0.0)
+		# Bench recoverable grey-health regeneration + natural bench cooldown tick!
+		var hp_list: Array = _tag_hp[side]
+		var cap_list: Array = _tag_rec_cap[side]
+		var slot_list: Array = _tag_slots[side]
+		for k in hp_list.size():
+			if k == cur:
+				continue
+			var bhp: float = float(hp_list[k])
+			if bhp > 0.0 and k < cap_list.size():
+				var cap: float = float(cap_list[k])
+				if bhp < cap:
+					hp_list[k] = minf(cap, bhp + 0.08)
+			if k < slot_list.size() and slot_list[k] is Dictionary:
+				var sl: Dictionary = slot_list[k]
+				if sl.has("skill_cooldowns"):
+					var scd: Dictionary = sl["skill_cooldowns"]
+					for sk in scd:
+						var v: int = int(scd[sk])
+						if v > 0:
+							scd[sk] = v - 1
 		hud.update_tag_bench_hp(side, _tag_hp[side], cur, TAG_WARRIOR_HP)
 		if f.health <= 0.0:
 			var next_idx := _find_next_alive_teammate(side)
@@ -647,7 +843,17 @@ func _perform_tag_switch(side: int, next_idx: int, forced_ko: bool) -> void:
 	var f: Fighter = fighter1 if side == 0 else fighter2
 	var other: Fighter = fighter2 if side == 0 else fighter1
 	var old_idx: int = _tag_active[side]
-	_tag_hp[side][old_idx] = 0.0 if forced_ko else maxf(f.health, 1.0)
+	var is_active_tag_cancel := (not forced_ko) and f.state_machine.state == StateMachine.State.ATTACK and f.combo_hit_landed and f.meter >= 25.0
+	if is_active_tag_cancel:
+		f.meter = maxf(0.0, f.meter - 25.0)
+		f.meter_changed.emit(f, f.meter)
+	var out_hp := 0.0 if forced_ko else maxf(f.health, 1.0)
+	_tag_hp[side][old_idx] = out_hp
+	if old_idx < (_tag_rec_cap[side] as Array).size():
+		_tag_rec_cap[side][old_idx] = 0.0 if forced_ko else minf(TAG_WARRIOR_HP, out_hp + (TAG_WARRIOR_HP - out_hp) * 0.40)
+	if old_idx < (_tag_slots[side] as Array).size():
+		_tag_slots[side][old_idx] = f.export_tag_slot()
+	var shared_burst_cd := f.burst_cooldown_frames
 	_tag_active[side] = next_idx
 	_tag_cd[side] = 90 # 1.5s tag cooldown
 
@@ -684,6 +890,12 @@ func _perform_tag_switch(side: int, next_idx: int, forced_ko: bool) -> void:
 		camera_rig.punch_zoom(0.08)
 
 	f.swap_warrior_mid_match(incoming, carry_hp, TAG_WARRIOR_HP, _stage_id, alt_pal)
+	var in_slot: Dictionary = _tag_slots[side][next_idx] if next_idx < (_tag_slots[side] as Array).size() else {}
+	f.import_tag_slot(in_slot, shared_burst_cd)
+	if is_active_tag_cancel:
+		f.sim_vel.x = float(f.facing) * 520.0
+		if not is_rollback_resim:
+			f.move_executed.emit(f, "ACTIVE TAG CANCEL!")
 	if not is_rollback_resim:
 		hud.on_tag_switched(side, incoming, _tag_teams[side], _tag_hp[side], next_idx, TAG_WARRIOR_HP, true)
 
@@ -916,6 +1128,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	if id == &"simo_hayha" and attacker.simo_reload_frames > 0 and move_name in [&"heavy", &"forward_heavy", &"skill_ground", &"skill_forward", &"skill_air", &"skill_low"]:
 		return
 	if id == &"simo_hayha" and (move_name == &"heavy" or move_name == &"forward_heavy"):
+		# Prevent point-blank double-dip stacking full reach-5 melee + rifle tracer!
+		attacker.hitbox.damage *= 0.45
 		var muzzle := attacker.sim_pos + Vector2(dir * 62.0, -98.0)
 		_spawn_visual("res://assets/sprites/fx/simo_muzzle_flash_frames.tres", attacker.sim_pos + Vector2(dir * 86.0, -104.0), attacker.facing, 1.35, 10)
 		_spawn_travel(attacker, "res://assets/sprites/fx/simo_tracer_frames.tres",
@@ -938,6 +1152,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			CombatVfx.spawn_shockwave_ring(effects, cloud_pt, Color(0.78, 0.95, 1.0), 160.0, 0.28, 0.85, 8.0)
 			CombatVfx.spawn_radial_burst(effects, cloud_pt, Color(0.86, 0.97, 1.0), 14, 380.0, 0.26)
 			if attacker.opponent != null and attacker.opponent.can_be_hit(true) \
+					and not attacker.opponent.blocks_attack_height(&"mid") \
+					and not attacker.opponent.is_in_parry_window(&"mid") \
 					and absf(attacker.opponent.sim_pos.x - attacker.sim_pos.x) <= 178.0:
 				var away := 1.0 if attacker.opponent.sim_pos.x >= attacker.sim_pos.x else -1.0
 				attacker.opponent.sim_vel.x = away * 460.0
@@ -2129,7 +2345,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					Vector2(attacker.sim_pos.x + dir * 48.0, Balance.FLOOR_Y + sy),
 					Vector2(dir * (1020.0 + float(i) * 80.0), 0.0),
 					Vector2(165 if is_fin else 138, 128 if is_fin else 96),
-					22.0 if is_fin else 11.5, &"ultimate",
+					19.0 if is_fin else 10.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
 						"scale": 2.05 if is_fin else 1.65, "delay_frames": i * 6, "life_frames": 66,
 						"knockdown": is_fin, "hitstun": 28, "trail_type": &"fire", "trail_color": m_col,
@@ -2145,13 +2361,13 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_travel(attacker, "res://assets/sprites/fx/genghis_horde_charge_fx_frames.tres",
 					Vector2(attacker.sim_pos.x + dir * 32.0, Balance.FLOOR_Y - 82.0),
 					Vector2(dir * (860.0 + float(i) * 70.0), 0.0),
-					Vector2(165, 134), 12.0, &"ultimate",
+					Vector2(165, 134), 10.5, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
 						"scale": 1.82, "delay_frames": i * 7, "life_frames": 68, "knockdown": false, "hitstun": 28,
 						"trail_type": &"fire", "trail_color": g_col})
 			_spawn_travel(attacker, "res://assets/sprites/fx/genghis_saber_cleave_fx_frames.tres",
 				attacker.sim_pos + Vector2(dir * 42.0, -102.0), Vector2(dir * 960.0, 0.0),
-				Vector2(185, 165), 22.0, &"ultimate",
+				Vector2(185, 165), 19.5, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
 					"follow_owner_on_delay": true, "spawn_offset": Vector2(46.0, -102.0),
 					"scale": 2.10, "delay_frames": 22, "life_frames": 56, "knockdown": true, "hitstun": 30,
@@ -2168,7 +2384,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				var sy := -102.0 + float(i % 2) * 24.0 - 12.0
 				_spawn_travel(attacker, "res://assets/sprites/fx/suntzu_ult_strokes_fx_frames.tres",
 					attacker.sim_pos + Vector2(dir * 44.0, sy), Vector2(dir * 380.0, 0.0),
-					Vector2(198, 176), 20.0 if is_fin else 9.5, &"ultimate",
+					Vector2(198, 176), 17.0 if is_fin else 8.5, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": not is_fin, "additive": true,
 						"follow_owner_on_delay": true, "spawn_offset": Vector2(48.0, sy),
 						"scale": 2.20 if is_fin else 1.76, "rotation_deg": float(i % 2) * 24.0 - 12.0,
@@ -2187,7 +2403,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				var sy := -100.0 + float(i % 2) * 26.0 - 13.0
 				_spawn_travel(attacker, "res://assets/sprites/fx/jack_ult_fog_slash_fx_frames.tres",
 					attacker.sim_pos + Vector2(dir * 42.0, sy), Vector2(dir * 280.0, 0.0),
-					Vector2(185, 170), 19.0 if is_fin else 8.0, &"ultimate",
+					Vector2(185, 170), 16.0 if is_fin else 7.0, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": true, "additive": true,
 						"follow_owner_on_delay": true, "spawn_offset": Vector2(46.0, sy),
 						"scale": 2.18 if is_fin else 1.72, "rotation_deg": float(i % 2) * 28.0 - 14.0,
@@ -2205,12 +2421,13 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			var w_col := Color(0.96, 0.74, 0.24)
 			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), w_col, 1.55)
 			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 42.0, -86.0), w_col, 180.0, 0.28, 0.9, 10.0)
+			AudioManager.play_sfx(&"knockdown", 0.5, 0.76)
 			camera_rig.add_shake(0.55)
 			camera_rig.punch_zoom(0.14)
 			# Phase 1: Armored Ammo-Crate Smash opener
 			_spawn_travel(attacker, "res://assets/sprites/fx/wojtek_maul_claw_fx_frames.tres",
 				attacker.sim_pos + Vector2(dir * 66.0, -86.0), Vector2(dir * 240.0, 0.0),
-				Vector2(178, 150), 10.0, &"ultimate",
+				Vector2(178, 150), 9.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
 					"follow_owner_on_delay": true, "spawn_offset": Vector2(66.0, -86.0),
 					"scale": 1.95, "delay_frames": 2, "life_frames": 18, "otg": true,
@@ -2228,7 +2445,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				_spawn_travel(attacker, "res://assets/sprites/fx/wojtek_shell_proj_fx_frames.tres",
 					Vector2(sx - dir * 84.0, Balance.FLOOR_Y - 560.0), Vector2(dir * 240.0, 1600.0),
 					Vector2(195 if is_fin else 168, 195 if is_fin else 168),
-					16.0 if is_fin else (10.0 if i == 2 else 9.0), &"ultimate",
+					14.5 if is_fin else (9.5 if i == 2 else 8.5), &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
 						"scale": 1.32 if is_fin else 1.08, "delay_frames": 8 + i * 7, "life_frames": 48,
 						"align_vel_rot": true, "otg": true, "knockdown": is_fin, "hitstun": 34,
@@ -2245,14 +2462,14 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			for i in 3:
 				_spawn_travel(attacker, "res://assets/sprites/fx/joan_holy_lance_charge_fx_frames.tres",
 					attacker.sim_pos + Vector2(dir * 40.0, -98.0), Vector2(dir * (760.0 + float(i) * 80.0), 0.0),
-					Vector2(165, 134), 12.0, &"ultimate",
+					Vector2(165, 134), 10.5, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
 						"follow_owner_on_delay": true, "spawn_offset": Vector2(44.0, -98.0),
 						"scale": 1.82, "delay_frames": i * 6, "life_frames": 54, "knockdown": false, "hitstun": 28,
 						"trail_type": &"slash", "trail_color": jo_col})
 			_spawn_travel(attacker, "res://assets/sprites/fx/joan_radiant_blade_fx_frames.tres",
 				attacker.sim_pos + Vector2(dir * 46.0, -104.0), Vector2(dir * 920.0, 0.0),
-				Vector2(185, 170), 22.0, &"ultimate",
+				Vector2(185, 170), 19.5, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
 					"follow_owner_on_delay": true, "spawn_offset": Vector2(52.0, -104.0),
 					"scale": 2.15, "delay_frames": 19, "life_frames": 54, "knockdown": true, "hitstun": 30,
@@ -2266,7 +2483,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			for i in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/poseidon_trident_surge_fx_frames.tres",
 					attacker.sim_pos + Vector2(dir * 44.0, -94.0), Vector2(dir * (840.0 + float(i) * 90.0), 0.0),
-					Vector2(175, 148), 14.0, &"ultimate",
+					Vector2(175, 148), 12.5, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
 						"scale": 1.88, "delay_frames": i * 7, "life_frames": 68, "knockdown": false, "hitstun": 28,
 						"trail_type": &"slash", "trail_color": p_col})
@@ -2275,7 +2492,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				var is_fin := (j == 1)
 				_spawn_travel(attacker, "res://assets/sprites/fx/poseidon_ult_maelstrom_fx_frames.tres",
 					Vector2(clampf(tx_p + dir * float(j) * 48.0, 95.0, stage.arena_width - 95.0), Balance.FLOOR_Y - 120.0),
-					Vector2.ZERO, Vector2(190, 210), 24.0 if is_fin else 14.0, &"ultimate",
+					Vector2.ZERO, Vector2(190, 210), 20.5 if is_fin else 12.5, &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": true,
 						"scale": 2.15 if is_fin else 1.85, "delay_frames": 15 + j * 10, "life_frames": 26,
 						"knockdown": is_fin, "hitstun": 30, "trail_type": &"slash", "trail_color": p_col,
@@ -2503,8 +2720,8 @@ func _spawn_overdrive_clash_bonus(attacker: Fighter) -> void:
 						"trail_type": &"slash", "trail_color": Color(0.32, 0.98, 0.92), "launch_slash": true, "impact_shatter": true})
 		&"thor":
 			var tx := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0)
-			_spawn_sky_strike(attacker, "res://assets/sprites/fx/zeus_sky_bolt_frames.tres",
-				"res://assets/sprites/fx/zeus_ground_electricity_frames.tres", clampf(tx, 95.0, stage.arena_width - 95.0), 18.0, 22, true)
+			_spawn_sky_strike(attacker, "res://assets/sprites/fx/thor_bifrost_pillar_fx_frames.tres",
+				"res://assets/sprites/fx/thor_shockwave_frames.tres", clampf(tx, 95.0, stage.arena_width - 95.0), 18.0, 22, true)
 		&"susanoo":
 			_spawn_travel(attacker, "res://assets/sprites/fx/susanoo_sword_wave_frames.tres",
 				attacker.sim_pos + Vector2(dir * 40.0, -106.0), Vector2(dir * 980.0, 0.0), Vector2(225, 210), 17.0, &"ultimate",
@@ -2811,7 +3028,7 @@ func _step_projectiles() -> void:
 	var i := projectiles.size() - 1
 	while i >= 0:
 		var p := projectiles[i]
-		p.step_tick(stage.arena_width)
+		p.step_tick(stage.arena_width, sim_frame)
 		if p.finished:
 			projectiles.remove_at(i)
 			p.queue_free()
@@ -2866,15 +3083,17 @@ func _resolve_projectile_clashes() -> void:
 					b.finished = true
 				elif b.is_ultimate and not a.is_ultimate:
 					a.finished = true
+					break
 				elif a.pierces_projectiles and not b.pierces_projectiles:
 					b.finished = true
 				elif b.pierces_projectiles and not a.pierces_projectiles:
 					a.finished = true
+					break
 				else:
 					a.finished = true
 					b.finished = true
 					hitstop_frames = maxi(hitstop_frames, 7)
-				break
+					break
 
 
 func _resolve_projectile_hits() -> void:
@@ -2910,6 +3129,13 @@ func _resolve_projectile_hits() -> void:
 				_spawn_visual("res://assets/sprites/fx/leonidas_shield_counter_fx_frames.tres", target.sim_pos + Vector2(float(target.facing) * 32.0, -98.0), target.facing, 1.65, 16)
 			hitstop_frames = maxi(hitstop_frames, 8)
 			camera_rig.add_shake(0.32)
+			continue
+		if res == &"parry":
+			var phs: int = target.receive_projectile_parry(p.owner_fighter, p)
+			p.register_contact()
+			hitstop_frames = maxi(hitstop_frames, phs)
+			if not is_rollback_resim:
+				camera_rig.add_shake(0.24)
 			continue
 		var hs := target.receive_projectile_hit(p.owner_fighter, p, blocked, sim_frame)
 		p.register_contact()
@@ -3021,11 +3247,14 @@ func _resolve_combat() -> void:
 	if res2 != &"":
 		fighter2.consume_hitbox_hit()
 
-	_apply_combat_outcome(fighter1, fighter2, res1)
-	_apply_combat_outcome(fighter2, fighter1, res2)
+	# Symmetrical Trade Snapshot: capture counter-vulnerability before either hit mutates the other fighter!
+	var f2_pre_counter := 1 if fighter2.is_counter_vulnerable() else 0
+	var f1_pre_counter := 1 if fighter1.is_counter_vulnerable() else 0
+	_apply_combat_outcome(fighter1, fighter2, res1, f2_pre_counter)
+	_apply_combat_outcome(fighter2, fighter1, res2, f1_pre_counter)
 
 
-func _apply_combat_outcome(attacker: Fighter, defender: Fighter, outcome: StringName) -> void:
+func _apply_combat_outcome(attacker: Fighter, defender: Fighter, outcome: StringName, pre_counter_override: int = -1) -> void:
 	if outcome != &"" and final_slowmo_frames > 0:
 		_end_final_slowmo()
 	match outcome:
@@ -3033,38 +3262,42 @@ func _apply_combat_outcome(attacker: Fighter, defender: Fighter, outcome: String
 			attacker.start_seize_lock(defender)
 			var gcol: Color = attacker.data.accent_color if attacker.data != null else Color(1.0, 0.85, 0.35)
 			var gmid := (attacker.sim_pos + defender.sim_pos) * 0.5 + Vector2(0.0, -96.0)
-			_on_grapple_impact(attacker, defender, &"clinch", gmid, gcol)
+			if not is_rollback_resim:
+				_on_grapple_impact(attacker, defender, &"clinch", gmid, gcol)
+				camera_rig.add_shake(0.28)
+				camera_rig.punch_zoom(0.07)
 			hitstop_frames = maxi(hitstop_frames, 5)
-			camera_rig.add_shake(0.28)
-			camera_rig.punch_zoom(0.07)
 		&"parry":
 			defender.receive_parry_success(attacker)
 			attacker.receive_parry_stagger(defender)
 			hitstop_frames = maxi(hitstop_frames, Balance.HITSTOP_PARRY)
-			camera_rig.add_shake(0.48)
-			camera_rig.punch_zoom(0.12)
-			CombatVfx.spawn_impact_frame(effects, defender.sim_pos + Vector2(float(defender.facing) * 38.0, -104.0), Color(0.98, 0.84, 0.30), 0.065)
+			if not is_rollback_resim:
+				camera_rig.add_shake(0.48)
+				camera_rig.punch_zoom(0.12)
+				CombatVfx.spawn_impact_frame(effects, defender.sim_pos + Vector2(float(defender.facing) * 38.0, -104.0), Color(0.98, 0.84, 0.30), 0.065)
 		&"block":
-			var hs := defender.receive_strike(attacker, true, sim_frame)
+			var hs := defender.receive_strike(attacker, true, sim_frame, pre_counter_override)
 			hitstop_frames = maxi(hitstop_frames, hs)
-			camera_rig.add_shake(0.18)
+			if not is_rollback_resim:
+				camera_rig.add_shake(0.18)
 		&"hit":
-			var was_counter := defender.is_counter_vulnerable()
-			var hs := defender.receive_strike(attacker, false, sim_frame)
+			var was_counter := (pre_counter_override == 1) if pre_counter_override >= 0 else defender.is_counter_vulnerable()
+			var hs := defender.receive_strike(attacker, false, sim_frame, pre_counter_override)
 			hitstop_frames = maxi(hitstop_frames, hs)
 			var shake := 0.26
-			if attacker.hitbox.attack_name == &"ultimate":
-				shake = 0.85
-				camera_rig.punch_zoom(0.14)
-				CombatVfx.spawn_impact_frame(effects, defender.sim_pos + Vector2(0, -104), attacker.data.accent_color, 0.085)
-			elif was_counter:
-				shake = 0.60
-				camera_rig.punch_zoom(0.11)
-				CombatVfx.spawn_impact_frame(effects, defender.sim_pos + Vector2(0, -104), Color(0.95, 0.24, 0.16), 0.065)
-			elif attacker.hitbox.knockdown or attacker.hitbox.launcher:
-				shake = 0.50
-				camera_rig.punch_zoom(0.07)
-			camera_rig.add_shake(shake)
+			if not is_rollback_resim:
+				if attacker.hitbox.attack_name == &"ultimate":
+					shake = 0.85
+					camera_rig.punch_zoom(0.14)
+					CombatVfx.spawn_impact_frame(effects, defender.sim_pos + Vector2(0, -104), attacker.data.accent_color, 0.085)
+				elif was_counter:
+					shake = 0.60
+					camera_rig.punch_zoom(0.11)
+					CombatVfx.spawn_impact_frame(effects, defender.sim_pos + Vector2(0, -104), Color(0.95, 0.24, 0.16), 0.065)
+				elif attacker.hitbox.knockdown or attacker.hitbox.launcher:
+					shake = 0.50
+					camera_rig.punch_zoom(0.07)
+				camera_rig.add_shake(shake)
 			if attacker.data != null and attacker.data.id == &"dev_kei":
 				var km := attacker.kei_monster_frames > 0
 				_spawn_visual("res://assets/sprites/fx/kei_explosion_frames.tres", defender.sim_pos + Vector2(0, -102), attacker.facing, 2.55 if km else 1.55, 22, false)
@@ -3261,13 +3494,32 @@ func import_state(data: Dictionary) -> void:
 class TrainingDummyInput extends InputSource:
 	var cpu_brain: CpuBrain
 
+	func _directional_block_bits() -> int:
+		if fighter == null:
+			return 0
+		var away_bit := InputSource.LEFT if fighter.facing > 0 else InputSource.RIGHT
+		var opp := fighter.opponent
+		if opp != null and opp.state_machine.state == StateMachine.State.ATTACK:
+			var h := opp.hitbox.height
+			if h == &"low" or opp.attack_name in [&"crouch_light", &"crouch_heavy", &"crouch_seize", &"skill_low"]:
+				return away_bit | InputSource.DOWN
+		return away_bit
+
 	func sample_bits() -> int:
 		match GameState.training_dummy_mode:
-			1: # BLOCK ALL
-				return InputSource.BLOCK
-			2: # AUTO JUMP
+			1: # BLOCK ALL (directional auto high/low guard!)
+				return _directional_block_bits()
+			2: # BLOCK AFTER 1ST HIT (true-combo verifier!)
+				if fighter != null and (fighter.combo_taken >= 1 or fighter._blockstun_frames > 0):
+					return _directional_block_bits()
+				return 0
+			3: # AUTO JUMP
 				return InputSource.UP if fighter != null and fighter.grounded else 0
-			3: # CPU FIGHT
+			4: # AUTO THROW TECH
+				if fighter != null and fighter.state_machine.state == StateMachine.State.GRABBED:
+					return InputSource.SEIZE
+				return 0
+			5: # CPU FIGHT
 				return cpu_brain.sample_bits() if cpu_brain != null else 0
 			_: # STAND
 				return 0

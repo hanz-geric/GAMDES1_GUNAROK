@@ -120,6 +120,8 @@ const CHAMPION_HOME_STAGE := {
 	&"thor": &"viking_fjord",
 	&"susanoo": &"kyoto_shrine",
 	&"anubis": &"duat_temple",
+	&"poseidon": &"mythic_summit",
+	&"magellan": &"mactan_shore",
 }
 const PROGRESS_SAVE_PATH := "user://gunarok_progress.cfg"
 const CONTROLS_SAVE_PATH := "user://controls.cfg"
@@ -183,7 +185,17 @@ var survival_streak := 0
 var survival_best_streak := 0
 var survival_carry_hp := -1.0
 var god_rush_clears := 0
-var training_dummy_mode := 0 # 0=STAND, 1=BLOCK, 2=JUMP, 3=CPU FIGHT
+var arcade_high_score := 0
+var arcade_cleared_champions: Dictionary = {}
+var total_wins := 0
+var total_matches := 0
+var online_elo := 1000
+var versus_p2_cpu := false
+var versus_cpu_tier := 3 # 0..7 (Tier 1..8)
+var last_match_stats: Dictionary = {}
+var last_replay: Dictionary = {}
+var replay_playback := false
+var training_dummy_mode := 0 # 0=STAND, 1=BLOCK ALL, 2=BLOCK 2ND, 3=AUTO JUMP, 4=AUTO TECH, 5=CPU FIGHT
 var last_result: Dictionary = {}
 var _tiers: Array[CpuTier] = []
 var _survival_rng := RandomNumberGenerator.new()
@@ -415,6 +427,14 @@ func _load_progress() -> void:
 			unlocked_gods[b.id] = true
 	survival_best_streak = int(cfg.get_value("records", "survival_best_streak", 0))
 	god_rush_clears = int(cfg.get_value("records", "god_rush_clears", 0))
+	arcade_high_score = int(cfg.get_value("records", "arcade_high_score", 0))
+	total_wins = int(cfg.get_value("records", "total_wins", 0))
+	total_matches = int(cfg.get_value("records", "total_matches", 0))
+	online_elo = int(cfg.get_value("records", "online_elo", 1000))
+	arcade_cleared_champions.clear()
+	for w in roster:
+		if w != null and bool(cfg.get_value("arcade_clears", String(w.id), false)):
+			arcade_cleared_champions[w.id] = true
 
 
 func _save_progress() -> void:
@@ -423,7 +443,48 @@ func _save_progress() -> void:
 		cfg.set_value("unlocked_gods", String(b.id), unlocked_gods.has(b.id))
 	cfg.set_value("records", "survival_best_streak", survival_best_streak)
 	cfg.set_value("records", "god_rush_clears", god_rush_clears)
+	cfg.set_value("records", "arcade_high_score", arcade_high_score)
+	cfg.set_value("records", "total_wins", total_wins)
+	cfg.set_value("records", "total_matches", total_matches)
+	cfg.set_value("records", "online_elo", online_elo)
+	for cid in arcade_cleared_champions:
+		cfg.set_value("arcade_clears", String(cid), true)
 	cfg.save(PROGRESS_SAVE_PATH)
+
+
+func online_rank_name() -> String:
+	if online_elo >= 1650: return "MYTHIC"
+	if online_elo >= 1450: return "DIAMOND"
+	if online_elo >= 1280: return "PLATINUM"
+	if online_elo >= 1120: return "GOLD"
+	if online_elo >= 980: return "SILVER"
+	return "BRONZE"
+
+
+func has_replay() -> bool:
+	return not last_replay.is_empty() and (last_replay.get("bits1", PackedInt32Array()) as PackedInt32Array).size() > 30
+
+
+func save_replay(data: Dictionary) -> void:
+	last_replay = data
+
+
+func start_last_replay() -> void:
+	if not has_replay():
+		return
+	replay_playback = true
+	online_mode = false
+	mode = int(last_replay.get("mode", VERSUS))
+	versus_stage = StringName(last_replay.get("stage", &"ancient_arena"))
+	versus_p2_cpu = bool(last_replay.get("versus_p2_cpu", false))
+	versus_cpu_tier = int(last_replay.get("versus_cpu_tier", 3))
+	picks[0] = find_warrior_by_id(StringName(last_replay.get("p1", &"leonidas")))
+	picks[1] = find_warrior_by_id(StringName(last_replay.get("p2", &"julius_caesar")))
+	_load_match()
+
+
+func stop_replay() -> void:
+	replay_playback = false
 
 
 ## Enforces default keyboard + controller bindings and loads user://controls.cfg.
@@ -796,6 +857,10 @@ func is_cpu_opponent() -> bool:
 	return mode == ARCADE or mode == GOD_RUSH or mode == SURVIVAL
 
 
+func is_versus_cpu() -> bool:
+	return mode == VERSUS and not online_mode and versus_p2_cpu
+
+
 func rounds_to_win_current() -> int:
 	if mode == SURVIVAL:
 		return 1
@@ -809,6 +874,7 @@ func rounds_to_win_current() -> int:
 # --- Scene flow -------------------------------------------------------------
 
 func start_mode(new_mode: int) -> void:
+	replay_playback = false
 	online_mode = false
 	tournament_swap_controls = false
 	var n: Node = get_net()
@@ -1054,10 +1120,23 @@ func on_round_ended(winner: int, _reason: StringName) -> void:
 
 ## Connected to RoundManager.match_ended.
 func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
+	if replay_playback:
+		replay_playback = false
+		screen_requested.emit(&"result")
+		return
+	total_matches += 1
+	if winner == 1:
+		total_wins += 1
 	if is_online():
 		var nm_end: Node = get_net()
 		if nm_end != null:
+			var local_p := int(nm_end.get("local_player_index"))
+			if winner == local_p:
+				online_elo = mini(2400, online_elo + 24)
+			elif winner > 0:
+				online_elo = maxi(600, online_elo - 18)
 			nm_end.call("stop_match_rollback")
+	_save_progress()
 	if not (mode in [ARCADE, GOD_RUSH, SURVIVAL]):
 		cheat_gods_active = false  # the secret god unlock only lasts for the one match
 		cheat_dev_active = false
@@ -1078,7 +1157,12 @@ func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
 			if ladder_step >= ladder_opponents.size() - 1:
 				if mode == GOD_RUSH:
 					god_rush_clears += 1
-					_save_progress()
+				elif mode == ARCADE:
+					if score > arcade_high_score:
+						arcade_high_score = score
+					if picks[0] != null:
+						arcade_cleared_champions[(picks[0] as WarriorData).id] = true
+				_save_progress()
 				run_completed.emit(score)
 				return
 			last_result["next"] = ladder_opponents[ladder_step + 1]
@@ -1157,14 +1241,16 @@ func current_cpu_tier() -> CpuTier:
 	if mode == ARCADE:
 		return _tiers[clampi(ladder_step, 0, _tiers.size() - 1)]
 	if mode == GOD_RUSH:
-		# Escalating God Rush tiers: Sub-Boss -> Sub-Boss+ -> Boss Zeus!
-		var gr_indices := [5, 6, 6, 7]
+		# Escalating God Rush tiers across all 5 Mythic Gods (Anubis -> Susanoo -> Poseidon -> Thor -> Zeus)!
+		var gr_indices := [5, 5, 6, 6, 7]
 		return _tiers[gr_indices[clampi(ladder_step, 0, gr_indices.size() - 1)]]
 	if mode == SURVIVAL:
 		var idx := clampi(mini(survival_streak / 2, 6), 0, _tiers.size() - 1)
 		return _tiers[idx]
 	if mode == TRAINING:
 		return _tiers[2] # Medium reactive dummy when CPU FIGHT is enabled
+	if is_versus_cpu():
+		return _tiers[clampi(versus_cpu_tier, 0, _tiers.size() - 1)]
 	return null
 
 
@@ -1201,7 +1287,7 @@ func match_label() -> String:
 		ARCADE:
 			return "ARCADE %d/%d   •   %s" % [ladder_step + 1, LADDER.size(), name_text]
 		GOD_RUSH:
-			return "GOD RUSH %d/%d   •   %s" % [ladder_step + 1, maxi(4, ladder_opponents.size()), name_text]
+			return "GOD RUSH %d/%d   •   %s" % [ladder_step + 1, maxi(5, ladder_opponents.size()), name_text]
 		SURVIVAL:
 			return "SURVIVAL #%d (BEST %d)   •   %s" % [survival_streak + 1, survival_best_streak, name_text]
 		TRAINING:
@@ -1211,4 +1297,8 @@ func match_label() -> String:
 		TOURNAMENT:
 			return "%sTOURNAMENT (FIRST TO %d)   •   %s" % [net_prefix, tournament_rounds_to_win, name_text]
 		_:
+			if replay_playback:
+				return "REPLAY   •   %s" % name_text
+			if is_versus_cpu():
+				return "1P VS CPU (LV.%d)   •   %s" % [versus_cpu_tier + 1, name_text]
 			return "%sVERSUS   •   %s" % [net_prefix, name_text]

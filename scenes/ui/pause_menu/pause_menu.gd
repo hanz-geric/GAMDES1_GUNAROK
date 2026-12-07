@@ -792,6 +792,15 @@ func open() -> void:
 	_fighters.clear()
 	var p1: WarriorData = GameState.picks[0]
 	var opp: WarriorData = GameState.current_opponent()
+	# In 3v3 Tag Team, read the LIVE active fighters on screen instead of starting leads!
+	var match_node := get_tree().root.find_child("Match", true, false)
+	if match_node != null:
+		var f1 := match_node.get("fighter1") as Fighter
+		var f2 := match_node.get("fighter2") as Fighter
+		if f1 != null and f1.data != null:
+			p1 = f1.data
+		if f2 != null and f2.data != null:
+			opp = f2.data
 	if p1 != null:
 		_fighters.append(p1)
 	if opp != null:
@@ -912,6 +921,21 @@ func _populate_command_list() -> void:
 	var k_s := GameState.get_action_key_label(p_num, &"seize")
 	var k_u := GameState.get_action_key_label(p_num, &"ultimate")
 
+	# Helper to append live speed-scaled Frame Data directly onto move descriptions!
+	var ts := w.timing_scale()
+	var fd_tag := func(atk_key: StringName) -> String:
+		if not Balance.ATTACKS.has(atk_key):
+			return ""
+		var ai: Dictionary = Balance.ATTACKS[atk_key]
+		var s_f := Balance.scale_frames(int(ai["startup"]), ts)
+		var a_f := Balance.scale_frames(int(ai["active"]), ts)
+		var r_f := Balance.scale_frames(int(ai["recovery"]), ts)
+		var dmg := roundi(float(ai["base_damage"]) * (1.0 if bool(ai.get("flat_damage", false)) else w.damage_multiplier()))
+		var cd_str := ""
+		if Balance.SKILL_COOLDOWNS.has(atk_key):
+			cd_str = "  |  CD %.1fs" % (float(Balance.SKILL_COOLDOWNS[atk_key]) / float(Balance.TICK_RATE))
+		return "\n[Frame Data]  Startup %df  •  Active %df  •  Recovery %df  •  Base Dmg ~%d%s" % [s_f, a_f, r_f, dmg, cd_str]
+
 	_move_entries.clear()
 	_move_entries.append({"section": "ULTIMATE ART"})
 	var ult_desc := "100%% Super Meter. Unleashes %s's signature cinematic Ultimate Art! Trigger simultaneously against an enemy Ultimate for an ULTIMATE CLASH!" % w.display_name
@@ -921,16 +945,16 @@ func _populate_command_list() -> void:
 		"name": w.special_name.to_upper(),
 		"keys": [k_u],
 		"badge": "ULT",
-		"desc": ult_desc,
+		"desc": ult_desc + fd_tag.call(&"ultimate"),
 	})
 
 	_move_entries.append({"section": "SIGNATURE SKILLS  (5 DIRECTIONAL ARTS)"})
 	var skill_defs := [
-		["ground", [k_l, k_h]],
-		["forward", ["→", k_l, k_h]],
-		["back", ["←", k_l, k_h]],
-		["air", ["AIR", k_l, k_h]],
-		["low", ["↓", k_l, k_h]],
+		["ground", [k_l, k_h], &"skill_ground"],
+		["forward", ["→", k_l, k_h], &"skill_forward"],
+		["back", ["←", k_l, k_h], &"skill_back"],
+		["air", ["AIR", k_l, k_h], &"skill_air"],
+		["low", ["↓", k_l, k_h], &"skill_low"],
 	]
 	for sd: Array in skill_defs:
 		var info: Array = kit[sd[0]]
@@ -938,7 +962,7 @@ func _populate_command_list() -> void:
 			"name": String(info[0]),
 			"keys": sd[1],
 			"badge": String(info[1]),
-			"desc": String(info[2]),
+			"desc": String(info[2]) + fd_tag.call(sd[2]),
 		})
 
 	var g_info: Array = Balance.CHAMPION_GRABS.get(w.id, ["SIGNATURE GRAB", "Unblockable close-range command grab."])
@@ -947,59 +971,57 @@ func _populate_command_list() -> void:
 		"name": String(g_info[0]),
 		"keys": [k_l, k_s],
 		"badge": "THROW",
-		"desc": String(g_info[1]),
+		"desc": String(g_info[1]) + fd_tag.call(&"grab_ground"),
 	})
 	_move_entries.append({
 		"name": "ADVANCING RUSH GRAB",
 		"keys": ["→", k_l, k_s],
 		"badge": "ARMOR" if w.id in Balance.TRUE_GRAPPLERS else "THROW",
-		"desc": "Lunging command grab to catch blockers from mid-close range (Super Armor for True Grapplers).",
+		"desc": "Lunging command grab to catch blockers from mid-close range (Super Armor for True Grapplers)." + fd_tag.call(&"grab_forward"),
 	})
 	_move_entries.append({
 		"name": "CORNER SIDE-SWITCH THROW",
 		"keys": ["←", k_l, k_s],
 		"badge": "THROW",
-		"desc": "Unblockable reversal throw that flips the opponent behind you to escape corner traps.",
+		"desc": "Unblockable reversal throw that flips the opponent behind you to escape corner traps." + fd_tag.call(&"grab_back"),
 	})
 	_move_entries.append({
 		"name": "GROUND-BOUNCE SLAM",
 		"keys": ["↓", k_l, k_s],
 		"badge": "LAUNCH",
-		"desc": "Catches crouching blockers and slams them into a high ground-bounce for combo follow-ups.",
+		"desc": "Catches crouching blockers and slams them into a high ground-bounce for combo follow-ups." + fd_tag.call(&"grab_low"),
 	})
 	_move_entries.append({
 		"name": "SKY-SNATCH AIR THROW",
 		"keys": ["AIR", k_l, k_s],
 		"badge": "AIR",
-		"desc": "Snatches airborne opponents out of the sky to punish jump-ins and air-combo spammers.",
+		"desc": "Snatches airborne opponents out of the sky to punish jump-ins and air-combo spammers." + fd_tag.call(&"grab_air"),
 	})
 	_move_entries.append({
-		"name": "COMBO BURST / AIR ESCAPE",
+		"name": "COMBO BURST / GUARD REVERSAL",
 		"keys": [k_l, k_h, k_s],
 		"badge": "DEF",
-		"desc": "Costs 50% Super Meter while in hitstun/juggled. Blows the attacker away and resets neutral! (Tap Jump or Back after 4+ air hits to Air-Tech free.)",
+		"desc": "Costs 50% Super Meter (10s CD) while in 3+ hitstun or close blockstun. Blows the attacker away! (Tap Jump or Back after 4+ air hits to Air-Tech free.)",
 	})
 
 	_move_entries.append({"section": "UNIQUE NORMALS & LAUNCHERS"})
 	var c_info: Array = kit["crush"]
 	var e_info: Array = kit.get("evade", ["EVADE STEP", "EVADE", "Quick evasive step."])
 	var sw_info: Array = kit.get("sweep", ["LOW SWEEP", "LOW", "Low knockdown sweep."])
-	var f_info: Array = kit.get("feint", ["SHADOW STEP", "EVADE", "Quick evasive feint."])
-	_move_entries.append({"name": String(c_info[0]), "keys": ["→", k_s], "badge": String(c_info[1]), "desc": String(c_info[2])})
-	_move_entries.append({"name": "SKY LAUNCHER", "keys": [k_h, k_s], "badge": "AIR", "desc": "High anime launcher — tap JUMP immediately on hit to Air-Chase into a full aerial juggle!"})
-	_move_entries.append({"name": String(sw_info[0]), "keys": ["↓", k_s], "badge": String(sw_info[1]), "desc": String(sw_info[2])})
-	_move_entries.append({"name": String(f_info[0]), "keys": [k_l, k_s], "badge": String(f_info[1]), "desc": String(f_info[2])})
-	_move_entries.append({"name": String(e_info[0]) + " / WALL VAULT", "keys": ["←", k_s], "badge": String(e_info[1]), "desc": String(e_info[2])})
+	_move_entries.append({"name": String(c_info[0]) + " (OVERHEAD)", "keys": ["→", k_s], "badge": String(c_info[1]), "desc": String(c_info[2]) + " Hits OVERHEAD against crouch-blockers and deals massive Guard Gauge damage!" + fd_tag.call(&"forward_seize")})
+	_move_entries.append({"name": "SKY LAUNCHER", "keys": [k_h, k_s], "badge": "AIR", "desc": "High anime launcher — tap JUMP immediately on hit to Air-Chase into a full aerial juggle!" + fd_tag.call(&"power_launcher")})
+	_move_entries.append({"name": String(sw_info[0]), "keys": ["↓", k_s], "badge": String(sw_info[1]), "desc": String(sw_info[2]) + fd_tag.call(&"crouch_seize")})
+	_move_entries.append({"name": String(e_info[0]) + " / WALL VAULT", "keys": ["←", k_s], "badge": String(e_info[1]), "desc": String(e_info[2]) + fd_tag.call(&"back_seize")})
 
 	_move_entries.append({"section": "CORE COMBAT & DEFENSE"})
-	_move_entries.append({"name": "LIGHT STRIKE / CHAIN", "keys": [k_l], "badge": "HIGH", "desc": "Fast startup poke that cancels seamlessly into Heavy, Directional Skills, or Launchers."})
-	_move_entries.append({"name": "HEAVY STRIKE", "keys": [k_h], "badge": "MID", "desc": "High-impact weapon strike; hold Forward or Crouch for directional heavy variants."})
-	_move_entries.append({"name": "SEIZE THROW / TECH", "keys": [k_s], "badge": "THROW", "desc": "Breaks standing guard at point-blank range. Press simultaneously when grabbed to TECH!"})
-	_move_entries.append({"name": "GUARD / JUST-GUARD PARRY", "keys": ["←"], "badge": "DEF", "desc": "Hold Back (or Down-Back for lows) to block. Tap Back right before impact (7f window) for a Just-Guard Perfect Parry!"})
-	_move_entries.append({"name": "RUSH CANCEL / DASH", "keys": ["→", "→"], "badge": "EVADE", "desc": "Double-tap to Dash. Double-tap Forward on hit (25% Meter) for a Drive-Rush combo extension!"})
+	_move_entries.append({"name": "LIGHT STRIKE / 3-HIT CHAIN", "keys": [k_l], "badge": "MID", "desc": "Fast startup poke that chains into Light 2/3, Heavy, Directional Skills, or Launchers." + fd_tag.call(&"light")})
+	_move_entries.append({"name": "HEAVY STRIKE / 3-HIT CHAIN", "keys": [k_h], "badge": "MID", "desc": "High-impact weapon strike; hold Forward, Back (Anti-Air), or Crouch for directional variants." + fd_tag.call(&"heavy")})
+	_move_entries.append({"name": "SEIZE THROW / TECH", "keys": [k_s], "badge": "THROW", "desc": "Fast techable hard-knockdown throw. Press simultaneously when grabbed to TECH!" + fd_tag.call(&"seize")})
+	_move_entries.append({"name": "GUARD GAUGE / JUST-GUARD PARRY", "keys": ["←"], "badge": "DEF", "desc": "Hold Back (or Down-Back for lows) to guard. Watch your cyan Guard Gauge — emptying it triggers Guard Crush! Tap Back right before impact (7f window) to Just-Guard Parry melee & projectiles!"})
+	_move_entries.append({"name": "RUSH CANCEL / DASH", "keys": ["→", "→"], "badge": "EVADE", "desc": "Double-tap to Dash (forward dash grazes projectiles!). Double-tap Forward on hit (20% Meter) for a Drive-Rush combo extension!"})
 	if GameState.is_tag_team():
 		var k_tag := GameState.get_action_key_label(p_num, &"tag")
-		_move_entries.append({"name": "TAG TEAM SWITCH", "keys": [k_tag], "badge": "EVADE", "desc": "Tekken Tag switch! Calls in your next alive teammate mid-match while preserving each warrior's exact HP!"})
+		_move_entries.append({"name": "TAG SWITCH / ACTIVE TAG-CANCEL", "keys": [k_tag], "badge": "EVADE", "desc": "Swaps in your next teammate while benched teammates regenerate grey health & cool down skills. Press on HIT (25% Meter) for an Active Tag-Cancel combo extension!"})
 
 	# Rebuild UI rows cleanly
 	for child in _cl_rows_box.get_children():
@@ -1052,7 +1074,7 @@ func _refresh_training_blade() -> void:
 		return
 	var b := _main_blades[3]
 	if GameState.is_training():
-		var names := ["STAND", "BLOCK ALL", "AUTO JUMP", "CPU FIGHT"]
+		var names := ["STAND", "BLOCK ALL", "BLOCK 2ND", "AUTO JUMP", "AUTO TECH", "CPU FIGHT"]
 		var d_name: String = names[clampi(GameState.training_dummy_mode, 0, names.size() - 1)]
 		b.set_title("DUMMY: %s" % d_name)
 	else:
@@ -1069,7 +1091,7 @@ func _activate_main_item(idx: int) -> void:
 			_open_controls_menu()
 		3:
 			if GameState.is_training():
-				GameState.training_dummy_mode = (GameState.training_dummy_mode + 1) % 4
+				GameState.training_dummy_mode = (GameState.training_dummy_mode + 1) % 6
 				AudioManager.play_sfx(&"ui_confirm")
 				_refresh_training_blade()
 				var hud_node := get_tree().root.find_child("HUD", true, false)

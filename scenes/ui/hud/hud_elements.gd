@@ -363,7 +363,7 @@ class ComboPlate extends Control:
 			num_label.position.y = 0.0
 		queue_redraw()
 
-	func set_combo(count: int) -> void:
+	func set_combo(count: int, total_dmg: float = 0.0, scale_pct: int = 100) -> void:
 		combo_val = count
 		_hit_t = 0.0
 		var num_str := str(count)
@@ -379,22 +379,26 @@ class ComboPlate extends Control:
 			hits_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			hits_label.offset_left = nw + 12.0; hits_label.offset_right = nw + 110.0
 
+		var tier_txt := "CHAIN"
 		if count >= 6:
-			sub_label.text = "GODLIKE COMBO"
+			tier_txt = "GODLIKE COMBO"
 			tier_color = SfxtUi.CRIMSON_HI
 			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON_DARK, 2.8, 0.80, 0.08, 60.0, 2.0)
 		elif count >= 4:
-			sub_label.text = "SUPER COMBO"
+			tier_txt = "SUPER COMBO"
 			tier_color = SfxtUi.GOLD_HI
 			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.GOLD_HI, Color(0.84, 0.32, 0.06), 2.5, 0.74, 0.05, 60.0, 2.0)
 		elif count >= 3:
-			sub_label.text = "GREAT COMBO"
+			tier_txt = "GREAT COMBO"
 			tier_color = SfxtUi.GOLD
 			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.2, 0.65, 0.03, 60.0, 2.0)
 		else:
-			sub_label.text = "CHAIN"
 			tier_color = SfxtUi.CHROME_HI
 			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.CHROME_HI, SfxtUi.CHROME_MID, 1.8, 0.55, 0.0, 60.0, 2.0)
+		if total_dmg > 0.5:
+			sub_label.text = "%s  •  %d DMG (%d%%)" % [tier_txt, roundi(total_dmg), scale_pct]
+		else:
+			sub_label.text = tier_txt
 		sub_label.add_theme_color_override("font_color", tier_color)
 		queue_redraw()
 

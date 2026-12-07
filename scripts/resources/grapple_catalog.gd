@@ -169,6 +169,7 @@ const COMBO_EXTENDER_DIR := {
 	&"dev_king": &"grab_forward",
 	&"dev_kei": &"grab_forward",
 	&"joan_of_arc": &"grab_forward",
+	&"zeus": &"grab_forward",
 	# Heavy Grapplers -> Down (↓ + U+O) Earthshaker Ground-Bounce Launcher!
 	&"ragnar": &"grab_low",
 	&"thor": &"grab_low",

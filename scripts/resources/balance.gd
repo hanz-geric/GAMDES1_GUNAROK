@@ -65,11 +65,21 @@ const HITSTOP_PARRY := 9
 const HITSTOP_COUNTER := 8
 const HITSTOP_ULTIMATE := 11
 
-# Blockstun frames (authentic fighting-game frame advantage & punishability!)
+# Blockstun frames & Real Guard Gauge (authentic fighting-game frame advantage & guard break!)
 const BLOCKSTUN_LIGHT := 11
 const BLOCKSTUN_HEAVY := 16
 const BLOCKSTUN_SKILL := 17
 const BLOCKSTUN_ULTIMATE := 22
+const GUARD_MAX := 100.0
+const GUARD_REGEN_DELAY_FRAMES := 90 # 1.5s out of blockstun before guard bar regenerates
+const GUARD_REGEN_PER_TICK := 0.42
+const GUARD_DMG_LIGHT := 7.0
+const GUARD_DMG_HEAVY := 15.0
+const GUARD_DMG_SKILL := 20.0
+const GUARD_DMG_BREAKER := 46.0
+const GUARD_DMG_ULTIMATE := 28.0
+const THROW_INVULN_FRAMES := 5 # grace after blockstun / hitstun / wakeup / tech (prevents unblockable tick-throws!)
+const PARRY_COOLDOWN_FRAMES := 14 # prevents zero-risk permanent parry by mashing Back
 
 # Air-juggle & Wall-Bounce physics (silky synchronized DBFZ / Tekken air-combos!)
 const AIR_JUGGLE_POP := Vector2(105.0, -640.0)
@@ -276,8 +286,8 @@ const ATTACKS := {
 		"lunge_speed": 220.0, "landing_lag": 6, "anim": &"seize", "move_cooldown": 75,
 	},
 	&"forward_seize": {
-		"base_damage": 16.0, "startup": 15, "active": 6, "recovery": 15,
-		"height": &"mid", "hitstun": 30, "reach_scale": 1.28,
+		"base_damage": 16.0, "startup": 17, "active": 6, "recovery": 15,
+		"height": &"overhead", "hitstun": 30, "reach_scale": 1.28,
 		"knockdown": true, "guard_crush": true, "wall_bounce": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_SEIZE, "category": &"normal",
 		"cancel_tier": 3, "hitstop": HITSTOP_HEAVY + 1,
@@ -338,7 +348,7 @@ const ATTACKS := {
 	&"skill_forward": {
 		"base_damage": 19.0, "startup": 11, "active": 9, "recovery": 18,
 		"height": &"mid", "hitstun": 28, "reach_scale": 1.42,
-		"knockdown": true, "guard_crush": true, "wall_bounce": true, "parriable": true, "is_grab": false,
+		"knockdown": true, "guard_crush": false, "wall_bounce": true, "parriable": true, "is_grab": false,
 		"meter_gain": METER_GAIN_SKILL + 2.0, "category": &"skill",
 		"cancel_tier": 4, "hitstop": HITSTOP_SKILL + 1,
 		"lunge_speed": 470.0, "anim": &"heavy", "move_cooldown": 0,
@@ -407,7 +417,7 @@ const BURST_METER_COST := 50.0 # High-stakes Burst Escape / Guard Reversal (10s 
 const BURST_PUSHBACK := 540.0
 const CORNER_WALL_BOUNCE_X := 240.0
 const JUMP_LAND_GRACE_FRAMES := 2 # 0.033 s crisp landing snap
-const HIT_PUSHBACK := 160.0
+const HIT_PUSHBACK := 215.0
 const BLOCK_PUSHBACK := 175.0
 const PARRY_PUSHBACK := 145.0
 const KNOCKDOWN_LAUNCH := Vector2(325.0, -455.0)
@@ -509,13 +519,13 @@ const CHAMPION_KITS := {
 	&"poseidon": {
 		"skill_ground_lunge": 260.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -480.0,
 		"skill_air_dive": 580.0, "skill_low_lunge": 200.0,
-		"forward_heavy_armor": true, "reach_bonus": 14.0,
+		"damage_bonus": 1.04, "forward_heavy_armor": true, "reach_bonus": 14.0,
 	},
 }
 
 # Signature Passive catalog (every champion has a distinct fighting-game passive!)
 const CHAMPION_PASSIVES := {
-	&"simo_hayha": {"name": "WHITE DEATH", "desc": "5-round Mosin mag (Double-Tap ↓ to reload); Long/Deadeye hits (≥420px) deal up to +28% dmg!"},
+	&"simo_hayha": {"name": "WHITE DEATH", "desc": "5-round Mosin mag (Double-Tap ↓ to reload; ←+U+I SMG costs 0 ammo); Long/Deadeye hits (≥420px) deal +15%–28% dmg (-14% point-blank)!"},
 	&"ragnar": {"name": "BERSERKER BLOOD", "desc": "True Grappler (+18% grab reach & armor); heals +4 HP on grabs & gains +15% dmg / +25% Meter below 50% HP"},
 	&"leonidas": {"name": "SPARTAN PHALANX", "desc": "-35% chip, +40% guard meter, & +18% Riposte (+4 HP on Shield Counter/Reflect)"},
 	&"julius_caesar": {"name": "IMPERIAL COMMAND", "desc": "Every 4th hit (+14% dmg, +8 Meter, -1.0s CD) & Legionary Assist hits (+14% follow-up, +6 Meter, -0.8s CD) fuel setplay"},
@@ -532,7 +542,7 @@ const CHAMPION_PASSIVES := {
 	&"sun_tzu": {"name": "ART OF WAR", "desc": "+18% dmg on Counter-Hits & Empty Fort Ripostes (+10% Skills/Ult); landing Skills shaves 0.75s CD & +7 Meter"},
 	&"jack_the_ripper": {"name": "WHITECHAPEL MIST", "desc": "Glass Cannon (175 HP): +8% speed, higher combo floor, 3+ hit combos deal +14% bleed-burst dmg; Shadow-Blink shaves 0.6s off CDs"},
 	&"joan_of_arc": {"name": "ORLEANS BANNER", "desc": "+16% Holy Riposte dmg after blocking or Guard Riposte (+8% Skills/Ult), +3 HP on Skill/Ult hit, & -25% chip taken"},
-	&"wojtek": {"name": "22ND SUPPLY ORDNANCE", "desc": "Holds 3 Brass Shells (starts with 2): U+I Howitzer, ←+U+I Flak, & →+U+O Shell-Shot spend 1 Shell; Bear Hug (U+O) loads +1 & Resupply (↓+U+I) loads +2 + High Morale!"},
+	&"wojtek": {"name": "22ND SUPPLY ORDNANCE", "desc": "True Grappler holding 3 Brass Shells (starts w/ 2): U+I/←+U+I/→+U+O spend 1; Bear Hug (+1) & Resupply ↓+U+I (+2, +10 HP) grant 6s High Morale (+12% dmg & U+I Armor)!"},
 	&"poseidon": {"name": "ABYSSAL TIDE", "desc": "True Grappler (+18% grab reach & armor); Trident & Wave skills deal +14% dmg & +18% guard chip"},
 	&"dev_kei": {"name": "CRIMSON OVERDRIVE", "desc": "+15% Crimson dmg, +3.5 HP skill siphon, homing blasts, & <35% HP Crimson Awakening (+45% instant Ult meter)!"},
 	&"dev_king": {"name": "PHANTOM SLIP + RHYTHM FLOW", "desc": "32% chance to auto-slip & counter-punch when comboed (2+ hits); 3+ hit combos keep 0.42 scaling floor!"},
@@ -551,13 +561,13 @@ const STAGE_HOME_TURF := {
 		"guard_mult": 1.15,
 	},
 	&"mythic_summit": {
-		"champions": [&"zeus"],
+		"champions": [&"zeus", &"poseidon"],
 		"tag": "HOME TURF",
 		"desc": "+12% Super Meter Gain",
 		"meter_mult": 1.12,
 	},
 	&"mactan_shore": {
-		"champions": [&"lapu_lapu"],
+		"champions": [&"lapu_lapu", &"magellan"],
 		"tag": "HOME TURF",
 		"desc": "+8% Speed & +10% Meter",
 		"speed_mult": 1.08,

@@ -42,6 +42,16 @@ var _cooldown_pips: Array = [{}, {}]
 var _combo_plates: Array = []
 var _move_labels: Array[Label] = []
 var _move_serial := [0, 0]
+var _passive_labels: Array[Label] = []
+var _passive_serial := [0, 0]
+var _side_callouts: Array[Label] = []
+var _side_callout_serial := [0, 0]
+var _guard_fills: Array[ColorRect] = []
+var _burst_labels: Array[Label] = []
+var _passive_status_labels: Array[Label] = []
+var _combo_damage: Array[float] = [0.0, 0.0]
+var _first_attack_awarded := false
+var _fighters_ref: Array[Fighter] = []
 var _hp_gauges: Array[ColorRect] = []
 var _hp_mats: Array[ShaderMaterial] = []
 var _hp_trail_ratios: Array[float] = [1.0, 1.0]
@@ -287,6 +297,100 @@ func _process(delta: float) -> void:
 		if i < _home_turf_boxes.size() and _home_turf_boxes[i].visible:
 			var p := 0.88 + 0.12 * sin(_hud_time * 3.8 + float(i))
 			_home_turf_boxes[i].modulate = Color(1.0, p, 0.72 + 0.28 * p, 1.0)
+	_refresh_live_fighter_status()
+
+
+func bind_fighters(f1: Fighter, f2: Fighter) -> void:
+	_fighters_ref = [f1, f2]
+	_first_attack_awarded = false
+	_combo_damage = [0.0, 0.0]
+	_sync_dynamic_keybinds()
+	for i in 2:
+		if i < _fighters_ref.size() and _fighters_ref[i] != null:
+			_on_guard_changed(_fighters_ref[i], _fighters_ref[i].guard_health, _fighters_ref[i].guard_max)
+
+
+func _sync_dynamic_keybinds() -> void:
+	if ready_labels.size() >= 2:
+		var k1 := GameState.get_action_key_label(1, &"ultimate")
+		var k2 := GameState.get_action_key_label(2, &"ultimate")
+		(ready_labels[0] as Label).text = "MAX  [%s]" % k1
+		(ready_labels[1] as Label).text = "[%s]  MAX" % k2
+
+
+func _refresh_live_fighter_status() -> void:
+	for i in mini(2, _fighters_ref.size()):
+		var f := _fighters_ref[i]
+		if f == null or not is_instance_valid(f) or f.data == null:
+			continue
+		if i < _burst_labels.size():
+			var bl := _burst_labels[i]
+			if f.burst_cooldown_frames > 0:
+				var secs := ceili(float(f.burst_cooldown_frames) / float(Balance.TICK_RATE))
+				bl.text = "BURST %ds" % secs
+				bl.add_theme_color_override("font_color", Color(0.58, 0.56, 0.62, 0.80))
+			elif f.meter >= Balance.BURST_METER_COST:
+				bl.text = "BURST RDY"
+				bl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.36))
+			else:
+				bl.text = "BURST 50%"
+				bl.add_theme_color_override("font_color", Color(0.68, 0.66, 0.72, 0.72))
+		if i < _passive_status_labels.size():
+			var pl := _passive_status_labels[i]
+			var status_txt := ""
+			var status_col := Color(0.95, 0.86, 0.42)
+			match f.data.id:
+				&"julius_caesar":
+					status_txt = "IMPERIAL %d/4" % f._passive_hits
+					status_col = Color(0.92, 0.62, 1.0)
+				&"ragnar":
+					if f._berserker_active:
+						status_txt = "BERSERKER +15%"
+						status_col = Color(1.0, 0.36, 0.22)
+				&"leonidas", &"joan_of_arc", &"sun_tzu":
+					if f._riposte_frames > 0:
+						status_txt = "RIPOSTE READY"
+						status_col = Color(1.0, 0.88, 0.34)
+				&"susanoo":
+					if f._tempest_frames > 0:
+						status_txt = "TEMPEST +12%"
+						status_col = Color(0.38, 0.88, 1.0)
+				&"wojtek":
+					if f._wojtek_morale_frames > 0:
+						var ms := ceili(float(f._wojtek_morale_frames) / float(Balance.TICK_RATE))
+						status_txt = "MORALE %ds" % ms
+						status_col = Color(1.0, 0.86, 0.32)
+			pl.text = status_txt
+			pl.visible = not status_txt.is_empty()
+			if pl.visible:
+				pl.add_theme_color_override("font_color", status_col)
+
+
+func _on_guard_changed(fighter: Fighter, value: float, max_value: float) -> void:
+	var i := fighter.player_index - 1
+	if i < 0 or i >= _guard_fills.size():
+		return
+	var fill := _guard_fills[i]
+	var ratio := clampf(value / maxf(max_value, 1.0), 0.0, 1.0)
+	var max_w := 210.0
+	if i == 0:
+		fill.offset_left = 104.0
+		fill.offset_right = 104.0 + max_w * ratio
+	else:
+		fill.offset_right = 1176.0
+		fill.offset_left = 1176.0 - max_w * ratio
+	if ratio <= 0.28:
+		fill.color = Color(1.0, 0.28, 0.20, 0.96)
+	elif ratio <= 0.55:
+		fill.color = Color(1.0, 0.72, 0.22, 0.94)
+	else:
+		fill.color = Color(0.36, 0.86, 1.0, 0.90)
+
+
+func _on_punish_landed(attacker: Fighter, _defender: Fighter, kind: StringName) -> void:
+	var ai := attacker.player_index - 1
+	if kind == &"punish":
+		_show_side_callout(ai, "PUNISH!", Color(1.0, 0.78, 0.22))
 
 
 func _apply_aaa_battle_typography() -> void:
@@ -317,6 +421,9 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	_health_low = [false, false]
 	_meter_ready = [false, false]
 	_timer_low = false
+	_first_attack_awarded = false
+	_combo_damage = [0.0, 0.0]
+	_sync_dynamic_keybinds()
 	var p1_max := 155.0 if GameState.is_tag_team() else float(p1.max_health)
 	var p2_max := 155.0 if GameState.is_tag_team() else float(GameState.opponent_max_health())
 	_max_health = [p1_max, p2_max]
@@ -524,7 +631,8 @@ func _ensure_simo_ammo_hud() -> void:
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 4)
 		hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-		hbox.position = Vector2(bar.position.x, bar.position.y + bar.size.y + 4.0)
+		# Positioned cleanly ABOVE the Skill Cooldown pips (y=614) so bullets never clip off the bottom edge!
+		hbox.position = Vector2(28.0 if i == 0 else 1042.0, 614.0)
 		hbox.visible = false
 		var lbl := Label.new()
 		lbl.text = "AMMO"
@@ -556,7 +664,8 @@ func _on_simo_ammo_changed(fighter: Fighter, ammo: int, _max_ammo: int, reloadin
 		lbl.text = "RELOADING..."
 		lbl.add_theme_color_override("font_color", Color(0.55, 0.94, 1.0))
 	elif ammo <= 0:
-		lbl.text = "EMPTY! [S,S]"
+		var k_dn := GameState.get_action_key_label(fighter.player_index, &"crouch")
+		lbl.text = "EMPTY! [%s,%s]" % [k_dn, k_dn]
 		lbl.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32))
 	else:
 		lbl.text = "AMMO"
@@ -579,7 +688,9 @@ func _on_wojtek_shells_changed(fighter: Fighter, shells: int, max_shells: int, m
 		return
 	var lbl: Label = _simo_ammo_labels[idx]
 	if shells <= 0:
-		lbl.text = "NO SHELLS [↓+U+I]"
+		var k_l := GameState.get_action_key_label(fighter.player_index, &"light")
+		var k_h := GameState.get_action_key_label(fighter.player_index, &"heavy")
+		lbl.text = "NO SHELLS [↓+%s+%s]" % [k_l, k_h]
 		lbl.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32))
 	elif morale:
 		lbl.text = "MORALE • SHELLS"
@@ -625,7 +736,8 @@ func _ensure_training_and_tag_hud() -> void:
 			_tag_bench_boxes.append(box)
 
 			var tag_hint := Label.new()
-			tag_hint.text = "[Q] TAG" if side == 0 else "[\\] TAG"
+			var k_tag := GameState.get_action_key_label(side + 1, &"tag")
+			tag_hint.text = "[%s] TAG" % k_tag
 			HudElements.apply_aaa_style(tag_hint, HudElements.studio_caps(), 10, 3, Vector2(1, 1))
 			tag_hint.add_theme_color_override("font_color", Color(1.0, 0.86, 0.36))
 			if side == 0:
@@ -687,9 +799,9 @@ func _ensure_training_and_tag_hud() -> void:
 func _update_training_banner() -> void:
 	if _training_lbl == null:
 		return
-	var dummy_names := ["STAND", "BLOCK ALL", "AUTO JUMP", "CPU FIGHT"]
+	var dummy_names := ["STAND", "BLOCK ALL", "BLOCK 2ND", "AUTO JUMP", "AUTO TECH", "CPU FIGHT"]
 	var d_name: String = dummy_names[clampi(GameState.training_dummy_mode, 0, dummy_names.size() - 1)]
-	_training_lbl.text = "TRAINING LAB   •   DUMMY: %s   •   INFINITE HP & METER   •   [ESC] CHANGE DUMMY" % d_name
+	_training_lbl.text = "TRAINING LAB  •  DUMMY: %s  •  [F1] BOXES  [F2] FRAMES  [F3] INPUTS  [R] RESET  [ESC] MENU" % d_name
 	_training_lbl.visible = GameState.is_training()
 
 
@@ -748,6 +860,10 @@ func on_tag_switched(side: int, incoming: WarriorData, team: Array, team_hp: Arr
 	_set_portrait_medallion(side, incoming)
 	HudElements.fit_label_text(name_labels[side] as Label, incoming.display_name.to_upper(), 256.0, 21, 13)
 	_refresh_home_turf(side, _stage_id_cached, incoming)
+	_ensure_simo_ammo_hud()
+	if side < _simo_ammo_boxes.size():
+		var is_ammo_champ := incoming.id == &"simo_hayha" or incoming.id == &"wojtek"
+		(_simo_ammo_boxes[side] as Control).visible = is_ammo_champ
 	sync_tag_team(side, team, team_hp, active_idx, max_hp)
 	if show_callout:
 		_show_callout("TAG IN!  %s" % incoming.display_name.to_upper(), 0.65, incoming.accent_color.lerp(Color.WHITE, 0.25))
@@ -880,7 +996,7 @@ func _on_health_changed(fighter: Fighter, value: float) -> void:
 	bar.value = value
 	var max_value: float = _max_health[i]
 	var ratio := clampf(value / maxf(max_value, 1.0), 0.0, 1.0)
-	var low := value > 0.0 and value <= max_value * 0.25
+	var low := fighter.is_in_rage()
 	_health_low[i] = low
 	_hp_mats[i].set_shader_parameter(&"fill_ratio", ratio)
 	_hp_mats[i].set_shader_parameter(&"is_low", 1.0 if low else 0.0)
@@ -975,8 +1091,9 @@ func _on_time_changed(seconds: int) -> void:
 		_timer_tween.tween_property(timer_label, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
-func _on_hit_landed(attacker: Fighter, defender: Fighter, _damage: float, blocked: bool, move_name: StringName, is_counter: bool, combo_count: int) -> void:
+func _on_hit_landed(attacker: Fighter, defender: Fighter, damage: float, blocked: bool, move_name: StringName, is_counter: bool, combo_count: int) -> void:
 	var di := defender.player_index - 1
+	var ai := attacker.player_index - 1
 	var old_ftw: Tween = _flash_hp_tweens[di]
 	if old_ftw != null:
 		old_ftw.kill()
@@ -991,10 +1108,18 @@ func _on_hit_landed(attacker: Fighter, defender: Fighter, _damage: float, blocke
 			_portrait_textures[di].modulate = Color(1.5, 0.52, 0.48)
 			var ptw := create_tween()
 			ptw.tween_property(_portrait_textures[di], "modulate", Color.WHITE, 0.22)
+		if combo_count <= 1:
+			_combo_damage[ai] = damage
+		else:
+			_combo_damage[ai] += damage
+		if not _first_attack_awarded and not GameState.is_training():
+			_first_attack_awarded = true
+			_show_side_callout(ai, "FIRST ATTACK!", Color(0.98, 0.90, 0.42))
 		if combo_count >= 2:
-			_show_combo(attacker.player_index - 1, combo_count)
+			var sc_pct := int(round(Balance.combo_scale(combo_count) * 100.0))
+			_show_combo(ai, combo_count, _combo_damage[ai], sc_pct)
 		if is_counter:
-			_show_callout("COUNTER!", 0.55, Color(1.0, 0.55, 0.2))
+			_show_side_callout(ai, "COUNTER!", Color(1.0, 0.50, 0.18))
 		elif move_name == &"ultimate":
 			_show_callout(attacker.data.special_name.to_upper() + "!", 0.85, Color(1.0, 0.9, 0.35))
 
@@ -1005,7 +1130,7 @@ func _on_parry_landed(defender: Fighter, _attacker: Fighter) -> void:
 	mg.modulate = Color(1.4, 1.32, 0.8)
 	var tween := create_tween()
 	tween.tween_property(mg, "modulate", Color.WHITE, 0.25)
-	_show_callout("PARRY!", 0.55, Color(1.0, 0.92, 0.35))
+	_show_side_callout(pi, "JUST PARRY!", Color(1.0, 0.92, 0.35))
 
 
 func _on_seize_teched(_attacker: Fighter, _defender: Fighter) -> void:
@@ -1022,24 +1147,44 @@ func show_sniper_callout(text: String) -> void:
 
 func show_passive_callout(fighter: Fighter, label_text: String, color: Color) -> void:
 	var i := fighter.player_index - 1
-	if i >= 0 and i < _move_labels.size():
-		_move_serial[i] += 1
-		var serial: int = _move_serial[i]
-		var lbl := _move_labels[i]
+	if i >= 0 and i < _passive_labels.size():
+		_passive_serial[i] += 1
+		var serial: int = _passive_serial[i]
+		var lbl := _passive_labels[i]
 		lbl.text = label_text
 		lbl.add_theme_color_override("font_color", color)
 		lbl.visible = true
 		lbl.modulate.a = 1.0
-		lbl.scale = Vector2(1.32, 1.32)
+		lbl.scale = Vector2(1.26, 1.26)
 		var tw := create_tween()
 		tw.tween_property(lbl, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_interval(0.72)
+		tw.tween_interval(0.76)
 		tw.tween_property(lbl, "modulate:a", 0.0, 0.22)
 		tw.tween_callback(func() -> void:
-			if serial == _move_serial[i]:
+			if serial == _passive_serial[i]:
 				lbl.visible = false
-				lbl.add_theme_color_override("font_color", Color(0.95, 0.90, 0.78))
 		)
+
+
+func _show_side_callout(side: int, text: String, color: Color) -> void:
+	if side < 0 or side >= _side_callouts.size():
+		return
+	_side_callout_serial[side] += 1
+	var serial: int = _side_callout_serial[side]
+	var lbl := _side_callouts[side]
+	lbl.text = text
+	lbl.add_theme_color_override("font_color", color)
+	lbl.visible = true
+	lbl.modulate.a = 1.0
+	lbl.scale = Vector2(1.28, 1.28)
+	var tw := create_tween()
+	tw.tween_property(lbl, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.55)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.18)
+	tw.tween_callback(func() -> void:
+		if serial == _side_callout_serial[side]:
+			lbl.visible = false
+	)
 
 
 func show_guard_crush_callout() -> void:
@@ -1075,11 +1220,11 @@ func show_move_name(fighter: Fighter, label_text: String) -> void:
 	)
 
 
-func _show_combo(attacker_idx: int, count: int) -> void:
+func _show_combo(attacker_idx: int, count: int, total_dmg: float = 0.0, scale_pct: int = 100) -> void:
 	_combo_serial[attacker_idx] += 1
 	var serial: int = _combo_serial[attacker_idx]
 	var plate: HudElements.ComboPlate = _combo_plates[attacker_idx]
-	plate.set_combo(count)
+	plate.set_combo(count, total_dmg, scale_pct)
 	plate.visible = true
 	plate.modulate.a = 1.0
 	plate.scale = Vector2(1.32, 1.32)
@@ -1672,6 +1817,27 @@ func _build_shader_gauges(i: int) -> void:
 	_meter_gauges.append(mg)
 	_meter_mats.append(mg_mat)
 
+	# Slim Real Guard Gauge bar directly beneath the Health Bar!
+	var gbg := ColorRect.new()
+	gbg.name = "GuardBg%d" % (i + 1)
+	gbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gbg.color = Color(0.04, 0.06, 0.10, 0.84)
+	gbg.offset_top = 52.0
+	gbg.offset_bottom = 57.0
+	gbg.offset_left = 104.0 if i == 0 else 966.0
+	gbg.offset_right = 314.0 if i == 0 else 1176.0
+	root.add_child(gbg)
+	var gfill := ColorRect.new()
+	gfill.name = "GuardFill%d" % (i + 1)
+	gfill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gfill.color = Color(0.36, 0.86, 1.0, 0.90)
+	gfill.offset_top = 52.0
+	gfill.offset_bottom = 57.0
+	gfill.offset_left = 104.0 if i == 0 else 966.0
+	gfill.offset_right = 314.0 if i == 0 else 1176.0
+	root.add_child(gfill)
+	_guard_fills.append(gfill)
+
 	var rage := Label.new()
 	rage.name = "RageLabel%d" % (i + 1)
 	rage.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1822,6 +1988,43 @@ func _build_cooldown_icons(i: int) -> void:
 		box.add_child(pip)
 		pips[key] = pip
 
+	# Burst Cooldown / Ready indicator + live passive status badge beside cooldown pips!
+	var bl := Label.new()
+	bl.name = "BurstStatus%d" % (i + 1)
+	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bl.text = "BURST 50%"
+	bl.offset_top = 642.0
+	bl.offset_bottom = 662.0
+	if i == 0:
+		bl.offset_left = 338.0
+		bl.offset_right = 440.0
+		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	else:
+		bl.offset_left = 840.0
+		bl.offset_right = 942.0
+		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	HudElements.apply_aaa_style(bl, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
+	root.add_child(bl)
+	_burst_labels.append(bl)
+
+	var pl := Label.new()
+	pl.name = "PassiveStatus%d" % (i + 1)
+	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pl.visible = false
+	pl.offset_top = 618.0
+	pl.offset_bottom = 638.0
+	if i == 0:
+		pl.offset_left = 290.0
+		pl.offset_right = 468.0
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	else:
+		pl.offset_left = 812.0
+		pl.offset_right = 990.0
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	HudElements.apply_aaa_style(pl, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
+	root.add_child(pl)
+	_passive_status_labels.append(pl)
+
 
 func _build_combo_label(i: int) -> void:
 	var plate := HudElements.ComboPlate.new(i == 1)
@@ -1851,6 +2054,46 @@ func _build_combo_label(i: int) -> void:
 	mv.add_theme_constant_override("outline_size", 5)
 	root.add_child(mv)
 	_move_labels.append(mv)
+
+	# Dedicated Passive Callout label (never overwritten by MoveLabel!)
+	var pv := Label.new()
+	pv.name = "PassiveLabel%d" % (i + 1)
+	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pv.visible = false
+	pv.offset_top = 122.0
+	pv.offset_bottom = 144.0
+	if i == 0:
+		pv.offset_left = 26.0
+		pv.offset_right = 386.0
+		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	else:
+		pv.offset_left = 894.0
+		pv.offset_right = 1254.0
+		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pv.pivot_offset = Vector2(180.0, 11.0)
+	HudElements.apply_aaa_style(pv, HudElements.studio_caps(), 14, 5, Vector2(1, 2))
+	root.add_child(pv)
+	_passive_labels.append(pv)
+
+	# Dedicated Per-Side Callout label (COUNTER! / PUNISH! / JUST PARRY! / FIRST ATTACK!)
+	var sc := Label.new()
+	sc.name = "SideCallout%d" % (i + 1)
+	sc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sc.visible = false
+	sc.offset_top = 226.0
+	sc.offset_bottom = 262.0
+	if i == 0:
+		sc.offset_left = 26.0
+		sc.offset_right = 360.0
+		sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	else:
+		sc.offset_left = 920.0
+		sc.offset_right = 1254.0
+		sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sc.pivot_offset = Vector2(160.0, 18.0)
+	HudElements.apply_aaa_style(sc, HudElements.kinetic_display(), 26, 7, Vector2(2, 3))
+	root.add_child(sc)
+	_side_callouts.append(sc)
 
 
 func _sync_health_trail_immediate(i: int, value: float) -> void:

@@ -300,6 +300,8 @@ func setup_kinetic_visual(
 	z_index = int(opts.get("z_index", 7))
 
 
+var _current_sim_frame := 0
+
 func _trigger_kinetic_beat_hit() -> void:
 	if kinetic_beat_damage <= 0.0 or kinetic_attacker == null or kinetic_defender == null:
 		return
@@ -307,7 +309,7 @@ func _trigger_kinetic_beat_hit() -> void:
 		return
 	var dmg := minf(kinetic_beat_damage, maxf(0.0, kinetic_defender.health - 1.0))
 	if dmg > 0.5:
-		kinetic_defender.receive_seize_beat_damage(kinetic_attacker, dmg, 0)
+		kinetic_defender.receive_seize_beat_damage(kinetic_attacker, dmg, _current_sim_frame)
 		kinetic_defender._grab_visual_offset = Vector2(float(facing) * 11.0, -5.0)
 		kinetic_defender._grab_visual_rot = float(facing) * 15.0
 
@@ -330,7 +332,8 @@ func _build_sprite(frames_path: String, scale_val: float, additive: bool, tint: 
 		_sprite.play(&"default")
 
 
-func step_tick(arena_width: float) -> void:
+func step_tick(arena_width: float, sim_frame: int = 0) -> void:
+	_current_sim_frame = sim_frame
 	if finished:
 		return
 	var fx_parent := get_parent()
@@ -570,8 +573,7 @@ func check_hit(defender: Fighter) -> StringName:
 		var prev_rect := Rect2(_prev_sim_pos.x - box_size.x * 0.5, _prev_sim_pos.y - box_size.y * 0.5, box_size.x, box_size.y)
 		rect = rect.merge(prev_rect)
 	var allow_otg := is_ultimate or hits_otg or height == &"low" \
-		or move_name in [&"skill_low", &"skill_ground", &"skill_neutral", &"skill_forward", &"skill_back", &"skill_air", &"crouch_light", &"crouch_heavy", &"crouch_seize"] \
-		or (rect.end.y >= Balance.FLOOR_Y - 48.0)
+		or move_name in [&"skill_low", &"skill_ground", &"skill_neutral", &"skill_forward", &"skill_back", &"skill_air", &"crouch_light", &"crouch_heavy", &"crouch_seize"]
 	if defender == null or defender == owner_fighter or not defender.can_be_hit(allow_otg):
 		return &""
 	if height == &"high" and defender.is_crouching():
@@ -584,6 +586,8 @@ func check_hit(defender: Fighter) -> StringName:
 		rect = Rect2(rect.position.x - 18.0, rect.position.y - 68.0, rect.size.x + 36.0, rect.size.y + 84.0)
 	if not rect.intersects(defender.hurtbox.get_rect(defender.sim_pos)):
 		return &""
+	if not is_ultimate and defender.is_in_parry_window(height):
+		return &"parry"
 	return &"block" if defender.blocks_attack_height(height) else &"hit"
 
 
