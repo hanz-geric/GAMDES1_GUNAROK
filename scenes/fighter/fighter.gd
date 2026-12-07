@@ -11,6 +11,7 @@ extends Node2D
 signal health_changed(fighter: Fighter, value: float)
 signal meter_changed(fighter: Fighter, value: float)
 signal simo_ammo_changed(fighter: Fighter, ammo: int, max_ammo: int, reloading: bool)
+signal wojtek_shells_changed(fighter: Fighter, shells: int, max_shells: int, morale: bool)
 signal cooldowns_changed(fighter: Fighter, cooldowns: Dictionary)
 signal hit_landed(attacker: Fighter, defender: Fighter, damage: float, blocked: bool, move_name: StringName, is_counter: bool, combo_count: int)
 signal parry_landed(defender: Fighter, attacker: Fighter)
@@ -56,7 +57,7 @@ const BLOCKSTUN_SKILL := 17
 const BLOCKSTUN_ULTIMATE := 22
 const SKY_LAUNCH_VEL := Vector2(105.0, -1180.0)
 const ANTI_AIR_LAUNCH_VEL := Vector2(115.0, -980.0)
-const _HEAVY_GRAPPLERS := [&"ragnar", &"thor", &"poseidon", &"dev_hans"]
+const _HEAVY_GRAPPLERS := [&"ragnar", &"thor", &"poseidon", &"dev_hans", &"wojtek"]
 const _GRAPPLER_REACH_BONUS := 1.18
 const _GRAPPLER_THROW_METER_BONUS := 4.0
 const AIR_JUGGLE_POP := Vector2(105.0, -640.0)
@@ -84,7 +85,7 @@ const CHAMPION_VOICE_PITCH := {
 	&"nai_khanom_tom": 1.05,
 }
 const SILENT_CHAMPIONS := []  # no ultimate / clash voice line (his grunts, hurt and KO are his own V7 clips)
-const OWN_GRUNT_CHAMPIONS := [&"anubis"]  # grunts / hurt / KO come from the champion's own V7 clips, not the shared ones
+const OWN_GRUNT_CHAMPIONS := [&"anubis", &"wojtek"]  # grunts / hurt / KO come from the champion's own clips, not the shared ones
 const BLADE_CHAMPIONS := [&"musashi", &"julius_caesar", &"lapu_lapu", &"susanoo"]
 const HEAVY_WEAPON_CHAMPIONS := [&"leonidas", &"ragnar", &"thor", &"anubis", &"crazy_horse"]
 const SHIELD_CHAMPIONS := [&"leonidas", &"lapu_lapu", &"ragnar", &"julius_caesar"]
@@ -250,6 +251,10 @@ var _melee_proj_scaled_serial := -1
 var _riposte_frames := 0
 var _berserker_active := false
 var _tempest_frames := 0
+var _wojtek_morale_frames := 0
+var _wojtek_ration_cd := 0
+var wojtek_shells := 2
+const WOJTEK_MAX_SHELLS := 3
 var _passive_callout_cd := 0
 var _landing_squash := 0.0
 var _attack_punch := 0.0
@@ -446,6 +451,11 @@ func _reset_round_state() -> void:
 	_riposte_frames = 0
 	_berserker_active = false
 	_tempest_frames = 0
+	_wojtek_morale_frames = 0
+	_wojtek_ration_cd = 0
+	wojtek_shells = 2
+	if data != null and data.id == &"wojtek":
+		wojtek_shells_changed.emit(self, wojtek_shells, WOJTEK_MAX_SHELLS, false)
 	_passive_callout_cd = 0
 	_landing_squash = 0.0
 	_attack_punch = 0.0
@@ -585,7 +595,7 @@ func can_destroy_projectile() -> bool:
 		return false
 	if attack_phase == Phase.RECOVERY:
 		return false
-	return attack_name == &"skill_forward" and data.id in [&"leonidas", &"musashi", &"ragnar", &"nai_khanom_tom", &"joan_of_arc"]
+	return attack_name == &"skill_forward" and data.id in [&"leonidas", &"musashi", &"ragnar", &"nai_khanom_tom", &"joan_of_arc", &"wojtek"]
 
 
 func can_burst_escape() -> bool:
@@ -1013,6 +1023,12 @@ func step_tick(bits: int, sim_frame: int) -> void:
 		_riposte_frames -= 1
 	if _tempest_frames > 0:
 		_tempest_frames -= 1
+	if _wojtek_morale_frames > 0:
+		_wojtek_morale_frames -= 1
+		if _wojtek_morale_frames == 0 and data != null and data.id == &"wojtek":
+			wojtek_shells_changed.emit(self, wojtek_shells, WOJTEK_MAX_SHELLS, false)
+	if _wojtek_ration_cd > 0:
+		_wojtek_ration_cd -= 1
 	if _passive_callout_cd > 0:
 		_passive_callout_cd -= 1
 	# Zeus Passive ("OLYMPUS SOVEREIGN"): steady neutral Super Meter generation while poised!
@@ -1728,7 +1744,7 @@ func _spawn_champion_grapple_flavor(cid: StringName, pos: Vector2, acc_col: Colo
 			_play_hit(&"thunder", 1.12, -2.0)
 		&"magellan", &"simo_hayha":
 			_play_hit(&"rifle", 1.06, -1.0)
-		&"ragnar", &"genghis_khan", &"crazy_horse", &"dev_hans", &"leonidas", &"julius_caesar":
+		&"ragnar", &"genghis_khan", &"crazy_horse", &"dev_hans", &"leonidas", &"julius_caesar", &"wojtek":
 			CombatVfx.spawn_ground_shatter(effects_layer, Vector2(pos.x, Balance.FLOOR_Y), acc_col, 1.55)
 
 
@@ -1738,7 +1754,7 @@ func _is_grab_combo_extender(cid: StringName, g_move: StringName) -> bool:
 			return g_move == &"grab_air"
 		&"leonidas", &"julius_caesar", &"crazy_horse", &"genghis_khan", &"dev_king", &"dev_kei", &"joan_of_arc":
 			return g_move == &"grab_forward"
-		&"ragnar", &"thor", &"poseidon", &"dev_hans":
+		&"ragnar", &"thor", &"poseidon", &"dev_hans", &"wojtek":
 			return g_move == &"grab_low"
 		&"sun_tzu", &"anubis", &"magellan", &"simo_hayha":
 			return g_move == &"grab_back"
@@ -2068,6 +2084,20 @@ func _process_seize_throw(bits: int, sim_frame: int) -> void:
 					_spawn_champion_grapple_flavor(cid, opponent.sim_pos + Vector2(0, -84), acc_col)
 				elif seize_frames == 3:
 					grapple_impact.emit(self, opponent, &"slam", opponent.sim_pos + Vector2(0, -84), Color(1.0, 0.90, 0.38))
+			&"wojtek":
+				# 22nd Company Bear Hug: 3-tick spine-crushing bear-hug squeeze (seize) -> twin-paw sky toss (power_launcher)!
+				_grab_anim_override = &"seize" if t < 0.72 else &"power_launcher"
+				var squeeze_y := 54.0 + (sin(t * PI * 3.0) * 14.0 if t < 0.72 else ((t - 0.72) / 0.28) * 68.0)
+				opponent.sim_pos = Vector2(close_x, Balance.FLOOR_Y - squeeze_y)
+				if t < 0.72:
+					_grab_visual_offset = Vector2(fdir * sin(t * PI * 3.0) * 5.0, -absf(sin(t * PI * 3.0)) * 4.0)
+				if seize_frames in [int(tot * 0.75), int(tot * 0.50), int(tot * 0.25)]:
+					opponent._grab_visual_offset = Vector2(fdir * 8.0, -4.0)
+					grapple_impact.emit(self, opponent, &"clinch", opponent.sim_pos + Vector2(0, -82), Color(0.96, 0.74, 0.24))
+					_play_hit(&"hit_blunt_heavy", 0.96, 0.8)
+				elif seize_frames == 3:
+					grapple_impact.emit(self, opponent, &"slam", opponent.sim_pos + Vector2(0, -76), Color(0.96, 0.74, 0.24))
+					_spawn_champion_grapple_flavor(cid, opponent.sim_pos + Vector2(0, -76), acc_col)
 			&"poseidon":
 				_grab_anim_override = &"seize" if t < 0.32 else (&"crouch_heavy" if t < 0.66 else &"skill_low")
 				opponent.sim_pos = Vector2(front_x, Balance.FLOOR_Y - (0.0 if t < 0.66 else ((t - 0.66) / 0.34) * 116.0))
@@ -2311,6 +2341,18 @@ func _process_seize_throw(bits: int, sim_frame: int) -> void:
 							opponent.grounded = true
 							opponent.sim_vel = Vector2(away * 56.0, 0.0)
 							opponent._stun_frames = 48
+							opponent.state_machine.force(StateMachine.State.HITSTUN)
+							_did_combo_setup = true
+						&"wojtek":
+							# 22nd Company Bear Hug: pops foe up + loads +1 Brass Shell + ignites 6s High Morale!
+							wojtek_shells = mini(WOJTEK_MAX_SHELLS, wojtek_shells + 1)
+							_wojtek_morale_frames = 360
+							wojtek_shells_changed.emit(self, wojtek_shells, WOJTEK_MAX_SHELLS, true)
+							_flash_visual(Color(0.96, 0.74, 0.24))
+							_emit_passive("+1 SHELL • HIGH MORALE!", Color(0.96, 0.74, 0.24))
+							opponent.sim_vel = Vector2(away * 115.0, -560.0)
+							opponent.grounded = false
+							opponent._stun_frames = 54
 							opponent.state_machine.force(StateMachine.State.HITSTUN)
 							_did_combo_setup = true
 						&"dev_hans":
@@ -2587,7 +2629,6 @@ func _start_attack(attack: StringName) -> void:
 			proj_invuln_frames = maxi(proj_invuln_frames, 12)
 			_recovery_frames += 5 # Risk/reward glass cannon: Shadow-Blink is punishable on block/whiff!
 		elif data.id == &"sun_tzu" and attack == &"skill_forward":
-			_startup_frames = maxi(4, _startup_frames - 2)
 			proj_invuln_frames = maxi(proj_invuln_frames, 11)
 
 	# Smart SF/Tekken Anti-Spam Heat:
@@ -2667,7 +2708,7 @@ func _start_attack(attack: StringName) -> void:
 	_dash_carry_vx = 0.0
 	var kit: Dictionary = Balance.CHAMPION_KITS.get(data.id, {})
 	var is_heavy_grappler_cmd := (data != null and data.id in _HEAVY_GRAPPLERS and attack in [&"grab_ground", &"grab_forward", &"grab_low", &"grab_back"])
-	var is_part3a_armor_skill := (data != null and attack == &"skill_forward" and data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"poseidon", &"thor"])
+	var is_part3a_armor_skill := (data != null and attack == &"skill_forward" and data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"poseidon", &"thor", &"wojtek"]) or (data != null and data.id == &"wojtek" and _wojtek_morale_frames > 0 and attack == &"skill_ground")
 	armor_active = ((attack == &"forward_heavy" or attack == &"skill_forward") and bool(kit.get("forward_heavy_armor", false))) or is_part3a_armor_skill or is_heavy_grappler_cmd or (attack == &"grab_forward" and data != null and data.id in Balance.TRUE_GRAPPLERS)
 	hans_armor_hits = (2 if (data != null and data.id == &"dev_hans" and is_heavy_grappler_cmd and hans_pump_stacks >= 3) else (1 if armor_active else 0))
 	_counter_stance_frames = 0
@@ -2738,6 +2779,34 @@ func _start_attack(attack: StringName) -> void:
 		elif data.id == &"poseidon":
 			evade_invuln_frames = maxi(evade_invuln_frames, 10)
 			sim_vel.x = -float(facing) * 380.0
+		elif data.id == &"wojtek":
+			sim_vel.x = -float(facing) * 240.0
+			move_executed.emit(self, "FLAK SHELL TOSS!" if wojtek_shells > 0 else "BEAR ANTI-AIR!")
+	if data != null and data.id == &"wojtek" and attack == &"skill_low":
+		# 22nd Supply Resupply: unhurried vodka swig + Polish Salute (+2 Brass Shells + 6s High Morale + +10 HP)!
+		sim_vel.x = 0.0
+		_startup_frames = 10
+		_active_frames = 42
+		_recovery_frames = 34
+		wojtek_shells = mini(WOJTEK_MAX_SHELLS, wojtek_shells + 2)
+		_wojtek_morale_frames = 360
+		wojtek_shells_changed.emit(self, wojtek_shells, WOJTEK_MAX_SHELLS, true)
+		_flash_visual(Color(0.96, 0.74, 0.24))
+		if _wojtek_ration_cd <= 0:
+			_wojtek_ration_cd = 600
+			heal_hp(10.0, "RESUPPLY! +2 SHELLS +10 HP")
+		else:
+			add_meter(6.0)
+			_emit_passive("RESUPPLY! +2 SHELLS", Color(0.96, 0.74, 0.24))
+	elif data != null and data.id == &"wojtek" and attack == &"ultimate":
+		# Hold Corporal Wojtek's Polish Salute proudly across the full Monte Cassino Barrage!
+		sim_vel.x = 0.0
+		_active_frames = maxi(_active_frames, 46)
+		_recovery_frames = maxi(_recovery_frames, 28)
+	elif data != null and data.id == &"wojtek" and attack == &"skill_air" and not grounded:
+		# Cannonball Drop: 4f apex stall before 1.5x bear plummet!
+		_startup_frames = 4
+		sim_vel = Vector2(float(facing) * 40.0, -35.0)
 	if data != null and data.id in [&"crazy_horse", &"jack_the_ripper", &"zeus"] and attack == &"skill_forward":
 		evade_invuln_frames = maxi(evade_invuln_frames, 12 if data.id == &"jack_the_ripper" else (10 if data.id != &"zeus" else 8))
 	if data != null and data.id == &"jack_the_ripper" and attack == &"skill_low":
@@ -2859,8 +2928,13 @@ func _start_attack(attack: StringName) -> void:
 			final_launcher = true # Low Knock-Up Launcher
 		elif data.id in [&"magellan", &"jack_the_ripper"] and attack == &"skill_air":
 			final_knockdown = true # Hard Knockdown plunge
-		elif data.id in [&"sun_tzu", &"joan_of_arc", &"poseidon"] and attack == &"skill_air":
+		elif data.id in [&"sun_tzu", &"joan_of_arc", &"poseidon", &"wojtek"] and attack == &"skill_air":
 			final_knockdown = false # Ground-Bounce on impact
+		elif data.id == &"wojtek" and attack == &"back_heavy":
+			final_height = &"overhead" # Ammo-Crate Smash overhead!
+			final_knockdown = true
+		elif data.id == &"wojtek" and attack == &"forward_heavy":
+			final_launcher = true # Double-Paw Uppercut launcher!
 	var final_hitstop: int = maxi(int(info.get("hitstop", Balance.HITSTOP_LIGHT)), Balance.HITSTOP_HEAVY) if is_kei_monster else int(info.get("hitstop", Balance.HITSTOP_LIGHT))
 	hitbox.prepare(
 		attack,
@@ -2921,7 +2995,8 @@ func _start_attack(attack: StringName) -> void:
 			_play_champion_voice(&"ult", 0.0, -2.0)
 		elif data == null or data.id != &"dev_kei":
 			_play(&"whoosh_special")
-			if not _play_champion_voice(&"ult", 0.0, -3.0) and not (data != null and data.id in SILENT_CHAMPIONS):
+			var ult_vol := 1.5 if (data != null and data.id == &"wojtek") else -3.0
+			if not _play_champion_voice(&"ult", 0.0, ult_vol) and not (data != null and data.id in SILENT_CHAMPIONS):
 				if not _play_standin_voice(&"ult", -2.0):
 					_play_voice(&"voice_ult_god" if data.is_boss else &"voice_ult_mortal", 0.0, -2.0)
 		ultimate_triggered.emit(self)
@@ -3241,11 +3316,11 @@ func _process_attack(bits: int, pressed: int) -> void:
 					lunge = 0.0
 				elif attack_name == &"skill_forward":
 					lunge = 360.0
-			if data != null and data.id in [&"leonidas", &"julius_caesar", &"ragnar", &"musashi", &"lapu_lapu", &"crazy_horse", &"nai_khanom_tom", &"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon", &"zeus", &"thor", &"susanoo", &"anubis"]:
+			if data != null and data.id in [&"leonidas", &"julius_caesar", &"ragnar", &"musashi", &"lapu_lapu", &"crazy_horse", &"nai_khanom_tom", &"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon", &"zeus", &"thor", &"susanoo", &"anubis", &"wojtek"]:
 				if attack_name == &"skill_ground":
 					lunge = 35.0 # Crisp grounded signature skill (clearly distinct from D+U+I forward rush!)
 				elif attack_name == &"skill_forward":
-					lunge = 920.0 if data.id == &"musashi" else (880.0 if data.id in [&"jack_the_ripper", &"nai_khanom_tom"] else (820.0 if data.id == &"sun_tzu" else (800.0 if data.id in [&"leonidas", &"crazy_horse", &"zeus"] else (760.0 if data.id == &"joan_of_arc" else (750.0 if data.id == &"julius_caesar" else (690.0 if data.id in [&"ragnar", &"lapu_lapu", &"genghis_khan", &"poseidon", &"thor", &"susanoo"] else 660.0))))))
+					lunge = 920.0 if data.id == &"musashi" else (880.0 if data.id in [&"jack_the_ripper", &"nai_khanom_tom"] else (820.0 if data.id == &"sun_tzu" else (800.0 if data.id in [&"leonidas", &"crazy_horse", &"zeus"] else (760.0 if data.id == &"joan_of_arc" else (750.0 if data.id == &"julius_caesar" else (740.0 if data.id == &"wojtek" else (690.0 if data.id in [&"ragnar", &"lapu_lapu", &"genghis_khan", &"poseidon", &"thor", &"susanoo"] else 660.0)))))))
 				elif data.id == &"nai_khanom_tom" and attack_name == &"skill_back":
 					lunge = 1040.0 # Tiger Phantom Lunge anti-zoning gap-closer!
 					# Brake cleanly at strike distance so Nai never overshoots past a hitstunned/close opponent!
@@ -3321,6 +3396,9 @@ func _process_attack(bits: int, pressed: int) -> void:
 				if attack_name == &"skill_air" and not grounded:
 					if data != null and data.id == &"ragnar":
 						sim_vel = Vector2(float(facing) * 180.0, 860.0)
+					elif data != null and data.id == &"wojtek":
+						# Cannonball Drop: 1.5x bear plummet after 4f apex stall!
+						sim_vel = Vector2(float(facing) * 280.0, 960.0)
 					elif data != null and data.id == &"lapu_lapu":
 						# Diving Cross-Up: fast angled leap across the opponent!
 						sim_vel = Vector2(float(facing) * 380.0, 380.0)
@@ -3553,6 +3631,12 @@ func _step_ultimate_choreography() -> void:
 				grounded = false
 			elif f == 16:
 				sim_vel = Vector2(dir * 320.0, 740.0)
+		&"wojtek":
+			# Monte Cassino Barrage: armored crate-smash step-in -> crisp Polish Salute during 3-shell barrage!
+			if f <= 7:
+				sim_vel.x = dir * 480.0
+			elif grounded:
+				_apply_friction()
 		&"poseidon":
 			if f == 1:
 				sim_vel = Vector2(dir * 340.0, -480.0)
@@ -3871,13 +3955,13 @@ func _is_part3a_guard_crush(atk: Fighter, move: StringName) -> bool:
 func _is_part3a_wall_bounce(atk: Fighter, move: StringName) -> bool:
 	if atk == null or atk.data == null:
 		return false
-	return move == &"skill_forward" and atk.data.id in [&"leonidas", &"musashi", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"zeus", &"susanoo"]
+	return move == &"skill_forward" and atk.data.id in [&"leonidas", &"musashi", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"zeus", &"susanoo", &"wojtek"]
 
 
 func _is_part3a_ground_bounce(atk: Fighter, move: StringName) -> bool:
 	if atk == null or atk.data == null:
 		return false
-	return move == &"skill_air" and atk.data.id in [&"julius_caesar", &"ragnar", &"crazy_horse", &"sun_tzu", &"joan_of_arc", &"poseidon", &"zeus", &"thor", &"susanoo"]
+	return move == &"skill_air" and atk.data.id in [&"julius_caesar", &"ragnar", &"crazy_horse", &"sun_tzu", &"joan_of_arc", &"poseidon", &"zeus", &"thor", &"susanoo", &"wojtek"]
 
 
 func can_reflect_projectile() -> bool:
@@ -4643,6 +4727,11 @@ func apply_offensive_passive_mult(move_name: StringName, is_precision: bool, com
 				_emit_passive("HOLY RIPOSTE!", Color(1.0, 0.90, 0.45))
 			elif Balance.SKILL_COOLDOWNS.has(move_name) or is_ult:
 				mult *= 1.08
+		&"wojtek":
+			if _wojtek_morale_frames > 0:
+				mult *= 1.12
+				if is_ult or Balance.SKILL_COOLDOWNS.has(move_name):
+					_emit_passive("HIGH MORALE! +12%", Color(0.96, 0.74, 0.24))
 		&"julius_caesar":
 			if _riposte_frames > 0 or (_passive_hits == 3):
 				_riposte_frames = 0
@@ -4907,6 +4996,9 @@ func export_state() -> Dictionary:
 		"riposte_frames": _riposte_frames,
 		"berserker_active": _berserker_active,
 		"tempest_frames": _tempest_frames,
+		"wojtek_morale_frames": _wojtek_morale_frames,
+		"wojtek_ration_cd": _wojtek_ration_cd,
+		"wojtek_shells": wojtek_shells,
 		"passive_callout_cd": _passive_callout_cd,
 		"kd_landed": _kd_landed,
 		"kd_landed_frames": _kd_landed_frames,
@@ -5038,6 +5130,9 @@ func import_state(state_data: Dictionary) -> void:
 	_riposte_frames = int(state_data.get("riposte_frames", 0))
 	_berserker_active = bool(state_data.get("berserker_active", false))
 	_tempest_frames = int(state_data.get("tempest_frames", 0))
+	_wojtek_morale_frames = int(state_data.get("wojtek_morale_frames", 0))
+	_wojtek_ration_cd = int(state_data.get("wojtek_ration_cd", 0))
+	wojtek_shells = int(state_data.get("wojtek_shells", 2))
 	_passive_callout_cd = int(state_data.get("passive_callout_cd", 0))
 	_kd_landed = bool(state_data.get("kd_landed", false))
 	_kd_landed_frames = int(state_data.get("kd_landed_frames", 0))
@@ -5510,6 +5605,8 @@ func _play_standin_voice(kind: StringName, vol_db: float) -> bool:
 func play_clash_voice(vol_db: float = -2.0) -> float:
 	if data == null:
 		return 0.0
+	if data.id == &"wojtek":
+		vol_db = maxf(vol_db, 1.5)
 	if _play_standin_voice(&"clash", vol_db - 1.0) or _play_standin_voice(&"pick", vol_db - 1.0):
 		return voice_line_seconds()
 	var key: StringName = &""
@@ -5673,6 +5770,10 @@ func _process(delta: float) -> void:
 	var base_scale := (256.0 / fh) if fh >= 240.0 else 2.0
 	if data != null and data.id == &"joan_of_arc":
 		base_scale *= 0.86
+	elif data != null and data.id == &"wojtek":
+		base_scale *= 0.90
+	if hurtbox != null:
+		hurtbox.heavy_bear_mode = (data != null and data.id == &"wojtek")
 	var punch_fx := 0.0 if (data != null and data.id == &"dev_hans" and hans_pose_invuln_frames > 0) else _attack_punch
 	var sx := base_scale * (1.0 + _landing_squash * 0.08 + punch_fx * 0.07)
 	var sy := base_scale * (1.0 - _landing_squash * 0.07 - punch_fx * 0.035)
@@ -6030,8 +6131,14 @@ func _pose_name() -> StringName:
 		StateMachine.State.GRABBED:
 			return &"grabbed"
 		StateMachine.State.HITSTUN:
-			return &"knockdown" if not grounded else &"hitstun"
+			if not grounded:
+				if sprite != null and sprite.sprite_frames != null and sprite.sprite_frames.has_animation(&"air_hurt"):
+					return &"air_hurt"
+				return &"knockdown"
+			return &"hitstun"
 		StateMachine.State.KNOCKDOWN:
+			if (not grounded) and (not _kd_landed) and sprite != null and sprite.sprite_frames != null and sprite.sprite_frames.has_animation(&"air_hurt"):
+				return &"air_hurt"
 			return &"knockdown"
 		StateMachine.State.GETUP:
 			return &"getup"

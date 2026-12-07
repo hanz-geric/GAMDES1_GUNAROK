@@ -101,6 +101,26 @@ const DYNAMIC_SFX_PATHS := {
 	&"sfx_kei_mega_boom": "res://assets/audio/sfx/sfx_kei_mega_boom.wav",
 	&"sfx_kei_monster_roar": "res://assets/audio/sfx/sfx_kei_monster_roar.wav",
 	&"sfx_kei_transform_lightning": "res://assets/audio/sfx/sfx_kei_transform_lightning.wav",
+	&"sfx_wojtek_artillery": "res://assets/audio/sfx/sfx_wojtek_artillery.wav",
+	&"sfx_magellan_flintlock": "res://assets/audio/sfx/sfx_magellan_flintlock.wav",
+	&"sfx_magellan_cannon": "res://assets/audio/sfx/sfx_magellan_cannon.wav",
+	&"sfx_genghis_bow": "res://assets/audio/sfx/sfx_genghis_bow.wav",
+	&"sfx_genghis_horde": "res://assets/audio/sfx/sfx_genghis_horde.wav",
+	&"sfx_suntzu_fan": "res://assets/audio/sfx/sfx_suntzu_fan.wav",
+	&"sfx_suntzu_seal": "res://assets/audio/sfx/sfx_suntzu_seal.wav",
+	&"sfx_jack_blade": "res://assets/audio/sfx/sfx_jack_blade.wav",
+	&"sfx_jack_mist": "res://assets/audio/sfx/sfx_jack_mist.wav",
+	&"sfx_joan_radiance": "res://assets/audio/sfx/sfx_joan_radiance.wav",
+	&"sfx_joan_banner": "res://assets/audio/sfx/sfx_joan_banner.wav",
+	&"sfx_poseidon_wave": "res://assets/audio/sfx/sfx_poseidon_wave.wav",
+	&"sfx_poseidon_kraken": "res://assets/audio/sfx/sfx_poseidon_kraken.wav",
+	&"sfx_ignite_magellan": "res://assets/audio/sfx/sfx_ignite_magellan.wav",
+	&"sfx_ignite_genghis_khan": "res://assets/audio/sfx/sfx_ignite_genghis_khan.wav",
+	&"sfx_ignite_sun_tzu": "res://assets/audio/sfx/sfx_ignite_sun_tzu.wav",
+	&"sfx_ignite_jack_the_ripper": "res://assets/audio/sfx/sfx_ignite_jack_the_ripper.wav",
+	&"sfx_ignite_joan_of_arc": "res://assets/audio/sfx/sfx_ignite_joan_of_arc.wav",
+	&"sfx_ignite_poseidon": "res://assets/audio/sfx/sfx_ignite_poseidon.wav",
+	&"sfx_ignite_wojtek": "res://assets/audio/sfx/sfx_ignite_wojtek.wav",
 }
 
 ## Every champion has their OWN distinct voice pack (assets/audio/voice/<id>_<kind>.wav)
@@ -108,7 +128,7 @@ const DYNAMIC_SFX_PATHS := {
 const CHAMPION_IDS := [
 	&"zeus", &"anubis", &"thor", &"ragnar", &"leonidas", &"susanoo", &"musashi",
 	&"simo_hayha", &"julius_caesar", &"crazy_horse", &"lapu_lapu", &"nai_khanom_tom",
-	&"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon",
+	&"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"wojtek", &"poseidon",
 	&"dev_kei", &"dev_king", &"dev_kharl", &"dev_jenny", &"dev_hans",
 ]
 const VOICE_KINDS := [

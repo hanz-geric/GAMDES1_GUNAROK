@@ -1311,7 +1311,12 @@ func _handle_player_input(i: int, event: InputEvent, allow_ui_keys: bool) -> voi
 func _is_card_navigable(idx: int) -> bool:
 	if idx < 0 or idx >= _cards.size():
 		return false
-	var w := _cards[idx].warrior
+	var c := _cards[idx]
+	if c == null or not c.visible:
+		return false
+	if c.is_random:
+		return true
+	var w := c.warrior
 	if w == null:
 		return false
 	if w.is_boss and not GameState.gods_selectable():
@@ -1511,7 +1516,7 @@ func _apply_lock(i: int, send_net: bool) -> void:
 
 	_locked[i] = true
 	if send_net and GameState.is_online() and i == _online_local_slot():
-		GameState.get_net().call("send_char_select_event", {"a": "lock", "s": i, "idx": _cursor[i]})
+		GameState.get_net().call("send_char_select_event", {"a": "lock", "s": i, "idx": _cursor[i], "wid": _card_wid(_cursor[i])})
 	AudioManager.play_sfx(&"ui_confirm")
 	AudioManager.play_pick_voice(card.warrior.id)
 	_backdrop.trigger_lock_flash(i)
@@ -1537,7 +1542,7 @@ func _apply_lock(i: int, send_net: bool) -> void:
 
 
 func _stage_timer_enabled() -> bool:
-	return not GameState.is_training()
+	return GameState.is_tournament()
 
 
 func _tick_stage_select_timer(delta: float) -> void:

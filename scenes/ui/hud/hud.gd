@@ -363,10 +363,18 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 			(_combo_plates[side] as Control).position.y = 158.0 if is_tag else 128.0
 	_ensure_simo_ammo_hud()
 	for si in 2:
-		(_simo_ammo_boxes[si] as Control).visible = (fighters_data[si].id == &"simo_hayha")
-		(_simo_ammo_labels[si] as Label).text = "AMMO"
-		for pip: ColorRect in _simo_ammo_pips[si]:
-			pip.color = Color(0.98, 0.82, 0.28)
+		var fid: StringName = fighters_data[si].id
+		(_simo_ammo_boxes[si] as Control).visible = (fid == &"simo_hayha" or fid == &"wojtek")
+		(_simo_ammo_labels[si] as Label).text = "SHELLS" if fid == &"wojtek" else "AMMO"
+		var pips: Array = _simo_ammo_pips[si]
+		for p in pips.size():
+			var pip: AmmoBulletPip = pips[p]
+			if fid == &"wojtek":
+				pip.visible = (p < 3)
+				pip.configure(true, p < 2, false, false)
+			else:
+				pip.visible = true
+				pip.configure(false, true, false, false)
 	if GameState.is_training():
 		intro_card.visible = false
 		timer_label.text = "INF"
@@ -514,8 +522,9 @@ func _ensure_simo_ammo_hud() -> void:
 	for i in 2:
 		var bar: Control = meter_bars[i]
 		var hbox := HBoxContainer.new()
-		hbox.add_theme_constant_override("separation", 5)
-		hbox.position = Vector2(bar.position.x, bar.position.y + bar.size.y + 6.0)
+		hbox.add_theme_constant_override("separation", 4)
+		hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		hbox.position = Vector2(bar.position.x, bar.position.y + bar.size.y + 4.0)
 		hbox.visible = false
 		var lbl := Label.new()
 		lbl.text = "AMMO"
@@ -524,9 +533,7 @@ func _ensure_simo_ammo_hud() -> void:
 		hbox.add_child(lbl)
 		var pips: Array = []
 		for p in 5:
-			var pip := ColorRect.new()
-			pip.custom_minimum_size = Vector2(14, 7)
-			pip.color = Color(0.98, 0.82, 0.28)
+			var pip := AmmoBulletPip.new()
 			hbox.add_child(pip)
 			pips.append(pip)
 		$Root.add_child(hbox)
@@ -556,7 +563,35 @@ func _on_simo_ammo_changed(fighter: Fighter, ammo: int, _max_ammo: int, reloadin
 		lbl.add_theme_color_override("font_color", Color(0.98, 0.84, 0.36))
 	var pips: Array = _simo_ammo_pips[idx]
 	for p in pips.size():
-		(pips[p] as ColorRect).color = Color(0.98, 0.82, 0.28) if p < ammo else Color(0.22, 0.24, 0.28, 0.75)
+		var pip: AmmoBulletPip = pips[p]
+		pip.visible = true
+		pip.configure(false, p < ammo, false, reloading)
+
+
+func _on_wojtek_shells_changed(fighter: Fighter, shells: int, max_shells: int, morale: bool) -> void:
+	_ensure_simo_ammo_hud()
+	var idx := 0 if fighter.player_index == 1 else 1
+	if idx >= _simo_ammo_boxes.size():
+		return
+	var is_woj := fighter.data != null and fighter.data.id == &"wojtek"
+	(_simo_ammo_boxes[idx] as Control).visible = is_woj
+	if not is_woj:
+		return
+	var lbl: Label = _simo_ammo_labels[idx]
+	if shells <= 0:
+		lbl.text = "NO SHELLS [↓+U+I]"
+		lbl.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32))
+	elif morale:
+		lbl.text = "MORALE • SHELLS"
+		lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34))
+	else:
+		lbl.text = "SHELLS"
+		lbl.add_theme_color_override("font_color", Color(0.96, 0.74, 0.24))
+	var pips: Array = _simo_ammo_pips[idx]
+	for p in pips.size():
+		var pip: AmmoBulletPip = pips[p]
+		pip.visible = (p < max_shells)
+		pip.configure(true, p < shells, morale, false)
 
 
 func _ensure_training_and_tag_hud() -> void:
@@ -729,6 +764,8 @@ func _short_intro_name(w: WarriorData) -> String:
 	match w.id:
 		&"joan_of_arc":
 			return "JOAN OF ARC"
+		&"wojtek":
+			return "CPL. WOJTEK"
 		&"jack_the_ripper":
 			return "JACK THE RIPPER"
 		&"nai_khanom_tom":
@@ -2401,3 +2438,100 @@ class TournamentScoreOverlay extends Control:
 		if _mp_lbl.visible:
 			var mp_w := 240.0 * entry
 			draw_line(Vector2(cx - mp_w, 456.0), Vector2(cx + mp_w, 456.0), Color(acc.r, acc.g, acc.b, 0.65 * entry), 2.0, true)
+
+
+class AmmoBulletPip extends Control:
+	## Custom-drawn crisp Mosin-Nagant rifle bullet (Simo) and WWII 25-pounder brass artillery shell (Wojtek).
+	var is_shell := false
+	var loaded := true
+	var morale := false
+	var reloading := false
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(12, 22)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func configure(p_shell: bool, p_loaded: bool, p_morale: bool, p_reloading: bool) -> void:
+		is_shell = p_shell
+		loaded = p_loaded
+		morale = p_morale
+		reloading = p_reloading
+		custom_minimum_size = Vector2(15, 22) if is_shell else Vector2(11, 21)
+		queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x if size.x > 0.0 else custom_minimum_size.x
+		var h := size.y if size.y > 0.0 else custom_minimum_size.y
+		var cx := w * 0.5
+		var outline := Color(0.05, 0.05, 0.07, 0.96)
+		if is_shell:
+			# Corporal Wojtek: chunky WWII brass 25-pounder artillery shell!
+			var shell_pts := PackedVector2Array([
+				Vector2(cx, 1.0),
+				Vector2(cx + 3.2, 4.5),
+				Vector2(cx + 5.0, 9.0),
+				Vector2(cx + 5.0, 18.0),
+				Vector2(cx + 6.0, 18.5),
+				Vector2(cx + 6.0, 20.5),
+				Vector2(cx - 6.0, 20.5),
+				Vector2(cx - 6.0, 18.5),
+				Vector2(cx - 5.0, 18.0),
+				Vector2(cx - 5.0, 9.0),
+				Vector2(cx - 3.2, 4.5),
+			])
+			if loaded:
+				if morale:
+					draw_circle(Vector2(cx, h * 0.52), 9.5, Color(1.0, 0.82, 0.24, 0.24))
+				draw_colored_polygon(shell_pts, Color(0.94, 0.72, 0.20) if not morale else Color(1.0, 0.84, 0.28))
+				# Steel/copper artillery warhead cone + bright fuse tip
+				var head_pts := PackedVector2Array([
+					Vector2(cx, 1.0),
+					Vector2(cx + 3.2, 4.5),
+					Vector2(cx + 4.8, 8.8),
+					Vector2(cx - 4.8, 8.8),
+					Vector2(cx - 3.2, 4.5),
+				])
+				draw_colored_polygon(head_pts, Color(0.76, 0.40, 0.18) if not morale else Color(0.98, 0.52, 0.20))
+				draw_colored_polygon(PackedVector2Array([Vector2(cx, 1.0), Vector2(cx + 2.0, 3.6), Vector2(cx - 2.0, 3.6)]), Color(0.94, 0.94, 0.96))
+				# Driving band & specular metallic gleam
+				draw_rect(Rect2(cx - 4.8, 10.2, 9.6, 2.2), Color(0.84, 0.24, 0.16), true)
+				draw_rect(Rect2(cx - 3.6, 9.2, 1.8, 8.5), Color(1.0, 0.96, 0.78, 0.75), true)
+				draw_rect(Rect2(cx - 5.8, 18.6, 11.6, 1.6), Color(0.74, 0.54, 0.14), true)
+				draw_polyline(shell_pts + PackedVector2Array([shell_pts[0]]), outline, 1.4, true)
+			else:
+				draw_colored_polygon(shell_pts, Color(0.14, 0.15, 0.18, 0.78))
+				draw_polyline(shell_pts + PackedVector2Array([shell_pts[0]]), Color(0.42, 0.40, 0.36, 0.72), 1.2, true)
+		else:
+			# Simo Hayha: sleek Mosin-Nagant 7.62mm spitzer rifle cartridge!
+			var bul_pts := PackedVector2Array([
+				Vector2(cx, 1.0),
+				Vector2(cx + 2.3, 5.8),
+				Vector2(cx + 3.3, 9.0),
+				Vector2(cx + 3.5, 17.5),
+				Vector2(cx + 4.4, 18.2),
+				Vector2(cx + 4.4, 19.8),
+				Vector2(cx - 4.4, 19.8),
+				Vector2(cx - 4.4, 18.2),
+				Vector2(cx - 3.5, 17.5),
+				Vector2(cx - 3.3, 9.0),
+				Vector2(cx - 2.3, 5.8),
+			])
+			if loaded:
+				draw_colored_polygon(bul_pts, Color(0.96, 0.78, 0.26))
+				# Copper spitzer projectile tip
+				var tip_pts := PackedVector2Array([
+					Vector2(cx, 1.0),
+					Vector2(cx + 2.3, 5.8),
+					Vector2(cx + 2.6, 7.6),
+					Vector2(cx - 2.6, 7.6),
+					Vector2(cx - 2.3, 5.8),
+				])
+				draw_colored_polygon(tip_pts, Color(0.84, 0.44, 0.20))
+				# Crisp metallic highlight along casing
+				draw_rect(Rect2(cx - 2.2, 8.6, 1.3, 8.4), Color(1.0, 0.97, 0.80, 0.80), true)
+				draw_rect(Rect2(cx - 4.2, 18.2, 8.4, 1.5), Color(0.76, 0.58, 0.16), true)
+				draw_polyline(bul_pts + PackedVector2Array([bul_pts[0]]), Color(0.55, 0.94, 1.0, 0.9) if reloading else outline, 1.3, true)
+			else:
+				draw_colored_polygon(bul_pts, Color(0.14, 0.16, 0.20, 0.76))
+				var empty_rim := Color(0.46, 0.86, 0.98, 0.78) if reloading else Color(0.42, 0.44, 0.50, 0.65)
+				draw_polyline(bul_pts + PackedVector2Array([bul_pts[0]]), empty_rim, 1.1, true)

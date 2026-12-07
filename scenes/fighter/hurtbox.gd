@@ -4,6 +4,7 @@ extends RefCounted
 ## Design Plan v3 Section 13.3). Shrinks vertically while crouching.
 
 var crouching := false
+var heavy_bear_mode := false
 
 
 func set_crouching(value: bool) -> void:
@@ -12,6 +13,8 @@ func set_crouching(value: bool) -> void:
 
 func get_rect(origin: Vector2) -> Rect2:
 	var size := Balance.HURTBOX_CROUCH_SIZE if crouching else Balance.HURTBOX_STAND_SIZE
+	if heavy_bear_mode:
+		size = Vector2(94.0, 122.0) if crouching else Vector2(94.0, 180.0)
 	return Rect2(origin.x - size.x * 0.5, origin.y - size.y, size.x, size.y)
 
 

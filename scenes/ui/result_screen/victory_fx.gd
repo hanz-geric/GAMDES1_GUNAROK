@@ -58,8 +58,8 @@ func _draw() -> void:
 	var bg_bot := Color(0.016, 0.015, 0.020, 1.0)
 	draw_polygon(bg_pts, PackedColorArray([bg_tl, bg_tr, bg_bot, bg_bot]))
 
-	# 2. Left Full-Bleed Portrait Studio Stage (top x=596 -> bottom x=516)
-	var hero_stage := PackedVector2Array([Vector2(0, 0), Vector2(596, 0), Vector2(516, 720), Vector2(0, 720)])
+	# 2. Left Full-Bleed Portrait Studio Stage (widened: top x=668 -> bottom x=592)
+	var hero_stage := PackedVector2Array([Vector2(0, 0), Vector2(668, 0), Vector2(592, 720), Vector2(0, 720)])
 	var st_top := Color(0.16, 0.038, 0.042, 1.0) if is_defeat else Color(0.14, 0.12, 0.088, 1.0)
 	var st_tr := Color(0.072, 0.020, 0.024, 1.0) if is_defeat else Color(0.068, 0.062, 0.052, 1.0)
 	var st_bot := Color(0.018, 0.016, 0.022, 1.0)
@@ -69,7 +69,7 @@ func _draw() -> void:
 	var pulse := 0.88 + 0.12 * sin(_time * 1.6)
 	var key_a := (0.14 if is_defeat else 0.16) * pulse
 	draw_polygon(
-		PackedVector2Array([Vector2(20.0, 0.0), Vector2(530.0, 0.0), Vector2(440.0, 560.0), Vector2(0.0, 560.0)]),
+		PackedVector2Array([Vector2(20.0, 0.0), Vector2(602.0, 0.0), Vector2(512.0, 560.0), Vector2(0.0, 560.0)]),
 		PackedColorArray([
 			Color(trim_hi.r, trim_hi.g, trim_hi.b, key_a),
 			Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, key_a * 0.45),
@@ -79,22 +79,22 @@ func _draw() -> void:
 	)
 
 	# 3. Single razor-sharp Forged Diagonal Divider Blade (Silver edge + Gold/Crimson bevel + soft drop shadow)
-	var shadow_slab := PackedVector2Array([Vector2(596, 0), Vector2(632, 0), Vector2(552, 720), Vector2(516, 720)])
+	var shadow_slab := PackedVector2Array([Vector2(668, 0), Vector2(704, 0), Vector2(628, 720), Vector2(592, 720)])
 	draw_polygon(shadow_slab, PackedColorArray([
 		Color(0.0, 0.0, 0.0, 0.86), Color(0.0, 0.0, 0.0, 0.0),
 		Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.86),
 	]))
-	var blade := PackedVector2Array([Vector2(588, 0), Vector2(596, 0), Vector2(516, 720), Vector2(508, 720)])
+	var blade := PackedVector2Array([Vector2(660, 0), Vector2(668, 0), Vector2(592, 720), Vector2(584, 720)])
 	draw_polygon(blade, PackedColorArray([trim_hi, trim_mid, trim_lo, trim_mid]))
-	draw_line(Vector2(596.5, 0), Vector2(516.5, 720), Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.72), 1.4, true)
+	draw_line(Vector2(668.5, 0), Vector2(592.5, 720), Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.72), 1.4, true)
 
 	# Smooth liquid specular glint gliding down the diagonal blade
 	var gl_t := fmod(_time * 0.38, 1.8)
 	if gl_t <= 1.0:
 		var gy0 := lerpf(0.0, 720.0, clampf(gl_t - 0.14, 0.0, 1.0))
 		var gy1 := lerpf(0.0, 720.0, clampf(gl_t + 0.14, 0.0, 1.0))
-		var gx0 := lerpf(592.0, 512.0, gy0 / 720.0)
-		var gx1 := lerpf(592.0, 512.0, gy1 / 720.0)
+		var gx0 := lerpf(664.0, 588.0, gy0 / 720.0)
+		var gx1 := lerpf(664.0, 588.0, gy1 / 720.0)
 		draw_line(Vector2(gx0, gy0), Vector2(gx1, gy1), Color(1.0, 0.99, 0.94, 0.80 * sin(gl_t * PI)), 3.2, true)
 
 	# 4. Quiet luminous drifting dust motes

@@ -26,6 +26,7 @@ const VICTORY_QUOTES := {
 	&"sun_tzu": "\"The battle was decided long before you drew your weapon.\"",
 	&"jack_the_ripper": "\"When the Whitechapel mist clears, nothing remains.\"",
 	&"joan_of_arc": "\"Under the banner of Orleans, faith never falters.\"",
+	&"wojtek": "\"ROAR! Pass the ammo — and pour the Corporal a cold one!\"",
 	&"poseidon": "\"All shores bow before the wrath of the deep.\"",
 	&"dev_king": "\"Twelve rounds or twelve seconds—the belt stays right here.\"",
 	&"dev_kharl": "\"CHOLEEEE! Spin, smash, game over!\"",
@@ -141,8 +142,8 @@ class NextRivalStripBg extends Control:
 
 
 var _outcome: StringName = &""
-var _target_portrait_x := -115.0
-var _target_shadow_x := -132.0
+var _target_portrait_x := -132.0
+var _target_shadow_x := -148.0
 var _breath_time := 0.0
 var _diag_mask: Polygon2D
 var _trio_portraits: Array[TextureRect] = []
@@ -191,39 +192,39 @@ func _ready() -> void:
 		var nm_r: Node = GameState.get_net()
 		nm_r.connect(&"rematch_status_updated", _on_online_rematch_updated)
 
-	# True full-height diagonal Polygon2D clip matching VictoryFx's forged divider (ZERO bleed into right column!)
+	# True full-height widened diagonal Polygon2D clip matching VictoryFx's forged divider (ZERO bleed into right column!)
 	hero_clip.offset_left = 0.0; hero_clip.offset_top = 0.0
-	hero_clip.offset_right = 620.0; hero_clip.offset_bottom = 720.0
+	hero_clip.offset_right = 684.0; hero_clip.offset_bottom = 720.0
 	hero_clip.clip_contents = false
 	_diag_mask = Polygon2D.new()
 	_diag_mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
 	_diag_mask.polygon = PackedVector2Array([
-		Vector2(0.0, 0.0), Vector2(588.0, 0.0),
-		Vector2(508.0, 720.0), Vector2(0.0, 720.0),
+		Vector2(0.0, 0.0), Vector2(660.0, 0.0),
+		Vector2(584.0, 720.0), Vector2(0.0, 720.0),
 	])
 	hero_clip.add_child(_diag_mask)
 	hero_shadow.reparent(_diag_mask, false)
 	hero_portrait.reparent(_diag_mask, false)
-	# Explicit position + size under Polygon2D + STRETCH_KEEP_ASPECT_COVERED = TRUE FULL-FRAME PORTRAIT PHOTO!
+	# Big, full-height heroic portrait framing inside the widened diagonal stage (920x657 rendered size!)
 	hero_shadow.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	hero_shadow.position = Vector2(-132.0, 14.0)
-	hero_shadow.size = Vector2(820.0, 720.0)
-	hero_shadow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	hero_shadow.position = Vector2(-148.0, 44.0)
+	hero_shadow.size = Vector2(920.0, 690.0)
+	hero_shadow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	hero_portrait.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	hero_portrait.position = Vector2(-115.0, 0.0)
-	hero_portrait.size = Vector2(820.0, 720.0)
-	hero_portrait.pivot_offset = Vector2(410.0, 360.0)
-	hero_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	hero_portrait.position = Vector2(-132.0, 30.0)
+	hero_portrait.size = Vector2(920.0, 690.0)
+	hero_portrait.pivot_offset = Vector2(460.0, 345.0)
+	hero_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 
 	# Soft photography bottom vignette inside the diagonal portrait stage (z_index = 0 so it stays strictly clipped!)
 	var port_vig := Control.new()
 	port_vig.name = "PortraitVignette"
 	port_vig.position = Vector2(0.0, 520.0)
-	port_vig.size = Vector2(590.0, 200.0)
+	port_vig.size = Vector2(664.0, 200.0)
 	port_vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	port_vig.draw.connect(func():
 		port_vig.draw_polygon(
-			PackedVector2Array([Vector2(0, 0), Vector2(590, 0), Vector2(590, 200), Vector2(0, 200)]),
+			PackedVector2Array([Vector2(0, 0), Vector2(664, 0), Vector2(664, 200), Vector2(0, 200)]),
 			PackedColorArray([Color(0.015, 0.014, 0.02, 0.0), Color(0.015, 0.014, 0.02, 0.0), Color(0.015, 0.014, 0.02, 0.82), Color(0.015, 0.014, 0.02, 0.82)])
 		)
 	)
@@ -231,7 +232,7 @@ func _ready() -> void:
 
 	# Quiet subtle background watermark strictly behind RightColumn
 	_watermark = Label.new()
-	_watermark.offset_left = 604.0; _watermark.offset_right = 1280.0
+	_watermark.offset_left = 674.0; _watermark.offset_right = 1280.0
 	_watermark.offset_top = 24.0; _watermark.offset_bottom = 200.0
 	_watermark.clip_text = true
 	_watermark.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -239,34 +240,34 @@ func _ready() -> void:
 	add_child(_watermark)
 	move_child(_watermark, victory_fx.get_index() + 1)
 
-	# Clean, spacious editorial Y-bands inside RightColumn (616..1232, 48..672 — ZERO overlap!)
-	right_col.offset_left = 616.0; right_col.offset_right = 1232.0
+	# Clean, spacious editorial Y-bands inside RightColumn (680..1244, width=564 — ZERO overlap with widened left portrait!)
+	right_col.offset_left = 680.0; right_col.offset_right = 1244.0
 	right_col.offset_top = 48.0; right_col.offset_bottom = 672.0
-	mode_tag.offset_left = 0.0; mode_tag.offset_right = 612.0
+	mode_tag.offset_left = 0.0; mode_tag.offset_right = 564.0
 	mode_tag.offset_top = 8.0; mode_tag.offset_bottom = 30.0
-	title_label.offset_left = -4.0; title_label.offset_right = 616.0
+	title_label.offset_left = -4.0; title_label.offset_right = 568.0
 	title_label.offset_top = 30.0; title_label.offset_bottom = 126.0
-	identity_row.offset_left = 0.0; identity_row.offset_right = 612.0
+	identity_row.offset_left = 0.0; identity_row.offset_right = 564.0
 	identity_row.offset_top = 152.0; identity_row.offset_bottom = 228.0
-	quote_box.offset_left = 0.0; quote_box.offset_right = 612.0
+	quote_box.offset_left = 0.0; quote_box.offset_right = 564.0
 	quote_box.offset_top = 248.0; quote_box.offset_bottom = 318.0
-	subtitle_label.offset_left = 0.0; subtitle_label.offset_right = 612.0
+	subtitle_label.offset_left = 0.0; subtitle_label.offset_right = 564.0
 	subtitle_label.offset_top = 338.0; subtitle_label.offset_bottom = 372.0
-	detail_label.offset_left = 0.0; detail_label.offset_right = 612.0
+	detail_label.offset_left = 0.0; detail_label.offset_right = 564.0
 	detail_label.offset_top = 376.0; detail_label.offset_bottom = 418.0
-	next_rival_panel.offset_left = 0.0; next_rival_panel.offset_right = 612.0
+	next_rival_panel.offset_left = 0.0; next_rival_panel.offset_right = 564.0
 	next_rival_panel.offset_top = 434.0; next_rival_panel.offset_bottom = 520.0
-	buttons_row.offset_left = 0.0; buttons_row.offset_right = 612.0
+	buttons_row.offset_left = 0.0; buttons_row.offset_right = 564.0
 	buttons_row.offset_top = 550.0; buttons_row.offset_bottom = 608.0
 
 	# Clean forged editorial underline rule strictly between Title (126) and IdentityRow (152)
 	_rule_bar = Control.new()
-	_rule_bar.offset_left = 0.0; _rule_bar.offset_right = 612.0
+	_rule_bar.offset_left = 0.0; _rule_bar.offset_right = 564.0
 	_rule_bar.offset_top = 132.0; _rule_bar.offset_bottom = 140.0
 	_rule_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rule_bar.draw.connect(func():
 		_rule_bar.draw_polygon(
-			PackedVector2Array([Vector2(0.0, 2.0), Vector2(612.0, 2.0), Vector2(612.0, 4.0), Vector2(0.0, 4.0)]),
+			PackedVector2Array([Vector2(0.0, 2.0), Vector2(564.0, 2.0), Vector2(564.0, 4.0), Vector2(0.0, 4.0)]),
 			PackedColorArray([_rule_accent, Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.0), Color(SfxtUi.CHROME_HI.r, SfxtUi.CHROME_HI.g, SfxtUi.CHROME_HI.b, 0.0), _rule_accent])
 		)
 		_rule_bar.draw_rect(Rect2(0.0, 1.0, 110.0, 4.0), _rule_accent.lerp(SfxtUi.CHROME_HI, 0.35))
@@ -348,9 +349,9 @@ func _build_3v3_trio_showcase(team: Array) -> void:
 
 	# Natural scene-tree draw order: back-left (#2), back-right (#3), front-center leader (#1), then bottom vignette!
 	var slots := [
-		{"idx": 1, "pos": Vector2(-118.0, 8.0), "sz": Vector2(490.0, 420.0), "flip": false, "mod": Color(0.84, 0.84, 0.90, 0.96)},
-		{"idx": 2, "pos": Vector2(148.0, 12.0), "sz": Vector2(490.0, 420.0), "flip": true, "mod": Color(0.84, 0.84, 0.90, 0.96)},
-		{"idx": 0, "pos": Vector2(-34.0, 178.0), "sz": Vector2(620.0, 542.0), "flip": false, "mod": Color.WHITE},
+		{"idx": 1, "pos": Vector2(-86.0, 24.0), "sz": Vector2(460.0, 380.0), "flip": false, "mod": Color(0.84, 0.84, 0.90, 0.96)},
+		{"idx": 2, "pos": Vector2(212.0, 28.0), "sz": Vector2(460.0, 380.0), "flip": true, "mod": Color(0.84, 0.84, 0.90, 0.96)},
+		{"idx": 0, "pos": Vector2(12.0, 212.0), "sz": Vector2(580.0, 508.0), "flip": false, "mod": Color.WHITE},
 	]
 	for sp in slots:
 		var w_idx: int = int(sp["idx"])
@@ -481,7 +482,7 @@ func _build_versus_lower_card(winner: int, perfect: bool, banned_ids: Array = []
 	if _versus_card != null:
 		_versus_card.queue_free()
 	_versus_card = Control.new()
-	_versus_card.offset_left = 0.0; _versus_card.offset_right = 612.0
+	_versus_card.offset_left = 0.0; _versus_card.offset_right = 564.0
 	_versus_card.offset_top = 434.0; _versus_card.offset_bottom = 526.0
 	right_col.add_child(_versus_card)
 
@@ -492,16 +493,16 @@ func _build_versus_lower_card(winner: int, perfect: bool, banned_ids: Array = []
 		var w_champ: WarriorData = GameState.picks[winner - 1]
 		var l_champ: WarriorData = GameState.picks[2 - winner]
 		var has_bans := not banned_ids.is_empty()
-		var left_end := 334.0 if has_bans else 596.0
+		var left_end := 310.0 if has_bans else 548.0
 
 		var row := HBoxContainer.new()
 		row.offset_left = 14.0; row.offset_right = left_end
 		row.offset_top = 14.0; row.offset_bottom = 78.0
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 12)
+		row.add_theme_constant_override("separation", 10)
 		_versus_card.add_child(row)
 
-		row.add_child(_make_recap_thumb(w_champ, SfxtUi.GOLD_HI, 58.0, false, false))
+		row.add_child(_make_recap_thumb(w_champ, SfxtUi.GOLD_HI, 56.0, false, false))
 
 		var mid := VBoxContainer.new()
 		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -523,30 +524,30 @@ func _build_versus_lower_card(winner: int, perfect: bool, banned_ids: Array = []
 		mid.add_child(vs_lbl)
 
 		row.add_child(mid)
-		row.add_child(_make_recap_thumb(l_champ, SfxtUi.CRIMSON_HI, 58.0, true, true))
+		row.add_child(_make_recap_thumb(l_champ, SfxtUi.CRIMSON_HI, 56.0, true, true))
 
 		if has_bans:
 			var sep := ColorRect.new()
-			sep.offset_left = 342.0; sep.offset_right = 344.0
+			sep.offset_left = 318.0; sep.offset_right = 320.0
 			sep.offset_top = 14.0; sep.offset_bottom = 78.0
 			sep.color = Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.28)
 			sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_versus_card.add_child(sep)
 
 			var b_hdr := Label.new()
-			b_hdr.offset_left = 354.0; b_hdr.offset_right = 598.0
+			b_hdr.offset_left = 328.0; b_hdr.offset_right = 552.0
 			b_hdr.offset_top = 10.0; b_hdr.offset_bottom = 26.0
 			b_hdr.text = "BANNED THIS SET (%d)" % banned_ids.size()
 			SfxtUi.style_label(b_hdr, SfxtUi.font_header(), 10, SfxtUi.CRIMSON_HI, 2, Vector2i(1, 1))
 			_versus_card.add_child(b_hdr)
 
 			var b_row := HBoxContainer.new()
-			b_row.offset_left = 354.0; b_row.offset_right = 598.0
+			b_row.offset_left = 328.0; b_row.offset_right = 552.0
 			b_row.offset_top = 30.0; b_row.offset_bottom = 80.0
 			b_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 			var n_b := banned_ids.size()
-			var b_sep := 4 if n_b >= 7 else 6
-			var b_sz := clampf(floorf((244.0 - float(maxi(n_b - 1, 0)) * float(b_sep)) / float(maxi(n_b, 1))), 26.0, 44.0)
+			var b_sep := 4 if n_b >= 7 else 5
+			var b_sz := clampf(floorf((224.0 - float(maxi(n_b - 1, 0)) * float(b_sep)) / float(maxi(n_b, 1))), 24.0, 42.0)
 			b_row.add_theme_constant_override("separation", b_sep)
 			_versus_card.add_child(b_row)
 
@@ -559,24 +560,24 @@ func _build_versus_lower_card(winner: int, perfect: bool, banned_ids: Array = []
 	if GameState.is_tag_team():
 		var win_team: Array = GameState.team_picks[winner - 1] if winner >= 1 and winner <= 2 else []
 		var hdr := Label.new()
-		hdr.offset_left = 16.0; hdr.offset_right = 596.0
+		hdr.offset_left = 14.0; hdr.offset_right = 550.0
 		hdr.offset_top = 6.0; hdr.offset_bottom = 24.0
 		hdr.text = "WINNING SQUAD  •  TEAM %d LINEUP" % winner
 		SfxtUi.style_label(hdr, SfxtUi.font_header(), 11, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
 		_versus_card.add_child(hdr)
 
 		var row := HBoxContainer.new()
-		row.offset_left = 16.0; row.offset_right = 596.0
+		row.offset_left = 14.0; row.offset_right = 550.0
 		row.offset_top = 26.0; row.offset_bottom = 86.0
-		row.add_theme_constant_override("separation", 12)
+		row.add_theme_constant_override("separation", 10)
 		_versus_card.add_child(row)
 
 		for idx in mini(win_team.size(), 3):
 			var w: WarriorData = win_team[idx] as WarriorData
 			var cell := HBoxContainer.new()
 			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			cell.add_theme_constant_override("separation", 8)
-			cell.add_child(_make_recap_thumb(w, SfxtUi.GOLD if idx == 0 else SfxtUi.CHROME_MID, 54.0))
+			cell.add_theme_constant_override("separation", 6)
+			cell.add_child(_make_recap_thumb(w, SfxtUi.GOLD if idx == 0 else SfxtUi.CHROME_MID, 50.0))
 
 			var meta := VBoxContainer.new()
 			meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -587,7 +588,7 @@ func _build_versus_lower_card(winner: int, perfect: bool, banned_ids: Array = []
 			n_lbl.clip_text = true
 			n_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			n_lbl.text = w.display_name.to_upper()
-			SfxtUi.style_label(n_lbl, SfxtUi.font_display(), 17, SfxtUi.BONE, 3, Vector2i(1, 2))
+			SfxtUi.style_label(n_lbl, SfxtUi.font_display(), 15, SfxtUi.BONE, 3, Vector2i(1, 2))
 			meta.add_child(n_lbl)
 
 			var r_lbl := Label.new()
@@ -603,25 +604,25 @@ func _build_versus_lower_card(winner: int, perfect: bool, banned_ids: Array = []
 		var w_champ: WarriorData = GameState.picks[winner - 1]
 		var l_champ: WarriorData = GameState.picks[2 - winner]
 		var row := HBoxContainer.new()
-		row.offset_left = 18.0; row.offset_right = 594.0
+		row.offset_left = 14.0; row.offset_right = 550.0
 		row.offset_top = 14.0; row.offset_bottom = 78.0
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 14)
+		row.add_theme_constant_override("separation", 10)
 		_versus_card.add_child(row)
 
-		row.add_child(_make_recap_thumb(w_champ, SfxtUi.GOLD_HI, 62.0, false, false))
+		row.add_child(_make_recap_thumb(w_champ, SfxtUi.GOLD_HI, 58.0, false, false))
 
 		var w_name_lbl := Label.new()
 		w_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		w_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		w_name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var w_name := w_champ.display_name.to_upper() if w_champ != null else "P%d" % winner
-		SfxtUi.style_label(w_name_lbl, SfxtUi.font_display(), 20, SfxtUi.GOLD_HI, 3, Vector2i(1, 2))
-		SfxtUi.fit_text(w_name_lbl, w_name, 160.0, 20, 13)
+		SfxtUi.style_label(w_name_lbl, SfxtUi.font_display(), 18, SfxtUi.GOLD_HI, 3, Vector2i(1, 2))
+		SfxtUi.fit_text(w_name_lbl, w_name, 142.0, 18, 12)
 		row.add_child(w_name_lbl)
 
 		var mid := VBoxContainer.new()
-		mid.custom_minimum_size = Vector2(104.0, 0.0)
+		mid.custom_minimum_size = Vector2(92.0, 0.0)
 		mid.alignment = BoxContainer.ALIGNMENT_CENTER
 		mid.add_theme_constant_override("separation", 0)
 
@@ -634,8 +635,8 @@ func _build_versus_lower_card(winner: int, perfect: bool, banned_ids: Array = []
 		var vs_lbl := Label.new()
 		vs_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vs_lbl.text = "VS"
-		SfxtUi.style_label(vs_lbl, SfxtUi.font_impact(), 36, Color.WHITE, 4, Vector2i(2, 3))
-		HudElements.apply_metallic_sheen(vs_lbl, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.6, 0.62, 0.0, 36.0, 2.0)
+		SfxtUi.style_label(vs_lbl, SfxtUi.font_impact(), 34, Color.WHITE, 4, Vector2i(2, 3))
+		HudElements.apply_metallic_sheen(vs_lbl, SfxtUi.CHROME_HI, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 1.6, 0.62, 0.0, 34.0, 2.0)
 		mid.add_child(vs_lbl)
 		row.add_child(mid)
 
@@ -644,11 +645,11 @@ func _build_versus_lower_card(winner: int, perfect: bool, banned_ids: Array = []
 		l_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		l_name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var l_name := l_champ.display_name.to_upper() if l_champ != null else "RIVAL"
-		SfxtUi.style_label(l_name_lbl, SfxtUi.font_display(), 20, Color(0.84, 0.42, 0.44), 3, Vector2i(1, 2))
-		SfxtUi.fit_text(l_name_lbl, l_name, 160.0, 20, 13)
+		SfxtUi.style_label(l_name_lbl, SfxtUi.font_display(), 18, Color(0.84, 0.42, 0.44), 3, Vector2i(1, 2))
+		SfxtUi.fit_text(l_name_lbl, l_name, 142.0, 18, 12)
 		row.add_child(l_name_lbl)
 
-		row.add_child(_make_recap_thumb(l_champ, SfxtUi.CRIMSON_HI, 62.0, true, true))
+		row.add_child(_make_recap_thumb(l_champ, SfxtUi.CRIMSON_HI, 58.0, true, true))
 
 
 func _set_portrait(rect: TextureRect, warrior: WarriorData) -> void:
@@ -886,7 +887,7 @@ func _play_entrance_anim() -> void:
 		hero_shadow.position.x = _target_shadow_x - 160.0
 		hero_portrait.modulate.a = 0.0
 		hero_shadow.modulate.a = 0.0
-	right_col.position.x = 672.0
+	right_col.position.x = 736.0
 	right_col.modulate.a = 0.0
 	title_label.pivot_offset = Vector2(0.0, 42.0)
 	title_label.scale = Vector2(1.18, 1.18)
@@ -901,7 +902,7 @@ func _play_entrance_anim() -> void:
 		tw.parallel().tween_property(hero_shadow, "position:x", _target_shadow_x, 0.32).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(hero_portrait, "modulate:a", 1.0, 0.20)
 		tw.parallel().tween_property(hero_shadow, "modulate:a", 0.84, 0.22)
-	tw.parallel().tween_property(right_col, "position:x", 616.0, 0.28).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(right_col, "position:x", 680.0, 0.28).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(right_col, "modulate:a", 1.0, 0.22)
 	tw.parallel().tween_property(title_label, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.tween_property(rank_badge, "modulate:a", 1.0, 0.06)

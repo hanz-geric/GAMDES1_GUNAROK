@@ -58,6 +58,10 @@ var ground_bounce_air := false
 var guard_crush := false
 var wall_bounce := false
 var homing_strength := 0.0
+var detonate_fx: String = ""
+var detonate_scale: float = 1.65
+var detonate_sfx: StringName = &""
+var align_vel_rot: bool = false
 var _active_started := false
 var kinetic_mode: StringName = &""
 var kinetic_target := Vector2.ZERO
@@ -150,6 +154,10 @@ func setup_travel(
 	triggers_kharl_chain = bool(opts.get("triggers_kharl_chain", false))
 	ground_bounce_air = bool(opts.get("ground_bounce_air", false))
 	homing_strength = float(opts.get("homing_strength", 0.0))
+	detonate_fx = String(opts.get("detonate_fx", ""))
+	detonate_scale = float(opts.get("detonate_scale", 1.65))
+	detonate_sfx = opts.get("detonate_sfx", &"")
+	align_vel_rot = bool(opts.get("align_vel_rot", false))
 
 	var scale_val: float = float(opts.get("scale", 1.75))
 	var additive: bool = bool(opts.get("additive", true))
@@ -406,6 +414,8 @@ func step_tick(arena_width: float) -> void:
 		sim_pos += sim_vel * Balance.DT
 		if not is_zero_approx(spin_dps) and _sprite != null:
 			_sprite.rotation_degrees += spin_dps * float(facing) * Balance.DT
+		elif align_vel_rot and _sprite != null and sim_vel.length_squared() > 16.0:
+			_sprite.rotation = atan2(sim_vel.y, absf(sim_vel.x)) * float(facing)
 		if fx_parent != null and trail_type != &"":
 			if trail_type == &"dust" and _tick_count % 4 == 0:
 				CombatVfx.spawn_dust_puff(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), facing, 5)
@@ -432,6 +442,7 @@ func step_tick(arena_width: float) -> void:
 				if impact_shatter and fx_parent != null:
 					CombatVfx.spawn_ground_shatter(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 1.25)
 					CombatVfx.spawn_shockwave_ring(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 155.0, 0.28, 0.26, 9.0)
+				_spawn_detonation(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), true)
 				finished = true
 		if sim_pos.x < -140.0 or sim_pos.x > arena_width + 140.0:
 			finished = true
@@ -591,16 +602,47 @@ func reverse_visual(new_facing: int) -> void:
 		_sprite.modulate = Color(1.0, 0.86, 0.38)
 
 
+func _spawn_detonation(fx_parent: Node, pos: Vector2, force_ground: bool = false) -> void:
+	if fx_parent == null or detonate_fx.is_empty():
+		return
+	# Anchor artillery explosions cleanly IN THE GROUND on Balance.FLOOR_Y (only air-burst high anti-air flak!).
+	var is_air_flak := (not force_ground) and (not is_ultimate) and move_name == &"skill_back" and pos.y < (Balance.FLOOR_Y - 190.0)
+	var ground_anchor := Vector2(pos.x, pos.y if is_air_flak else Balance.FLOOR_Y)
+	# Frame height is 144px with explosion base/debris at y=136 (+64px below center), so offset Y by -62*scale!
+	var sprite_pos := ground_anchor if is_air_flak else Vector2(pos.x, Balance.FLOOR_Y - 62.0 * detonate_scale)
+	if ResourceLoader.exists(detonate_fx):
+		var blast := AnimatedSprite2D.new()
+		blast.sprite_frames = load(detonate_fx)
+		blast.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		blast.scale = Vector2(detonate_scale, detonate_scale)
+		blast.flip_h = (facing < 0)
+		blast.global_position = sprite_pos
+		blast.z_index = 9
+		fx_parent.add_child(blast)
+		blast.play(&"default")
+		blast.animation_finished.connect(blast.queue_free)
+	if not is_air_flak:
+		CombatVfx.spawn_ground_shatter(fx_parent, Vector2(pos.x, Balance.FLOOR_Y), trail_color, 1.45 if is_ultimate else 1.15)
+		CombatVfx.spawn_shockwave_ring(fx_parent, Vector2(pos.x, Balance.FLOOR_Y), trail_color, 178.0 if is_ultimate else 142.0, 0.28, 0.26, 10.0)
+		CombatVfx.spawn_radial_burst(fx_parent, Vector2(pos.x, Balance.FLOOR_Y - 22.0), trail_color, 14, 380.0, 0.24)
+	else:
+		CombatVfx.spawn_shockwave_ring(fx_parent, ground_anchor, trail_color, 132.0, 0.24, 0.9, 8.0)
+		CombatVfx.spawn_radial_burst(fx_parent, ground_anchor, trail_color, 12, 340.0, 0.22)
+	if detonate_sfx != &"":
+		AudioManager.play_sfx(detonate_sfx, -2.0 if not is_ultimate else -1.0, 1.0)
+
+
 func register_contact() -> void:
 	hits_left -= 1
 	hit_cooldown = hit_interval
 	var fx_parent := get_parent()
 	if fx_parent != null and is_ultimate:
-		CombatVfx.spawn_shockwave_ring(fx_parent, sim_pos, trail_color, 138.0, 0.26, 1.0, 10.0)
-		CombatVfx.spawn_radial_burst(fx_parent, sim_pos, trail_color, 14, 420.0, 0.28)
+		CombatVfx.spawn_shockwave_ring(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 148.0, 0.26, 0.28, 10.0)
+		CombatVfx.spawn_radial_burst(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y - 36.0), trail_color, 14, 420.0, 0.28)
 		if impact_shatter:
 			CombatVfx.spawn_ground_shatter(fx_parent, Vector2(sim_pos.x, Balance.FLOOR_Y), trail_color, 1.25)
 	if hits_left <= 0 and kind == Kind.TRAVEL:
+		_spawn_detonation(fx_parent, sim_pos, is_ultimate)
 		finished = true
 
 
@@ -662,6 +704,10 @@ func export_state() -> Dictionary:
 		"guard_crush": guard_crush,
 		"wall_bounce": wall_bounce,
 		"homing_strength": homing_strength,
+		"detonate_fx": detonate_fx,
+		"detonate_scale": detonate_scale,
+		"detonate_sfx": detonate_sfx,
+		"align_vel_rot": align_vel_rot,
 		"active_started": _active_started,
 		"tick_count": _tick_count,
 		"kinetic_mode": kinetic_mode,
@@ -744,6 +790,10 @@ func import_state(d: Dictionary, owner_f: Fighter, f1: Fighter = null, f2: Fight
 	guard_crush = bool(d["guard_crush"])
 	wall_bounce = bool(d["wall_bounce"])
 	homing_strength = float(d["homing_strength"])
+	detonate_fx = String(d.get("detonate_fx", ""))
+	detonate_scale = float(d.get("detonate_scale", 1.65))
+	detonate_sfx = d.get("detonate_sfx", &"")
+	align_vel_rot = bool(d.get("align_vel_rot", false))
 	_active_started = bool(d["active_started"])
 	_tick_count = int(d["tick_count"])
 	kinetic_mode = d.get("kinetic_mode", &"")

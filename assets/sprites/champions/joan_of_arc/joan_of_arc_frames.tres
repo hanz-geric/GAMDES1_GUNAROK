@@ -1,10 +1,11 @@
-[gd_resource type="SpriteFrames" load_steps=26 format=3]
+[gd_resource type="SpriteFrames" load_steps=31 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/idle_anim.png" id="ext_idle"]
 [ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/walk_anim.png" id="ext_walk"]
 [ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/combat_anim.png" id="ext_combat"]
 [ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/action_anim.png" id="ext_action"]
 [ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/hurt_anim.png" id="ext_hurt"]
+[ext_resource type="Texture2D" path="res://assets/sprites/champions/joan_of_arc/extra_anim.png" id="ext_extra"]
 
 [sub_resource type="AtlasTexture" id="AT_idle_1"]
 atlas = ExtResource("ext_idle")
@@ -84,6 +85,22 @@ region = Rect2(384, 0, 192, 128)
 
 [sub_resource type="AtlasTexture" id="AT_hurt_4"]
 atlas = ExtResource("ext_hurt")
+region = Rect2(576, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_extra_0"]
+atlas = ExtResource("ext_extra")
+region = Rect2(0, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_extra_1"]
+atlas = ExtResource("ext_extra")
+region = Rect2(192, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_extra_2"]
+atlas = ExtResource("ext_extra")
+region = Rect2(384, 0, 192, 128)
+
+[sub_resource type="AtlasTexture" id="AT_extra_3"]
+atlas = ExtResource("ext_extra")
 region = Rect2(576, 0, 192, 128)
 
 [resource]
@@ -220,11 +237,14 @@ animations = [{
 }],
 "loop": false,
 "name": &"crouch",
-"speed": 14.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
 "texture": SubResource("AT_action_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_extra_0")
 }],
 "loop": false,
 "name": &"block",
@@ -232,7 +252,10 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AT_action_2")
+"texture": SubResource("AT_extra_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_extra_1")
 }],
 "loop": false,
 "name": &"crouch_block",
@@ -247,7 +270,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"parry",
-"speed": 14.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -283,14 +306,20 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AT_hurt_2")
+"texture": SubResource("AT_extra_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_extra_3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_hurt_3")
 }, {
 "duration": 1.0,
 "texture": SubResource("AT_hurt_3")
 }],
 "loop": false,
 "name": &"knockdown",
-"speed": 10.0
+"speed": 9.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -375,7 +404,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"light",
-"speed": 14.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -389,7 +418,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"light_1",
-"speed": 14.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -406,7 +435,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"light_2",
-"speed": 14.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -423,7 +452,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"light_3",
-"speed": 14.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -440,7 +469,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"forward_light",
-"speed": 14.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -454,7 +483,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"back_light",
-"speed": 14.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -468,7 +497,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"crouch_light",
-"speed": 14.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -482,7 +511,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"jump_light",
-"speed": 14.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -725,7 +754,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"feint_step",
-"speed": 14.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -782,7 +811,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"skill_forward",
-"speed": 13.5
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -813,7 +842,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"skill_air",
-"speed": 13.5
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -888,4 +917,15 @@ animations = [{
 "loop": false,
 "name": &"ultimate_2",
 "speed": 12.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AT_extra_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AT_extra_3")
+}],
+"loop": false,
+"name": &"air_hurt",
+"speed": 8.5
 }]

@@ -174,6 +174,7 @@ func _wire_signals() -> void:
 		fighter.health_changed.connect(hud._on_health_changed)
 		fighter.meter_changed.connect(hud._on_meter_changed)
 		fighter.simo_ammo_changed.connect(hud._on_simo_ammo_changed)
+		fighter.wojtek_shells_changed.connect(hud._on_wojtek_shells_changed)
 		fighter.cooldowns_changed.connect(hud._on_cooldowns_changed)
 		fighter.hit_landed.connect(hud._on_hit_landed)
 		fighter.parry_landed.connect(hud._on_parry_landed)
@@ -344,6 +345,34 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 			_ignite_sfx(is_clash, &"sfx_ignite_anubis", -2.5)
 			if fighter.opponent != null:
 				_spawn_visual("res://assets/sprites/fx/anubis_scale_glyph_frames.tres", fighter.opponent.sim_pos + Vector2(0, -210), fighter.facing, 1.75, 34, true)
+		&"wojtek":
+			_ignite_sfx(is_clash, &"sfx_ignite_wojtek", -2.0)
+			CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -96), Color(0.96, 0.74, 0.24), 175.0, 0.34, 0.85, 9.0)
+			CombatVfx.spawn_dust_puff(effects, fighter.sim_pos, fighter.facing, 14)
+		&"magellan":
+			_ignite_sfx(is_clash, &"sfx_ignite_magellan", -2.0)
+			CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -98), Color(1.0, 0.78, 0.24), 165.0, 0.34, 0.80, 8.0)
+			CombatVfx.spawn_radial_burst(effects, fighter.sim_pos + Vector2(float(fighter.facing) * 34.0, -96.0), Color(1.0, 0.86, 0.38), 14, 380.0, 0.28)
+		&"genghis_khan":
+			_ignite_sfx(is_clash, &"sfx_ignite_genghis_khan", -2.0)
+			CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -96), Color(1.0, 0.44, 0.16), 178.0, 0.36, 0.88, 9.0)
+			CombatVfx.spawn_dust_puff(effects, fighter.sim_pos, fighter.facing, 14)
+		&"sun_tzu":
+			_ignite_sfx(is_clash, &"sfx_ignite_sun_tzu", -2.5)
+			CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -100), Color(0.24, 0.92, 0.72), 170.0, 0.36, 0.85, 8.0)
+			CombatVfx.spawn_slash_arc(effects, fighter.sim_pos + Vector2(0, -100), fighter.facing, Color(0.32, 0.96, 0.76), 130.0, -1.3, 1.3, 12.0, 0.28)
+		&"jack_the_ripper":
+			_ignite_sfx(is_clash, &"sfx_ignite_jack_the_ripper", -2.0)
+			CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -94), Color(0.95, 0.16, 0.28), 160.0, 0.32, 0.85, 8.0)
+			CombatVfx.spawn_slash_arc(effects, fighter.sim_pos + Vector2(0, -98), fighter.facing, Color(0.95, 0.18, 0.30), 138.0, -1.5, 1.5, 16.0, 0.26)
+		&"joan_of_arc":
+			_ignite_sfx(is_clash, &"sfx_ignite_joan_of_arc", -2.5)
+			CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -104), Color(1.0, 0.90, 0.42), 182.0, 0.38, 0.90, 10.0)
+			CombatVfx.spawn_radial_burst(effects, fighter.sim_pos + Vector2(0, -110), Color(1.0, 0.95, 0.62), 16, 420.0, 0.32)
+		&"poseidon":
+			_ignite_sfx(is_clash, &"sfx_ignite_poseidon", -2.0)
+			CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -100), Color(0.16, 0.88, 1.0), 185.0, 0.38, 0.92, 10.0)
+			CombatVfx.spawn_lightning_arc(effects, fighter.sim_pos + Vector2(0, -140), fighter.sim_pos + Vector2(-28, -540), Color(0.24, 0.92, 1.0), 0.44, 7.0, 2)
 
 	if is_clash:
 		_dual_cutin_active = true
@@ -816,6 +845,26 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	var is_kei_monster := (id == &"dev_kei" and attacker.kei_monster_frames > 0)
 	var hand_pos := attacker.sim_pos + (Vector2(dir * 165.0, -138.0) if is_kei_monster else Vector2(dir * 58.0, -104.0))
 	var floor_front := Vector2(attacker.sim_pos.x + dir * (165.0 if is_kei_monster else 74.0), Balance.FLOOR_Y)
+	# CORPORAL WOJTEK SEPARATE CLAW-SWING & CRATE-SMASH FX (detached from bear sprite!)
+	if id == &"wojtek" and move_name != &"ultimate" and not (move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]):
+		var w_col := Color(1.0, 0.78, 0.28)
+		match move_name:
+			&"light_2":
+				CombatVfx.spawn_slash_arc(effects, hand_pos + Vector2(dir * 12.0, -4.0), attacker.facing, w_col, 98.0, -1.2, 1.1, 14.0, 0.16)
+			&"light_3":
+				_spawn_visual("res://assets/sprites/fx/wojtek_maul_claw_fx_frames.tres", hand_pos + Vector2(dir * 26.0, -8.0), attacker.facing, 1.24, 14, false)
+			&"heavy", &"heavy_1":
+				_spawn_visual("res://assets/sprites/fx/wojtek_maul_claw_fx_frames.tres", hand_pos + Vector2(dir * 28.0, -6.0), attacker.facing, 1.42, 15, false)
+			&"heavy_2":
+				_spawn_visual("res://assets/sprites/fx/wojtek_maul_claw_fx_frames.tres", hand_pos + Vector2(dir * 32.0, -4.0), attacker.facing, 1.50, 15, false)
+			&"heavy_3", &"back_heavy":
+				CombatVfx.spawn_ground_shatter(effects, floor_front, w_col, 1.15)
+				CombatVfx.spawn_shockwave_ring(effects, floor_front, w_col, 128.0, 0.22, 0.28, 8.0)
+			&"forward_heavy", &"power_launcher":
+				_spawn_visual("res://assets/sprites/fx/wojtek_maul_claw_fx_frames.tres", hand_pos + Vector2(dir * 22.0, -34.0), attacker.facing, 1.38, 14, false)
+			&"jump_heavy":
+				_spawn_visual("res://assets/sprites/fx/wojtek_maul_claw_fx_frames.tres", hand_pos + Vector2(dir * 22.0, 4.0), attacker.facing, 1.32, 14, false)
+		return
 	# KEI HUMAN & FULL-POWER MONSTER 3-HIT COMBO & NORMAL EXPLOSION FX!
 	if id == &"dev_kei" and move_name != &"ultimate" and not (move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]):
 		var is_hvy := move_name in [&"heavy", &"heavy_2", &"heavy_3", &"forward_heavy", &"back_heavy", &"crouch_heavy", &"jump_heavy", &"seize", &"seize_throw", &"power_launcher"]
@@ -1176,26 +1225,29 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_travel(attacker, "res://assets/sprites/fx/magellan_flintlock_gold_fx_frames.tres",
 				muzzle, Vector2(dir * 1060.0, 0.0), Vector2(114, 58), 12.5, move_name,
 				{"scale": 1.42, "additive": true, "life_frames": 46, "trail_type": &"fire", "trail_color": Color(1.0, 0.78, 0.26)})
-			AudioManager.play_sfx(&"rifle", -1.5, 0.88)
+			AudioManager.play_sfx(&"sfx_magellan_flintlock", -2.0, 1.0)
 		elif move_name == &"skill_forward":
 			# Rapier Blitz: blazing triple silver-gold fencing thrust streaks!
 			_spawn_visual("res://assets/sprites/fx/magellan_rapier_blitz_fx_frames.tres", hand_pos + Vector2(dir * 36.0, 0.0), attacker.facing, 1.55, 16)
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 10)
+			AudioManager.play_sfx(&"whoosh_special", -2.0, 1.24)
 		elif move_name == &"skill_back":
 			# Back-Hop Pistol: crisp retreating flintlock peel shot!
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, -attacker.facing, 10)
 			_spawn_travel(attacker, "res://assets/sprites/fx/magellan_flintlock_gold_fx_frames.tres",
 				attacker.sim_pos + Vector2(dir * 46.0, -94.0), Vector2(dir * 980.0, 0.0), Vector2(110, 58), 11.5, move_name,
 				{"scale": 1.42, "additive": true, "life_frames": 42, "trail_type": &"fire", "trail_color": Color(1.0, 0.78, 0.26)})
-			AudioManager.play_sfx(&"rifle", -2.0, 0.92)
+			AudioManager.play_sfx(&"sfx_magellan_flintlock", -2.5, 1.08)
 		elif move_name == &"skill_air":
 			# Rapier Plunge: angled gilded fencing plunge!
 			_spawn_visual("res://assets/sprites/fx/magellan_rapier_blitz_fx_frames.tres", attacker.sim_pos + Vector2(dir * 34.0, -68.0), attacker.facing, 1.50, 16)
 			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 30.0, -68.0), Color(1.0, 0.78, 0.26), 116.0, 0.20, 0.85, 7.0)
+			AudioManager.play_sfx(&"whoosh_special", -2.0, 1.18)
 		else:
 			# Deck Sweep: sleek floor-skimming gilded rapier crescent sweep!
 			_spawn_visual("res://assets/sprites/fx/magellan_deck_sweep_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 68.0, Balance.FLOOR_Y - 56.0), attacker.facing, 1.58, 16)
 			CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 10)
+			AudioManager.play_sfx(&"sfx_magellan_flintlock", -3.5, 0.92)
 		return
 
 	if id == &"genghis_khan" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
@@ -1204,18 +1256,20 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_travel(attacker, "res://assets/sprites/fx/exp_genghis_arrows_frames.tres",
 				hand_pos, Vector2(dir * 1060.0, 0.0), Vector2(112, 58), 12.5, move_name,
 				{"scale": 1.48, "additive": true, "life_frames": 50, "trail_type": &"fire", "trail_color": Color(1.0, 0.56, 0.18)})
-			AudioManager.play_sfx(&"whoosh_special", 1.12)
+			AudioManager.play_sfx(&"sfx_genghis_bow", -2.0, 1.0)
 		elif move_name == &"skill_forward":
 			# Armored Saber Cleave: crisp crimson-bronze curved saber rush!
 			_spawn_visual("res://assets/sprites/fx/genghis_saber_cleave_fx_frames.tres", hand_pos + Vector2(dir * 28.0, 0.0), attacker.facing, 1.52, 16)
 			CombatVfx.spawn_slash_arc(effects, hand_pos, attacker.facing, Color(1.0, 0.44, 0.18), 126.0, -1.55, 1.45, 20.0, 0.22)
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 10)
+			AudioManager.play_sfx(&"sfx_genghis_horde", -3.0, 1.12)
 		elif move_name == &"skill_back":
 			# Parthian Back-Hop Arrow: clean retreating bow shot!
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, -attacker.facing, 10)
 			_spawn_travel(attacker, "res://assets/sprites/fx/exp_genghis_arrows_frames.tres",
 				attacker.sim_pos + Vector2(dir * 42.0, -96.0), Vector2(dir * 980.0, 0.0), Vector2(110, 58), 11.5, move_name,
 				{"scale": 1.42, "additive": true, "life_frames": 48, "trail_type": &"fire", "trail_color": Color(1.0, 0.56, 0.18)})
+			AudioManager.play_sfx(&"sfx_genghis_bow", -2.5, 1.08)
 		elif move_name == &"skill_air":
 			# Hawk Arrow: clean angled Mongol bow shot!
 			var muzzle := attacker.sim_pos + Vector2(dir * 52.0, -90.0)
@@ -1223,10 +1277,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_travel(attacker, "res://assets/sprites/fx/exp_genghis_arrows_frames.tres",
 				muzzle, avel, Vector2(112, 60), 12.0, move_name,
 				{"scale": 1.42, "additive": true, "rotation_deg": rad_to_deg(atan2(avel.y, absf(avel.x))), "life_frames": 52, "trail_type": &"fire", "trail_color": Color(1.0, 0.56, 0.18)})
+			AudioManager.play_sfx(&"sfx_genghis_bow", -2.0, 1.14)
 		else:
 			# Low Saber Sweep: clean curved crimson-bronze low slash!
 			_spawn_visual("res://assets/sprites/fx/genghis_saber_cleave_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 68.0, Balance.FLOOR_Y - 52.0), attacker.facing, 1.42, 16)
 			CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 10)
+			AudioManager.play_sfx(&"sfx_genghis_horde", -3.5, 1.24)
 		return
 
 	if id == &"sun_tzu" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
@@ -1235,17 +1291,21 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_travel(attacker, "res://assets/sprites/fx/suntzu_jade_fan_fx_frames.tres",
 				hand_pos + Vector2(dir * 18.0, 0.0), Vector2(dir * 820.0, 0.0), Vector2(116, 120), 13.5, move_name,
 				{"scale": 1.54, "additive": true, "life_frames": 56, "pierces_projectiles": true, "trail_type": &"slash", "trail_color": Color(0.28, 0.96, 0.66)})
+			AudioManager.play_sfx(&"sfx_suntzu_fan", -2.0, 1.0)
 		elif move_name == &"skill_forward":
 			# Gliding Jian Thrust: crisp emerald-jade sword pierce + Guard-Crush ring!
 			CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(0.28, 0.96, 0.66), 228.0, 0.22, 0.0, 1.24)
 			CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 34.0, 0.0), Color(1.0, 0.68, 0.22), 128.0, 0.22, 1.0, 8.0)
+			AudioManager.play_sfx(&"sfx_suntzu_fan", -2.0, 1.14)
 		elif move_name == &"skill_back":
 			# Empty Fort Counter: clean subtle jade-ink ripple!
 			_spawn_visual("res://assets/sprites/fx/suntzu_jade_fan_fx_frames.tres", attacker.sim_pos + Vector2(dir * 18.0, -98.0), attacker.facing, 1.42, 20)
+			AudioManager.play_sfx(&"sfx_suntzu_seal", -3.0, 1.12)
 		elif move_name == &"skill_air":
 			# Hovering Fan Cut: crisp downward jade fan arc!
 			_spawn_visual("res://assets/sprites/fx/suntzu_jade_fan_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28.0, -72.0), attacker.facing, 1.46, 16)
 			CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 22.0, -78.0), attacker.facing, Color(0.28, 0.96, 0.66), 120.0, -1.7, 1.2, 18.0, 0.20)
+			AudioManager.play_sfx(&"sfx_suntzu_fan", -2.0, 1.08)
 		else:
 			# Low Jade Seal: tactical mid-range ground eruption that catches footsies into a launcher!
 			var opp := fighter2 if attacker == fighter1 else fighter1
@@ -1256,11 +1316,13 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_travel(attacker, "res://assets/sprites/fx/suntzu_jade_seal_fx_frames.tres",
 				Vector2(sx, Balance.FLOOR_Y - 58.0), Vector2.ZERO, Vector2(154, 118), 14.5, move_name,
 				{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(95.0, -940.0), "scale": 1.36, "additive": false, "life_frames": 22, "trail_type": &"slash", "trail_color": Color(0.28, 0.96, 0.66)})
+			AudioManager.play_sfx(&"sfx_suntzu_seal", -2.0, 0.98)
 		return
 
 	if id == &"jack_the_ripper" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
 		if move_name == &"skill_ground":
 			# Throwing Scalpel: sleek twin silver-crimson blades!
+			AudioManager.play_sfx(&"sfx_jack_blade", -2.0, 1.08)
 			for b in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/exp_jack_scalpels_frames.tres",
 					hand_pos + Vector2(dir * 18.0, -8.0 + float(b) * 16.0), Vector2(dir * 880.0, 0.0), Vector2(104, 56), 6.2, move_name,
@@ -1269,14 +1331,17 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			# Shadow-Blink Cross-Up: crisp crimson X-carve!
 			_spawn_visual("res://assets/sprites/fx/jack_crimson_blade_fx_frames.tres", attacker.sim_pos + Vector2(dir * 26.0, -96.0), attacker.facing, 1.50, 16)
 			CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 20.0, -96.0), attacker.facing, Color(0.95, 0.16, 0.22), 120.0, -1.5, 1.4, 18.0, 0.20)
+			AudioManager.play_sfx(&"sfx_jack_mist", -2.0, 1.06)
 		elif move_name == &"skill_back":
 			# Fog Backstep: subtle gothic mist dash!
 			_spawn_visual("res://assets/sprites/fx/exp_jack_mist_frames.tres", attacker.sim_pos + Vector2(dir * 14.0, -86.0), attacker.facing, 1.35, 16)
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, -attacker.facing, 10, Color(0.55, 0.12, 0.16, 0.80))
+			AudioManager.play_sfx(&"sfx_jack_mist", -2.5, 1.15)
 		elif move_name == &"skill_air":
 			# Rooftop Plunge: crisp downward crimson cross-cut!
 			_spawn_visual("res://assets/sprites/fx/jack_crimson_blade_fx_frames.tres", attacker.sim_pos + Vector2(dir * 26.0, -72.0), attacker.facing, 1.45, 16)
 			CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 22.0, -78.0), attacker.facing, Color(0.95, 0.16, 0.22), 116.0, -1.75, 1.25, 18.0, 0.20)
+			AudioManager.play_sfx(&"sfx_jack_blade", -2.0, 0.96)
 		else:
 			# Low Gutter Slide: blazing sliding low crimson blade carve that scoops & launches!
 			attacker.sim_vel.x = dir * 640.0
@@ -1287,6 +1352,73 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					"launcher": true, "launch_vel": Vector2(dir * 95.0, -860.0), "hitstun": 36,
 					"trail_type": &"slash", "trail_color": Color(0.95, 0.16, 0.22)})
 			CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 12)
+			AudioManager.play_sfx(&"sfx_jack_blade", -2.0, 0.92)
+		return
+
+	if id == &"wojtek" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
+		var w_col := Color(0.96, 0.74, 0.24)
+		if move_name == &"skill_ground":
+			if attacker.wojtek_shells > 0:
+				# 100-lb Howitzer Lob: real spinning brass WWII shell arcing nose-first & detonating into huge fireball!
+				attacker.wojtek_shells -= 1
+				attacker.wojtek_shells_changed.emit(attacker, attacker.wojtek_shells, Fighter.WOJTEK_MAX_SHELLS, attacker._wojtek_morale_frames > 0)
+				AudioManager.play_sfx(&"whoosh_special", -1.5, 0.78)
+				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 12)
+				CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 20.0, -14.0), w_col, 88.0, 0.18, 0.85, 6.0)
+				_spawn_travel(attacker, "res://assets/sprites/fx/wojtek_shell_proj_fx_frames.tres",
+					hand_pos + Vector2(dir * 34.0, -22.0), Vector2(dir * 540.0, -370.0), Vector2(96, 76), 13.5, move_name,
+					{"gravity": 1020.0, "scale": 0.92, "additive": false, "life_frames": 48, "otg": true,
+						"align_vel_rot": true, "knockdown": false, "hitstun": 24, "impact_shatter": true,
+						"detonate_fx": "res://assets/sprites/fx/wojtek_artillery_blast_fx_frames.tres",
+						"detonate_scale": 1.62, "detonate_sfx": &"sfx_wojtek_artillery",
+						"trail_type": &"fire", "trail_color": w_col})
+			else:
+				# Out of shells -> heavy Bear Shoulder Tackle + prompt to Resupply!
+				attacker.sim_vel.x = dir * 480.0
+				_spawn_visual("res://assets/sprites/fx/wojtek_maul_claw_fx_frames.tres", hand_pos + Vector2(dir * 30.0, -6.0), attacker.facing, 1.35, 14, false)
+				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 12)
+				AudioManager.play_sfx(&"hit_blunt_heavy", -1.5, 0.88)
+				attacker.move_executed.emit(attacker, "NO SHELLS! [↓+U+I]")
+		elif move_name == &"skill_forward":
+			# Ursine Maul Rush: armored grizzly rush tearing through projectiles with twin blazing claw arcs!
+			_spawn_visual("res://assets/sprites/fx/wojtek_maul_claw_fx_frames.tres", hand_pos + Vector2(dir * 42.0, -8.0), attacker.facing, 1.72, 16, false)
+			CombatVfx.spawn_slash_arc(effects, hand_pos + Vector2(dir * 20.0, -6.0), attacker.facing, Color(1.0, 0.72, 0.22), 144.0, -1.6, 1.5, 22.0, 0.24)
+			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 16)
+			AudioManager.play_sfx(&"hit_heavy", -1.5, 0.82)
+			camera_rig.add_shake(0.28)
+		elif move_name == &"skill_back":
+			if attacker.wojtek_shells > 0:
+				# Flak Shell Upper-Toss: 45-degree anti-air spinning brass shell detonating on air hit!
+				attacker.wojtek_shells -= 1
+				attacker.wojtek_shells_changed.emit(attacker, attacker.wojtek_shells, Fighter.WOJTEK_MAX_SHELLS, attacker._wojtek_morale_frames > 0)
+				AudioManager.play_sfx(&"whoosh_special", -1.5, 0.92)
+				CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, -attacker.facing, 10)
+				_spawn_travel(attacker, "res://assets/sprites/fx/wojtek_shell_proj_fx_frames.tres",
+					hand_pos + Vector2(dir * 26.0, -34.0), Vector2(dir * 430.0, -590.0), Vector2(96, 84), 12.5, move_name,
+					{"gravity": 940.0, "scale": 0.88, "additive": false, "life_frames": 44,
+						"align_vel_rot": true, "launcher": true, "launch_vel": Vector2(dir * 120.0, -820.0), "hitstun": 26,
+						"detonate_fx": "res://assets/sprites/fx/wojtek_artillery_blast_fx_frames.tres",
+						"detonate_scale": 1.48, "detonate_sfx": &"sfx_wojtek_artillery",
+						"trail_type": &"fire", "trail_color": w_col})
+			else:
+				# Out of shells -> Rising Anti-Air Bear Claw!
+				_spawn_visual("res://assets/sprites/fx/wojtek_maul_claw_fx_frames.tres", hand_pos + Vector2(dir * 26.0, -38.0), attacker.facing, 1.45, 14, false)
+				CombatVfx.spawn_slash_arc(effects, hand_pos + Vector2(dir * 18.0, -28.0), attacker.facing, w_col, 128.0, -2.0, 0.5, 18.0, 0.22)
+				AudioManager.play_sfx(&"whoosh_special", -1.5, 1.05)
+		elif move_name == &"skill_air":
+			# Cannonball Barrage Drop: meteor bear slam with crater shockwave + claw burst (hits OTG)!
+			_spawn_visual("res://assets/sprites/fx/wojtek_maul_claw_fx_frames.tres", attacker.sim_pos + Vector2(dir * 22.0, -64.0), attacker.facing, 1.65, 16, false)
+			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0.0, -58.0), w_col, 148.0, 0.26, 0.9, 9.0)
+			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x + dir * 24.0, Balance.FLOOR_Y), w_col, 1.20)
+			AudioManager.play_sfx(&"knockdown", -1.0, 0.85)
+			camera_rig.add_shake(0.32)
+		else:
+			# 22nd Supply Resupply: crate-drop shockwave right at Wojtek's feet + golden morale aura + +2 Shells!
+			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x + dir * 32.0, Balance.FLOOR_Y), w_col, 1.05)
+			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0.0, -86.0), w_col, 164.0, 0.30, 0.95, 10.0)
+			CombatVfx.spawn_radial_burst(effects, attacker.sim_pos + Vector2(0.0, -90.0), Color(1.0, 0.88, 0.42), 16, 360.0, 0.26)
+			AudioManager.play_sfx(&"parry_clang", -2.0, 0.82)
+			camera_rig.add_shake(0.22)
 		return
 
 	if id == &"joan_of_arc" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
@@ -1296,22 +1428,27 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_travel(attacker, "res://assets/sprites/fx/joan_radiant_blade_fx_frames.tres",
 				hand_pos + Vector2(dir * 22.0, 0.0), Vector2(dir * 660.0, 0.0), Vector2(108, 116), 12.5, move_name,
 				{"scale": 1.48, "additive": true, "life_frames": 40, "trail_type": &"slash", "trail_color": Color(1.0, 0.88, 0.42)})
+			AudioManager.play_sfx(&"sfx_joan_radiance", -2.0, 1.0)
 		elif move_name == &"skill_forward":
 			# Armored Banner Charge: sleek pure silver-gold lance charge shock cone!
 			_spawn_visual("res://assets/sprites/fx/joan_holy_lance_charge_fx_frames.tres", hand_pos + Vector2(dir * 36.0, 0.0), attacker.facing, 1.58, 16)
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 10)
+			AudioManager.play_sfx(&"sfx_joan_banner", -2.5, 1.08)
 		elif move_name == &"skill_back":
 			# Guard Riposte: crisp silver-gold crescent riposte!
 			_spawn_visual("res://assets/sprites/fx/joan_sanctified_sweep_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28.0, -88.0), attacker.facing, 1.48, 16)
 			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 24.0, -96.0), Color(1.0, 0.90, 0.48), 122.0, 0.22, 0.85, 8.0)
+			AudioManager.play_sfx(&"sfx_joan_radiance", -2.5, 1.14)
 		elif move_name == &"skill_air":
 			# Sword Dive: radiant silver-gold aerial lance plunge!
 			_spawn_visual("res://assets/sprites/fx/joan_holy_lance_charge_fx_frames.tres", attacker.sim_pos + Vector2(dir * 34.0, -70.0), attacker.facing, 1.52, 16)
 			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 28.0, -70.0), Color(1.0, 0.90, 0.48), 118.0, 0.22, 0.85, 7.0)
+			AudioManager.play_sfx(&"sfx_joan_radiance", -2.0, 1.06)
 		else:
 			# Low Banner Sweep: sleek floor-skimming silver-gold crescent lance sweep!
 			_spawn_visual("res://assets/sprites/fx/joan_sanctified_sweep_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 70.0, Balance.FLOOR_Y - 56.0), attacker.facing, 1.58, 16)
 			CombatVfx.spawn_dust_puff(effects, floor_front, attacker.facing, 10)
+			AudioManager.play_sfx(&"sfx_joan_banner", -3.0, 1.16)
 		return
 
 	if id == &"poseidon" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
@@ -1320,21 +1457,25 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_travel(attacker, "res://assets/sprites/fx/poseidon_trident_surge_fx_frames.tres",
 				hand_pos + Vector2(dir * 24.0, 0.0), Vector2(dir * 740.0, 0.0), Vector2(118, 122), 14.5, move_name,
 				{"scale": 1.56, "additive": true, "life_frames": 52, "trail_type": &"slash", "trail_color": Color(0.18, 0.86, 0.98)})
+			AudioManager.play_sfx(&"sfx_poseidon_wave", -2.0, 1.0)
 		elif move_name == &"skill_forward":
 			# Armored Undertow Rush: crisp aquamarine trident lunge + Guard-Crush ring!
 			_spawn_visual("res://assets/sprites/fx/poseidon_trident_surge_fx_frames.tres", hand_pos + Vector2(dir * 30.0, 0.0), attacker.facing, 1.58, 16)
 			CombatVfx.spawn_spear_thrust(effects, hand_pos, attacker.facing, Color(0.18, 0.86, 0.98), 240.0, 0.24, 0.0, 1.32)
 			CombatVfx.spawn_shockwave_ring(effects, hand_pos + Vector2(dir * 38.0, 0.0), Color(0.28, 0.92, 1.0), 142.0, 0.24, 1.0, 9.0)
+			AudioManager.play_sfx(&"sfx_poseidon_wave", -2.0, 1.12)
 		elif move_name == &"skill_back":
 			# Whirlpool Retreat: clean 2.0s stationary spinning ocean whirlpool!
 			var wx := clampf(attacker.sim_pos.x + dir * 94.0, 72.0, stage.arena_width - 72.0)
 			_spawn_travel(attacker, "res://assets/sprites/fx/exp_poseidon_whirlpool_frames.tres",
 				Vector2(wx, Balance.FLOOR_Y - 68.0), Vector2.ZERO, Vector2(118, 118), 13.0, move_name,
 				{"gravity": 0.0, "scale": 1.48, "spin_dps": 720.0, "additive": true, "life_frames": 120, "hitstun": 22, "trail_type": &"slash", "trail_color": Color(0.18, 0.86, 0.98)})
+			AudioManager.play_sfx(&"sfx_poseidon_kraken", -3.0, 1.16)
 		elif move_name == &"skill_air":
 			# Tidal Trident Drop: clean downward trident slam!
 			_spawn_visual("res://assets/sprites/fx/poseidon_trident_surge_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28.0, -72.0), attacker.facing, 1.55, 16)
 			CombatVfx.spawn_spear_thrust(effects, attacker.sim_pos + Vector2(dir * 24.0, -82.0), attacker.facing, Color(0.18, 0.86, 0.98), 220.0, 0.22, 36.0, 1.28)
+			AudioManager.play_sfx(&"sfx_poseidon_wave", -2.0, 0.92)
 		else:
 			# Kraken Eruption: clean floor-anchored abyssal tentacle launcher!
 			var px := clampf(attacker.sim_pos.x + dir * 112.0, 72.0, stage.arena_width - 72.0)
@@ -1342,6 +1483,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_travel(attacker, "res://assets/sprites/fx/exp_poseidon_kraken_frames.tres",
 				Vector2(px, Balance.FLOOR_Y - 94.0), Vector2.ZERO, Vector2(148, 132), 15.0, move_name,
 				{"height": &"low", "knockdown": false, "launcher": true, "launch_vel": Vector2(115.0, -960.0), "scale": 1.52, "additive": false, "life_frames": 22, "trail_type": &"slash", "trail_color": Color(0.18, 0.86, 0.98)})
+			AudioManager.play_sfx(&"sfx_poseidon_kraken", -2.0, 1.0)
 		return
 
 	# ==================== FORWARD SKILLS (Forward + F+G: Blitz / Breaker / Vault!) ====================
@@ -1979,7 +2121,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			var m_origin := attacker.sim_pos + Vector2(dir * 52.0, -96.0)
 			CombatVfx.spawn_shockwave_ring(effects, m_origin, m_col, 165.0, 0.26, 1.0, 10.0)
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, -attacker.facing, 14)
-			AudioManager.play_sfx(&"rifle", 0.6, 0.78)
+			AudioManager.play_sfx(&"sfx_magellan_cannon", -1.5, 0.96)
 			for i in 4:
 				var is_fin := (i == 3)
 				var sy := -74.0 - float(i % 2) * 34.0
@@ -1998,6 +2140,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			attacker.sim_vel.x = dir * 560.0
 			var g_col := Color(1.0, 0.48, 0.18)
 			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), g_col, 1.35)
+			AudioManager.play_sfx(&"sfx_genghis_horde", -1.5, 0.96)
 			for i in 3:
 				_spawn_travel(attacker, "res://assets/sprites/fx/genghis_horde_charge_fx_frames.tres",
 					Vector2(attacker.sim_pos.x + dir * 32.0, Balance.FLOOR_Y - 82.0),
@@ -2019,6 +2162,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			attacker.sim_vel.x = dir * 740.0
 			var s_col := Color(0.28, 0.96, 0.66)
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 12)
+			AudioManager.play_sfx(&"sfx_suntzu_seal", -1.5, 0.98)
 			for i in 5:
 				var is_fin := (i == 4)
 				var sy := -102.0 + float(i % 2) * 24.0 - 12.0
@@ -2037,6 +2181,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			attacker.sim_vel.x = dir * 680.0
 			var j_col := Color(0.95, 0.16, 0.24)
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, attacker.facing, 12, Color(0.45, 0.08, 0.12, 0.85))
+			AudioManager.play_sfx(&"sfx_jack_mist", -1.5, 0.96)
 			for i in 6:
 				var is_fin := (i == 5)
 				var sy := -100.0 + float(i % 2) * 26.0 - 13.0
@@ -2049,12 +2194,50 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 						"delay_frames": i * 4 + (3 if is_fin else 0), "life_frames": 22,
 						"knockdown": is_fin, "hitstun": 28, "trail_type": &"slash", "trail_color": j_col,
 						"impact_shatter": is_fin})
+		&"wojtek":
+			# MONTE CASSINO BARRAGE: Armored Ammo-Crate Smash -> Polish Salute -> 4 Sky-Raining Detonating Howitzer Shells!
+			attacker.hitbox.deactivate()
+			attacker.sim_vel.x = dir * 500.0
+			attacker.wojtek_shells = Fighter.WOJTEK_MAX_SHELLS
+			attacker._wojtek_morale_frames = 360
+			attacker.wojtek_shells_changed.emit(attacker, attacker.wojtek_shells, Fighter.WOJTEK_MAX_SHELLS, true)
+			var w_col := Color(0.96, 0.74, 0.24)
+			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), w_col, 1.55)
+			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 42.0, -86.0), w_col, 180.0, 0.28, 0.9, 10.0)
+			camera_rig.add_shake(0.55)
+			camera_rig.punch_zoom(0.14)
+			# Phase 1: Armored Ammo-Crate Smash opener
+			_spawn_travel(attacker, "res://assets/sprites/fx/wojtek_maul_claw_fx_frames.tres",
+				attacker.sim_pos + Vector2(dir * 66.0, -86.0), Vector2(dir * 260.0, 0.0),
+				Vector2(178, 150), 10.0, &"ultimate",
+				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
+					"follow_owner_on_delay": true, "spawn_offset": Vector2(66.0, -86.0),
+					"scale": 1.95, "delay_frames": 2, "life_frames": 18, "otg": true,
+					"knockdown": false, "hitstun": 34, "impact_shatter": true,
+					"trail_type": &"fire", "trail_color": w_col})
+			# Phase 2 & 3: Corporal Salute -> 4 huge brass WWII artillery shells raining nose-down from the sky!
+			var base_tx := clampf(attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0), 115.0, stage.arena_width - 115.0)
+			var offsets := [-78.0, 62.0, -18.0, 10.0]
+			for i in 4:
+				var is_fin := (i == 3)
+				var sx := clampf(base_tx + dir * float(offsets[i]), 92.0, stage.arena_width - 92.0)
+				_spawn_travel(attacker, "res://assets/sprites/fx/wojtek_shell_proj_fx_frames.tres",
+					Vector2(sx - dir * 130.0, Balance.FLOOR_Y - 560.0), Vector2(dir * 380.0, 1480.0),
+					Vector2(175 if is_fin else 148, 175 if is_fin else 148),
+					16.0 if is_fin else (10.0 if i == 2 else 9.0), &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
+						"scale": 1.28 if is_fin else 1.04, "delay_frames": 8 + i * 7, "life_frames": 48,
+						"align_vel_rot": true, "otg": true, "knockdown": is_fin, "hitstun": 32,
+						"detonate_fx": "res://assets/sprites/fx/wojtek_artillery_blast_fx_frames.tres",
+						"detonate_scale": 2.45 if is_fin else 1.92, "detonate_sfx": &"sfx_wojtek_artillery",
+						"trail_type": &"fire", "trail_color": w_col, "impact_shatter": true})
 		&"joan_of_arc":
 			# CRUSADE OF ORLEANS CHARGE: Grounded Armored Holy Knight Lance Charge + Radiant Blade Finale (ZERO sky-pillars!)
 			attacker.hitbox.deactivate()
 			attacker.sim_vel.x = dir * 680.0
 			var jo_col := Color(1.0, 0.88, 0.42)
 			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), jo_col, 1.35)
+			AudioManager.play_sfx(&"sfx_joan_banner", -1.5, 0.98)
 			for i in 3:
 				_spawn_travel(attacker, "res://assets/sprites/fx/joan_holy_lance_charge_fx_frames.tres",
 					attacker.sim_pos + Vector2(dir * 40.0, -98.0), Vector2(dir * (760.0 + float(i) * 80.0), 0.0),
@@ -2075,6 +2258,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			attacker.hitbox.deactivate()
 			var p_col := Color(0.18, 0.86, 0.98)
 			CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), p_col, 1.50)
+			AudioManager.play_sfx(&"sfx_poseidon_kraken", -1.5, 0.96)
 			for i in 2:
 				_spawn_travel(attacker, "res://assets/sprites/fx/poseidon_trident_surge_fx_frames.tres",
 					attacker.sim_pos + Vector2(dir * 44.0, -94.0), Vector2(dir * (840.0 + float(i) * 90.0), 0.0),
@@ -2340,8 +2524,8 @@ func _spawn_overdrive_clash_bonus(attacker: Fighter) -> void:
 						"scale": 2.85, "delay_frames": 18 + k * 5, "life_frames": 38, "knockdown": k == 1, "hitstun": 32,
 						"tint": Color.WHITE, "trail_type": &"dust", "trail_color": Color(0.98, 0.88, 0.56),
 						"impact_shatter": true})
-		&"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon":
-			var efx := "res://assets/sprites/fx/exp_poseidon_wave_frames.tres" if id == &"poseidon" else ("res://assets/sprites/fx/exp_magellan_broadside_frames.tres" if id == &"magellan" else ("res://assets/sprites/fx/exp_genghis_arrows_frames.tres" if id == &"genghis_khan" else ("res://assets/sprites/fx/exp_joan_radiance_frames.tres" if id == &"joan_of_arc" else ("res://assets/sprites/fx/exp_suntzu_jade_frames.tres" if id == &"sun_tzu" else "res://assets/sprites/fx/exp_jack_mist_frames.tres"))))
+		&"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon", &"wojtek":
+			var efx := "res://assets/sprites/fx/wojtek_artillery_blast_fx_frames.tres" if id == &"wojtek" else ("res://assets/sprites/fx/exp_poseidon_wave_frames.tres" if id == &"poseidon" else ("res://assets/sprites/fx/exp_magellan_broadside_frames.tres" if id == &"magellan" else ("res://assets/sprites/fx/exp_genghis_arrows_frames.tres" if id == &"genghis_khan" else ("res://assets/sprites/fx/exp_joan_radiance_frames.tres" if id == &"joan_of_arc" else ("res://assets/sprites/fx/exp_suntzu_jade_frames.tres" if id == &"sun_tzu" else "res://assets/sprites/fx/exp_jack_mist_frames.tres")))))
 			for k in 2:
 				_spawn_travel(attacker, efx,
 					attacker.sim_pos + Vector2(dir * (68.0 + float(k) * 44.0), -104.0), Vector2(dir * 860.0, 0.0), Vector2(220, 190), 16.0, &"ultimate",

@@ -269,6 +269,18 @@ const CHAMPION_MOVES := {
 		"sweep": ["LOW SWEEP", "LOW", "[LOW / OTG] Disciplined low blade sweep for clean knockdown oki."],
 		"feint": ["SHADOW STEP", "EVADE", "Phase-step dash through pressure to reposition cleanly."],
 	},
+	&"wojtek": {
+		"style": "22ND ARTILLERY SUPPLY BEAR  •  3-SHELL ORDNANCE GRAPPLER",
+		"ground": ["100-LB HOWITZER LOB", "PROJ", "[-1 SHELL • DETONATING OTG] Lobs a spinning brass shell that explodes on impact/floor (armored during High Morale; shoulder-tackles if empty)."],
+		"forward": ["URSINE MAUL RUSH", "ARMOR", "[ARMOR • WALL-BOUNCE EXTENDER] Armored grizzly sprint tearing through projectiles into twin claw arcs & Wall-Bounce!"],
+		"back": ["FLAK SHELL UPPER-TOSS", "PROJ", "[-1 SHELL • ANTI-AIR LAUNCHER] Back-steps and fires a 45° exploding flak shell to snipe jump-ins (anti-air uppercut if empty)."],
+		"air": ["CANNONBALL BARRAGE DROP", "AIR", "[GROUND-BOUNCE • OTG] 4f apex stall into a 1.5x meteor bear slam creating a ground-bounce crater (hits OTG)!"],
+		"low": ["22ND SUPPLY RESUPPLY", "DEF", "[+2 SHELLS • +10 HP (10s CD)] Slams an ammo crate down (+2 Shells, +10 HP, 6s High Morale +12% dmg) with a close crate shockwave!"],
+		"crush": ["AMMO-CRATE SMASH", "CRUSH", "[OVERHEAD • GUARD-CRUSH] Hoists a heavy Polish ammo crate overhead and smashes crouching blocks!"],
+		"evade": ["ARTILLERY STEP", "EVADE", "Heavy bear sidestep that doubles as a Wall-Kick Vault when cornered."],
+		"sweep": ["LOW BEAR MAUL", "LOW", "[LOW / OTG] Low claw scoop that trips standing blockers into hard knockdown."],
+		"feint": ["BEAR LUNGE FEINT", "EVADE", "Sudden charging bear feint to phase through pressure or bait whiffs."],
+	},
 	&"poseidon": {
 		"style": "MYTHIC GOD OF THE SEAS  •  ABYSSAL GRAPPLER (+26px)",
 		"ground": ["TRIDENT SURGE", "PROJ", "[GOD POKE / CHIP] Crushing abyssal sapphire-aquamarine trident wave (+15% dmg & +20% guard chip)."],

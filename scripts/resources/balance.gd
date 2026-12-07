@@ -385,7 +385,7 @@ const WALK_SPEED_PER_RATING := 42.0
 const BACKWALK_SCALE := 0.90
 const REACH_BASE := 58.0
 const REACH_PER_RATING := 13.0
-const TIMING_SCALE_BY_SPEED := [1.06, 1.02, 0.98, 0.93, 0.88]
+const TIMING_SCALE_BY_SPEED := [1.22, 1.12, 1.00, 0.90, 0.82]
 const GRAVITY := 4100.0
 const JUMP_VELOCITY := -1130.0
 const DOUBLE_JUMP_VELOCITY := -980.0 # mid-air second jump to vault over opponents & corners!
@@ -444,12 +444,11 @@ const CHAMPION_KITS := {
 	&"lapu_lapu": {
 		"skill_ground_lunge": 280.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -480.0,
 		"skill_air_dive": 520.0, "skill_low_lunge": 240.0,
-		"timing_bonus": 0.96,
 	},
 	&"crazy_horse": {
 		"skill_ground_lunge": 380.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -480.0,
 		"skill_air_dive": 540.0, "skill_low_lunge": 260.0,
-		"timing_bonus": 0.95, "reach_bonus": 4.0,
+		"reach_bonus": 4.0,
 	},
 	&"simo_hayha": {
 		"skill_ground_lunge": -120.0, "skill_forward_lunge": 520.0, "skill_forward_hop": -500.0,
@@ -460,7 +459,6 @@ const CHAMPION_KITS := {
 	&"nai_khanom_tom": {
 		"skill_ground_lunge": 490.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -480.0,
 		"skill_air_dive": 560.0, "skill_low_lunge": 310.0,
-		"timing_bonus": 0.96,
 	},
 	&"thor": {
 		"skill_ground_lunge": 140.0, "skill_forward_lunge": 560.0, "skill_back_lunge": -440.0,
@@ -470,12 +468,12 @@ const CHAMPION_KITS := {
 	&"susanoo": {
 		"skill_ground_lunge": 240.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -520.0,
 		"skill_air_dive": 520.0, "skill_low_lunge": 200.0,
-		"timing_bonus": 0.95, "damage_bonus": 1.04, "reach_bonus": 10.0,
+		"damage_bonus": 1.04, "reach_bonus": 10.0,
 	},
 	&"anubis": {
 		"skill_ground_lunge": 120.0, "skill_forward_lunge": 560.0, "skill_back_lunge": -540.0,
 		"skill_air_dive": 540.0, "skill_low_lunge": 140.0,
-		"timing_bonus": 0.95, "damage_bonus": 1.04, "reach_bonus": 10.0,
+		"damage_bonus": 1.04, "reach_bonus": 10.0,
 	},
 	&"magellan": {
 		"skill_ground_lunge": 240.0, "skill_forward_lunge": 540.0, "skill_back_lunge": -500.0,
@@ -490,17 +488,22 @@ const CHAMPION_KITS := {
 	&"sun_tzu": {
 		"skill_ground_lunge": 220.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -540.0,
 		"skill_air_dive": 480.0, "skill_low_lunge": 180.0,
-		"timing_bonus": 1.00, "reach_bonus": 12.0,
+		"reach_bonus": 12.0,
 	},
 	&"jack_the_ripper": {
 		"skill_ground_lunge": 480.0, "skill_forward_lunge": 660.0, "skill_back_lunge": -580.0,
 		"skill_air_dive": 580.0, "skill_low_lunge": 320.0,
-		"timing_bonus": 1.00, "reach_bonus": 0.0,
+		"reach_bonus": 0.0,
 	},
 	&"joan_of_arc": {
 		"skill_ground_lunge": 340.0, "skill_forward_lunge": 560.0, "skill_back_lunge": -420.0,
 		"skill_air_dive": 540.0, "skill_low_lunge": 220.0,
 		"forward_heavy_armor": true, "reach_bonus": 14.0,
+	},
+	&"wojtek": {
+		"skill_ground_lunge": 60.0, "skill_forward_lunge": 660.0, "skill_back_lunge": -220.0,
+		"skill_air_dive": 680.0, "skill_low_lunge": 0.0,
+		"forward_heavy_armor": true, "reach_bonus": 4.0,
 	},
 	&"poseidon": {
 		"skill_ground_lunge": 260.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -480.0,
@@ -528,6 +531,7 @@ const CHAMPION_PASSIVES := {
 	&"sun_tzu": {"name": "ART OF WAR", "desc": "+18% dmg on Counter-Hits & Empty Fort Ripostes (+10% Skills/Ult); landing Skills shaves 0.75s CD & +7 Meter"},
 	&"jack_the_ripper": {"name": "WHITECHAPEL MIST", "desc": "Glass Cannon (175 HP): +8% speed, higher combo floor, 3+ hit combos deal +14% bleed-burst dmg; Shadow-Blink shaves 0.6s off CDs"},
 	&"joan_of_arc": {"name": "ORLEANS BANNER", "desc": "+16% Holy Riposte dmg after blocking or Guard Riposte (+8% Skills/Ult), +3 HP on Skill/Ult hit, & -25% chip taken"},
+	&"wojtek": {"name": "22ND SUPPLY ORDNANCE", "desc": "Carries up to 3 Brass Shells (starts with 2). Bear Hug (O) loads +1 Shell & Resupply (↓+U+I) loads +2 + 6s High Morale (+12% dmg & armored shells)!"},
 	&"poseidon": {"name": "ABYSSAL TIDE", "desc": "True Grappler (+18% grab reach & armor); Trident & Wave skills deal +14% dmg & +18% guard chip"},
 	&"dev_kei": {"name": "CRIMSON OVERDRIVE", "desc": "+15% Crimson dmg, +3.5 HP skill siphon, homing blasts, & <35% HP Crimson Awakening (+45% instant Ult meter)!"},
 	&"dev_king": {"name": "PHANTOM SLIP + RHYTHM FLOW", "desc": "32% chance to auto-slip & counter-punch when comboed (2+ hits); 3+ hit combos keep 0.42 scaling floor!"},
@@ -600,6 +604,13 @@ const STAGE_HOME_TURF := {
 		"meter_mult": 1.12,
 		"heavy_damage_mult": 1.06,
 	},
+	&"battlefield": {
+		"champions": [&"wojtek"],
+		"tag": "HOME TURF",
+		"desc": "+8% Heavy/Skill Damage & +10% Meter",
+		"heavy_damage_mult": 1.08,
+		"meter_mult": 1.10,
+	},
 }
 
 
@@ -646,8 +657,8 @@ static func simo_distance_multiplier(dist: float) -> float:
 
 
 const AIR_TECH_MIN_HITS := 4
-const TRUE_GRAPPLERS := [&"ragnar", &"dev_hans", &"nai_khanom_tom", &"thor", &"genghis_khan", &"poseidon"]
-const HEAVY_GRAPPLERS := [&"ragnar", &"thor", &"poseidon", &"dev_hans"]
+const TRUE_GRAPPLERS := [&"ragnar", &"dev_hans", &"nai_khanom_tom", &"thor", &"genghis_khan", &"poseidon", &"wojtek"]
+const HEAVY_GRAPPLERS := [&"ragnar", &"thor", &"poseidon", &"dev_hans", &"wojtek"]
 const GRAPPLER_REACH_BONUS := 1.18
 const GRAPPLER_THROW_METER_BONUS := 4.0
 
@@ -669,6 +680,7 @@ const CHAMPION_GRABS := {
 	&"sun_tzu":         ["ART OF REDIRECTION", "Soft-hand side-switch throw leaving the foe crumpled in stun!"],
 	&"jack_the_ripper": ["WHITECHAPEL BACKSTAB", "Shadow-blink behind the foe into a crimson twin-dagger carve!"],
 	&"joan_of_arc":     ["SANCTIFIED THROW", "Gauntlet clinch into a radiant toss granting +15% Super Meter!"],
+	&"wojtek":          ["22ND COMPANY BEAR HUG", "Spine-crushing bear hug loading +1 Brass Shell & igniting 6s High Morale!"],
 	&"poseidon":        ["ABYSSAL UNDERTOW", "Tidal pull slamming the foe onto a launching ocean geyser!"],
 	&"dev_king":        ["CLINCH UPPERCUT", "Boxing tie-up into a body hook + launching chin uppercut!"],
 	&"dev_kharl":       ["SMASH SERVE TOSS", "Tosses the foe upward and spikes them into a ground bounce!"],
