@@ -785,7 +785,11 @@ func attack_length(attack: StringName) -> float:
 		return grab_len
 	var scale_value: float = info["reach_scale"]
 	var kit: Dictionary = Balance.CHAMPION_KITS.get(data.id, {})
-	var length := (data.reach_length() + float(kit.get("reach_bonus", 0.0))) * scale_value
+	var base_reach := data.reach_length() + float(kit.get("reach_bonus", 0.0))
+	# Simo Hayha's reach_rating=5 is for his Mosin-Nagant rifle shots; close-quarters melee strikes use short rifle-butt reach!
+	if data != null and data.id == &"simo_hayha" and not (attack in SIMO_RIFLE_MOVES) and attack != &"ultimate":
+		base_reach = 78.0
+	var length := base_reach * scale_value
 	if attack == &"skill_back":
 		length = maxf(length, 96.0 * scale_value)
 	if attack == &"ultimate":
@@ -1179,6 +1183,18 @@ func step_tick(bits: int, sim_frame: int) -> void:
 				sim_vel.x *= 0.45
 				if effects_layer != null and attack_name in [&"skill_air", &"jump_seize"] and attack_phase == Phase.ACTIVE:
 					CombatVfx.spawn_ground_shatter(effects_layer, sim_pos, data.accent_color, 0.78)
+				if data != null and data.id == &"wojtek" and attack_name == &"skill_air" and attack_phase == Phase.ACTIVE:
+					# Cannonball Drop snaps smoothly to brief landing recovery (or instant cancel on hit!) once touching floor.
+					if combo_hit_landed:
+						_cancel_attack()
+						hurtbox.set_crouching(false)
+						state_machine.force(StateMachine.State.IDLE)
+					else:
+						attack_phase = Phase.RECOVERY
+						_phase_frames = 0
+						_recovery_frames = mini(_recovery_frames, 7)
+						armor_active = false
+						hitbox.deactivate()
 			else:
 				var lag: int = int(info.get("landing_lag", 0))
 				if lag > 0:
@@ -1915,6 +1931,14 @@ func _process_seize_throw(bits: int, sim_frame: int) -> void:
 				var is_final_beat := (h_idx == dhits.size() - 1)
 				opponent._flash_visual(dcol)
 				opponent._grab_visual_offset = Vector2(fdir * 10.0, -6.0)
+				# Corporal Wojtek Forward Grab (Artillery Shell-Shot): spends 1 loaded Brass Shell for an empowered blast!
+				if is_final_beat and cid == &"wojtek" and g_move == &"grab_forward" and wojtek_shells > 0:
+					wojtek_shells -= 1
+					wojtek_shells_changed.emit(self, wojtek_shells, WOJTEK_MAX_SHELLS, _wojtek_morale_frames > 0)
+					opponent.health = maxf(1.0, opponent.health - 4.0)
+					opponent.health_changed.emit(opponent, opponent.health)
+					if effects_layer != null:
+						CombatVfx.spawn_shockwave_ring(effects_layer, opponent.sim_pos + Vector2(0, -80), Color(1.0, 0.78, 0.24), 165.0, 0.26, 0.95, 10.0)
 				grapple_impact.emit(self, opponent, dfx if is_final_beat else &"clinch", opponent.sim_pos + Vector2(0, -76), dcol)
 				_play_hit(dsfx, 1.02 + float(h_idx) * 0.08, 1.1 if is_final_beat else 0.4)
 
@@ -2781,13 +2805,22 @@ func _start_attack(attack: StringName) -> void:
 			sim_vel.x = -float(facing) * 380.0
 		elif data.id == &"wojtek":
 			sim_vel.x = -float(facing) * 240.0
+			_startup_frames = mini(_startup_frames, 6)
+			_active_frames = 6
+			_recovery_frames = 10
 			move_executed.emit(self, "FLAK SHELL TOSS!" if wojtek_shells > 0 else "BEAR ANTI-AIR!")
-	if data != null and data.id == &"wojtek" and attack == &"skill_low":
-		# 22nd Supply Resupply: unhurried vodka swig + Polish Salute (+2 Brass Shells + 6s High Morale + +10 HP)!
+	if data != null and data.id == &"wojtek" and attack == &"skill_ground":
+		# Crisp Howitzer Lob pacing (no sluggish post-toss pause!)
+		_startup_frames = mini(_startup_frames, 8)
+		_active_frames = 6
+		_recovery_frames = 11
+	elif data != null and data.id == &"wojtek" and attack == &"skill_low":
+		# 22nd Supply Resupply: crisp vodka swig + Polish Salute (+2 Brass Shells + 6s High Morale + +10 HP),
+		# with early recovery cancel so Wojtek NEVER feels frozen!
 		sim_vel.x = 0.0
-		_startup_frames = 10
-		_active_frames = 42
-		_recovery_frames = 34
+		_startup_frames = 6
+		_active_frames = 18
+		_recovery_frames = 12
 		wojtek_shells = mini(WOJTEK_MAX_SHELLS, wojtek_shells + 2)
 		_wojtek_morale_frames = 360
 		wojtek_shells_changed.emit(self, wojtek_shells, WOJTEK_MAX_SHELLS, true)
@@ -2799,14 +2832,17 @@ func _start_attack(attack: StringName) -> void:
 			add_meter(6.0)
 			_emit_passive("RESUPPLY! +2 SHELLS", Color(0.96, 0.74, 0.24))
 	elif data != null and data.id == &"wojtek" and attack == &"ultimate":
-		# Hold Corporal Wojtek's Polish Salute proudly across the full Monte Cassino Barrage!
+		# Crisp Polish Salute across Monte Cassino Barrage without a 1.5s frozen lock!
 		sim_vel.x = 0.0
-		_active_frames = maxi(_active_frames, 46)
-		_recovery_frames = maxi(_recovery_frames, 28)
-	elif data != null and data.id == &"wojtek" and attack == &"skill_air" and not grounded:
-		# Cannonball Drop: 4f apex stall before 1.5x bear plummet!
-		_startup_frames = 4
-		sim_vel = Vector2(float(facing) * 40.0, -35.0)
+		_active_frames = 22
+		_recovery_frames = 14
+	elif data != null and data.id == &"wojtek" and attack == &"skill_air":
+		# Cannonball Drop: snappy windup & plummet with brisk recovery!
+		_startup_frames = 5
+		_active_frames = 9
+		_recovery_frames = 9
+		if not grounded:
+			sim_vel = Vector2(float(facing) * 60.0, -35.0)
 	if data != null and data.id in [&"crazy_horse", &"jack_the_ripper", &"zeus"] and attack == &"skill_forward":
 		evade_invuln_frames = maxi(evade_invuln_frames, 12 if data.id == &"jack_the_ripper" else (10 if data.id != &"zeus" else 8))
 	if data != null and data.id == &"jack_the_ripper" and attack == &"skill_low":
@@ -3468,13 +3504,21 @@ func _process_attack(bits: int, pressed: int) -> void:
 				combo_cancel_frames -= 1
 			if grounded:
 				_apply_friction()
-			if _phase_frames >= _recovery_frames:
+			# Smooth Resupply exit: once Wojtek finishes his vodka swig + salute (ACTIVE done),
+			# ANY movement/jump/block/attack input cancels cleanly out of recovery with zero dead-input pause!
+			var early_resupply_cancel := (data != null and data.id == &"wojtek" and attack_name == &"skill_low" \
+				and input_enabled and (pressed != 0 or (bits & (InputSource.LEFT | InputSource.RIGHT | InputSource.UP)) != 0 \
+				or buffered_attack != &"" or buffered_dash_dir != 0 or buffered_jump_frames > 0))
+			if early_resupply_cancel or _phase_frames >= _recovery_frames:
 				_cancel_attack()
 				hurtbox.set_crouching(false)
 				state_machine.change(StateMachine.State.IDLE if grounded else StateMachine.State.JUMP)
 				if grounded:
 					_face_opponent()
-				_consume_buffered_action_on_free(bits)
+				if early_resupply_cancel and grounded:
+					_process_free(bits, pressed)
+				else:
+					_consume_buffered_action_on_free(bits)
 
 
 ## Dynamic multi-beat movement choreography during every champion's Ultimate
@@ -3632,9 +3676,9 @@ func _step_ultimate_choreography() -> void:
 			elif f == 16:
 				sim_vel = Vector2(dir * 320.0, 740.0)
 		&"wojtek":
-			# Monte Cassino Barrage: armored crate-smash step-in -> crisp Polish Salute during 3-shell barrage!
-			if f <= 7:
-				sim_vel.x = dir * 480.0
+			# Monte Cassino Barrage: short planted step-in -> crisp Polish Salute (matches ballistic shell drop!)
+			if f <= 4:
+				sim_vel.x = dir * 160.0
 			elif grounded:
 				_apply_friction()
 		&"poseidon":

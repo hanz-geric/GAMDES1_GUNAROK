@@ -120,7 +120,6 @@ const CHAMPION_HOME_STAGE := {
 	&"thor": &"viking_fjord",
 	&"susanoo": &"kyoto_shrine",
 	&"anubis": &"duat_temple",
-	&"wojtek": &"battlefield",
 }
 const PROGRESS_SAVE_PATH := "user://gunarok_progress.cfg"
 const CONTROLS_SAVE_PATH := "user://controls.cfg"

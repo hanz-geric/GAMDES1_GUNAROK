@@ -167,7 +167,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"idle",
-"speed": 6.0
+"speed": 7.5
 }, {
 "frames": [{
 "duration": 1.0,
@@ -184,7 +184,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"walk",
-"speed": 8.0
+"speed": 10.5
 }, {
 "frames": [{
 "duration": 1.0,
@@ -201,7 +201,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"walk_fwd",
-"speed": 8.0
+"speed": 10.5
 }, {
 "frames": [{
 "duration": 1.0,
@@ -218,7 +218,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"walk_back",
-"speed": 7.5
+"speed": 9.5
 }, {
 "frames": [{
 "duration": 1.0,
@@ -235,7 +235,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"dash",
-"speed": 11.0
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -252,7 +252,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"run_fwd",
-"speed": 11.0
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -575,88 +575,88 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_idle_1")
+"texture": SubResource("AtlasTexture_4")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_8")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AtlasTexture_10")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_idle_2")
 }],
 "loop": false,
 "name": &"light",
-"speed": 11.0
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_idle_1")
+"texture": SubResource("AtlasTexture_4")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_8")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AtlasTexture_10")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_idle_2")
 }],
 "loop": false,
 "name": &"light_1",
-"speed": 11.0
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_idle_2")
+"texture": SubResource("AtlasTexture_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
+"texture": SubResource("AtlasTexture_9")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
+"texture": SubResource("AtlasTexture_10")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_idle_3")
 }],
 "loop": false,
 "name": &"light_2",
-"speed": 11.0
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_8")
+"texture": SubResource("AtlasTexture_4")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AtlasTexture_10")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AtlasTexture_16")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_idle_1")
 }],
 "loop": false,
 "name": &"light_3",
-"speed": 10.5
+"speed": 12.5
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_idle_2")
+"texture": SubResource("AtlasTexture_17")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_8")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AtlasTexture_10")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_idle_1")
 }],
 "loop": false,
 "name": &"forward_light",
-"speed": 11.0
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -673,21 +673,21 @@ animations = [{
 }],
 "loop": false,
 "name": &"back_light",
-"speed": 10.5
+"speed": 12.5
 }, {
 "frames": [{
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_11")
+"texture": SubResource("AtlasTexture_9")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_11")
 }],
 "loop": false,
 "name": &"crouch_light",
-"speed": 10.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -697,11 +697,11 @@ animations = [{
 "texture": SubResource("AtlasTexture_12")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_12")
+"texture": SubResource("AtlasTexture_10")
 }],
 "loop": false,
 "name": &"jump_light",
-"speed": 10.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -711,14 +711,14 @@ animations = [{
 "texture": SubResource("AtlasTexture_9")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AtlasTexture_10")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_idle_2")
 }],
 "loop": false,
 "name": &"heavy",
-"speed": 9.5
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -728,14 +728,14 @@ animations = [{
 "texture": SubResource("AtlasTexture_9")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_9")
+"texture": SubResource("AtlasTexture_10")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_idle_2")
 }],
 "loop": false,
 "name": &"heavy_1",
-"speed": 9.5
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -745,21 +745,21 @@ animations = [{
 "texture": SubResource("AtlasTexture_16")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AtlasTexture_11")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_idle_2")
 }],
 "loop": false,
 "name": &"heavy_2",
-"speed": 9.5
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_19")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_19")
+"texture": SubResource("AtlasTexture_16")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_11")
@@ -769,31 +769,31 @@ animations = [{
 }],
 "loop": false,
 "name": &"heavy_3",
-"speed": 9.0
+"speed": 11.5
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_3")
+"texture": SubResource("AtlasTexture_17")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_16")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AtlasTexture_10")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_idle_1")
 }],
 "loop": false,
 "name": &"forward_heavy",
-"speed": 10.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_19")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_19")
+"texture": SubResource("AtlasTexture_16")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_11")
@@ -803,14 +803,14 @@ animations = [{
 }],
 "loop": false,
 "name": &"back_heavy",
-"speed": 9.0
+"speed": 11.5
 }, {
 "frames": [{
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_11")
+"texture": SubResource("AtlasTexture_9")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_11")
@@ -820,7 +820,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"crouch_heavy",
-"speed": 9.5
+"speed": 11.5
 }, {
 "frames": [{
 "duration": 1.0,
@@ -830,33 +830,39 @@ animations = [{
 "texture": SubResource("AtlasTexture_13")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_13")
+"texture": SubResource("AtlasTexture_11")
 }],
 "loop": false,
 "name": &"jump_heavy",
-"speed": 10.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_14")
+"texture": SubResource("AtlasTexture_4")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_14")
-}],
-"loop": true,
-"name": &"seize",
-"speed": 8.0
 }, {
-"frames": [{
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_15")
+}],
+"loop": false,
+"name": &"seize",
+"speed": 11.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_14")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_16")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_15")
 }],
 "loop": false,
 "name": &"seize_throw",
-"speed": 9.0
+"speed": 11.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -866,11 +872,11 @@ animations = [{
 "texture": SubResource("AtlasTexture_15")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_15")
+"texture": SubResource("AtlasTexture_10")
 }],
 "loop": false,
 "name": &"forward_seize",
-"speed": 9.0
+"speed": 11.5
 }, {
 "frames": [{
 "duration": 1.0,
@@ -880,11 +886,11 @@ animations = [{
 "texture": SubResource("AtlasTexture_16")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AtlasTexture_10")
 }],
 "loop": false,
 "name": &"back_seize",
-"speed": 9.0
+"speed": 11.5
 }, {
 "frames": [{
 "duration": 1.0,
@@ -892,10 +898,13 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_14")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_11")
 }],
 "loop": false,
 "name": &"crouch_seize",
-"speed": 9.0
+"speed": 11.5
 }, {
 "frames": [{
 "duration": 1.0,
@@ -905,11 +914,11 @@ animations = [{
 "texture": SubResource("AtlasTexture_12")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_12")
+"texture": SubResource("AtlasTexture_13")
 }],
 "loop": false,
 "name": &"jump_seize",
-"speed": 10.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -923,31 +932,31 @@ animations = [{
 }],
 "loop": false,
 "name": &"feint_step",
-"speed": 11.0
+"speed": 13.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AtlasTexture_3")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_16")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_16")
+"texture": SubResource("AtlasTexture_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_idle_1")
 }],
 "loop": false,
 "name": &"power_launcher",
-"speed": 9.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_idle_1")
+"texture": SubResource("AtlasTexture_4")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_14")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_15")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_15")
@@ -957,14 +966,14 @@ animations = [{
 }],
 "loop": false,
 "name": &"skill_ground",
-"speed": 9.5
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_17")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_17")
+"texture": SubResource("AtlasTexture_10")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_9")
@@ -974,7 +983,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"skill_forward",
-"speed": 10.0
+"speed": 12.5
 }, {
 "frames": [{
 "duration": 1.0,
@@ -991,7 +1000,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"skill_back",
-"speed": 9.5
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -1001,14 +1010,14 @@ animations = [{
 "texture": SubResource("AtlasTexture_13")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_13")
+"texture": SubResource("AtlasTexture_12")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_11")
 }],
 "loop": false,
 "name": &"skill_air",
-"speed": 10.0
+"speed": 12.5
 }, {
 "frames": [{
 "duration": 1.0,
@@ -1021,18 +1030,6 @@ animations = [{
 "texture": SubResource("AtlasTexture_extra_3")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_18")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_extra_2")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_extra_3")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
-}, {
-"duration": 1.0,
 "texture": SubResource("AtlasTexture_7")
 }, {
 "duration": 1.0,
@@ -1040,7 +1037,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"skill_low",
-"speed": 6.5
+"speed": 9.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -1054,16 +1051,10 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_7")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
-}, {
-"duration": 1.0,
-"texture": SubResource("AtlasTexture_7")
 }],
 "loop": false,
 "name": &"ultimate",
-"speed": 5.5
+"speed": 7.5
 }, {
 "frames": [{
 "duration": 1.0,

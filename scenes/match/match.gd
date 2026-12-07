@@ -2197,7 +2197,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		&"wojtek":
 			# MONTE CASSINO BARRAGE: Armored Ammo-Crate Smash -> Polish Salute -> 4 Sky-Raining Detonating Howitzer Shells!
 			attacker.hitbox.deactivate()
-			attacker.sim_vel.x = dir * 500.0
+			# Short planted step-in so Wojtek NEVER slides past his own target zone during the Polish Salute!
+			attacker.sim_vel.x = dir * 135.0
 			attacker.wojtek_shells = Fighter.WOJTEK_MAX_SHELLS
 			attacker._wojtek_morale_frames = 360
 			attacker.wojtek_shells_changed.emit(attacker, attacker.wojtek_shells, Fighter.WOJTEK_MAX_SHELLS, true)
@@ -2208,26 +2209,29 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			camera_rig.punch_zoom(0.14)
 			# Phase 1: Armored Ammo-Crate Smash opener
 			_spawn_travel(attacker, "res://assets/sprites/fx/wojtek_maul_claw_fx_frames.tres",
-				attacker.sim_pos + Vector2(dir * 66.0, -86.0), Vector2(dir * 260.0, 0.0),
+				attacker.sim_pos + Vector2(dir * 66.0, -86.0), Vector2(dir * 240.0, 0.0),
 				Vector2(178, 150), 10.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
 					"follow_owner_on_delay": true, "spawn_offset": Vector2(66.0, -86.0),
 					"scale": 1.95, "delay_frames": 2, "life_frames": 18, "otg": true,
 					"knockdown": false, "hitstun": 34, "impact_shatter": true,
 					"trail_type": &"fire", "trail_color": w_col})
-			# Phase 2 & 3: Corporal Salute -> 4 huge brass WWII artillery shells raining nose-down from the sky!
-			var base_tx := clampf(attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0), 115.0, stage.arena_width - 115.0)
-			var offsets := [-78.0, 62.0, -18.0, 10.0]
+			# Phase 2 & 3: Corporal Salute -> 4 huge brass WWII shells dropping accurately ON the opponent (strictly ahead of Wojtek!)
+			var opp_x := attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 240.0)
+			var ahead_dist := maxf(115.0, (opp_x - attacker.sim_pos.x) * dir + 22.0)
+			var base_tx := clampf(attacker.sim_pos.x + dir * ahead_dist, 105.0, stage.arena_width - 105.0)
+			var offsets := [0.0, 48.0, -24.0, 18.0]
+			# Exact ballistic compensation: fall 560px at vy=1600 -> t=0.35s, vx=240 -> dx=84px so shells hit sx dead-center!
 			for i in 4:
 				var is_fin := (i == 3)
 				var sx := clampf(base_tx + dir * float(offsets[i]), 92.0, stage.arena_width - 92.0)
 				_spawn_travel(attacker, "res://assets/sprites/fx/wojtek_shell_proj_fx_frames.tres",
-					Vector2(sx - dir * 130.0, Balance.FLOOR_Y - 560.0), Vector2(dir * 380.0, 1480.0),
-					Vector2(175 if is_fin else 148, 175 if is_fin else 148),
+					Vector2(sx - dir * 84.0, Balance.FLOOR_Y - 560.0), Vector2(dir * 240.0, 1600.0),
+					Vector2(195 if is_fin else 168, 195 if is_fin else 168),
 					16.0 if is_fin else (10.0 if i == 2 else 9.0), &"ultimate",
 					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
-						"scale": 1.28 if is_fin else 1.04, "delay_frames": 8 + i * 7, "life_frames": 48,
-						"align_vel_rot": true, "otg": true, "knockdown": is_fin, "hitstun": 32,
+						"scale": 1.32 if is_fin else 1.08, "delay_frames": 8 + i * 7, "life_frames": 48,
+						"align_vel_rot": true, "otg": true, "knockdown": is_fin, "hitstun": 34,
 						"detonate_fx": "res://assets/sprites/fx/wojtek_artillery_blast_fx_frames.tres",
 						"detonate_scale": 2.45 if is_fin else 1.92, "detonate_sfx": &"sfx_wojtek_artillery",
 						"trail_type": &"fire", "trail_color": w_col, "impact_shatter": true})

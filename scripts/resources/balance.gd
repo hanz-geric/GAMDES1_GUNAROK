@@ -35,11 +35,11 @@ const ROUND_END_TIME := 2.4
 # Ultimate bar (tuned so Ultimates feel earned & strategic, while Rush Cancels stay accessible!)
 const METER_MAX := 100.0
 const ULTIMATE_COST := 100.0
-const METER_GAIN_GLOBAL_SCALE := 0.78 # balanced slower Ultimate charge across all hits, passives, grabs & blocks
-const COMBO_METER_SCALING := [1.0, 0.86, 0.74, 0.64, 0.56, 0.50] # prevents single long combos from dumping full Ult bar
+const METER_GAIN_GLOBAL_SCALE := 1.12 # responsive arcade Ultimate pace (~1-2 Ultimates per round!)
+const COMBO_METER_SCALING := [1.0, 0.90, 0.80, 0.72, 0.64, 0.58] # rewards full combos cleanly without infinite dump
 ## Kei's Monster Form (King Crimson) damage boost: applies to his melee, his skills/projectiles AND the Ultimate Clash cleaves.
 const KEI_MONSTER_DAMAGE_MULT := 1.5
-const RUSH_CANCEL_COST := 20.0 # SF6 Drive-Rush-style forward dash-cancel on hit (stays accessible with slower Ult fill!)
+const RUSH_CANCEL_COST := 20.0 # SF6 Drive-Rush-style forward dash-cancel on hit
 const METER_GAIN_LIGHT := 4.5
 const METER_GAIN_HEAVY := 8.0
 const METER_GAIN_SEIZE := 10.0
@@ -47,7 +47,7 @@ const METER_GAIN_SKILL := 7.8
 const METER_GAIN_PARRY := 14.5
 const METER_GAIN_BLOCKED_ATTACKER := 2.0
 const METER_GAIN_BLOCKED_DEFENDER := 4.5
-const METER_PER_DAMAGE_TAKEN := 0.18 # comeback meter on damage taken (further scaled by METER_GAIN_GLOBAL_SCALE)
+const METER_PER_DAMAGE_TAKEN := 0.24 # comeback meter on damage taken (further scaled by METER_GAIN_GLOBAL_SCALE)
 
 # Damage, chip, combos & counter-hits (balanced for 220 HP Mortals / 280 HP Gods)
 const CHIP_RATIO := 0.14
@@ -385,7 +385,7 @@ const WALK_SPEED_PER_RATING := 42.0
 const BACKWALK_SCALE := 0.90
 const REACH_BASE := 58.0
 const REACH_PER_RATING := 13.0
-const TIMING_SCALE_BY_SPEED := [1.22, 1.12, 1.00, 0.90, 0.82]
+const TIMING_SCALE_BY_SPEED := [1.14, 1.05, 1.00, 0.93, 0.86]
 const GRAVITY := 4100.0
 const JUMP_VELOCITY := -1130.0
 const DOUBLE_JUMP_VELOCITY := -980.0 # mid-air second jump to vault over opponents & corners!
@@ -424,12 +424,12 @@ const CHAMPION_KITS := {
 	&"leonidas": {
 		"skill_ground_lunge": 460.0, "skill_forward_lunge": 540.0, "skill_back_lunge": -320.0,
 		"skill_air_dive": 560.0, "skill_low_lunge": 220.0,
-		"forward_heavy_armor": true, "reach_bonus": 30.0,
+		"forward_heavy_armor": true, "reach_bonus": 20.0,
 	},
 	&"julius_caesar": {
 		"skill_ground_lunge": 290.0, "skill_forward_lunge": 460.0, "skill_back_lunge": -420.0,
 		"skill_air_dive": 500.0, "skill_low_lunge": 140.0,
-		"reach_bonus": 12.0,
+		"reach_bonus": 4.0,
 	},
 	&"ragnar": {
 		"skill_ground_lunge": 120.0, "skill_forward_lunge": 500.0, "skill_back_lunge": -420.0,
@@ -444,6 +444,7 @@ const CHAMPION_KITS := {
 	&"lapu_lapu": {
 		"skill_ground_lunge": 280.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -480.0,
 		"skill_air_dive": 520.0, "skill_low_lunge": 240.0,
+		"reach_bonus": 6.0,
 	},
 	&"crazy_horse": {
 		"skill_ground_lunge": 380.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -480.0,
@@ -478,12 +479,12 @@ const CHAMPION_KITS := {
 	&"magellan": {
 		"skill_ground_lunge": 240.0, "skill_forward_lunge": 540.0, "skill_back_lunge": -500.0,
 		"skill_air_dive": 480.0, "skill_low_lunge": 180.0,
-		"reach_bonus": 14.0,
+		"reach_bonus": 4.0,
 	},
 	&"genghis_khan": {
 		"skill_ground_lunge": 360.0, "skill_forward_lunge": 620.0, "skill_back_lunge": -460.0,
 		"skill_air_dive": 540.0, "skill_low_lunge": 240.0,
-		"forward_heavy_armor": true, "reach_bonus": 14.0,
+		"forward_heavy_armor": true, "reach_bonus": 6.0,
 	},
 	&"sun_tzu": {
 		"skill_ground_lunge": 220.0, "skill_forward_lunge": 520.0, "skill_back_lunge": -540.0,
@@ -508,7 +509,7 @@ const CHAMPION_KITS := {
 	&"poseidon": {
 		"skill_ground_lunge": 260.0, "skill_forward_lunge": 580.0, "skill_back_lunge": -480.0,
 		"skill_air_dive": 580.0, "skill_low_lunge": 200.0,
-		"forward_heavy_armor": true, "reach_bonus": 26.0,
+		"forward_heavy_armor": true, "reach_bonus": 14.0,
 	},
 }
 
@@ -531,7 +532,7 @@ const CHAMPION_PASSIVES := {
 	&"sun_tzu": {"name": "ART OF WAR", "desc": "+18% dmg on Counter-Hits & Empty Fort Ripostes (+10% Skills/Ult); landing Skills shaves 0.75s CD & +7 Meter"},
 	&"jack_the_ripper": {"name": "WHITECHAPEL MIST", "desc": "Glass Cannon (175 HP): +8% speed, higher combo floor, 3+ hit combos deal +14% bleed-burst dmg; Shadow-Blink shaves 0.6s off CDs"},
 	&"joan_of_arc": {"name": "ORLEANS BANNER", "desc": "+16% Holy Riposte dmg after blocking or Guard Riposte (+8% Skills/Ult), +3 HP on Skill/Ult hit, & -25% chip taken"},
-	&"wojtek": {"name": "22ND SUPPLY ORDNANCE", "desc": "Carries up to 3 Brass Shells (starts with 2). Bear Hug (O) loads +1 Shell & Resupply (↓+U+I) loads +2 + 6s High Morale (+12% dmg & armored shells)!"},
+	&"wojtek": {"name": "22ND SUPPLY ORDNANCE", "desc": "Holds 3 Brass Shells (starts with 2): U+I Howitzer, ←+U+I Flak, & →+U+O Shell-Shot spend 1 Shell; Bear Hug (U+O) loads +1 & Resupply (↓+U+I) loads +2 + High Morale!"},
 	&"poseidon": {"name": "ABYSSAL TIDE", "desc": "True Grappler (+18% grab reach & armor); Trident & Wave skills deal +14% dmg & +18% guard chip"},
 	&"dev_kei": {"name": "CRIMSON OVERDRIVE", "desc": "+15% Crimson dmg, +3.5 HP skill siphon, homing blasts, & <35% HP Crimson Awakening (+45% instant Ult meter)!"},
 	&"dev_king": {"name": "PHANTOM SLIP + RHYTHM FLOW", "desc": "32% chance to auto-slip & counter-punch when comboed (2+ hits); 3+ hit combos keep 0.42 scaling floor!"},
@@ -603,13 +604,6 @@ const STAGE_HOME_TURF := {
 		"desc": "+12% Meter & +6% Skill Damage",
 		"meter_mult": 1.12,
 		"heavy_damage_mult": 1.06,
-	},
-	&"battlefield": {
-		"champions": [&"wojtek"],
-		"tag": "HOME TURF",
-		"desc": "+8% Heavy/Skill Damage & +10% Meter",
-		"heavy_damage_mult": 1.08,
-		"meter_mult": 1.10,
 	},
 }
 
