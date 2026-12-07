@@ -11,6 +11,7 @@ signal dual_keyboard_changed(active: bool)
 signal controls_changed
 
 const DUAL_KB_PORT := 47291
+const DUAL_KB_CFG_PORT := 47292
 const DUAL_KB_TIMEOUT := 1.5
 const DUAL_KB_BITS := [
 	&"left", &"right", &"jump", &"crouch",
@@ -149,6 +150,8 @@ const DEFAULT_JOY_BINDS := {
 }
 var joy_assignments := [-1, -1] # -1 = Auto, -2 = Keyboard Only, >=0 = Joypad device id
 var kb_binds: Dictionary = {1: {}, 2: {}}
+var dual_kb_binds: Dictionary = {1: {}, 2: {}}
+var _dual_kb_custom_p1 := false
 var joy_binds: Dictionary = {1: {}, 2: {}}
 
 
@@ -198,10 +201,13 @@ var replay_playback := false
 var training_dummy_mode := 0 # 0=STAND, 1=BLOCK ALL, 2=BLOCK 2ND, 3=AUTO JUMP, 4=AUTO TECH, 5=CPU FIGHT
 var last_result: Dictionary = {}
 var _tiers: Array[CpuTier] = []
+var _versus_tiers: Array[CpuTier] = []
 var _survival_rng := RandomNumberGenerator.new()
 var _dual_kb_udp: PacketPeerUDP
+var _dual_kb_cfg_udp: PacketPeerUDP
 var _dual_kb_active := false
 var _dual_kb_last_seen := -10.0
+var _dual_kb_last_cfg_sync := -10.0
 var _dual_kb_masks: Array[int] = [0, 0]
 var _dual_kb_latched: Array[int] = [0, 0]
 var _dual_kb_saw_release: Array[int] = [0, 0]
@@ -228,7 +234,13 @@ func _ready() -> void:
 		bosses.append(load(bpath) as WarriorData)
 	zeus = load(ZEUS_PATH) as WarriorData
 	for step in LADDER:
-		_tiers.append(load(step["tier"]) as CpuTier)
+		var t := load(step["tier"]) as CpuTier
+		_tiers.append(t)
+		_versus_tiers.append(t)
+	for extra_path in ["res://data/cpu_tiers/tier_9_master.tres", "res://data/cpu_tiers/tier_10_pro.tres"]:
+		var et := load(extra_path) as CpuTier
+		if et != null:
+			_versus_tiers.append(et)
 	_load_controls()
 	_load_progress()
 	_init_dual_keyboard_bridge()
@@ -241,6 +253,9 @@ func _exit_tree() -> void:
 	if _dual_kb_udp != null:
 		_dual_kb_udp.close()
 		_dual_kb_udp = null
+	if _dual_kb_cfg_udp != null:
+		_dual_kb_cfg_udp.close()
+		_dual_kb_cfg_udp = null
 
 
 func _physics_process(_delta: float) -> void:
@@ -281,6 +296,8 @@ func _poll_dual_keyboard_udp() -> void:
 			_dual_kb_last_seen = now
 			if not _dual_kb_active:
 				_set_dual_kb_active(true)
+			elif (now - _dual_kb_last_cfg_sync) >= 2.0:
+				_sync_dual_kb_binds_to_bridge()
 			_ingest_dual_kb_state(0, p1_m, p1_edge)
 			_ingest_dual_kb_state(1, p2_m, p2_edge)
 		else:
@@ -298,6 +315,83 @@ func _init_dual_keyboard_bridge() -> void:
 	if err != OK:
 		_dual_kb_udp.close()
 		_dual_kb_udp = null
+	_dual_kb_cfg_udp = PacketPeerUDP.new()
+	_dual_kb_cfg_udp.set_dest_address("127.0.0.1", DUAL_KB_CFG_PORT)
+
+
+func _godot_key_to_win_vk(kc: int) -> int:
+	if kc >= KEY_A and kc <= KEY_Z:
+		return kc # 0x41..0x5A exact match
+	if kc >= KEY_0 and kc <= KEY_9:
+		return kc # 0x30..0x39 exact match
+	if kc >= KEY_F1 and kc <= KEY_F12:
+		return 0x70 + (kc - KEY_F1)
+	if kc >= KEY_KP_0 and kc <= KEY_KP_9:
+		return 0x60 + (kc - KEY_KP_0)
+	match kc:
+		KEY_SPACE: return 0x20
+		KEY_ENTER, KEY_KP_ENTER: return 0x0D
+		KEY_TAB: return 0x09
+		KEY_BACKSPACE: return 0x08
+		KEY_SHIFT: return 0x10
+		KEY_CTRL: return 0x11
+		KEY_ALT: return 0x12
+		KEY_CAPSLOCK: return 0x14
+		KEY_LEFT: return 0x25
+		KEY_UP: return 0x26
+		KEY_RIGHT: return 0x27
+		KEY_DOWN: return 0x28
+		KEY_INSERT: return 0x2D
+		KEY_DELETE: return 0x2E
+		KEY_HOME: return 0x24
+		KEY_END: return 0x23
+		KEY_PAGEUP: return 0x21
+		KEY_PAGEDOWN: return 0x22
+		KEY_KP_MULTIPLY: return 0x6A
+		KEY_KP_ADD: return 0x6B
+		KEY_KP_SUBTRACT: return 0x6D
+		KEY_KP_PERIOD: return 0x6E
+		KEY_KP_DIVIDE: return 0x6F
+		KEY_SEMICOLON: return 0xBA
+		KEY_EQUAL: return 0xBB
+		KEY_COMMA: return 0xBC
+		KEY_MINUS: return 0xBD
+		KEY_PERIOD: return 0xBE
+		KEY_SLASH: return 0xBF
+		KEY_QUOTELEFT: return 0xC0
+		KEY_BRACKETLEFT: return 0xDB
+		KEY_BACKSLASH: return 0xDC
+		KEY_BRACKETRIGHT: return 0xDD
+		KEY_APOSTROPHE: return 0xDE
+		_: return 0
+
+
+func _sync_dual_kb_binds_to_bridge() -> void:
+	if _dual_kb_cfg_udp == null:
+		return
+	var pkt := PackedByteArray()
+	pkt.resize(28)
+	# Magic header "GK2B"
+	pkt[0] = 71; pkt[1] = 75; pkt[2] = 50; pkt[3] = 66
+	for side in 2:
+		var p_map: Dictionary = dual_kb_binds.get(side + 1, DEFAULT_KB_BINDS[1])
+		var base_off := 4 + side * 12
+		for bit_i in DUAL_KB_BITS.size():
+			var suf: StringName = DUAL_KB_BITS[bit_i]
+			var kc := int(p_map.get(suf, 0))
+			pkt[base_off + bit_i] = _godot_key_to_win_vk(kc) & 0xFF
+	_dual_kb_cfg_udp.put_packet(pkt)
+	_dual_kb_last_cfg_sync = Time.get_ticks_msec() * 0.001
+
+
+func is_dual_kb_action_pressed(player_index: int, suffix: StringName) -> bool:
+	if not _dual_kb_active:
+		return false
+	var side := clampi(player_index - 1, 0, 1)
+	var bit_i := DUAL_KB_BITS.find(suffix)
+	if bit_i < 0:
+		return false
+	return (int(_dual_kb_masks[side]) & (1 << bit_i)) != 0
 
 
 func _set_dual_kb_active(active: bool) -> void:
@@ -325,6 +419,7 @@ func _set_dual_kb_active(active: bool) -> void:
 		_dual_kb_last_sampled = [0, 0]
 		_dual_kb_repress = [0, 0]
 		_dual_kb_active = true
+		_sync_dual_kb_binds_to_bridge()
 		dual_keyboard_changed.emit(true)
 	else:
 		_apply_dual_kb_mask(0, 0)
@@ -492,8 +587,12 @@ func _apply_default_keybinds() -> void:
 	for p_idx in [1, 2]:
 		var def_kb: Dictionary = DEFAULT_KB_BINDS[p_idx]
 		kb_binds[p_idx] = def_kb.duplicate()
+		dual_kb_binds[p_idx] = (DEFAULT_KB_BINDS[1] as Dictionary).duplicate()
 		joy_binds[p_idx] = DEFAULT_JOY_BINDS.duplicate()
+	_dual_kb_custom_p1 = false
 	_sync_keyboard_input_map()
+	if _dual_kb_active:
+		_sync_dual_kb_binds_to_bridge()
 
 
 func _sync_keyboard_input_map() -> void:
@@ -604,12 +703,27 @@ func set_joy_assignment(player_index: int, device_pref: int) -> void:
 
 
 func rebind_keyboard(player_index: int, suffix: StringName, keycode: int) -> void:
+	if _dual_kb_active:
+		var d_map: Dictionary = dual_kb_binds.get(player_index, (DEFAULT_KB_BINDS[1] as Dictionary).duplicate())
+		for other_suf in d_map.keys():
+			if other_suf != suffix and int(d_map[other_suf]) == keycode:
+				d_map[other_suf] = int(d_map.get(suffix, 0))
+		d_map[suffix] = keycode
+		dual_kb_binds[player_index] = d_map
+		if player_index == 1:
+			_dual_kb_custom_p1 = true
+		_sync_dual_kb_binds_to_bridge()
+		_save_controls()
+		controls_changed.emit()
+		return
 	var p_map: Dictionary = kb_binds.get(player_index, {})
 	for other_suf in p_map.keys():
 		if other_suf != suffix and int(p_map[other_suf]) == keycode:
 			p_map[other_suf] = int(p_map.get(suffix, 0))
 	p_map[suffix] = keycode
 	kb_binds[player_index] = p_map
+	if player_index == 1 and not _dual_kb_custom_p1:
+		dual_kb_binds[1] = p_map.duplicate()
 	_sync_keyboard_input_map()
 	_save_controls()
 	controls_changed.emit()
@@ -634,7 +748,8 @@ func reset_controls_to_defaults() -> void:
 
 
 func get_action_key_label(player_index: int, suffix: StringName) -> String:
-	var kc := int((kb_binds.get(player_index, {}) as Dictionary).get(suffix, 0))
+	var src: Dictionary = dual_kb_binds if _dual_kb_active else kb_binds
+	var kc := int((src.get(player_index, {}) as Dictionary).get(suffix, 0))
 	if kc <= 0:
 		return "---"
 	match kc:
@@ -699,13 +814,21 @@ func _load_controls() -> void:
 	joy_assignments[1] = int(cfg.get_value("devices", "p2_joy", -1))
 	for p_idx in [1, 2]:
 		var sec_kb := "p%d_kb" % p_idx
+		var sec_dual := "p%d_dual_kb" % p_idx
 		var sec_joy := "p%d_joy" % p_idx
+		var has_dual_sec := cfg.has_section(sec_dual)
+		if p_idx == 1 and has_dual_sec:
+			_dual_kb_custom_p1 = true
 		for suffix in CONTROL_ACTIONS:
 			var sk := String(suffix)
 			if cfg.has_section_key(sec_kb, sk):
 				kb_binds[p_idx][suffix] = int(cfg.get_value(sec_kb, sk, 0))
+			if cfg.has_section_key(sec_dual, sk):
+				dual_kb_binds[p_idx][suffix] = int(cfg.get_value(sec_dual, sk, 0))
 			if cfg.has_section_key(sec_joy, sk):
 				joy_binds[p_idx][suffix] = String(cfg.get_value(sec_joy, sk, ""))
+	if not _dual_kb_custom_p1:
+		dual_kb_binds[1] = (kb_binds[1] as Dictionary).duplicate()
 	_sync_keyboard_input_map()
 
 
@@ -715,10 +838,12 @@ func _save_controls() -> void:
 	cfg.set_value("devices", "p2_joy", joy_assignments[1])
 	for p_idx in [1, 2]:
 		var sec_kb := "p%d_kb" % p_idx
+		var sec_dual := "p%d_dual_kb" % p_idx
 		var sec_joy := "p%d_joy" % p_idx
 		for suffix in CONTROL_ACTIONS:
 			var sk := String(suffix)
 			cfg.set_value(sec_kb, sk, int((kb_binds[p_idx] as Dictionary).get(suffix, 0)))
+			cfg.set_value(sec_dual, sk, int((dual_kb_binds[p_idx] as Dictionary).get(suffix, 0)))
 			cfg.set_value(sec_joy, sk, String((joy_binds[p_idx] as Dictionary).get(suffix, "")))
 	cfg.save(CONTROLS_SAVE_PATH)
 
@@ -1233,6 +1358,8 @@ func on_quit_chosen() -> void:
 
 func current_opponent() -> WarriorData:
 	if is_cpu_opponent():
+		if ladder_opponents.is_empty():
+			return picks[1] if picks[1] != null else (roster[0] if not roster.is_empty() else null)
 		return ladder_opponents[clampi(ladder_step, 0, ladder_opponents.size() - 1)]
 	return picks[1]
 
@@ -1250,7 +1377,8 @@ func current_cpu_tier() -> CpuTier:
 	if mode == TRAINING:
 		return _tiers[2] # Medium reactive dummy when CPU FIGHT is enabled
 	if is_versus_cpu():
-		return _tiers[clampi(versus_cpu_tier, 0, _tiers.size() - 1)]
+		var vlist := _versus_tiers if not _versus_tiers.is_empty() else _tiers
+		return vlist[clampi(versus_cpu_tier, 0, vlist.size() - 1)]
 	return null
 
 
@@ -1271,7 +1399,7 @@ func opponent_max_health() -> int:
 	if mode == TAG_TEAM:
 		return 155
 	var tier := current_cpu_tier()
-	if tier != null and mode != TRAINING:
+	if tier != null and mode != TRAINING and not is_versus_cpu():
 		return tier.health
 	return current_opponent().max_health
 
@@ -1300,5 +1428,6 @@ func match_label() -> String:
 			if replay_playback:
 				return "REPLAY   •   %s" % name_text
 			if is_versus_cpu():
-				return "1P VS CPU (LV.%d)   •   %s" % [versus_cpu_tier + 1, name_text]
+				var lvl_tag := "LV.10 PRO" if versus_cpu_tier >= 9 else ("LV.%d" % (versus_cpu_tier + 1))
+				return "1P VS CPU (%s)   •   %s" % [lvl_tag, name_text]
 			return "%sVERSUS   •   %s" % [net_prefix, name_text]

@@ -1455,10 +1455,18 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				{"scale": 1.42, "additive": true, "life_frames": 42, "trail_type": &"fire", "trail_color": Color(1.0, 0.78, 0.26)})
 			AudioManager.play_sfx(&"sfx_magellan_flintlock", -2.5, 1.08)
 		elif move_name == &"skill_air":
-			# Rapier Plunge: angled gilded fencing plunge!
-			_spawn_visual("res://assets/sprites/fx/magellan_rapier_blitz_fx_frames.tres", attacker.sim_pos + Vector2(dir * 34.0, -68.0), attacker.facing, 1.50, 16)
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 30.0, -68.0), Color(1.0, 0.78, 0.26), 116.0, 0.20, 0.85, 7.0)
-			AudioManager.play_sfx(&"whoosh_special", -2.0, 1.18)
+			# Crow's Nest Volley: hops back in mid-air firing a 2-shot aimed diagonal brass flintlock volley!
+			attacker.sim_vel.y = minf(attacker.sim_vel.y, -190.0)
+			attacker.sim_vel.x = -dir * 180.0
+			var muzzle := attacker.sim_pos + Vector2(dir * 46.0, -86.0)
+			var mvel := _aimed_air_vel(attacker, muzzle, 1120.0, 260.0)
+			var mdeg := rad_to_deg(atan2(mvel.y, absf(mvel.x)))
+			for b in 2:
+				_spawn_travel(attacker, "res://assets/sprites/fx/magellan_flintlock_gold_fx_frames.tres",
+					muzzle + Vector2(0.0, float(b) * 10.0), mvel, Vector2(110, 58), 6.8, move_name,
+					{"scale": 1.38, "additive": true, "delay_frames": b * 5, "rotation_deg": mdeg, "life_frames": 48,
+						"knockdown": false, "hitstun": 19, "trail_type": &"fire", "trail_color": Color(1.0, 0.78, 0.26)})
+			AudioManager.play_sfx(&"sfx_magellan_flintlock", -2.0, 1.12)
 		else:
 			# Deck Sweep: sleek floor-skimming gilded rapier crescent sweep!
 			_spawn_visual("res://assets/sprites/fx/magellan_deck_sweep_fx_frames.tres", Vector2(attacker.sim_pos.x + dir * 68.0, Balance.FLOOR_Y - 56.0), attacker.facing, 1.58, 16)
@@ -1518,9 +1526,15 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			_spawn_visual("res://assets/sprites/fx/suntzu_jade_fan_fx_frames.tres", attacker.sim_pos + Vector2(dir * 18.0, -98.0), attacker.facing, 1.42, 20)
 			AudioManager.play_sfx(&"sfx_suntzu_seal", -3.0, 1.12)
 		elif move_name == &"skill_air":
-			# Hovering Fan Cut: crisp downward jade fan arc!
-			_spawn_visual("res://assets/sprites/fx/suntzu_jade_fan_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28.0, -72.0), attacker.facing, 1.46, 16)
-			CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 22.0, -78.0), attacker.facing, Color(0.28, 0.96, 0.66), 120.0, -1.7, 1.2, 18.0, 0.20)
+			# Crane Fan Gale: brief hover firing an aimed diagonal emerald jade wind wave (pierces projectiles & hits overhead!)
+			attacker.sim_vel.y = minf(attacker.sim_vel.y, -180.0)
+			var muzzle := attacker.sim_pos + Vector2(dir * 34.0, -84.0)
+			var svel := _aimed_air_vel(attacker, muzzle, 960.0, 260.0)
+			var sdeg := rad_to_deg(atan2(svel.y, absf(svel.x)))
+			_spawn_travel(attacker, "res://assets/sprites/fx/suntzu_jade_fan_fx_frames.tres",
+				muzzle, svel, Vector2(114, 96), 13.0, move_name,
+				{"height": &"overhead", "pierces_projectiles": true, "scale": 1.48, "additive": true, "rotation_deg": sdeg,
+					"life_frames": 46, "trail_type": &"slash", "trail_color": Color(0.28, 0.96, 0.66)})
 			AudioManager.play_sfx(&"sfx_suntzu_fan", -2.0, 1.08)
 		else:
 			# Low Jade Seal: tactical mid-range ground eruption that catches footsies into a launcher!
@@ -1549,8 +1563,13 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 20.0, -96.0), attacker.facing, Color(0.95, 0.16, 0.22), 120.0, -1.5, 1.4, 18.0, 0.20)
 			AudioManager.play_sfx(&"sfx_jack_mist", -2.0, 1.06)
 		elif move_name == &"skill_back":
-			# Fog Backstep: subtle gothic mist dash!
-			_spawn_visual("res://assets/sprites/fx/exp_jack_mist_frames.tres", attacker.sim_pos + Vector2(dir * 14.0, -86.0), attacker.facing, 1.35, 16)
+			# Phantom Mist Trap: vanishes backward leaving a 1.9s Whitechapel crimson fog & scalpel snare that pops up rushers!
+			var tx := clampf(attacker.sim_pos.x + dir * 64.0, 72.0, stage.arena_width - 72.0)
+			_spawn_travel(attacker, "res://assets/sprites/fx/exp_jack_mist_frames.tres",
+				Vector2(tx, Balance.FLOOR_Y - 76.0), Vector2.ZERO, Vector2(118, 118), 12.5, move_name,
+				{"scale": 1.46, "additive": true, "life_frames": 115, "knockdown": false, "launcher": true,
+					"launch_vel": Vector2(dir * 80.0, -820.0), "hitstun": 28,
+					"trail_type": &"slash", "trail_color": Color(0.95, 0.16, 0.22)})
 			CombatVfx.spawn_dust_puff(effects, attacker.sim_pos, -attacker.facing, 10, Color(0.55, 0.12, 0.16, 0.80))
 			AudioManager.play_sfx(&"sfx_jack_mist", -2.5, 1.15)
 		elif move_name == &"skill_air":
@@ -1656,9 +1675,14 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 24.0, -96.0), Color(1.0, 0.90, 0.48), 122.0, 0.22, 0.85, 8.0)
 			AudioManager.play_sfx(&"sfx_joan_radiance", -2.5, 1.14)
 		elif move_name == &"skill_air":
-			# Sword Dive: radiant silver-gold aerial lance plunge!
+			# Divine Plunge: radiant silver-gold lance dive + holy ground radiance shockwave on impact!
 			_spawn_visual("res://assets/sprites/fx/joan_holy_lance_charge_fx_frames.tres", attacker.sim_pos + Vector2(dir * 34.0, -70.0), attacker.facing, 1.52, 16)
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 28.0, -70.0), Color(1.0, 0.90, 0.48), 118.0, 0.22, 0.85, 7.0)
+			var jx := clampf(attacker.sim_pos.x + dir * 72.0, 72.0, stage.arena_width - 72.0)
+			_spawn_travel(attacker, "res://assets/sprites/fx/joan_sanctified_sweep_fx_frames.tres",
+				Vector2(jx, Balance.FLOOR_Y - 62.0), Vector2.ZERO, Vector2(168, 118), 13.0, move_name,
+				{"height": &"overhead", "delay_frames": 5, "knockdown": false, "launcher": true, "launch_vel": Vector2(dir * 95.0, -840.0),
+					"scale": 1.54, "additive": true, "life_frames": 16, "impact_shatter": true,
+					"trail_type": &"slash", "trail_color": Color(1.0, 0.90, 0.48)})
 			AudioManager.play_sfx(&"sfx_joan_radiance", -2.0, 1.06)
 		else:
 			# Low Banner Sweep: sleek floor-skimming silver-gold crescent lance sweep!
@@ -1688,9 +1712,14 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 				{"gravity": 0.0, "scale": 1.48, "spin_dps": 720.0, "additive": true, "life_frames": 120, "hitstun": 22, "trail_type": &"slash", "trail_color": Color(0.18, 0.86, 0.98)})
 			AudioManager.play_sfx(&"sfx_poseidon_kraken", -3.0, 1.16)
 		elif move_name == &"skill_air":
-			# Tidal Trident Drop: clean downward trident slam!
+			# Maelstrom Drop: diving trident plunge unleashing an abyssal tidal splash shockwave at landing!
 			_spawn_visual("res://assets/sprites/fx/poseidon_trident_surge_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28.0, -72.0), attacker.facing, 1.55, 16)
-			CombatVfx.spawn_spear_thrust(effects, attacker.sim_pos + Vector2(dir * 24.0, -82.0), attacker.facing, Color(0.18, 0.86, 0.98), 220.0, 0.22, 36.0, 1.28)
+			var px_d := clampf(attacker.sim_pos.x + dir * 74.0, 72.0, stage.arena_width - 72.0)
+			_spawn_travel(attacker, "res://assets/sprites/fx/exp_poseidon_whirlpool_frames.tres",
+				Vector2(px_d, Balance.FLOOR_Y - 68.0), Vector2.ZERO, Vector2(178, 126), 14.0, move_name,
+				{"height": &"overhead", "delay_frames": 5, "knockdown": false, "launcher": true, "launch_vel": Vector2(dir * 100.0, -880.0),
+					"scale": 1.56, "spin_dps": 720.0, "additive": true, "life_frames": 18, "impact_shatter": true,
+					"trail_type": &"slash", "trail_color": Color(0.18, 0.86, 0.98)})
 			AudioManager.play_sfx(&"sfx_poseidon_wave", -2.0, 0.92)
 		else:
 			# Kraken Eruption: clean floor-anchored abyssal tentacle launcher!
@@ -1824,8 +1853,12 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					hand_pos, Vector2(dir * 520.0, 0.0), Vector2(104, 116), 11.5, &"skill_back",
 					{"scale": 1.45, "additive": true, "life_frames": 34, "trail_type": &"slash", "trail_color": Color(0.28, 0.98, 0.92)})
 			&"crazy_horse":
-				# Evasive Wind Vault: prairie gale retreat trail!
-				_spawn_visual("res://assets/sprites/fx/crazyhorse_gale_dash_fx_frames.tres", attacker.sim_pos + Vector2(dir * 24.0, -90.0), -attacker.facing, 1.55, 18)
+				# Prairie Cyclone: evasive wind vault unleashing a projectile-piercing spirit cyclone that lifts rushers!
+				_spawn_travel(attacker, "res://assets/sprites/fx/crazyhorse_gale_dash_fx_frames.tres",
+					hand_pos + Vector2(dir * 20.0, 0.0), Vector2(dir * 640.0, 0.0), Vector2(116, 118), 12.0, &"skill_back",
+					{"scale": 1.52, "additive": true, "pierces_projectiles": true, "life_frames": 42,
+						"knockdown": false, "launcher": true, "launch_vel": Vector2(dir * 95.0, -820.0),
+						"trail_type": &"dust", "trail_color": Color(0.98, 0.84, 0.42)})
 				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -90.0), Color(0.98, 0.84, 0.42), 130.0, 0.24, 0.85, 8.0)
 			&"nai_khanom_tom":
 				# Spinning Back-Elbow Retreat: blazing golden-amber spinning elbow burst while peeling back!
@@ -1933,16 +1966,47 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 	if move_name == &"skill_air":
 		match id:
 			&"zeus":
-				_spawn_visual("res://assets/sprites/fx/zeus_olympus_storm_fx_frames.tres", attacker.sim_pos + Vector2(dir * 24, -84), attacker.facing, 1.65, 18)
-				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -80), Color(1.0, 0.94, 0.38), 148.0, 0.24, 1.0, 9.0)
+				# Olympus Thunder Dive: brief hover hurling an aimed diagonal Golden Thunderbolt straight at the foe!
+				attacker.sim_vel.y = minf(attacker.sim_vel.y, -190.0)
+				var z_muz := attacker.sim_pos + Vector2(dir * 38.0, -90.0)
+				var z_vel := _aimed_air_vel(attacker, z_muz, 1220.0, 260.0)
+				var z_deg := rad_to_deg(atan2(z_vel.y, absf(z_vel.x)))
+				_spawn_travel(attacker, "res://assets/sprites/fx/zeus_bolt_flight_frames.tres",
+					z_muz, z_vel, Vector2(114, 62), 14.0, &"skill_air",
+					{"height": &"overhead", "hits_otg": true, "scale": 1.65, "additive": true, "rotation_deg": z_deg,
+						"life_frames": 56, "trail_type": &"lightning", "trail_color": Color(1.0, 0.94, 0.35)})
+				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -84), Color(1.0, 0.94, 0.38), 142.0, 0.24, 1.0, 9.0)
 				AudioManager.play_sfx(&"thunder", -2.0)
 			&"thor":
-				_spawn_visual("res://assets/sprites/fx/thor_ragnarok_tempest_fx_frames.tres", attacker.sim_pos + Vector2(dir * 26, -74), attacker.facing, 1.62, 18)
-				AudioManager.play_sfx(&"thunder", -2.5)
+				# Mjolnir Meteor Slam: armored downward hammer crash detonating a huge Bifrost electric quake!
+				var tx_a := clampf(attacker.sim_pos.x + dir * 68.0, 72.0, stage.arena_width - 72.0)
+				_spawn_travel(attacker, "res://assets/sprites/fx/thor_ragnarok_tempest_fx_frames.tres",
+					Vector2(tx_a, Balance.FLOOR_Y - 82.0), Vector2.ZERO, Vector2(196, 136), 15.0, &"skill_air",
+					{"height": &"overhead", "hits_otg": true, "delay_frames": 4, "knockdown": false, "launcher": true,
+						"launch_vel": Vector2(dir * 115.0, -940.0), "scale": 1.68, "additive": true, "life_frames": 20,
+						"impact_shatter": true, "trail_type": &"lightning", "trail_color": Color(0.28, 0.86, 1.0)})
+				AudioManager.play_sfx(&"thunder", -2.0)
 			&"susanoo":
-				_spawn_visual("res://assets/sprites/fx/susanoo_orochi_tempest_fx_frames.tres", attacker.sim_pos + Vector2(dir * 30, -76), attacker.facing, 1.60, 18)
+				# Tempest Air Wave: brief hover slicing an aimed diagonal storm-cyan Kusanagi wave downward!
+				attacker.sim_vel.y = minf(attacker.sim_vel.y, -180.0)
+				var su_muz := attacker.sim_pos + Vector2(dir * 36.0, -84.0)
+				var su_vel := _aimed_air_vel(attacker, su_muz, 980.0, 260.0)
+				var su_deg := rad_to_deg(atan2(su_vel.y, absf(su_vel.x)))
+				_spawn_travel(attacker, "res://assets/sprites/fx/susanoo_sword_wave_frames.tres",
+					su_muz, su_vel, Vector2(114, 108), 14.0, &"skill_air",
+					{"height": &"overhead", "scale": 1.60, "additive": true, "rotation_deg": su_deg,
+						"life_frames": 50, "trail_type": &"slash", "trail_color": Color(0.30, 0.84, 1.0)})
 			&"anubis":
-				_spawn_visual("res://assets/sprites/fx/anubis_duat_judgment_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28, -68), attacker.facing, 1.52, 18)
+				# Duat Judgment Drop: brief hover unleashing an aimed diagonal amethyst Spirit Hand downward!
+				attacker.sim_vel.y = minf(attacker.sim_vel.y, -180.0)
+				var an_muz := attacker.sim_pos + Vector2(dir * 36.0, -82.0)
+				var an_vel := _aimed_air_vel(attacker, an_muz, 920.0, 260.0)
+				var an_deg := rad_to_deg(atan2(an_vel.y, absf(an_vel.x)))
+				_spawn_travel(attacker, "res://assets/sprites/fx/anubis_spirit_hand_frames.tres",
+					an_muz, an_vel, Vector2(118, 108), 14.0, &"skill_air",
+					{"height": &"overhead", "hits_otg": true, "knockdown": false, "launcher": true, "launch_vel": Vector2(dir * 90.0, -860.0),
+						"scale": 1.56, "additive": true, "rotation_deg": an_deg, "life_frames": 52,
+						"trail_type": &"fire", "trail_color": Color(0.78, 0.36, 1.0)})
 			&"simo_hayha":
 				var muzzle := attacker.sim_pos + Vector2(dir * 75.0, -90.0)
 				# Recoil hover control + smart-aimed high-velocity sniper round that hits close OR full-screen!
@@ -1956,15 +2020,31 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 					{"scale": 1.42, "additive": true, "rotation_deg": s_deg, "life_frames": 68, "meter_gain": 6.0, "trail_type": &"frost", "trail_color": Color(0.82, 0.96, 1.0)})
 				AudioManager.play_sfx(&"rifle")
 			&"ragnar":
-				# Valkyrie Drop: slams down creating a floor-anchored frost shockwave that launches the enemy skyward!
-				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 24, -76), attacker.facing, Color(0.80, 0.94, 1.0), 128.0, -1.88, 1.12, 22.0, 0.24, 0.90, 8.0)
+				# REVAMPED Valkyrie Meteor Slam: armored homing meteor dive crashing straight into a wide overhead frost-quake launcher!
+				var opp_r := fighter2 if attacker == fighter1 else fighter1
+				var slam_x := attacker.sim_pos.x + dir * 72.0
+				if opp_r != null and absf(opp_r.sim_pos.x - attacker.sim_pos.x) <= 240.0:
+					slam_x = lerpf(slam_x, opp_r.sim_pos.x, 0.55)
+				slam_x = clampf(slam_x, 76.0, stage.arena_width - 76.0)
+				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 24, -76), attacker.facing, Color(0.80, 0.94, 1.0), 138.0, -1.88, 1.12, 24.0, 0.24, 0.90, 8.0)
+				CombatVfx.spawn_ground_shatter(effects, Vector2(slam_x, Balance.FLOOR_Y), Color(0.76, 0.94, 1.0), 1.32)
 				_spawn_travel(attacker, "res://assets/sprites/fx/ragnar_tundra_quake_fx_frames.tres",
-					Vector2(attacker.sim_pos.x + dir * 56.0, Balance.FLOOR_Y - 104.0),
-					Vector2.ZERO, Vector2(185, 136), 14.0, &"skill_air",
-					{"delay_frames": 7, "knockdown": false, "launcher": true, "launch_vel": Vector2(120.0, -900.0), "scale": 1.55, "additive": false, "life_frames": 20, "impact_shatter": true, "trail_type": &"frost", "trail_color": Color(0.78, 0.94, 1.0)})
+					Vector2(slam_x, Balance.FLOOR_Y - 100.0),
+					Vector2.ZERO, Vector2(214, 144), 15.0, &"skill_air",
+					{"height": &"overhead", "hits_otg": true, "delay_frames": 3, "knockdown": false, "launcher": true,
+						"launch_vel": Vector2(dir * 115.0, -940.0), "scale": 1.66, "additive": false, "life_frames": 22,
+						"impact_shatter": true, "trail_type": &"frost", "trail_color": Color(0.78, 0.94, 1.0)})
+				AudioManager.play_sfx(&"knockdown", -1.5, 0.88)
+				camera_rig.add_shake(0.32)
 			&"julius_caesar":
-				_spawn_visual("res://assets/sprites/fx/caesar_gladius_flurry_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28, -74), attacker.facing, 1.48, 16)
-				CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(dir * 26, -72), Color(1.0, 0.76, 0.22), 126.0, 0.24, 0.9, 8.0)
+				# Aquila Dive: golden plunging gladius crash + ground-bounce shockwave!
+				_spawn_visual("res://assets/sprites/fx/caesar_gladius_flurry_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28, -74), attacker.facing, 1.52, 16)
+				var cx_a := clampf(attacker.sim_pos.x + dir * 70.0, 72.0, stage.arena_width - 72.0)
+				_spawn_travel(attacker, "res://assets/sprites/fx/caesar_testudo_shield_fx_frames.tres",
+					Vector2(cx_a, Balance.FLOOR_Y - 66.0), Vector2.ZERO, Vector2(168, 118), 13.0, &"skill_air",
+					{"height": &"overhead", "delay_frames": 5, "knockdown": false, "launcher": true,
+						"launch_vel": Vector2(dir * 95.0, -860.0), "scale": 1.48, "additive": true, "life_frames": 16,
+						"impact_shatter": true, "trail_type": &"slash", "trail_color": Color(1.0, 0.78, 0.24)})
 			&"musashi":
 				_spawn_visual("res://assets/sprites/fx/musashi_ink_cross_fx_frames.tres", attacker.sim_pos + Vector2(dir * 28, -76), attacker.facing, 1.45, 16)
 				CombatVfx.spawn_slash_arc(effects, attacker.sim_pos + Vector2(dir * 24, -80), attacker.facing, Color(0.84, 0.94, 1.0), 120.0, -1.75, 1.15, 20.0, 0.22, 0.85, 8.0)

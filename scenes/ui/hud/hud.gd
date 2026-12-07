@@ -46,9 +46,9 @@ var _passive_labels: Array[Label] = []
 var _passive_serial := [0, 0]
 var _side_callouts: Array[Label] = []
 var _side_callout_serial := [0, 0]
-var _guard_fills: Array[ColorRect] = []
-var _burst_labels: Array[Label] = []
-var _passive_status_labels: Array[Label] = []
+var _guard_gauges: Array[HudElements.GuardGauge] = []
+var _burst_pips: Array[HudElements.SkillPip] = []
+var _passive_emblems: Array[HudElements.PassiveEmblem] = []
 var _combo_damage: Array[float] = [0.0, 0.0]
 var _first_attack_awarded := false
 var _fighters_ref: Array[Fighter] = []
@@ -306,8 +306,8 @@ func bind_fighters(f1: Fighter, f2: Fighter) -> void:
 	_combo_damage = [0.0, 0.0]
 	_sync_dynamic_keybinds()
 	for i in 2:
-		if i < _fighters_ref.size() and _fighters_ref[i] != null:
-			_on_guard_changed(_fighters_ref[i], _fighters_ref[i].guard_health, _fighters_ref[i].guard_max)
+		if i < _fighters_ref.size() and _fighters_ref[i] != null and i < _guard_gauges.size():
+			_guard_gauges[i].set_guard(_fighters_ref[i].guard_health, _fighters_ref[i].guard_max, true)
 
 
 func _sync_dynamic_keybinds() -> void:
@@ -323,68 +323,52 @@ func _refresh_live_fighter_status() -> void:
 		var f := _fighters_ref[i]
 		if f == null or not is_instance_valid(f) or f.data == null:
 			continue
-		if i < _burst_labels.size():
-			var bl := _burst_labels[i]
+		if i < _burst_pips.size():
+			var bp := _burst_pips[i]
 			if f.burst_cooldown_frames > 0:
-				var secs := ceili(float(f.burst_cooldown_frames) / float(Balance.TICK_RATE))
-				bl.text = "BURST %ds" % secs
-				bl.add_theme_color_override("font_color", Color(0.58, 0.56, 0.62, 0.80))
+				var cd_r := clampf(float(f.burst_cooldown_frames) / 600.0, 0.0, 1.0)
+				bp.set_cooldown(false, cd_r, "BURST", 0.0)
 			elif f.meter >= Balance.BURST_METER_COST:
-				bl.text = "BURST RDY"
-				bl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.36))
+				bp.set_cooldown(true, 0.0, "BURST", 1.0)
 			else:
-				bl.text = "BURST 50%"
-				bl.add_theme_color_override("font_color", Color(0.68, 0.66, 0.72, 0.72))
-		if i < _passive_status_labels.size():
-			var pl := _passive_status_labels[i]
-			var status_txt := ""
-			var status_col := Color(0.95, 0.86, 0.42)
+				var mf := clampf(f.meter / maxf(Balance.BURST_METER_COST, 1.0), 0.0, 1.0)
+				bp.set_cooldown(false, 0.0, "BURST", mf)
+		if i < _passive_emblems.size():
+			var pe := _passive_emblems[i]
+			var is_woj := (f.data.id == &"wojtek")
+			# Stack Wojtek's High Morale cleanly ABOVE his brass Shells bar so zero overlap ever!
+			pe.offset_top = 582.0 if is_woj else 608.0
+			pe.offset_bottom = pe.offset_top + 26.0
+			if i == 0:
+				pe.offset_left = 28.0
+				pe.offset_right = 238.0
+			else:
+				pe.offset_left = 1042.0
+				pe.offset_right = 1252.0
 			match f.data.id:
 				&"julius_caesar":
-					status_txt = "IMPERIAL %d/4" % f._passive_hits
-					status_col = Color(0.92, 0.62, 1.0)
+					pe.configure_stacks(&"julius_caesar", "IMPERIAL", f._passive_hits, 4, Color(0.92, 0.62, 1.0), Color(0.46, 0.14, 0.72), f._riposte_frames > 0)
 				&"ragnar":
-					if f._berserker_active:
-						status_txt = "BERSERKER +15%"
-						status_col = Color(1.0, 0.36, 0.22)
-				&"leonidas", &"joan_of_arc", &"sun_tzu":
-					if f._riposte_frames > 0:
-						status_txt = "RIPOSTE READY"
-						status_col = Color(1.0, 0.88, 0.34)
+					pe.configure_timer(&"ragnar", "BERSERKER", "BERSERKER +15%", 1.0, f._berserker_active, Color(1.0, 0.36, 0.22), Color(0.62, 0.08, 0.08))
+				&"leonidas":
+					pe.configure_timer(&"leonidas", "PHALANX", "PHALANX RIPOSTE", float(f._riposte_frames) / 120.0, f._riposte_frames > 0, Color(1.0, 0.86, 0.34), Color(0.72, 0.38, 0.06))
+				&"joan_of_arc":
+					pe.configure_timer(&"joan_of_arc", "ORLEANS", "HOLY RIPOSTE", float(f._riposte_frames) / 120.0, f._riposte_frames > 0, Color(1.0, 0.94, 0.56), Color(0.28, 0.62, 0.96))
+				&"sun_tzu":
+					pe.configure_timer(&"sun_tzu", "ART OF WAR", "COUNTER READY", float(f._riposte_frames) / 120.0, f._riposte_frames > 0, Color(0.34, 0.96, 0.64), Color(0.08, 0.48, 0.32))
 				&"susanoo":
-					if f._tempest_frames > 0:
-						status_txt = "TEMPEST +12%"
-						status_col = Color(0.38, 0.88, 1.0)
+					pe.configure_timer(&"susanoo", "TEMPEST", "TEMPEST +12%", float(f._tempest_frames) / 90.0, f._tempest_frames > 0, Color(0.42, 0.92, 1.0), Color(0.10, 0.38, 0.78))
 				&"wojtek":
-					if f._wojtek_morale_frames > 0:
-						var ms := ceili(float(f._wojtek_morale_frames) / float(Balance.TICK_RATE))
-						status_txt = "MORALE %ds" % ms
-						status_col = Color(1.0, 0.86, 0.32)
-			pl.text = status_txt
-			pl.visible = not status_txt.is_empty()
-			if pl.visible:
-				pl.add_theme_color_override("font_color", status_col)
+					pe.configure_timer(&"wojtek", "MORALE", "HIGH MORALE +12%", float(f._wojtek_morale_frames) / 360.0, f._wojtek_morale_frames > 0, Color(1.0, 0.86, 0.32), Color(0.74, 0.40, 0.06))
+				_:
+					pe.hide_emblem()
 
 
 func _on_guard_changed(fighter: Fighter, value: float, max_value: float) -> void:
 	var i := fighter.player_index - 1
-	if i < 0 or i >= _guard_fills.size():
+	if i < 0 or i >= _guard_gauges.size():
 		return
-	var fill := _guard_fills[i]
-	var ratio := clampf(value / maxf(max_value, 1.0), 0.0, 1.0)
-	var max_w := 210.0
-	if i == 0:
-		fill.offset_left = 104.0
-		fill.offset_right = 104.0 + max_w * ratio
-	else:
-		fill.offset_right = 1176.0
-		fill.offset_left = 1176.0 - max_w * ratio
-	if ratio <= 0.28:
-		fill.color = Color(1.0, 0.28, 0.20, 0.96)
-	elif ratio <= 0.55:
-		fill.color = Color(1.0, 0.72, 0.22, 0.94)
-	else:
-		fill.color = Color(0.36, 0.86, 1.0, 0.90)
+	_guard_gauges[i].set_guard(value, max_value, false)
 
 
 func _on_punish_landed(attacker: Fighter, _defender: Fighter, kind: StringName) -> void:
@@ -445,6 +429,12 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 		_update_markers(i)
 		(_combo_plates[i] as Control).visible = false
 		_rage_labels[i].visible = false
+		if i < _guard_gauges.size():
+			_guard_gauges[i].set_guard(Balance.GUARD_MAX, Balance.GUARD_MAX, true)
+		if i < _burst_pips.size():
+			_burst_pips[i].set_cooldown(false, 0.0, "BURST", 0.0)
+		if i < _passive_emblems.size():
+			_passive_emblems[i].hide_emblem()
 		_refresh_home_turf(i, stage_id, fighters_data[i])
 	_sync_chrome_state()
 	_set_portrait_medallion(0, p1)
@@ -460,14 +450,17 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	HudElements.fit_label_text(name_labels[1] as Label, p2_hud_name, 256.0, 21, 12)
 	info_label.text = GameState.match_label()
 	_ensure_training_and_tag_hud()
-	# In 3v3 Tag Team, shift side move labels & combo plates below the 2 bench champion squares (y=86..122) so nothing overlaps!
+	# Shift side move/passive labels & combo plates cleanly below Nameplate (y=65..90) and Tag Bench (y=96..132)!
 	var is_tag := GameState.is_tag_team()
 	for side in 2:
 		if side < _move_labels.size():
-			_move_labels[side].offset_top = 128.0 if is_tag else 98.0
-			_move_labels[side].offset_bottom = 154.0 if is_tag else 124.0
+			_move_labels[side].offset_top = 136.0 if is_tag else 116.0
+			_move_labels[side].offset_bottom = 162.0 if is_tag else 142.0
+		if side < _passive_labels.size():
+			_passive_labels[side].offset_top = 162.0 if is_tag else 142.0
+			_passive_labels[side].offset_bottom = 184.0 if is_tag else 164.0
 		if side < _combo_plates.size():
-			(_combo_plates[side] as Control).position.y = 158.0 if is_tag else 128.0
+			(_combo_plates[side] as Control).position.y = 186.0 if is_tag else 166.0
 	_ensure_simo_ammo_hud()
 	for si in 2:
 		var fid: StringName = fighters_data[si].id
@@ -630,9 +623,16 @@ func _ensure_simo_ammo_hud() -> void:
 		var bar: Control = meter_bars[i]
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 4)
-		hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-		# Positioned cleanly ABOVE the Skill Cooldown pips (y=614) so bullets never clip off the bottom edge!
-		hbox.position = Vector2(28.0 if i == 0 else 1042.0, 614.0)
+		hbox.alignment = BoxContainer.ALIGNMENT_BEGIN if i == 0 else BoxContainer.ALIGNMENT_END
+		# Positioned cleanly ABOVE the Skill Cooldown pips (y=612..634), flush left for P1 and flush right for P2!
+		hbox.offset_top = 612.0
+		hbox.offset_bottom = 634.0
+		if i == 0:
+			hbox.offset_left = 28.0
+			hbox.offset_right = 290.0
+		else:
+			hbox.offset_left = 990.0
+			hbox.offset_right = 1252.0
 		hbox.visible = false
 		var lbl := Label.new()
 		lbl.text = "AMMO"
@@ -693,8 +693,8 @@ func _on_wojtek_shells_changed(fighter: Fighter, shells: int, max_shells: int, m
 		lbl.text = "NO SHELLS [↓+%s+%s]" % [k_l, k_h]
 		lbl.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32))
 	elif morale:
-		lbl.text = "MORALE • SHELLS"
-		lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34))
+		lbl.text = "SHELLS"
+		lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42))
 	else:
 		lbl.text = "SHELLS"
 		lbl.add_theme_color_override("font_color", Color(0.96, 0.74, 0.24))
@@ -721,8 +721,8 @@ func _ensure_training_and_tag_hud() -> void:
 			var box := HBoxContainer.new()
 			box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			box.add_theme_constant_override("separation", 8)
-			box.offset_top = 86.0
-			box.offset_bottom = 122.0
+			box.offset_top = 96.0
+			box.offset_bottom = 132.0
 			if side == 0:
 				box.offset_left = 102.0
 				box.offset_right = 420.0
@@ -943,8 +943,10 @@ func _show_intro(p1: WarriorData, opponent: WarriorData) -> void:
 	_intro_p1_lbl.visible = true
 	_intro_vs_lbl.visible = true
 	_intro_p2_lbl.visible = true
-	SfxtUi.fit_text(_intro_p1_lbl, _short_intro_name(p1), 510.0, 56, 26)
-	SfxtUi.fit_text(_intro_p2_lbl, _short_intro_name(opponent), 510.0, 56, 26)
+	var p1_full := p1.display_name.strip_edges().to_upper() if p1 != null else ""
+	var p2_full := opponent.display_name.strip_edges().to_upper() if opponent != null else ""
+	SfxtUi.fit_text(_intro_p1_lbl, p1_full, 510.0, 54, 22)
+	SfxtUi.fit_text(_intro_p2_lbl, p2_full, 510.0, 54, 22)
 	SfxtUi.fit_text(intro_title, intro_title.text, 1080.0, 15, 12)
 	SfxtUi.fit_text(intro_origin, intro_origin.text, 1080.0, 14, 11)
 
@@ -1055,10 +1057,11 @@ func _on_cooldowns_changed(fighter: Fighter, cooldowns: Dictionary) -> void:
 		var frames: int = int(cooldowns.get(key, 0))
 		var pip: HudElements.SkillPip = pips[key]
 		if frames <= 0:
-			pip.set_state(true, tag)
+			pip.set_cooldown(true, 0.0, tag)
 		else:
-			var secs := ceili(float(frames) / float(Balance.TICK_RATE))
-			pip.set_state(false, "%s %d" % [tag, secs])
+			var max_cd := float(Balance.SKILL_COOLDOWNS.get(key, 300))
+			var cd_r := clampf(float(frames) / maxf(max_cd, 1.0), 0.0, 1.0)
+			pip.set_cooldown(false, cd_r, tag)
 
 
 func _on_time_changed(seconds: int) -> void:
@@ -1227,7 +1230,7 @@ func _show_combo(attacker_idx: int, count: int, total_dmg: float = 0.0, scale_pc
 	plate.set_combo(count, total_dmg, scale_pct)
 	plate.visible = true
 	plate.modulate.a = 1.0
-	plate.scale = Vector2(1.32, 1.32)
+	plate.scale = Vector2(1.22, 1.22)
 	var tw := create_tween()
 	tw.tween_property(plate, "scale", Vector2.ONE, 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(1.00)
@@ -1817,34 +1820,23 @@ func _build_shader_gauges(i: int) -> void:
 	_meter_gauges.append(mg)
 	_meter_mats.append(mg_mat)
 
-	# Slim Real Guard Gauge bar directly beneath the Health Bar!
-	var gbg := ColorRect.new()
-	gbg.name = "GuardBg%d" % (i + 1)
-	gbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gbg.color = Color(0.04, 0.06, 0.10, 0.84)
-	gbg.offset_top = 52.0
-	gbg.offset_bottom = 57.0
-	gbg.offset_left = 104.0 if i == 0 else 966.0
-	gbg.offset_right = 314.0 if i == 0 else 1176.0
-	root.add_child(gbg)
-	var gfill := ColorRect.new()
-	gfill.name = "GuardFill%d" % (i + 1)
-	gfill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gfill.color = Color(0.36, 0.86, 1.0, 0.90)
-	gfill.offset_top = 52.0
-	gfill.offset_bottom = 57.0
-	gfill.offset_left = 104.0 if i == 0 else 966.0
-	gfill.offset_right = 314.0 if i == 0 else 1176.0
-	root.add_child(gfill)
-	_guard_fills.append(gfill)
+	# Forged-Steel Slanted Guard Gauge fused cleanly onto the lower lip of the Health Bar (Champion Name sits cleanly below!)
+	var gg := HudElements.GuardGauge.new(i == 1)
+	gg.name = "GuardGauge%d" % (i + 1)
+	gg.offset_top = 53.0
+	gg.offset_bottom = 64.0
+	gg.offset_left = 96.0 if i == 0 else 904.0
+	gg.offset_right = 376.0 if i == 0 else 1184.0
+	root.add_child(gg)
+	_guard_gauges.append(gg)
 
 	var rage := Label.new()
 	rage.name = "RageLabel%d" % (i + 1)
 	rage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rage.visible = false
 	rage.text = "RAGE +12%"
-	rage.offset_top = 56.0
-	rage.offset_bottom = 78.0
+	rage.offset_top = 65.0
+	rage.offset_bottom = 87.0
 	if i == 0:
 		rage.offset_left = 324.0
 		rage.offset_right = 462.0
@@ -1865,8 +1857,8 @@ func _build_shader_gauges(i: int) -> void:
 	turf_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	turf_box.visible = false
 	turf_box.add_theme_constant_override("separation", 5)
-	turf_box.offset_top = 80.0
-	turf_box.offset_bottom = 100.0
+	turf_box.offset_top = 93.0
+	turf_box.offset_bottom = 113.0
 	if i == 0:
 		turf_box.offset_left = 102.0
 		turf_box.offset_right = 468.0
@@ -1988,49 +1980,41 @@ func _build_cooldown_icons(i: int) -> void:
 		box.add_child(pip)
 		pips[key] = pip
 
-	# Burst Cooldown / Ready indicator + live passive status badge beside cooldown pips!
-	var bl := Label.new()
-	bl.name = "BurstStatus%d" % (i + 1)
-	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bl.text = "BURST 50%"
-	bl.offset_top = 642.0
-	bl.offset_bottom = 662.0
+	# Matching Chamfered Burst Pip aligned flush with the 5 Skill Pips & Super Meter below!
+	var bp := HudElements.SkillPip.new("BURST", 64.0, true)
+	bp.name = "BurstPip%d" % (i + 1)
+	bp.offset_top = 640.0
+	bp.offset_bottom = 662.0
 	if i == 0:
-		bl.offset_left = 338.0
-		bl.offset_right = 440.0
-		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		bp.offset_left = 314.0
+		bp.offset_right = 378.0
 	else:
-		bl.offset_left = 840.0
-		bl.offset_right = 942.0
-		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	HudElements.apply_aaa_style(bl, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
-	root.add_child(bl)
-	_burst_labels.append(bl)
+		bp.offset_left = 902.0
+		bp.offset_right = 966.0
+	bp.set_cooldown(false, 0.0, "BURST", 0.0)
+	root.add_child(bp)
+	_burst_pips.append(bp)
 
-	var pl := Label.new()
-	pl.name = "PassiveStatus%d" % (i + 1)
-	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pl.visible = false
-	pl.offset_top = 618.0
-	pl.offset_bottom = 638.0
+	# Open Diegetic Champion Passive Crest & Track cleanly docked above the Skill Pips!
+	var pe := HudElements.PassiveEmblem.new(i == 1)
+	pe.name = "PassiveEmblem%d" % (i + 1)
+	pe.offset_top = 608.0
+	pe.offset_bottom = 634.0
 	if i == 0:
-		pl.offset_left = 290.0
-		pl.offset_right = 468.0
-		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pe.offset_left = 28.0
+		pe.offset_right = 238.0
 	else:
-		pl.offset_left = 812.0
-		pl.offset_right = 990.0
-		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	HudElements.apply_aaa_style(pl, HudElements.studio_caps(), 11, 4, Vector2(1, 1))
-	root.add_child(pl)
-	_passive_status_labels.append(pl)
+		pe.offset_left = 1042.0
+		pe.offset_right = 1252.0
+	root.add_child(pe)
+	_passive_emblems.append(pe)
 
 
 func _build_combo_label(i: int) -> void:
 	var plate := HudElements.ComboPlate.new(i == 1)
 	plate.name = "ComboPlate%d" % (i + 1)
 	plate.visible = false
-	plate.position = Vector2(24.0 if i == 0 else 1028.0, 128.0)
+	plate.position = Vector2(28.0 if i == 0 else 952.0, 166.0)
 	root.add_child(plate)
 	_combo_plates.append(plate)
 
@@ -2038,17 +2022,18 @@ func _build_combo_label(i: int) -> void:
 	mv.name = "MoveLabel%d" % (i + 1)
 	mv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mv.visible = false
-	mv.offset_top = 98.0
-	mv.offset_bottom = 124.0
+	mv.offset_top = 116.0
+	mv.offset_bottom = 142.0
 	if i == 0:
-		mv.offset_left = 26.0
-		mv.offset_right = 386.0
+		mv.offset_left = 28.0
+		mv.offset_right = 388.0
 		mv.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		mv.pivot_offset = Vector2(0.0, 13.0)
 	else:
-		mv.offset_left = 894.0
-		mv.offset_right = 1254.0
+		mv.offset_left = 892.0
+		mv.offset_right = 1252.0
 		mv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	mv.pivot_offset = Vector2(180.0, 13.0)
+		mv.pivot_offset = Vector2(360.0, 13.0)
 	HudElements.apply_aaa_style(mv, HudElements.kinetic_name(), 17, 6, Vector2(2, 2))
 	mv.add_theme_color_override("font_color", Color(0.98, 0.92, 0.78))
 	mv.add_theme_constant_override("outline_size", 5)
@@ -2060,17 +2045,18 @@ func _build_combo_label(i: int) -> void:
 	pv.name = "PassiveLabel%d" % (i + 1)
 	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pv.visible = false
-	pv.offset_top = 122.0
-	pv.offset_bottom = 144.0
+	pv.offset_top = 142.0
+	pv.offset_bottom = 164.0
 	if i == 0:
-		pv.offset_left = 26.0
-		pv.offset_right = 386.0
+		pv.offset_left = 28.0
+		pv.offset_right = 388.0
 		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		pv.pivot_offset = Vector2(0.0, 11.0)
 	else:
-		pv.offset_left = 894.0
-		pv.offset_right = 1254.0
+		pv.offset_left = 892.0
+		pv.offset_right = 1252.0
 		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	pv.pivot_offset = Vector2(180.0, 11.0)
+		pv.pivot_offset = Vector2(360.0, 11.0)
 	HudElements.apply_aaa_style(pv, HudElements.studio_caps(), 14, 5, Vector2(1, 2))
 	root.add_child(pv)
 	_passive_labels.append(pv)
@@ -2080,17 +2066,18 @@ func _build_combo_label(i: int) -> void:
 	sc.name = "SideCallout%d" % (i + 1)
 	sc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sc.visible = false
-	sc.offset_top = 226.0
-	sc.offset_bottom = 262.0
+	sc.offset_top = 262.0
+	sc.offset_bottom = 298.0
 	if i == 0:
-		sc.offset_left = 26.0
+		sc.offset_left = 28.0
 		sc.offset_right = 360.0
 		sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		sc.pivot_offset = Vector2(0.0, 18.0)
 	else:
 		sc.offset_left = 920.0
-		sc.offset_right = 1254.0
+		sc.offset_right = 1252.0
 		sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	sc.pivot_offset = Vector2(160.0, 18.0)
+		sc.pivot_offset = Vector2(332.0, 18.0)
 	HudElements.apply_aaa_style(sc, HudElements.kinetic_display(), 26, 7, Vector2(2, 3))
 	root.add_child(sc)
 	_side_callouts.append(sc)

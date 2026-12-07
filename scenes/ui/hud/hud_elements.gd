@@ -235,13 +235,17 @@ class RoundGem extends Control:
 
 class SkillPip extends Control:
 	var ready_state := true
+	var is_burst := false
+	var cd_ratio := 0.0       # 1.0 = full cooldown remaining -> drains smoothly DOWN to 0.0
+	var meter_fill := 1.0     # Used by Burst when off CD to show charge toward 50% meter
 	var label_node: Label
 	var _flash := 0.0
 	var _time := 0.0
 
-	func _init(tag_text: String) -> void:
-		custom_minimum_size = Vector2(52.0, 22.0)
-		pivot_offset = Vector2(26.0, 11.0)
+	func _init(tag_text: String, pip_width: float = 52.0, burst_mode: bool = false) -> void:
+		is_burst = burst_mode
+		custom_minimum_size = Vector2(pip_width, 22.0)
+		pivot_offset = Vector2(pip_width * 0.5, 11.0)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label_node = Label.new()
 		label_node.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -252,17 +256,38 @@ class SkillPip extends Control:
 		add_child(label_node)
 
 	func set_state(is_ready: bool, display_text: String) -> void:
+		set_cooldown(is_ready, 0.0 if is_ready else 1.0, display_text, 1.0 if is_ready else 0.0)
+
+	func set_cooldown(is_ready: bool, new_cd_ratio: float, display_text: String = "", new_meter_fill: float = 1.0) -> void:
+		var clamped_cd := clampf(new_cd_ratio, 0.0, 1.0)
+		var clamped_mf := clampf(new_meter_fill, 0.0, 1.0)
 		var became_ready := is_ready and not ready_state
+		var changed := (
+			is_ready != ready_state
+			or absf(clamped_cd - cd_ratio) > 0.002
+			or absf(clamped_mf - meter_fill) > 0.004
+			or (not display_text.is_empty() and label_node.text != display_text)
+		)
 		ready_state = is_ready
-		label_node.text = display_text
-		label_node.add_theme_color_override("font_color",
-			Color(0.98, 0.93, 0.78) if is_ready else Color(0.56, 0.58, 0.64))
+		cd_ratio = clamped_cd
+		meter_fill = clamped_mf
+		if not display_text.is_empty():
+			label_node.text = display_text
+		if is_ready:
+			label_node.add_theme_color_override("font_color",
+				Color(1.0, 0.96, 0.78) if is_burst else Color(0.98, 0.93, 0.78))
+		elif cd_ratio > 0.002:
+			label_node.add_theme_color_override("font_color", Color(0.76, 0.80, 0.88, 0.92))
+		else:
+			label_node.add_theme_color_override("font_color", Color(0.68, 0.66, 0.70, 0.86))
 		if became_ready:
 			_flash = 1.0
 			scale = Vector2(1.24, 1.24)
 			var tw := create_tween()
 			tw.tween_property(self, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		queue_redraw()
+			changed = true
+		if changed:
+			queue_redraw()
 
 	func _process(delta: float) -> void:
 		_time += delta
@@ -271,6 +296,29 @@ class SkillPip extends Control:
 			queue_redraw()
 		elif ready_state:
 			queue_redraw()
+
+	func _chamfer_band(w: float, h: float, b: float, c: float, y0: float, y1: float) -> PackedVector2Array:
+		var top_y := clampf(y0, b, h - b)
+		var bot_y := clampf(y1, b, h - b)
+		if bot_y <= top_y + 0.2:
+			return PackedVector2Array()
+		var c_top := c + 0.6
+		var c_bot := h - c - 0.6
+		var ys: Array[float] = [top_y]
+		if c_top > top_y + 0.1 and c_top < bot_y - 0.1:
+			ys.append(c_top)
+		if c_bot > top_y + 0.1 and c_bot < bot_y - 0.1:
+			ys.append(c_bot)
+		ys.append(bot_y)
+		var pts := PackedVector2Array()
+		for y in ys:
+			var inset := maxf(maxf(0.0, c_top - y), maxf(0.0, y - c_bot))
+			pts.append(Vector2(w - b - inset, y))
+		for idx in range(ys.size() - 1, -1, -1):
+			var y: float = ys[idx]
+			var inset := maxf(maxf(0.0, c_top - y), maxf(0.0, y - c_bot))
+			pts.append(Vector2(b + inset, y))
+		return pts
 
 	func _draw() -> void:
 		var w := size.x
@@ -287,23 +335,44 @@ class SkillPip extends Control:
 			Vector2(c + 0.6, b), Vector2(w - c - 0.6, b), Vector2(w - b, c + 0.6), Vector2(w - b, h - c - 0.6),
 			Vector2(w - c - 0.6, h - b), Vector2(c + 0.6, h - b), Vector2(b, h - c - 0.6), Vector2(b, c + 0.6),
 		])
+		var loop := inner.duplicate()
+		loop.append(inner[0])
+
 		if ready_state:
+			var hi_bg := Color(0.28, 0.22, 0.12, 0.96) if is_burst else Color(0.20, 0.18, 0.16, 0.95)
+			var mid_bg := Color(0.18, 0.14, 0.10, 0.96) if is_burst else Color(0.14, 0.13, 0.14, 0.95)
+			var lo_bg := Color(0.11, 0.09, 0.08, 0.96) if is_burst else Color(0.09, 0.09, 0.11, 0.95)
 			draw_polygon(inner, PackedColorArray([
-				Color(0.20, 0.18, 0.16, 0.95), Color(0.20, 0.18, 0.16, 0.95),
-				Color(0.14, 0.13, 0.14, 0.95), Color(0.09, 0.09, 0.11, 0.95),
-				Color(0.09, 0.09, 0.11, 0.95), Color(0.09, 0.09, 0.11, 0.95),
-				Color(0.14, 0.13, 0.14, 0.95), Color(0.20, 0.18, 0.16, 0.95),
+				hi_bg, hi_bg, mid_bg, lo_bg,
+				lo_bg, lo_bg, mid_bg, hi_bg,
 			]))
-			var loop := inner.duplicate()
-			loop.append(inner[0])
-			var pulse := 0.5 + 0.5 * sin(_time * 3.0)
-			draw_polyline(loop, Color(0.92, 0.70, 0.26, 0.82 + 0.18 * pulse).lerp(Color.WHITE, _flash * 0.8), 1.6, true)
+			var pulse := 0.5 + 0.5 * sin(_time * (4.2 if is_burst else 3.0))
+			var rim_col := Color(1.0, 0.82, 0.28, 0.88 + 0.12 * pulse) if is_burst else Color(0.92, 0.70, 0.26, 0.82 + 0.18 * pulse)
+			draw_polyline(loop, rim_col.lerp(Color.WHITE, _flash * 0.8), 1.65, true)
 			draw_line(Vector2(c + 2.0, b + 1.0), Vector2(w - c - 2.0, b + 1.0), Color(1.0, 0.96, 0.78, 0.55 + 0.35 * pulse + _flash * 0.4), 1.2)
+		elif cd_ratio > 0.002:
+			# Going-down cooldown curtain: warm forged-bronze plate revealed from top as dark obsidian curtain drains DOWN!
+			draw_colored_polygon(inner, Color(0.22, 0.17, 0.11, 0.94))
+			var sweep_y := lerpf(h - b, b, cd_ratio)
+			var curtain := _chamfer_band(w, h, b, c, sweep_y, h - b)
+			if curtain.size() >= 3:
+				draw_colored_polygon(curtain, Color(0.045, 0.04, 0.038, 0.95))
+			# Molten forged-gold descending frontier hairline (zero blue!)
+			var inset := maxf(maxf(0.0, (c + 0.6) - sweep_y), maxf(0.0, sweep_y - (h - c - 0.6)))
+			var line_col := Color(1.0, 0.90, 0.48, 0.98) if is_burst else Color(0.98, 0.78, 0.30, 0.94)
+			draw_line(Vector2(b + inset + 0.5, sweep_y), Vector2(w - b - inset - 0.5, sweep_y), line_col, 1.6, true)
+			draw_polyline(loop, Color(0.56, 0.44, 0.24, 0.86), 1.25, true)
 		else:
-			draw_colored_polygon(inner, Color(0.06, 0.065, 0.085, 0.88))
-			var loop := inner.duplicate()
-			loop.append(inner[0])
-			draw_polyline(loop, Color(0.32, 0.30, 0.34, 0.72), 1.2, true)
+			# Off-CD Burst waiting on 50% Super Meter: sleek rising golden meter-charge fill!
+			draw_colored_polygon(inner, Color(0.055, 0.06, 0.08, 0.92))
+			if is_burst and meter_fill > 0.01:
+				var fill_top := lerpf(h - b, b, meter_fill)
+				var fill_poly := _chamfer_band(w, h, b, c, fill_top, h - b)
+				if fill_poly.size() >= 3:
+					draw_colored_polygon(fill_poly, Color(0.42, 0.31, 0.10, 0.82))
+				var inset := maxf(maxf(0.0, (c + 0.6) - fill_top), maxf(0.0, fill_top - (h - c - 0.6)))
+				draw_line(Vector2(b + inset + 0.5, fill_top), Vector2(w - b - inset - 0.5, fill_top), Color(0.96, 0.78, 0.30, 0.78), 1.3, true)
+			draw_polyline(loop, Color(0.36, 0.34, 0.38, 0.78), 1.2, true)
 
 
 class ComboPlate extends Control:
@@ -320,31 +389,31 @@ class ComboPlate extends Control:
 	func _init(right_aligned: bool) -> void:
 		is_right = right_aligned
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		size = Vector2(260.0, 96.0)
-		pivot_offset = Vector2(260.0 if right_aligned else 0.0, 48.0)
+		size = Vector2(300.0, 96.0)
+		pivot_offset = Vector2(292.0 if right_aligned else 8.0, 48.0)
 
 		num_label = Label.new()
-		num_label.offset_left = 0.0
-		num_label.offset_right = 156.0 if not right_aligned else 196.0
+		num_label.offset_left = 4.0
+		num_label.offset_right = 204.0
 		num_label.offset_top = 0.0
 		num_label.offset_bottom = 64.0
 		num_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right_aligned else HORIZONTAL_ALIGNMENT_LEFT
 		num_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		SfxtUi.style_label(num_label, SfxtUi.font_callout(), 60, Color.WHITE, 9, Vector2i(4, 5))
-		HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.4, 0.72, 0.05, 60.0, 2.0)
+		SfxtUi.style_label(num_label, SfxtUi.font_callout(), 56, Color.WHITE, 8, Vector2i(3, 4))
+		HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.4, 0.72, 0.05, 56.0, 2.0)
 		add_child(num_label)
 
 		hits_label = Label.new()
 		hits_label.text = "HITS"
-		hits_label.offset_top = 26.0
-		hits_label.offset_bottom = 58.0
+		hits_label.offset_top = 24.0
+		hits_label.offset_bottom = 56.0
 		hits_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		SfxtUi.style_label(hits_label, SfxtUi.font_display(), 22, SfxtUi.BONE, 5, Vector2i(2, 3))
+		SfxtUi.style_label(hits_label, SfxtUi.font_display(), 21, SfxtUi.BONE, 5, Vector2i(2, 3))
 		add_child(hits_label)
 
 		sub_label = Label.new()
-		sub_label.offset_left = 4.0
-		sub_label.offset_right = 256.0
+		sub_label.offset_left = 6.0
+		sub_label.offset_right = 290.0
 		sub_label.offset_top = 68.0
 		sub_label.offset_bottom = 92.0
 		sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right_aligned else HORIZONTAL_ALIGNMENT_LEFT
@@ -369,36 +438,34 @@ class ComboPlate extends Control:
 		var num_str := str(count)
 		num_label.text = num_str
 		var f := SfxtUi.font_callout()
-		var nw := f.get_string_size(num_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 60).x
+		var nw := f.get_string_size(num_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 56).x
 		if is_right:
 			hits_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			hits_label.offset_left = 186.0; hits_label.offset_right = 256.0
-			num_label.offset_left = 0.0; num_label.offset_right = 198.0
+			hits_label.offset_left = 206.0; hits_label.offset_right = 288.0
+			num_label.offset_left = 4.0; num_label.offset_right = 208.0
 		else:
-			num_label.offset_left = 0.0; num_label.offset_right = maxf(64.0, nw + 16.0)
+			num_label.offset_left = 6.0; num_label.offset_right = maxf(70.0, nw + 22.0)
 			hits_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			hits_label.offset_left = nw + 12.0; hits_label.offset_right = nw + 110.0
+			hits_label.offset_left = nw + 18.0; hits_label.offset_right = 290.0
 
 		var tier_txt := "CHAIN"
 		if count >= 6:
 			tier_txt = "GODLIKE COMBO"
 			tier_color = SfxtUi.CRIMSON_HI
-			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON_DARK, 2.8, 0.80, 0.08, 60.0, 2.0)
+			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.CRIMSON_HI, SfxtUi.CRIMSON_DARK, 2.8, 0.80, 0.08, 56.0, 2.0)
 		elif count >= 4:
 			tier_txt = "SUPER COMBO"
 			tier_color = SfxtUi.GOLD_HI
-			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.GOLD_HI, Color(0.84, 0.32, 0.06), 2.5, 0.74, 0.05, 60.0, 2.0)
+			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.GOLD_HI, Color(0.84, 0.32, 0.06), 2.5, 0.74, 0.05, 56.0, 2.0)
 		elif count >= 3:
 			tier_txt = "GREAT COMBO"
 			tier_color = SfxtUi.GOLD
-			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.2, 0.65, 0.03, 60.0, 2.0)
+			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.2, 0.65, 0.03, 56.0, 2.0)
 		else:
 			tier_color = SfxtUi.CHROME_HI
-			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.CHROME_HI, SfxtUi.CHROME_MID, 1.8, 0.55, 0.0, 60.0, 2.0)
-		if total_dmg > 0.5:
-			sub_label.text = "%s  •  %d DMG (%d%%)" % [tier_txt, roundi(total_dmg), scale_pct]
-		else:
-			sub_label.text = tier_txt
+			HudElements.apply_metallic_sheen(num_label, Color.WHITE, SfxtUi.CHROME_HI, SfxtUi.CHROME_MID, 1.8, 0.55, 0.0, 56.0, 2.0)
+		var sub_txt := ("%s  •  %d DMG (%d%%)" % [tier_txt, roundi(total_dmg), scale_pct]) if total_dmg > 0.5 else tier_txt
+		SfxtUi.fit_text(sub_label, sub_txt, 280.0, 13, 10)
 		sub_label.add_theme_color_override("font_color", tier_color)
 		queue_redraw()
 
@@ -428,3 +495,533 @@ class ComboPlate extends Control:
 			var fa := (1.0 - _hit_t / 0.45) * 0.80
 			var sx := (w - 40.0) if is_right else 36.0
 			draw_line(Vector2(sx - 28.0, 54.0), Vector2(sx + 38.0, 10.0), Color(1.0, 0.98, 0.90, fa), 2.8, true)
+
+
+class GuardGauge extends Control:
+	## Forged-steel slanted 4-segment Guard Gauge with heraldic Shield Crest,
+	## delayed damage trail, dynamic sapphire/amber/crimson states, and low-guard alert pulse.
+	var is_right: bool = false
+	var ratio: float = 1.0
+	var trail_ratio: float = 1.0
+	var _hit_flash: float = 0.0
+	var _trail_hold: float = 0.0
+	var _time: float = 0.0
+	var _shake: float = 0.0
+
+	func _init(right_aligned: bool) -> void:
+		is_right = right_aligned
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(280.0, 11.0)
+
+	func set_guard(value: float, max_value: float, instant: bool = false) -> void:
+		var next_ratio := clampf(value / maxf(max_value, 1.0), 0.0, 1.0)
+		var took_chip := next_ratio < ratio - 0.004
+		if instant or next_ratio >= ratio:
+			trail_ratio = maxf(trail_ratio, next_ratio) if not instant else next_ratio
+			if next_ratio >= trail_ratio:
+				trail_ratio = next_ratio
+			if instant:
+				_hit_flash = 0.0
+				_shake = 0.0
+				_trail_hold = 0.0
+		elif took_chip:
+			_hit_flash = 1.0
+			_shake = 1.0
+			_trail_hold = 0.16
+		ratio = next_ratio
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		_time += delta
+		var dirty := false
+		if _hit_flash > 0.0:
+			_hit_flash = maxf(0.0, _hit_flash - delta * 4.2)
+			dirty = true
+		if _shake > 0.0:
+			_shake = maxf(0.0, _shake - delta * 6.5)
+			dirty = true
+		if _trail_hold > 0.0:
+			_trail_hold = maxf(0.0, _trail_hold - delta)
+			dirty = true
+		elif trail_ratio > ratio:
+			trail_ratio = maxf(ratio, trail_ratio - delta * 1.45)
+			dirty = true
+		if ratio <= 0.28 and ratio > 0.0:
+			dirty = true
+		if dirty:
+			queue_redraw()
+
+	func _skew_quad(x0: float, x1: float, y0: float, y1: float, skew: float) -> PackedVector2Array:
+		if is_right:
+			return PackedVector2Array([
+				Vector2(x0, y0), Vector2(x1, y0),
+				Vector2(x1 + skew, y1), Vector2(x0 + skew, y1),
+			])
+		return PackedVector2Array([
+			Vector2(x0 + skew, y0), Vector2(x1 + skew, y0),
+			Vector2(x1, y1), Vector2(x0, y1),
+		])
+
+	func _draw_shield_crest(cx: float, cy: float, core_hi: Color, core_lo: Color, rim_col: Color) -> void:
+		var outer := PackedVector2Array([
+			Vector2(cx, cy - 6.0),
+			Vector2(cx + 5.6, cy - 3.8),
+			Vector2(cx + 4.9, cy + 1.2),
+			Vector2(cx, cy + 6.0),
+			Vector2(cx - 4.9, cy + 1.2),
+			Vector2(cx - 5.6, cy - 3.8),
+		])
+		draw_colored_polygon(outer, Color(0.025, 0.028, 0.045, 0.98))
+		var inner := PackedVector2Array([
+			Vector2(cx, cy - 4.4),
+			Vector2(cx + 4.1, cy - 2.7),
+			Vector2(cx + 3.5, cy + 0.9),
+			Vector2(cx, cy + 4.3),
+			Vector2(cx - 3.5, cy + 0.9),
+			Vector2(cx - 4.1, cy - 2.7),
+		])
+		draw_polygon(inner, PackedColorArray([
+			core_hi, core_hi.lerp(core_lo, 0.35),
+			core_lo, core_lo.darkened(0.25),
+			core_lo, core_hi.lerp(core_lo, 0.35),
+		]))
+		var gloss := PackedVector2Array([
+			Vector2(cx, cy - 3.7),
+			Vector2(cx + 2.8, cy - 2.2),
+			Vector2(cx, cy - 0.6),
+			Vector2(cx - 2.8, cy - 2.2),
+		])
+		draw_colored_polygon(gloss, Color(1.0, 1.0, 1.0, 0.42 + _hit_flash * 0.45))
+		var loop := outer.duplicate()
+		loop.append(outer[0])
+		draw_polyline(loop, rim_col, 1.25, true)
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var jitter_x := 0.0
+		var jitter_y := 0.0
+		if _shake > 0.0:
+			jitter_x = sin(_time * 84.0) * _shake * 1.8
+			jitter_y = cos(_time * 68.0) * _shake * 1.0
+		elif ratio <= 0.28 and ratio > 0.0:
+			jitter_x = sin(_time * 42.0) * 0.65
+
+		var is_danger := ratio <= 0.28
+		var is_warn := (not is_danger) and ratio <= 0.55
+		var danger_pulse := 0.5 + 0.5 * sin(_time * 11.0)
+
+		var fill_top := Color(0.56, 0.94, 1.0, 0.98)
+		var fill_bot := Color(0.12, 0.44, 0.78, 0.98)
+		var rim_col := Color(0.76, 0.84, 0.92, 0.92)
+		if is_danger:
+			fill_top = Color(1.0, 0.46, 0.34, 0.98).lerp(Color(1.0, 0.90, 0.76, 1.0), danger_pulse * 0.38)
+			fill_bot = Color(0.62, 0.06, 0.08, 0.98)
+			rim_col = Color(1.0, 0.36, 0.24, 0.96).lerp(Color(1.0, 0.88, 0.52, 1.0), danger_pulse * 0.45)
+		elif is_warn:
+			fill_top = Color(1.0, 0.88, 0.44, 0.98)
+			fill_bot = Color(0.76, 0.34, 0.06, 0.98)
+			rim_col = Color(0.96, 0.76, 0.34, 0.94)
+
+		fill_top = fill_top.lerp(Color.WHITE, _hit_flash * 0.75)
+		fill_bot = fill_bot.lerp(Color(0.86, 0.96, 1.0), _hit_flash * 0.55)
+		rim_col = rim_col.lerp(Color.WHITE, _hit_flash * 0.65)
+
+		var skew := 4.5
+		var bar_y0 := 1.5 + jitter_y
+		var bar_y1 := h - 1.5 + jitter_y
+		var bar_x0 := (15.0 if not is_right else 6.0) + jitter_x
+		var bar_x1 := ((w - 6.0) if not is_right else (w - 15.0)) + jitter_x
+		var bar_w := maxf(bar_x1 - bar_x0, 10.0)
+
+		# 1) Outer obsidian drop shadow & forged frame
+		var outer := _skew_quad(bar_x0 - 2.0, bar_x1 + 2.0, bar_y0 - 2.0, bar_y1 + 2.0, skew)
+		draw_colored_polygon(outer, Color(0.02, 0.024, 0.04, 0.96))
+
+		# 2) Inner recessed steel trough
+		var trough := _skew_quad(bar_x0, bar_x1, bar_y0, bar_y1, skew)
+		draw_polygon(trough, PackedColorArray([
+			Color(0.06, 0.075, 0.11, 0.96), Color(0.06, 0.075, 0.11, 0.96),
+			Color(0.11, 0.13, 0.19, 0.96), Color(0.11, 0.13, 0.19, 0.96),
+		]))
+
+		# 3) Delayed guard-damage trail
+		if trail_ratio > ratio + 0.004:
+			var tx0 := (bar_x1 - bar_w * trail_ratio) if is_right else bar_x0
+			var tx1 := bar_x1 if is_right else (bar_x0 + bar_w * trail_ratio)
+			var trail_poly := _skew_quad(tx0, tx1, bar_y0, bar_y1, skew)
+			draw_colored_polygon(trail_poly, Color(1.0, 0.92, 0.72, 0.76))
+
+		# 4) Active liquid-metal Guard Fill
+		if ratio > 0.004:
+			var fx0 := (bar_x1 - bar_w * ratio) if is_right else bar_x0
+			var fx1 := bar_x1 if is_right else (bar_x0 + bar_w * ratio)
+			var fill_poly := _skew_quad(fx0, fx1, bar_y0, bar_y1, skew)
+			draw_polygon(fill_poly, PackedColorArray([fill_top, fill_top, fill_bot, fill_bot]))
+			# Upper specular chrome gleam along the active fill
+			var top_a := fx0 + (0.0 if is_right else skew)
+			var top_b := fx1 + (0.0 if is_right else skew)
+			draw_line(
+				Vector2(top_a + 1.5, bar_y0 + 1.6),
+				Vector2(top_b - 1.5, bar_y0 + 1.6),
+				Color(1.0, 1.0, 1.0, 0.56 + _hit_flash * 0.35),
+				1.3, true
+			)
+
+		# 5) 4-segment etched dark tick notches (25%, 50%, 75%)
+		for seg in [0.25, 0.50, 0.75]:
+			var sx := bar_x0 + bar_w * float(seg)
+			var top_x := sx if is_right else (sx + skew)
+			var bot_x := (sx + skew) if is_right else sx
+			draw_line(Vector2(top_x, bar_y0), Vector2(bot_x, bar_y1), Color(0.02, 0.025, 0.04, 0.88), 1.6, true)
+
+		# 6) Metallic outer bezel outline
+		var frame := _skew_quad(bar_x0 - 1.0, bar_x1 + 1.0, bar_y0 - 1.0, bar_y1 + 1.0, skew)
+		var frame_loop := frame.duplicate()
+		frame_loop.append(frame[0])
+		draw_polyline(frame_loop, rim_col, 1.35, true)
+
+		# 7) Heraldic Shield Crest anchored at the outer edge
+		var shield_cx := ((w - 8.0) if is_right else 8.0) + jitter_x
+		var shield_cy := h * 0.5 + jitter_y
+		var crest_hi := fill_top if ratio > 0.004 else Color(0.32, 0.34, 0.40)
+		var crest_lo := fill_bot if ratio > 0.004 else Color(0.12, 0.13, 0.17)
+		_draw_shield_crest(shield_cx, shield_cy, crest_hi, crest_lo, rim_col)
+
+
+class PassiveEmblem extends Control:
+	## Open diegetic AAA fighting-game passive gauge (ZERO bulky card box!):
+	## Sculpted champion crest + kinetic title + slanted metallic gem/blade track directly above Skill Pips.
+	## Always visible in a refined dormant steel state for passive-tracked champions, igniting in full color when active!
+	var is_right: bool = false
+	var champ_id: StringName = &""
+	var title_text: String = ""
+	var accent_hi: Color = Color(1.0, 0.88, 0.42)
+	var accent_lo: Color = Color(0.68, 0.36, 0.08)
+	var stacks: int = 0
+	var max_stacks: int = 0
+	var timer_ratio: float = 0.0
+	var is_active: bool = false
+	var secondary_glow: bool = false
+	var _proc_flash: float = 0.0
+	var _prev_stacks: int = 0
+	var _was_active: bool = false
+	var _time: float = 0.0
+	var _title_lbl: Label
+
+	func _init(right_aligned: bool) -> void:
+		is_right = right_aligned
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(210.0, 26.0)
+		size = Vector2(210.0, 26.0)
+		pivot_offset = Vector2(204.0 if right_aligned else 6.0, 13.0)
+		visible = false
+
+		_title_lbl = Label.new()
+		_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_title_lbl.offset_top = -1.0
+		_title_lbl.offset_bottom = 15.0
+		if right_aligned:
+			_title_lbl.offset_left = 4.0
+			_title_lbl.offset_right = 176.0
+			_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		else:
+			_title_lbl.offset_left = 34.0
+			_title_lbl.offset_right = 206.0
+			_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		HudElements.apply_aaa_style(_title_lbl, HudElements.kinetic_name(), 12, 4, Vector2(1, 2))
+		add_child(_title_lbl)
+
+	func configure_stacks(cid: StringName, label_txt: String, cur_stacks: int, total_stacks: int, hi: Color, lo: Color, extra_glow: bool = false) -> void:
+		var cid_changed := (champ_id != cid)
+		if cid_changed:
+			_prev_stacks = cur_stacks
+			_proc_flash = 0.0
+		var triggered_fourth := (not cid_changed and _prev_stacks >= total_stacks - 1 and cur_stacks == 0)
+		var gained_stack := (not cid_changed and cur_stacks > _prev_stacks)
+		var changed := (
+			cid_changed
+			or title_text != label_txt
+			or stacks != cur_stacks
+			or max_stacks != total_stacks
+			or secondary_glow != extra_glow
+			or not visible
+		)
+		champ_id = cid
+		title_text = label_txt
+		stacks = clampi(cur_stacks, 0, total_stacks)
+		max_stacks = total_stacks
+		timer_ratio = 0.0
+		accent_hi = hi
+		accent_lo = lo
+		secondary_glow = extra_glow
+		is_active = (stacks >= total_stacks - 1) or extra_glow or (_proc_flash > 0.0)
+		visible = true
+		_prev_stacks = cur_stacks
+
+		var primed := (stacks == total_stacks - 1) or (_proc_flash > 0.0)
+		_title_lbl.text = (label_txt + "  ★") if primed else label_txt
+		_title_lbl.add_theme_color_override("font_color",
+			Color(1.0, 0.94, 0.56) if (primed or extra_glow) else hi.lerp(Color(0.95, 0.93, 0.88), 0.45))
+
+		if triggered_fourth:
+			_proc_flash = 1.0
+			scale = Vector2(1.16, 1.16)
+			var tw := create_tween()
+			tw.tween_property(self, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			changed = true
+		elif gained_stack:
+			scale = Vector2(1.06, 1.06)
+			var tw := create_tween()
+			tw.tween_property(self, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			changed = true
+		if changed:
+			queue_redraw()
+
+	func configure_timer(cid: StringName, idle_txt: String, active_txt: String, ratio_left: float, active_flag: bool, hi: Color, lo: Color) -> void:
+		var cid_changed := (champ_id != cid)
+		var clamped := clampf(ratio_left, 0.0, 1.0)
+		var label_txt := active_txt if active_flag else idle_txt
+		var became_active := active_flag and not _was_active and not cid_changed
+		var changed := (
+			cid_changed
+			or title_text != label_txt
+			or max_stacks != 0
+			or absf(timer_ratio - clamped) > 0.004
+			or is_active != active_flag
+			or not visible
+		)
+		champ_id = cid
+		title_text = label_txt
+		max_stacks = 0
+		stacks = 0
+		timer_ratio = clamped
+		accent_hi = hi
+		accent_lo = lo
+		is_active = active_flag
+		secondary_glow = false
+		visible = true
+		_was_active = active_flag
+
+		_title_lbl.text = label_txt
+		if active_flag:
+			_title_lbl.add_theme_color_override("font_color", hi.lerp(Color.WHITE, 0.35))
+		else:
+			_title_lbl.add_theme_color_override("font_color", Color(0.76, 0.75, 0.72, 0.84))
+		if became_active:
+			_proc_flash = 0.90
+			scale = Vector2(1.14, 1.14)
+			var tw := create_tween()
+			tw.tween_property(self, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			changed = true
+		if changed:
+			queue_redraw()
+
+	func hide_emblem() -> void:
+		if visible or _was_active:
+			visible = false
+			is_active = false
+			_was_active = false
+			_proc_flash = 0.0
+			champ_id = &""
+
+	func _process(delta: float) -> void:
+		if not visible:
+			return
+		_time += delta
+		var dirty := false
+		if _proc_flash > 0.0:
+			_proc_flash = maxf(0.0, _proc_flash - delta * 1.85)
+			dirty = true
+		if is_active or (max_stacks > 0 and stacks >= max_stacks - 1):
+			dirty = true
+		if dirty:
+			queue_redraw()
+
+	func _draw_champion_crest(cx: float, cy: float, hi: Color, lo: Color, lit: bool, pulse: float) -> void:
+		# Open sculpted heraldic crest pin with heavy obsidian drop-outline (NO boxy card around it!)
+		var cr := 11.5
+		var crest_hi := hi.lerp(Color.WHITE, _proc_flash * 0.75 + (pulse * 0.25 if lit else 0.0)) if lit else hi.lerp(Color(0.54, 0.54, 0.58), 0.55)
+		var crest_lo := lo if lit else Color(0.18, 0.18, 0.22)
+		var rim_col := Color(1.0, 0.92, 0.52, 0.98) if (lit or _proc_flash > 0.0) else Color(0.62, 0.58, 0.50, 0.72)
+
+		# Expanding golden shock-ring on activation / 4th hit!
+		if _proc_flash > 0.0:
+			draw_arc(Vector2(cx, cy), cr + (1.0 - _proc_flash) * 14.0, 0.0, TAU, 24, Color(1.0, 0.92, 0.48, _proc_flash * 0.90), 2.2, true)
+
+		# Sculpted diamond-shield crest backing (deep obsidian keyline + metallic inlay)
+		var outer := PackedVector2Array([
+			Vector2(cx, cy - cr),
+			Vector2(cx + cr * 0.92, cy - cr * 0.42),
+			Vector2(cx + cr * 0.78, cy + cr * 0.45),
+			Vector2(cx, cy + cr),
+			Vector2(cx - cr * 0.78, cy + cr * 0.45),
+			Vector2(cx - cr * 0.92, cy - cr * 0.42),
+		])
+		draw_colored_polygon(outer, Color(0.02, 0.02, 0.03, 0.96))
+		var inner := PackedVector2Array([
+			Vector2(cx, cy - cr * 0.78),
+			Vector2(cx + cr * 0.72, cy - cr * 0.30),
+			Vector2(cx + cr * 0.60, cy + cr * 0.34),
+			Vector2(cx, cy + cr * 0.78),
+			Vector2(cx - cr * 0.60, cy + cr * 0.34),
+			Vector2(cx - cr * 0.72, cy - cr * 0.30),
+		])
+		draw_polygon(inner, PackedColorArray([
+			crest_lo.darkened(0.25), crest_lo.darkened(0.35),
+			Color(0.05, 0.05, 0.07, 0.95), Color(0.03, 0.03, 0.05, 0.96),
+			Color(0.05, 0.05, 0.07, 0.95), crest_lo.darkened(0.35),
+		]))
+		var rim := outer.duplicate()
+		rim.append(outer[0])
+		draw_polyline(rim, rim_col, 1.45, true)
+
+		var glyph_col := crest_hi.lerp(Color.WHITE, 0.30 + _proc_flash * 0.70) if lit else crest_hi
+		match champ_id:
+			&"julius_caesar":
+				# Roman Golden Laurel Wreath + Imperial Star!
+				draw_arc(Vector2(cx, cy + 0.4), 6.2, PI * 0.68, PI * 1.38, 10, Color(1.0, 0.84, 0.32, 0.95 if lit else 0.75), 1.8, true)
+				draw_arc(Vector2(cx, cy + 0.4), 6.2, -PI * 0.38, PI * 0.32, 10, Color(1.0, 0.84, 0.32, 0.95 if lit else 0.75), 1.8, true)
+				var star := PackedVector2Array([
+					Vector2(cx, cy - 5.0), Vector2(cx + 1.8, cy - 1.5),
+					Vector2(cx + 4.6, cy), Vector2(cx + 1.8, cy + 1.5),
+					Vector2(cx, cy + 5.0), Vector2(cx - 1.8, cy + 1.5),
+					Vector2(cx - 4.6, cy), Vector2(cx - 1.8, cy - 1.5),
+				])
+				draw_colored_polygon(star, glyph_col)
+			&"ragnar":
+				# Viking Twin-Blade Berserker Axe
+				draw_line(Vector2(cx, cy - 6.6), Vector2(cx, cy + 6.8), Color(0.86, 0.78, 0.68), 1.8, true)
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(cx - 1.0, cy - 3.8), Vector2(cx - 6.0, cy - 5.4),
+					Vector2(cx - 6.4, cy + 1.0), Vector2(cx - 1.0, cy + 0.4),
+				]), glyph_col)
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(cx + 1.0, cy - 3.8), Vector2(cx + 6.0, cy - 5.4),
+					Vector2(cx + 6.4, cy + 1.0), Vector2(cx + 1.0, cy + 0.4),
+				]), glyph_col)
+			&"leonidas":
+				# Spartan Bronze Lambda (Λ) Shield
+				draw_arc(Vector2(cx, cy), 6.6, 0.0, TAU, 18, Color(1.0, 0.82, 0.34, 0.96 if lit else 0.68), 1.5, true)
+				draw_polyline(PackedVector2Array([
+					Vector2(cx - 4.2, cy + 4.4), Vector2(cx, cy - 4.8), Vector2(cx + 4.2, cy + 4.4),
+				]), glyph_col, 2.3, true)
+			&"joan_of_arc":
+				# Orleans Holy Cross & Radiant Crown
+				draw_line(Vector2(cx, cy - 6.4), Vector2(cx, cy + 6.4), glyph_col, 2.1, true)
+				draw_line(Vector2(cx - 5.0, cy - 1.2), Vector2(cx + 5.0, cy - 1.2), glyph_col, 2.1, true)
+				draw_circle(Vector2(cx, cy - 1.2), 2.0, Color(1.0, 0.96, 0.78, 1.0 if lit else 0.75))
+			&"sun_tzu":
+				# Art of War Jade War-Fan
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(cx, cy + 5.0), Vector2(cx - 6.6, cy - 1.4),
+					Vector2(cx - 3.4, cy - 5.2), Vector2(cx, cy - 6.2),
+					Vector2(cx + 3.4, cy - 5.2), Vector2(cx + 6.6, cy - 1.4),
+				]), Color(glyph_col.r, glyph_col.g, glyph_col.b, 0.92))
+				draw_line(Vector2(cx, cy + 5.0), Vector2(cx - 3.2, cy - 4.6), Color(0.04, 0.10, 0.08, 0.85), 1.1, true)
+				draw_line(Vector2(cx, cy + 5.0), Vector2(cx, cy - 5.6), Color(0.04, 0.10, 0.08, 0.85), 1.1, true)
+				draw_line(Vector2(cx, cy + 5.0), Vector2(cx + 3.2, cy - 4.6), Color(0.04, 0.10, 0.08, 0.85), 1.1, true)
+			&"susanoo":
+				# Storm Lightning Bolt
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(cx + 1.8, cy - 6.6), Vector2(cx - 4.2, cy + 0.4),
+					Vector2(cx - 0.2, cy + 0.4), Vector2(cx - 2.2, cy + 6.6),
+					Vector2(cx + 4.4, cy - 1.0), Vector2(cx + 0.4, cy - 1.0),
+				]), glyph_col)
+			&"wojtek":
+				# 22nd Artillery 5-Point Brass Star
+				var pts := PackedVector2Array()
+				for k in 10:
+					var ang := -PI * 0.5 + float(k) * PI * 0.2
+					var rad := 6.6 if (k % 2 == 0) else 2.7
+					pts.append(Vector2(cx + cos(ang) * rad, cy + sin(ang) * rad))
+				draw_colored_polygon(pts, glyph_col)
+			_:
+				draw_circle(Vector2(cx, cy), 4.5, glyph_col)
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var pulse := 0.5 + 0.5 * sin(_time * 6.5)
+		var primed := (max_stacks > 0 and stacks >= max_stacks - 1) or (_proc_flash > 0.0)
+		var lit := is_active or primed or secondary_glow
+
+		# Open diegetic slanted track directly under the kinetic title (ZERO outer card box!)
+		var bar_x0 := 34.0 if not is_right else 8.0
+		var bar_x1 := (w - 8.0) if not is_right else (w - 34.0)
+		var bar_w := maxf(bar_x1 - bar_x0, 20.0)
+		var by0 := 17.0
+		var by1 := 23.0
+		var skew := 4.0
+
+		if max_stacks > 0:
+			var gap := 4.5
+			var pip_w := (bar_w - gap * float(max_stacks - 1)) / float(max_stacks)
+			for idx in max_stacks:
+				var slot_idx := (max_stacks - 1 - idx) if is_right else idx
+				var x0 := bar_x0 + float(slot_idx) * (pip_w + gap)
+				var x1 := x0 + pip_w
+				var quad := PackedVector2Array([
+					Vector2(x0 + skew, by0), Vector2(x1 + skew, by0),
+					Vector2(x1, by1), Vector2(x0, by1),
+				]) if not is_right else PackedVector2Array([
+					Vector2(x0, by0), Vector2(x1, by0),
+					Vector2(x1 + skew, by1), Vector2(x0 + skew, by1),
+				])
+				# Crisp obsidian shadow outline under each open gem socket
+				var oq := PackedVector2Array([
+					quad[0] + Vector2(-1.2, -1.2), quad[1] + Vector2(1.2, -1.2),
+					quad[2] + Vector2(1.2, 1.2), quad[3] + Vector2(-1.2, 1.2),
+				])
+				draw_colored_polygon(oq, Color(0.02, 0.02, 0.03, 0.94))
+
+				var is_last_star := (idx == max_stacks - 1)
+				var filled := (idx < stacks) or (_proc_flash > 0.0)
+				if filled:
+					var top_c := Color(1.0, 0.95, 0.58) if (_proc_flash > 0.0 or is_last_star or secondary_glow) else accent_hi
+					var bot_c := Color(0.88, 0.48, 0.08) if (_proc_flash > 0.0 or is_last_star or secondary_glow) else accent_lo
+					draw_polygon(quad, PackedColorArray([top_c, top_c, bot_c, bot_c]))
+				elif is_last_star and stacks == max_stacks - 1:
+					draw_colored_polygon(quad, Color(1.0, 0.88, 0.34, 0.35 + 0.58 * pulse))
+				else:
+					draw_colored_polygon(quad, Color(0.10, 0.095, 0.13, 0.90))
+				var qloop := quad.duplicate()
+				qloop.append(quad[0])
+				var rim := Color(1.0, 0.92, 0.55, 0.92) if (filled or (is_last_star and stacks == max_stacks - 1)) else Color(0.46, 0.42, 0.48, 0.72)
+				draw_polyline(qloop, rim, 1.15, true)
+		else:
+			# Open slanted metallic blade bar (dormant thin iron channel -> blazing metallic fill when active!)
+			var track := PackedVector2Array([
+				Vector2(bar_x0 + skew, by0), Vector2(bar_x1 + skew, by0),
+				Vector2(bar_x1, by1), Vector2(bar_x0, by1),
+			]) if not is_right else PackedVector2Array([
+				Vector2(bar_x0, by0), Vector2(bar_x1, by0),
+				Vector2(bar_x1 + skew, by1), Vector2(bar_x0 + skew, by1),
+			])
+			var otrack := PackedVector2Array([
+				track[0] + Vector2(-1.4, -1.4), track[1] + Vector2(1.4, -1.4),
+				track[2] + Vector2(1.4, 1.4), track[3] + Vector2(-1.4, 1.4),
+			])
+			draw_colored_polygon(otrack, Color(0.02, 0.02, 0.03, 0.92))
+			draw_colored_polygon(track, Color(0.08, 0.08, 0.10, 0.86))
+			if is_active and timer_ratio > 0.004:
+				var fw := bar_w * clampf(timer_ratio, 0.0, 1.0)
+				var fx0 := (bar_x1 - fw) if is_right else bar_x0
+				var fx1 := bar_x1 if is_right else (bar_x0 + fw)
+				var fpoly := PackedVector2Array([
+					Vector2(fx0 + skew, by0), Vector2(fx1 + skew, by0),
+					Vector2(fx1, by1), Vector2(fx0, by1),
+				]) if not is_right else PackedVector2Array([
+					Vector2(fx0, by0), Vector2(fx1, by0),
+					Vector2(fx1 + skew, by1), Vector2(fx0 + skew, by1),
+				])
+				draw_polygon(fpoly, PackedColorArray([accent_hi, accent_hi, accent_lo, accent_lo]))
+				draw_line(fpoly[0] + Vector2(1.0, 1.2), fpoly[1] + Vector2(-1.0, 1.2), Color(1.0, 1.0, 1.0, 0.62), 1.1, true)
+			var tloop := track.duplicate()
+			tloop.append(track[0])
+			var t_rim := accent_hi.lerp(Color.WHITE, pulse * 0.3) if is_active else Color(0.46, 0.44, 0.42, 0.68)
+			draw_polyline(tloop, t_rim, 1.25 if is_active else 1.0, true)
+
+		# Sculpted Champion Crest Pin anchored flush on the outer edge!
+		var logo_cx := (w - 14.0) if is_right else 14.0
+		_draw_champion_crest(logo_cx, h * 0.5, accent_hi, accent_lo, lit, pulse)

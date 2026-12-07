@@ -1,66 +1,59 @@
-# Gunarok
+# GUNAROK
 
-A 2D one-on-one fighting game where history's greatest warriors fight up an arcade ladder to face Zeus.
-GAMDES1 Game Design and Development, BSCS IAC1, University of Baguio. **BOPAA Team**: Acejo, Asas, Bulong, Osian, Puguon.
+A 2D historical & mythological fighting game where history's greatest warriors clash across 10 arenas — and challenge the 5 Mythic Gods.  
+**GAMDES1 — Game Design and Development**, BSCS IAC1, University of Baguio.  
+**BOPAA Team:** Acejo, Asas, Bulong, Osian, Puguon.
 
-The design is in `GDD/` (Game Design Document, Sections I to VIII describe this build).
+---
 
-## Controls (Design Plan v3 Section 4)
+## Controls (Default — Fully Remappable via `CONTROLS [F1]`)
 
-| Action | Player 1 | Player 2 | Gamepad (each player) |
+| Action | Player 1 (Keyboard) | Player 2 (1-KB Shared) | Gamepad / Fightstick |
 | --- | --- | --- | --- |
-| Move / Dash | A / D (double-tap dash) | Left / Right (double-tap) | D-pad or left stick |
-| Jump / Crouch | W / S | Up / Down | D-pad up / down |
-| Light + Direction | `F`, `Fwd+F`, `Back+F`, `S+F`, `W+F` | `,` + direction | `X` + direction |
-| Heavy + Direction | `G`, `Fwd+G`, `Back+G`, `S+G`, `W+G` | `.` + direction | `Y` + direction |
-| Seize (grab / throw tech) | H | `/` (slash) | A |
-| Block (hold) / Parry (tap) | J | Right Shift | LB |
-| Skills (chord / startup-cancel) | `F+G`, `W+F+G`, `S+F+G` | `,+.`, `Up+,+.`, `Down+,+.` | `X+Y`, `Up+X+Y`, `Down+X+Y` |
-| Ultimate (100 meter) | T | Enter | RB |
-| Pause | Esc | Esc | Start |
-| Menus | Arrows, Enter, Backspace | | D-pad, A, B |
+| Move / Dash (Double-Tap) | `A` / `D` | `←` / `→` | D-Pad / Left Stick |
+| Jump / Crouch | `W` / `S` | `↑` / `↓` | D-Pad / Left Stick |
+| Block / Just-Parry | Hold Back / Tap Back | Hold Back / Tap Back | Hold Back / Tap Back |
+| Light Attack | `U` | `K` | `X` / Square |
+| Heavy Attack | `I` | `L` | `Y` / Triangle |
+| Seize / Grab / Throw Tech | `O` | `;` | `B` / Circle |
+| Ultimate Art (100% Meter) | `P` | `Enter` | `RT` / R2 |
+| Skill Macro (`L + H`) | `J` (or `U+I` + Direction) | `'` (or `K+L` + Direction) | `RB` / R1 |
+| Burst Escape (`L + H + S`, 50% Meter) | `Space` | `/` | `LT` / L2 |
+| 3v3 Tag Switch | `Q` | `\` | `LB` / L1 |
+| Pause / Command List | `Esc` | `Esc` | `Start` |
 
-Character select in Versus: each player moves with their own movement keys, confirms with Light or Heavy, and cancels with Block.
-Gamepad 1 is Player 1 and gamepad 2 is Player 2. Every action is a named Input Map action (`p1_*`, `p2_*`, `pause`, `menu_back`), so keys can be changed in **Project > Project Settings > Input Map**.
+> **Playing 2-Player on Two Separate Keyboards (Windows):** Run `tools/start_dual_keyboard_windows.bat` before or during the game. Both keyboards get their own independent layout and sync live with the in-game **Controls Menu (`F1`)**.
 
-## What is in the build
+---
 
-- 8 warriors with the shared v3 move template (Light, Heavy, Seize, Crouch Light/Heavy, Ground/Air/Low Skills, Parry, Ultimate) and a 9-point stat budget: Leonidas, Julius Caesar, Ragnar, Miyamoto Musashi, Lapu-Lapu, Crazy Horse, Simo Häyhä and Nai Khanom Tom.
-- **Arcade**: a fixed six-match ladder over three stages. M1 and M2 are in the Ancient Arena, M3 to M5 on the Battlefield, and M6 is Zeus on the Mythic Summit. You have 3 continues and a score.
-- **2-Player Versus** on one keyboard or two gamepads, with a stage choice.
-- Fixed 60 Hz deterministic simulation (integer frame counters, per-tick input bit-fields, 3-frame chord buffer, simple box math, no wall-clock tiebreak or physics-node dependencies).
-- Best of three rounds, 100 health (Zeus 150), 60-second timer, ultimate meter (fills from landed hits and parries only, costs 100, resets each round), parry system (tap Block to stagger attacker, mistimed tap locks block for 0.3 s), Seize throw-tech (`H` in first 0.15 s), 25% chip damage (50% on Ultimate), high/low/mid/grab heights, hitstun and knockdown.
-- Nearest texture filtering and Section 14.2 animation hooks ready for 192×128 (2× scaled) pixel-art sprites.
-- Opponent intro cards, round banners, pause menu, result, ending and game over screens, music on every screen and sound for every action.
+## Modes & Features
 
-## Project structure
+- **19 Playable Champions** (14 Historical Mortals + 5 Unlockable Mythic Gods): Leonidas, Julius Caesar, Ragnar, Miyamoto Musashi, Lapu-Lapu, Crazy Horse, Simo Häyhä, Nai Khanom Tom, Ferdinand Magellan, Genghis Khan, Sun Tzu, Jack the Ripper, Joan of Arc, Corporal Wojtek, plus Mythic Gods **Anubis, Susanoo, Poseidon, Thor, and Zeus** — each with unique signature passives, 5 directional skills, directional command grabs, Home-Turf stage bonuses, and cinema Ultimate Cut-Ins.
+- **8 Game Modes:**
+  - **Arcade:** 8-stage gauntlet (5 mortals → 2 God Sub-Bosses → Zeus) to unlock the Mythic Gods.
+  - **Versus Mode:** Local 1v1 PvP or **1P vs CPU (Levels 1–10 PRO)** with custom stage select (`[TAB]` / `[Shift+TAB]`).
+  - **3v3 Tag Battle:** Draft a 3-fighter squad with mid-match Active Tag-Cancels and bench health recovery.
+  - **Online / LAN Multiplayer:** Rollback netcode over LAN or WebSocket room codes (`server/ws_relay/`).
+  - **Tournament Mode:** Competitive draft bans, race-to-2–5 sets, gods & home turf disabled.
+  - **God Rush:** 5 Mythic Gods back-to-back.
+  - **Endless Survival:** Continuous-HP streak challenge.
+  - **Training Lab:** Live hitboxes (`F1`), frame data (`F2`), input history (`F3`), instant reset (`R`), and 6 dummy modes.
+- **Deterministic 60 Hz Combat Engine:** Real Guard Gauge & Guard Crush, Just-Parry & Projectile Parry, 5-tier cancel ladder, Burst Escape / Guard Reversal, Dual Ultimate Clashes, and Deterministic Match Replays.
 
-Scenes and the scripts that belong to them sit together, following the Godot project organization guidelines. Files and folders use `snake_case`, and nodes use `PascalCase`.
+---
+
+## Project Structure
 
 ```
-project.godot
-assets/                  art, audio and fonts (no scripts)
-  audio/music/           menu and stage loops
-  audio/sfx/             hits, blocks, whooshes, announcer, UI
-  fonts/                 DejaVu Sans Condensed Bold + licence
-  sprites/stages/        stage backgrounds
-  sprites/ui/            HUD bar textures, menu background
+project.godot            Godot 4.7 (GL Compatibility, 1280x720)
+icon.png                 Gunarok forged chrome & gold battle emblem
+assets/                  Sprites, stages, audio (SFX/voices/BGM), fonts, UI
 data/
-  warriors/*.tres        WarriorData: one file per warrior + zeus.tres (GDD Table C)
-  cpu_tiers/*.tres       CpuTier: one file per ladder match (GDD Table B)
-scenes/
-  main/                  main.tscn: entry point, swaps screens, owns pausing
-  match/                 match.tscn + round_manager, round_timer, camera_rig
-  fighter/               fighter.tscn (reused for P1, P2, CPU and Zeus), state_machine, hitbox,
-                         hurtbox, player_input, cpu_brain, placeholder_rig
-  stages/                stage_1_ancient_arena, stage_2_battlefield, stage_3_mythic_summit
-  effects/               hit_spark
-  ui/                    main_menu, character_select, hud, result_screen, ending_screen,
-                         game_over_screen, pause_menu
-scripts/
-  autoload/              game_state.gd (GameState), audio_manager.gd (AudioManager)
-  resources/             balance.gd (all tuning numbers), warrior_data.gd, cpu_tier.gd
-  ui/                    ui_style.gd (shared button look)
-tools/                   Python scripts that generate the placeholder art and audio
-GDD/                     the Game Design Document
+  warriors/*.tres        Champion stats, sprite frames & cut-ins
+  cpu_tiers/*.tres       Arcade ladder tiers + Versus Lv.9 Master & Lv.10 PRO AI
+scenes/                  Main, Match, Fighter, Stages, Effects, UI screens
+scripts/                 Autoloads (GameState, AudioManager, NetworkManager), Balance, UI
+server/                  LAN & Online WebSocket rollback relay server
+tools/                   Windows Dual-Keyboard Bridge (start_dual_keyboard_windows.bat)
+GDD/                     Game Design Document & Future Roadmap (RANKED_PVP_PLAN.md)
 ```

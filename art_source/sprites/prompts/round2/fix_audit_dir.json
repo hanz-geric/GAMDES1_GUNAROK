@@ -1,5 +1,0 @@
-{
- "musashi/forward_heavy": "CRITICAL WEAPON RULE: Musashi holds EXACTLY TWO swords in every frame - one long katana in one hand and one short wakizashi in the other hand - and nothing else. Never draw a third blade, never a spare sword at the waist or in the air. Count the blades in each frame before finishing: two, never three.",
- "musashi/jump_heavy": "CRITICAL WEAPON RULE: Musashi holds EXACTLY TWO swords in every frame - one long katana in one hand and one short wakizashi in the other hand - and nothing else. Never draw a third blade, never a spare sword at the waist or in the air. Count the blades in each frame before finishing: two, never three.",
- "thor/back_heavy": "CRITICAL WEAPON RULE: Thor holds EXACTLY ONE hammer, Mjolnir, in his right hand in every frame. His other hand is an empty fist. Never draw a second hammer. Count the hammers in each frame before finishing: one, never two."
-}

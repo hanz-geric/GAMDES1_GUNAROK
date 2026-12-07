@@ -103,12 +103,12 @@ func _draw() -> void:
 		var bot_a := t1 * t1 * 0.50
 		draw_rect(Rect2(0.0, 626.0 + t0 * 94.0, 1280.0, (t1 - t0) * 94.0 + 1.0), Color(0.02, 0.02, 0.03, bot_a))
 
-	# 2. Sleek fading dark-steel Name Plate Under-Ribbons (grounds champion names cleanly)
+	# 2. Sleek fading dark-steel Name Plate Under-Ribbons (cleanly BELOW the combined Health + Guard unit!)
 	var p1_name_plate := PackedVector2Array([
-		Vector2(92, 54), Vector2(454, 54), Vector2(438, 82), Vector2(92, 82),
+		Vector2(92, 64), Vector2(454, 64), Vector2(440, 90), Vector2(92, 90),
 	])
 	var p2_name_plate := PackedVector2Array([
-		Vector2(826, 54), Vector2(1188, 54), Vector2(1188, 82), Vector2(842, 82),
+		Vector2(826, 64), Vector2(1188, 64), Vector2(1188, 90), Vector2(840, 90),
 	])
 	draw_polygon(p1_name_plate, PackedColorArray([
 		Color(0.04, 0.045, 0.06, 0.86), Color(0.04, 0.045, 0.06, 0.15),
@@ -118,8 +118,8 @@ func _draw() -> void:
 		Color(0.04, 0.045, 0.06, 0.15), Color(0.04, 0.045, 0.06, 0.86),
 		Color(0.04, 0.045, 0.06, 0.78), Color(0.04, 0.045, 0.06, 0.05),
 	]))
-	draw_line(Vector2(94, 82), Vector2(360, 82), Color(0.82, 0.62, 0.24, 0.45), 1.2)
-	draw_line(Vector2(920, 82), Vector2(1186, 82), Color(0.82, 0.62, 0.24, 0.45), 1.2)
+	draw_line(Vector2(94, 90), Vector2(360, 90), Color(0.82, 0.62, 0.24, 0.45), 1.2)
+	draw_line(Vector2(920, 90), Vector2(1186, 90), Color(0.82, 0.62, 0.24, 0.45), 1.2)
 
 	# 3. Interlocking Blade-Wing Health Bar Housings (matching arcade_button_pixel.png!)
 	# Outer Obsidian Keyline

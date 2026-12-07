@@ -55,9 +55,9 @@ texture_progress = ExtResource("3_bar_fill")
 [node name="NameLabel1" type="Label" parent="Root" unique_id=1469056479]
 layout_mode = 1
 offset_left = 102.0
-offset_top = 56.0
+offset_top = 65.0
 offset_right = 362.0
-offset_bottom = 81.0
+offset_bottom = 89.0
 theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.04, 1)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 20
@@ -67,9 +67,9 @@ vertical_alignment = 1
 [node name="NameLabel2" type="Label" parent="Root" unique_id=386930035]
 layout_mode = 1
 offset_left = 918.0
-offset_top = 56.0
+offset_top = 65.0
 offset_right = 1178.0
-offset_bottom = 81.0
+offset_bottom = 89.0
 theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.04, 1)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 20
@@ -80,9 +80,9 @@ vertical_alignment = 1
 [node name="RoundMarkers1" type="HBoxContainer" parent="Root" unique_id=1611808725]
 layout_mode = 1
 offset_left = 446.0
-offset_top = 57.0
+offset_top = 66.0
 offset_right = 552.0
-offset_bottom = 79.0
+offset_bottom = 88.0
 mouse_filter = 2
 theme_override_constants/separation = 6
 alignment = 2
@@ -90,9 +90,9 @@ alignment = 2
 [node name="RoundMarkers2" type="HBoxContainer" parent="Root" unique_id=1988348036]
 layout_mode = 1
 offset_left = 728.0
-offset_top = 57.0
+offset_top = 66.0
 offset_right = 834.0
-offset_bottom = 79.0
+offset_bottom = 88.0
 mouse_filter = 2
 theme_override_constants/separation = 6
 

@@ -45,11 +45,18 @@ func _ready() -> void:
 	_build_ui()
 	_refresh_all()
 	GameState.controls_changed.connect(_refresh_all)
+	GameState.dual_keyboard_changed.connect(_on_dual_kb_changed)
 
 
 func _exit_tree() -> void:
 	if GameState.controls_changed.is_connected(_refresh_all):
 		GameState.controls_changed.disconnect(_refresh_all)
+	if GameState.dual_keyboard_changed.is_connected(_on_dual_kb_changed):
+		GameState.dual_keyboard_changed.disconnect(_on_dual_kb_changed)
+
+
+func _on_dual_kb_changed(_active: bool) -> void:
+	_refresh_all()
 
 
 func _process(delta: float) -> void:
@@ -235,8 +242,12 @@ func _refresh_all() -> void:
 		_bind_rows[i].set_state(is_sel, _col_mode, _capturing and is_sel, kb_txt, joy_txt, accent)
 
 	if not _capturing:
-		_status_lbl.text = "[↑↓] SELECT  •  [←→] KEYBOARD / PAD  •  [Q / E / LB / RB] P1 / P2  •  [ENTER / A] REBIND  •  [ESC / B] BACK"
-		_status_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.78))
+		if GameState.is_dual_keyboard_active():
+			_status_lbl.text = "DUAL KEYBOARD ACTIVE  •  REBINDS SYNC LIVE TO BOTH KEYBOARDS  •  [ENTER] REBIND  •  [ESC] BACK"
+			_status_lbl.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
+		else:
+			_status_lbl.text = "[↑↓] SELECT  •  [←→] KEYBOARD / PAD  •  [Q / E / LB / RB] P1 / P2  •  [ENTER / A] REBIND  •  [ESC / B] BACK"
+			_status_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.78))
 	else:
 		_status_lbl.text = "PRESS ANY KEY OR CONTROLLER BUTTON TO BIND   (ESC TO CANCEL)"
 		_status_lbl.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
@@ -250,7 +261,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
-			var kc := (event as InputEventKey).keycode
+			var kev := event as InputEventKey
+			var kc := kev.keycode if kev.keycode != KEY_NONE else kev.physical_keycode
 			if kc == KEY_ESCAPE:
 				_capturing = false
 				AudioManager.play_sfx(&"ui_back")
@@ -442,6 +454,8 @@ class LiveInputMonitor extends Control:
 	var player_idx := 1
 
 	func _is_action_active(suffix: StringName, dev: int) -> bool:
+		if GameState.is_dual_kb_action_pressed(player_idx, suffix):
+			return true
 		var act := StringName(("p%d_" % player_idx) + String(suffix))
 		if InputMap.has_action(act) and Input.is_action_pressed(act):
 			return true

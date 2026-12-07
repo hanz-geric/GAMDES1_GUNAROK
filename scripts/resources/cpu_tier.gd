@@ -4,6 +4,7 @@ extends Resource
 ## randomness rules in Section 6.4).
 
 const BLOCK_CHANCE_CAP := 0.55
+const PRO_BLOCK_CHANCE_CAP := 0.72
 
 @export var tier_name: String = "Tier 1"
 ## Seconds before the CPU can react to a threat.
@@ -27,7 +28,9 @@ const BLOCK_CHANCE_CAP := 0.55
 @export var presses_to_corner: bool = false
 ## Chance to pick the special when it has 50 or more meter.
 @export_range(0.0, 1.0) var special_weight: float = 0.3
+## Enables human-like tournament player tactics (hit-confirms, okizeme, habit adaptation, guard awareness).
+@export var pro_player_ai: bool = false
 
 
 func capped_block_chance() -> float:
-	return minf(block_chance, BLOCK_CHANCE_CAP)
+	return minf(block_chance, PRO_BLOCK_CHANCE_CAP if pro_player_ai else BLOCK_CHANCE_CAP)

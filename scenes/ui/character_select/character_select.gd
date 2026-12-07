@@ -173,29 +173,61 @@ func _exit_tree() -> void:
 			nm.disconnect(&"remote_name_updated", _on_remote_name_updated)
 
 
+func _style_header_button(btn: Button, border_tint: Color = Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.36), text_col: Color = SfxtUi.BONE) -> void:
+	btn.focus_mode = Control.FOCUS_NONE
+	var sb_n := StyleBoxFlat.new()
+	sb_n.bg_color = Color(0.055, 0.058, 0.072, 0.92)
+	sb_n.set_border_width_all(1)
+	sb_n.border_color = border_tint
+	var sb_h := StyleBoxFlat.new()
+	sb_h.bg_color = Color(0.12, 0.11, 0.095, 0.96)
+	sb_h.set_border_width_all(1)
+	sb_h.border_color = SfxtUi.GOLD_HI
+	btn.add_theme_stylebox_override("normal", sb_n)
+	btn.add_theme_stylebox_override("hover", sb_h)
+	btn.add_theme_stylebox_override("pressed", sb_h)
+	btn.add_theme_font_override("font", SfxtUi.font_header())
+	btn.add_theme_font_size_override("font_size", 14)
+	btn.add_theme_color_override("font_color", text_col)
+	btn.add_theme_color_override("font_hover_color", SfxtUi.GOLD_HI)
+	btn.add_theme_color_override("font_pressed_color", SfxtUi.GOLD_HI)
+
+
 func _build_versus_cpu_toggle() -> void:
 	if GameState.mode != GameState.VERSUS or GameState.is_online():
 		return
 	_vs_cpu_btn = Button.new()
-	_vs_cpu_btn.offset_left = 980.0
-	_vs_cpu_btn.offset_right = 1258.0
-	_vs_cpu_btn.offset_top = 12.0
-	_vs_cpu_btn.offset_bottom = 44.0
-	_vs_cpu_btn.focus_mode = Control.FOCUS_NONE
-	UiStyle.style_button(_vs_cpu_btn, 13)
-	_vs_cpu_btn.pressed.connect(_cycle_versus_cpu)
+	_vs_cpu_btn.offset_left = 814.0
+	_vs_cpu_btn.offset_right = 1034.0
+	_vs_cpu_btn.offset_top = 20.0
+	_vs_cpu_btn.offset_bottom = 58.0
+	_style_header_button(_vs_cpu_btn)
+	_vs_cpu_btn.pressed.connect(func() -> void: _cycle_versus_cpu(1))
+	_vs_cpu_btn.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT:
+			_cycle_versus_cpu(-1)
+	)
 	add_child(_vs_cpu_btn)
 	_refresh_versus_cpu_btn()
 
 
-func _cycle_versus_cpu() -> void:
-	if not GameState.versus_p2_cpu:
-		GameState.versus_p2_cpu = true
-		GameState.versus_cpu_tier = 2 # Start at Tier 3 (Balanced)
-	elif GameState.versus_cpu_tier < 7:
-		GameState.versus_cpu_tier += 1
+func _cycle_versus_cpu(step: int = 1) -> void:
+	if step < 0:
+		if not GameState.versus_p2_cpu:
+			GameState.versus_p2_cpu = true
+			GameState.versus_cpu_tier = 9 # Jump straight to LV.10 PRO!
+		elif GameState.versus_cpu_tier > 0:
+			GameState.versus_cpu_tier -= 1
+		else:
+			GameState.versus_p2_cpu = false
 	else:
-		GameState.versus_p2_cpu = false
+		if not GameState.versus_p2_cpu:
+			GameState.versus_p2_cpu = true
+			GameState.versus_cpu_tier = 0 # LV.1..LV.10 PRO
+		elif GameState.versus_cpu_tier < 9:
+			GameState.versus_cpu_tier += 1
+		else:
+			GameState.versus_p2_cpu = false
 	AudioManager.play_sfx(&"ui_move")
 	_refresh_versus_cpu_btn()
 
@@ -204,11 +236,19 @@ func _refresh_versus_cpu_btn() -> void:
 	if _vs_cpu_btn == null:
 		return
 	if GameState.versus_p2_cpu:
-		_vs_cpu_btn.text = "P2: CPU LV.%d  [TAB]" % (GameState.versus_cpu_tier + 1)
-		_vs_cpu_btn.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
+		var lvl := GameState.versus_cpu_tier + 1
+		if lvl >= 10:
+			_vs_cpu_btn.text = "P2: CPU LV.10 PRO  [TAB]"
+			_style_header_button(_vs_cpu_btn, Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, 0.90), Color(1.0, 0.86, 0.36))
+		elif lvl == 9:
+			_vs_cpu_btn.text = "P2: CPU LV.9 MST  [TAB]"
+			_style_header_button(_vs_cpu_btn, Color(SfxtUi.GOLD_HI.r, SfxtUi.GOLD_HI.g, SfxtUi.GOLD_HI.b, 0.85), SfxtUi.GOLD_HI)
+		else:
+			_vs_cpu_btn.text = "P2: CPU LV.%d  [TAB]" % lvl
+			_style_header_button(_vs_cpu_btn, Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.72), SfxtUi.GOLD_HI)
 	else:
 		_vs_cpu_btn.text = "P2: HUMAN  [TAB]"
-		_vs_cpu_btn.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
+		_style_header_button(_vs_cpu_btn, Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.36), SfxtUi.BONE)
 
 
 func _on_remote_name_updated(_rname: String) -> void:
@@ -395,22 +435,7 @@ func _make_return_button() -> Button:
 	btn.offset_left = 44.0; btn.offset_right = 176.0
 	btn.offset_top = 20.0; btn.offset_bottom = 58.0
 	btn.text = "‹  RETURN"
-	btn.focus_mode = Control.FOCUS_NONE
-	var sb_n := StyleBoxFlat.new()
-	sb_n.bg_color = Color(0.055, 0.058, 0.072, 0.92)
-	sb_n.set_border_width_all(1)
-	sb_n.border_color = Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.36)
-	var sb_h := StyleBoxFlat.new()
-	sb_h.bg_color = Color(0.12, 0.11, 0.095, 0.96)
-	sb_h.set_border_width_all(1)
-	sb_h.border_color = SfxtUi.GOLD_HI
-	btn.add_theme_stylebox_override("normal", sb_n)
-	btn.add_theme_stylebox_override("hover", sb_h)
-	btn.add_theme_stylebox_override("pressed", sb_h)
-	btn.add_theme_font_override("font", SfxtUi.font_header())
-	btn.add_theme_font_size_override("font_size", 14)
-	btn.add_theme_color_override("font_color", SfxtUi.BONE)
-	btn.add_theme_color_override("font_hover_color", SfxtUi.GOLD_HI)
+	_style_header_button(btn)
 	return btn
 
 
@@ -995,8 +1020,8 @@ func _build_footer() -> void:
 	_controls_btn = Button.new()
 	_controls_btn.text = "CONTROLS  [F1]"
 	_controls_btn.offset_left = 1044.0; _controls_btn.offset_right = 1236.0
-	_controls_btn.offset_top = 20.0; _controls_btn.offset_bottom = 62.0
-	UiStyle.style_button(_controls_btn, 14)
+	_controls_btn.offset_top = 20.0; _controls_btn.offset_bottom = 58.0
+	_style_header_button(_controls_btn)
 	_controls_btn.pressed.connect(_open_controls_menu)
 	add_child(_controls_btn)
 
@@ -1006,12 +1031,16 @@ func _open_controls_menu() -> void:
 		return
 	_controls_open = true
 	_controls_btn.disabled = true
+	if _vs_cpu_btn != null:
+		_vs_cpu_btn.disabled = true
 	AudioManager.play_sfx(&"ui_confirm")
 	var cm := ControlsMenu.new()
 	add_child(cm)
 	cm.closed.connect(func():
 		_controls_open = false
 		_controls_btn.disabled = false
+		if _vs_cpu_btn != null:
+			_vs_cpu_btn.disabled = false
 	)
 
 
@@ -1287,7 +1316,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_refresh(false)
 		return
 	if GameState.mode == GameState.VERSUS and not GameState.is_online() and event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_TAB:
-		_cycle_versus_cpu()
+		_cycle_versus_cpu(-1 if (event as InputEventKey).shift_pressed else 1)
 		get_viewport().set_input_as_handled()
 		return
 	if GameState.is_training() or GameState.is_versus_cpu():
@@ -1759,6 +1788,8 @@ func _refresh(animate_slide: bool = false, moved_player: int = -1) -> void:
 					(lbls[s] as Label).visible = true
 
 	_stage_overlay.visible = _picking_stage
+	if _vs_cpu_btn != null:
+		_vs_cpu_btn.visible = not _picking_stage
 	var dual_kb := GameState.is_dual_keyboard_active()
 	if GameState.is_tournament():
 		_refresh_tournament_banner()

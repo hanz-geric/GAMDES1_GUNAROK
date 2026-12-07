@@ -64,7 +64,7 @@ text = "ARCADE"
 [node name="VersusButton" type="Button" parent="Buttons" unique_id=555698179]
 custom_minimum_size = Vector2(430, 44)
 layout_mode = 2
-text = "2-PLAYER VERSUS"
+text = "VERSUS MODE"
 
 [node name="TagButton" type="Button" parent="Buttons"]
 custom_minimum_size = Vector2(430, 40)

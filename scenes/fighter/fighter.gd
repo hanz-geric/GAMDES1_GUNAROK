@@ -2821,7 +2821,7 @@ func _start_attack(attack: StringName) -> void:
 	_dash_carry_vx = 0.0
 	var kit: Dictionary = Balance.CHAMPION_KITS.get(data.id, {})
 	var is_heavy_grappler_cmd := (data != null and data.id in _HEAVY_GRAPPLERS and attack in [&"grab_ground", &"grab_forward", &"grab_low", &"grab_back"])
-	var is_part3a_armor_skill := (data != null and attack == &"skill_forward" and data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"poseidon", &"thor", &"wojtek"]) or (data != null and data.id == &"wojtek" and _wojtek_morale_frames > 0 and attack == &"skill_ground")
+	var is_part3a_armor_skill := (data != null and attack == &"skill_forward" and data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"poseidon", &"thor", &"wojtek"]) or (data != null and data.id == &"wojtek" and _wojtek_morale_frames > 0 and attack == &"skill_ground") or (data != null and attack == &"skill_air" and data.id in [&"ragnar", &"thor"])
 	armor_active = ((attack == &"forward_heavy" or attack == &"skill_forward") and bool(kit.get("forward_heavy_armor", false))) or is_part3a_armor_skill or is_heavy_grappler_cmd or (attack == &"grab_forward" and data != null and data.id in Balance.TRUE_GRAPPLERS)
 	hans_armor_hits = (2 if (data != null and data.id == &"dev_hans" and is_heavy_grappler_cmd and hans_pump_stacks >= 3) else (1 if armor_active else 0))
 	_counter_stance_frames = 0
@@ -2974,19 +2974,28 @@ func _start_attack(attack: StringName) -> void:
 		if grounded or sim_pos.y >= Balance.FLOOR_Y - 14.0:
 			sim_pos.y = minf(sim_pos.y, Balance.FLOOR_Y - 22.0)
 			grounded = false
-			if data != null and data.id == &"ragnar" and attack == &"skill_air":
-				_startup_frames = maxi(_startup_frames, 12)
-				sim_vel = Vector2(float(facing) * 260.0, -760.0)
+			if data != null and data.id in [&"ragnar", &"thor"] and attack == &"skill_air":
+				# Valkyrie / Mjolnir Meteor Leap: snappy armored forward-homing arc that slams straight down on ACTIVE!
+				_startup_frames = maxi(_startup_frames, 9)
+				var leap_vx := float(facing) * 320.0
+				if opponent != null:
+					var ldx := opponent.sim_pos.x - sim_pos.x
+					if absf(ldx) <= 400.0:
+						leap_vx = clampf(ldx * 2.5, -440.0, 440.0)
+				sim_vel = Vector2(leap_vx, -560.0)
 			else:
-				sim_vel.y = minf(sim_vel.y, Balance.JUMP_VELOCITY * 0.78)
+				sim_vel.y = minf(sim_vel.y, Balance.JUMP_VELOCITY * 0.72)
 				if attack == &"skill_air" and opponent != null and opponent.state_machine.state in [StateMachine.State.HITSTUN, StateMachine.State.PARRIED, StateMachine.State.KNOCKDOWN]:
 					var sdx := opponent.sim_pos.x - sim_pos.x
-					if absf(sdx) <= 300.0:
+					if absf(sdx) <= 320.0:
 						sim_vel.x = clampf(sdx * 2.8, -420.0, 420.0)
-		elif data != null and data.id == &"ragnar" and attack == &"skill_air":
-			_startup_frames = maxi(_startup_frames, 10)
-			sim_vel.y = minf(sim_vel.y, -460.0)
-			sim_vel.x = float(facing) * 240.0
+		elif data != null and data.id in [&"ragnar", &"thor"] and attack == &"skill_air":
+			_startup_frames = maxi(_startup_frames, 8)
+			sim_vel.y = minf(sim_vel.y, -260.0)
+			var air_vx := float(facing) * 280.0
+			if opponent != null and absf(opponent.sim_pos.x - sim_pos.x) <= 360.0:
+				air_vx = clampf((opponent.sim_pos.x - sim_pos.x) * 2.4, -400.0, 400.0)
+			sim_vel.x = air_vx
 		else:
 			# Preserve upward jump arc while preventing downward plummet during windup!
 			sim_vel.y = minf(sim_vel.y, 90.0)
@@ -3233,9 +3242,10 @@ func _move_display_name(atk: StringName) -> String:
 				&"julius_caesar": return "REARGUARD LEGION!"
 				&"ragnar": return "SPINNING AXE TRAP!"
 				&"lapu_lapu": return "KALASAG COUNTER!"
+				&"crazy_horse": return "PRAIRIE CYCLONE!"
 				&"magellan": return "FLINTLOCK BACK-HOP!"
 				&"genghis_khan": return "PARTHIAN SHOT!"
-				&"jack_the_ripper": return "MIST FADE!"
+				&"jack_the_ripper": return "PHANTOM MIST TRAP!"
 				&"poseidon": return "RIPTIDE RETREAT!"
 				_: return "EVASIVE COUNTER!"
 		&"skill_ground":
@@ -3251,10 +3261,16 @@ func _move_display_name(atk: StringName) -> String:
 				_: return "SIGNATURE SKILL!"
 		&"skill_air":
 			match data.id:
+				&"ragnar": return "VALKYRIE METEOR SLAM!"
+				&"zeus": return "OLYMPUS THUNDER DIVE!"
+				&"thor": return "MJOLNIR METEOR SLAM!"
+				&"susanoo": return "TEMPEST AIR WAVE!"
+				&"anubis": return "DUAT JUDGMENT DROP!"
+				&"julius_caesar": return "AQUILA DIVE!"
 				&"lapu_lapu": return "TYPHOON LEAP!"
 				&"magellan": return "CROW'S NEST VOLLEY!"
 				&"genghis_khan": return "HAWK DIVE!"
-				&"sun_tzu": return "CRANE DESCENT!"
+				&"sun_tzu": return "CRANE FAN GALE!"
 				&"jack_the_ripper": return "ROOFTOP RIPPER!"
 				&"joan_of_arc": return "DIVINE PLUNGE!"
 				&"wojtek": return "CANNONBALL DROP!"
@@ -3563,6 +3579,19 @@ func _process_attack(bits: int, pressed: int) -> void:
 						_emit_passive("RESUPPLY! +2 SHELLS", Color(0.96, 0.74, 0.24))
 				elif _counter_stance_frames <= 0:
 					hitbox.activate()
+				# Dive-style W+U+I skills immediately plunge downward onto target on ACTIVE so they never whiff over grounded foes!
+				if attack_name == &"skill_air" and not grounded and data != null \
+						and not (data.id in [&"simo_hayha", &"magellan", &"genghis_khan", &"sun_tzu", &"zeus", &"susanoo", &"anubis", &"dev_jenny", &"dev_kharl", &"dev_kei", &"dev_hans"]):
+					var d_kit: Dictionary = Balance.CHAMPION_KITS.get(data.id, {})
+					var dive_v := float(d_kit.get("skill_air_dive", 560.0))
+					if data.id in [&"ragnar", &"thor"]:
+						dive_v = 780.0
+					if dive_v > 0.0:
+						sim_vel.y = maxf(sim_vel.y, dive_v)
+						if opponent != null:
+							var ddx := opponent.sim_pos.x - sim_pos.x
+							if absf(ddx) <= 340.0:
+								sim_vel.x = clampf(ddx * 2.6, -420.0, 420.0)
 				_attack_punch = 1.0 if (attack_name in HEAVY_FAMILY or attack_name == &"ultimate" or Balance.SKILL_COOLDOWNS.has(attack_name) or attack_name == &"forward_seize" or attack_name == &"power_launcher") else 0.55
 				_spawn_attack_vfx()
 				attack_active_started.emit(self, attack_name)

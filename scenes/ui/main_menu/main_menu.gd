@@ -21,7 +21,7 @@ const STAGE_CYCLE := [
 
 const MODE_DESCS := [
 	"8-STAGE GAUNTLET  •  DEFEAT & UNLOCK THE 5 MYTHIC GODS",
-	"LOCAL 1V1 DUEL  •  CUSTOM FIGHTER & STAGE SELECT",
+	"1P VS CPU OR LOCAL 2P DUEL  •  CUSTOM FIGHTER & STAGE SELECT",
 	"3V3 TAG BATTLE  •  SWITCH FIGHTERS MID-MATCH (Q / \\)",
 	"ONLINE & LAN ROLLBACK MULTIPLAYER  •  LAN, ROOM CODES & TOURNAMENT",
 	"COMPETITIVE TOURNAMENT  •  DRAFT BANS, RACE TO 2-5, NO GODS OR HOME TURF",
@@ -229,7 +229,7 @@ func _setup_editorial_layout() -> void:
 func _setup_menu_items() -> void:
 	_buttons = [arcade_button, versus_button, tag_button, online_button, tournament_button, god_rush_button, survival_button, training_button, controls_button, quit_button]
 	var titles: Array[String] = [
-		"ARCADE", "2-PLAYER VERSUS", "3V3 TAG BATTLE", "ONLINE / LAN", "TOURNAMENT",
+		"ARCADE", "VERSUS MODE", "3V3 TAG BATTLE", "ONLINE / LAN", "TOURNAMENT",
 		"GOD RUSH", "ENDLESS SURVIVAL", "TRAINING LAB", "CONTROLS & PADS", "QUIT",
 	]
 	var empty_sb := StyleBoxEmpty.new()

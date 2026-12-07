@@ -30,6 +30,15 @@ var _punish_checked_serial := -1
 var _dash_seq: Array[int] = []
 var _shimmy_dir := 0
 var _shimmy_frames := 0
+# Pro-player AI adaptive state (honest human-like reads, okizeme & air-juggle routing!)
+var _habit_block := 0.25
+var _habit_jump := 0.15
+var _habit_mash := 0.25
+var _oki_plan: StringName = &""
+var _oki_checked := false
+var _air_juggle_step := 0
+var _last_opp_airborne := false
+var _last_opp_state := -1
 
 
 func _init(cpu_tier: CpuTier, rng_seed: int = 1337) -> void:
@@ -59,6 +68,15 @@ func reset_for_round(round_no: int) -> void:
 	_dash_seq.clear()
 	_shimmy_dir = 0
 	_shimmy_frames = 0
+	_oki_plan = &""
+	_oki_checked = false
+	_air_juggle_step = 0
+	_last_opp_airborne = false
+	_last_opp_state = -1
+	# Lightly decay learned player habits between rounds while retaining match adaptation
+	_habit_block = lerpf(_habit_block, 0.25, 0.25)
+	_habit_jump = lerpf(_habit_jump, 0.15, 0.25)
+	_habit_mash = lerpf(_habit_mash, 0.25, 0.25)
 	_attack_frames = _next_gap_frames()
 
 
@@ -93,20 +111,47 @@ func sample_bits() -> int:
 	var dist := absf(dx)
 	var toward := 1 if dx > 0.0 else -1
 	var skill_lvl := tier.capped_block_chance()
+	var is_pro := tier.pro_player_ai
+
+	if is_pro:
+		_update_player_habits(opponent, dist)
+	if fighter.grounded:
+		_air_juggle_step = 0
 
 	# Corner/Pressure Escape Burst: respects real burst gates!
-	if fighter.can_burst_escape() and (fighter.is_cornered() or fighter.combo_taken >= 4) \
-			and _rng.randf() < 0.06 + skill_lvl * 0.14:
-		return LIGHT | HEAVY | SEIZE
+	var low_guard := fighter.guard_max > 0.0 and (fighter.guard_health / fighter.guard_max) <= 0.34
+	if fighter.can_burst_escape():
+		if is_pro:
+			var high_danger := (fighter.combo_taken >= 3 and (fighter.is_cornered() or fighter.health <= fighter.max_health * 0.65)) \
+				or fighter.combo_taken >= 4 \
+				or (low_guard and fighter.is_blocking())
+			if high_danger and _rng.randf() < 0.14 + skill_lvl * 0.22:
+				return LIGHT | HEAVY | SEIZE
+		elif (fighter.is_cornered() or fighter.combo_taken >= 4) and _rng.randf() < 0.06 + skill_lvl * 0.14:
+			return LIGHT | HEAVY | SEIZE
 
 	# Mid-Air Juggle Follow-Up after Super-Jump Chase!
-	if not fighter.grounded and opponent.state_machine.state == StateMachine.State.HITSTUN and not opponent.grounded and dist <= 220.0:
-		if fighter.is_move_ready(&"grab_air") and dist <= 165.0 and _rng.randf() < 0.24:
-			return _compose_bits(0, &"grab_air", false, false, false)
-		if fighter.is_skill_ready(&"skill_air") and _rng.randf() < 0.28:
-			return _compose_bits(0, &"skill_air", false, false, false)
-		if _rng.randf() < 0.36:
-			return _compose_bits(0, &"jump_light" if _rng.randf() < 0.55 else &"jump_heavy", false, false, false)
+	if not fighter.grounded and opponent.state_machine.state == StateMachine.State.HITSTUN and not opponent.grounded and dist <= 230.0:
+		if is_pro:
+			if _air_juggle_step == 0 and fighter.state_machine.state != StateMachine.State.ATTACK:
+				_air_juggle_step = 1
+				return _compose_bits(0, &"jump_light", false, false, false)
+			if _air_juggle_step == 1 and fighter.combo_cancel_ready:
+				_air_juggle_step = 2
+				return _compose_bits(0, &"jump_heavy", false, false, false)
+			if _air_juggle_step >= 2 and fighter.combo_cancel_ready:
+				_air_juggle_step = 3
+				if fighter.is_move_ready(&"grab_air") and dist <= 175.0:
+					return _compose_bits(0, &"grab_air", false, false, false)
+				if fighter.is_skill_ready(&"skill_air"):
+					return _compose_bits(0, &"skill_air", false, false, false)
+		else:
+			if fighter.is_move_ready(&"grab_air") and dist <= 165.0 and _rng.randf() < 0.24:
+				return _compose_bits(0, &"grab_air", false, false, false)
+			if fighter.is_skill_ready(&"skill_air") and _rng.randf() < 0.28:
+				return _compose_bits(0, &"skill_air", false, false, false)
+			if _rng.randf() < 0.36:
+				return _compose_bits(0, &"jump_light" if _rng.randf() < 0.55 else &"jump_heavy", false, false, false)
 
 	# Double-Jump vault over opponent when airborne and cornered!
 	if not fighter.grounded and fighter.air_jumps_left > 0 and fighter.is_cornered() \
@@ -167,54 +212,136 @@ func sample_bits() -> int:
 	else:
 		_proj_react_wait = -1
 
-	# Fair Anti-Air: gated on reaction_delay instead of Frame-1 jump reading!
-	if opponent.is_airborne() and dist <= fighter.attack_range(&"back_heavy") + 35.0 and fighter.grounded:
+	# Fair Anti-Air: gated on reaction_delay (Pro AI sharpens anti-airs against jump-happy players!)
+	if opponent.is_airborne() and dist <= fighter.attack_range(&"back_heavy") + (55.0 if is_pro else 35.0) and fighter.grounded:
 		if _anti_air_wait < 0:
-			_anti_air_wait = reaction_frames if _rng.randf() < (0.28 + skill_lvl * 0.62) else 999
+			var aa_chance := (0.48 + skill_lvl * 0.45 + _habit_jump * 0.25) if is_pro else (0.28 + skill_lvl * 0.62)
+			_anti_air_wait = reaction_frames if _rng.randf() < clampf(aa_chance, 0.0, 0.94) else 999
 		elif _anti_air_wait < 999:
 			_anti_air_wait -= 1
 			if _anti_air_wait <= 0:
 				_anti_air_wait = 999
 				_guard_frames = 0
-				if fighter.is_skill_ready(&"skill_air") and _rng.randf() < 0.35:
+				if fighter.is_skill_ready(&"skill_air") and _rng.randf() < (0.45 if is_pro else 0.35):
 					return _compose_bits(0, &"skill_air", false, false, false)
 				return _compose_bits(0, &"back_heavy", false, false, false)
 	else:
 		_anti_air_wait = -1
 
-	# Tekken Quick-Rise on knockdown (higher tiers quick-tech smoothly instead of lying flat!)
+	# Tekken Quick-Rise on knockdown (Pro AI varies quick-rise vs slight delay to throw off meaties!)
 	if fighter.state_machine.state == StateMachine.State.KNOCKDOWN and fighter.grounded \
-			and _rng.randf() < 0.08 + skill_lvl * 0.22:
+			and _rng.randf() < ((0.16 + skill_lvl * 0.26) if is_pro else (0.08 + skill_lvl * 0.22)):
 		var back_bit := LEFT if fighter.facing >= 0 else RIGHT
-		return UP | (back_bit if _rng.randf() < 0.45 else 0)
+		return UP | (back_bit if _rng.randf() < (0.62 if is_pro else 0.45) else 0)
 
-	# Smart 5-Tier Hit-Confirm Combo Cancel (Light -> Linker -> Finisher/Launcher -> Skill -> Ultimate)!
+	# Smart 5-Tier Hit-Confirm Combo Cancel (Pro AI distinguishes HIT vs BLOCK like a tournament player!)
 	if fighter.combo_cancel_ready:
-		var combo_chance := 0.42 + skill_lvl * 0.55
-		if _rng.randf() < combo_chance:
-			var cur_info: Dictionary = Balance.ATTACKS.get(fighter.attack_name, {})
-			var cur_tier: int = int(cur_info.get("cancel_tier", 1))
-			# Super-Jump Chase after landing a Sky Launcher / Anti-Air!
-			if fighter.combo_hit_landed and bool(cur_info.get("launcher", false)) and _rng.randf() < 0.30 + skill_lvl * 0.45:
-				return UP
-			if fighter.meter >= Balance.ULTIMATE_COST and (cur_tier >= 3 or fighter.is_in_rage() or opponent.health <= 58.0):
-				return _compose_bits(0, &"ultimate", false, false, false)
-			if cur_tier == 1:
-				if _rng.randf() < 0.42:
-					return _compose_bits(0, &"forward_light", false, false, false)
-				return _compose_bits(0, &"heavy", false, false, false)
-			if cur_tier == 2:
-				var r2 := _rng.randf()
-				if r2 < 0.36 and fighter.is_move_ready(&"power_launcher"):
-					return _compose_bits(0, &"power_launcher", false, false, false)
-				if r2 < 0.70:
-					return _compose_bits(0, &"forward_heavy", false, false, false)
-				return _compose_bits(0, &"crouch_heavy", false, false, false)
-			if cur_tier == 3:
-				if fighter.is_skill_ready(&"skill_ground") and _rng.randf() < 0.60:
-					return _compose_bits(0, &"skill_ground", false, false, false)
-				if fighter.is_skill_ready(&"skill_low") and _rng.randf() < 0.55:
-					return _compose_bits(0, &"skill_low", false, false, false)
+		var cur_info: Dictionary = Balance.ATTACKS.get(fighter.attack_name, {})
+		var cur_tier: int = int(cur_info.get("cancel_tier", 1))
+		if is_pro:
+			if fighter.combo_hit_landed:
+				# TRUE HIT CONFIRM -> full optimal cancel ladder!
+				if _rng.randf() < 0.72 + skill_lvl * 0.30:
+					if bool(cur_info.get("launcher", false)) and _rng.randf() < 0.78:
+						_air_juggle_step = 0
+						return UP
+					if fighter.meter >= Balance.ULTIMATE_COST and (cur_tier >= 3 or fighter.is_in_rage() or opponent.health <= 72.0):
+						return _compose_bits(0, &"ultimate", false, false, false)
+					if cur_tier == 1:
+						return _compose_bits(0, &"forward_light" if _rng.randf() < 0.45 else &"heavy", false, false, false)
+					if cur_tier == 2:
+						var r_pro := _rng.randf()
+						if r_pro < 0.44 and fighter.is_move_ready(&"power_launcher"):
+							return _compose_bits(0, &"power_launcher", false, false, false)
+						if r_pro < 0.78 and fighter.is_move_ready(&"forward_heavy"):
+							return _compose_bits(0, &"forward_heavy", false, false, false)
+						return _compose_bits(0, &"crouch_heavy", false, false, false)
+					if cur_tier == 3:
+						if fighter.is_skill_ready(&"skill_ground") and _rng.randf() < 0.65:
+							return _compose_bits(0, &"skill_ground", false, false, false)
+						if fighter.is_skill_ready(&"skill_forward") and _rng.randf() < 0.55:
+							return _compose_bits(0, &"skill_forward", false, false, false)
+						if fighter.is_skill_ready(&"skill_low"):
+							return _compose_bits(0, &"skill_low", false, false, false)
+			else:
+				# BLOCKED STRING -> safe frametrap or stagger into tick-throw/overhead (NEVER waste raw Ult on block!)
+				if cur_tier == 1:
+					if _rng.randf() < 0.58:
+						return _compose_bits(0, &"forward_light" if _rng.randf() < 0.50 else &"crouch_light", false, false, false)
+					_attack_frames = _rng.randi_range(4, 9) # Stagger pressure reset!
+				elif cur_tier == 2:
+					if _rng.randf() < 0.28 and fighter.is_skill_ready(&"skill_back"):
+						return _compose_bits(0, &"skill_back", false, false, false)
+					_attack_frames = _rng.randi_range(6, 12)
+		else:
+			var combo_chance := 0.42 + skill_lvl * 0.55
+			if _rng.randf() < combo_chance:
+				# Super-Jump Chase after landing a Sky Launcher / Anti-Air!
+				if fighter.combo_hit_landed and bool(cur_info.get("launcher", false)) and _rng.randf() < 0.30 + skill_lvl * 0.45:
+					return UP
+				if fighter.meter >= Balance.ULTIMATE_COST and (cur_tier >= 3 or fighter.is_in_rage() or opponent.health <= 58.0):
+					return _compose_bits(0, &"ultimate", false, false, false)
+				if cur_tier == 1:
+					if _rng.randf() < 0.42:
+						return _compose_bits(0, &"forward_light", false, false, false)
+					return _compose_bits(0, &"heavy", false, false, false)
+				if cur_tier == 2:
+					var r2 := _rng.randf()
+					if r2 < 0.36 and fighter.is_move_ready(&"power_launcher"):
+						return _compose_bits(0, &"power_launcher", false, false, false)
+					if r2 < 0.70:
+						return _compose_bits(0, &"forward_heavy", false, false, false)
+					return _compose_bits(0, &"crouch_heavy", false, false, false)
+				if cur_tier == 3:
+					if fighter.is_skill_ready(&"skill_ground") and _rng.randf() < 0.60:
+						return _compose_bits(0, &"skill_ground", false, false, false)
+					if fighter.is_skill_ready(&"skill_low") and _rng.randf() < 0.55:
+						return _compose_bits(0, &"skill_low", false, false, false)
+
+	# Pro AI Okizeme (Wakeup Pressure on Knockdown: dashes in & times meaty low / overhead / throw / shimmy!)
+	if is_pro and fighter.grounded and _guard_frames <= 0:
+		if opponent.state_machine.state == StateMachine.State.KNOCKDOWN:
+			if not _oki_checked:
+				_oki_checked = true
+				var r_oki := _rng.randf()
+				var grab_bias := 0.24 + _habit_block * 0.24
+				if r_oki < grab_bias:
+					_oki_plan = &"oki_grab"
+				elif r_oki < grab_bias + 0.30:
+					_oki_plan = &"oki_low"
+				elif r_oki < grab_bias + 0.54:
+					_oki_plan = &"oki_overhead"
+				else:
+					_oki_plan = &"oki_shimmy"
+			if dist > 145.0:
+				if dist > 210.0 and fighter.dash_cooldown_frames <= 0:
+					_queue_dash(toward)
+					return _dash_seq.pop_front()
+				return _compose_bits(toward, &"", false, false, false)
+			if opponent.state_machine.frames_in_state >= 16:
+				var plan := _oki_plan
+				_oki_plan = &""
+				_attack_frames = _next_gap_frames()
+				match plan:
+					&"oki_grab":
+						if fighter.is_move_ready(&"grab_ground") and _rng.randf() < 0.55:
+							return _compose_bits(0, &"grab_ground", false, false, false)
+						return _compose_bits(0, &"seize", false, false, false)
+					&"oki_low":
+						return _compose_bits(0, &"crouch_light", false, false, false)
+					&"oki_overhead":
+						if fighter.is_move_ready(&"forward_seize"):
+							return _compose_bits(0, &"forward_seize", false, false, false)
+						return _compose_bits(0, &"forward_heavy", false, false, false)
+					&"oki_shimmy":
+						if fighter.dash_cooldown_frames <= 0:
+							_queue_dash(-toward)
+							return _dash_seq.pop_front()
+						return _compose_bits(-toward, &"", false, false, false)
+			return _compose_bits(0, &"", false, false, false)
+		else:
+			_oki_checked = false
+			_oki_plan = &""
 
 	# Honest Whiff-Punish: ONLY reacts to opponent Recovery / Parried / Parry-Fail (NEVER Frame-1 Startup input reading!)
 	var opp_punishable := opponent.state_machine.state == StateMachine.State.PARRIED \
@@ -222,15 +349,18 @@ func sample_bits() -> int:
 		or (opponent.state_machine.state == StateMachine.State.ATTACK and opponent.attack_phase == Fighter.Phase.RECOVERY)
 	if opp_punishable and _guard_frames <= 0 and fighter.grounded and opponent.attack_serial != _punish_checked_serial:
 		_punish_checked_serial = opponent.attack_serial
-		if dist <= fighter.attack_range(&"forward_heavy") + 15.0 and _rng.randf() < 0.24 + skill_lvl * 0.56:
-			if fighter.meter >= Balance.ULTIMATE_COST and _rng.randf() < 0.55:
+		var pun_chance := (0.48 + skill_lvl * 0.48) if is_pro else (0.24 + skill_lvl * 0.56)
+		if dist <= fighter.attack_range(&"forward_heavy") + (28.0 if is_pro else 15.0) and _rng.randf() < clampf(pun_chance, 0.0, 0.94):
+			if fighter.meter >= Balance.ULTIMATE_COST and (opponent.health <= 78.0 or _rng.randf() < 0.55):
 				return _compose_bits(0, &"ultimate", false, false, false)
+			if is_pro and dist <= fighter.attack_range(&"light") + 18.0 and _rng.randf() < 0.45:
+				return _compose_bits(0, &"light", false, false, false) # Fast hit-confirm punish starter!
 			if fighter.is_skill_ready(&"skill_ground") and _rng.randf() < 0.50:
 				return _compose_bits(0, &"skill_ground", false, false, false)
 			if fighter.is_move_ready(&"forward_heavy"):
 				return _compose_bits(0, &"forward_heavy", false, false, false)
 			return _compose_bits(0, &"heavy", false, false, false)
-		elif dist <= 340.0 and fighter.dash_cooldown_frames <= 0 and _rng.randf() < 0.16 + skill_lvl * 0.30:
+		elif dist <= 360.0 and fighter.dash_cooldown_frames <= 0 and _rng.randf() < ((0.30 + skill_lvl * 0.42) if is_pro else (0.16 + skill_lvl * 0.30)):
 			_queue_dash(toward)
 			return _dash_seq.pop_front()
 
@@ -265,6 +395,27 @@ func sample_bits() -> int:
 
 	_move_dir = _positioning(opponent, dist, toward, skill_lvl)
 	return _compose_bits(_move_dir, &"", false, false, _consume_parry_tap())
+
+
+func _update_player_habits(opponent: Fighter, dist: float) -> void:
+	var st := opponent.state_machine.state
+	var opp_air := opponent.is_airborne()
+	if opp_air and not _last_opp_airborne:
+		_habit_jump = minf(1.0, _habit_jump + 0.14)
+	else:
+		_habit_jump = maxf(0.05, _habit_jump - 0.0008)
+	_last_opp_airborne = opp_air
+
+	if st != _last_opp_state:
+		if st == StateMachine.State.BLOCK or st == StateMachine.State.CROUCH_BLOCK:
+			_habit_block = minf(1.0, _habit_block + 0.10)
+		elif st == StateMachine.State.ATTACK and dist < 210.0:
+			_habit_mash = minf(1.0, _habit_mash + 0.09)
+			_habit_block = maxf(0.10, _habit_block - 0.04)
+		_last_opp_state = st
+	else:
+		_habit_block = maxf(0.10, _habit_block - 0.0005)
+		_habit_mash = maxf(0.10, _habit_mash - 0.0006)
 
 
 func _queue_dash(dir: int) -> void:
@@ -334,9 +485,19 @@ func _roll_defense(prefer_low: bool) -> void:
 	if _guard_frames > 0 or fighter.block_lockout_frames > 0:
 		return
 	var chance := tier.capped_block_chance()
+	var low_guard := fighter.guard_max > 0.0 and (fighter.guard_health / fighter.guard_max) <= 0.34
 	if _rng.randf() < chance:
-		# Higher tiers occasionally attempt a crisp 4-frame parry tap against non-low strikes.
-		if not prefer_low and chance >= 0.35 and _rng.randf() < 0.26:
+		# Pro AI at low guard prefers Just-Parry or backdash instead of getting Guard Crushed!
+		if tier.pro_player_ai and low_guard and not prefer_low:
+			if fighter.parry_cooldown_frames <= 0 and _rng.randf() < 0.52:
+				_parry_hold_frames = 4
+				return
+			if fighter.grounded and not fighter.is_cornered() and fighter.dash_cooldown_frames <= 0 and _rng.randf() < 0.55:
+				_queue_dash(-fighter.facing)
+				return
+		# Higher tiers attempt a crisp 4-frame parry tap against non-low strikes (Pro AI parries predictable mashers more!).
+		var parry_prob := (0.32 + _habit_mash * 0.20) if tier.pro_player_ai else 0.26
+		if not prefer_low and chance >= 0.35 and fighter.parry_cooldown_frames <= 0 and _rng.randf() < parry_prob:
 			_parry_hold_frames = 4
 		else:
 			_guard_frames = GUARD_FRAMES
@@ -353,29 +514,34 @@ func _consume_parry_tap() -> bool:
 func _choose_attack(opponent: Fighter, dist: float) -> StringName:
 	var id := fighter.data.id
 	var is_zoner := id in [&"simo_hayha", &"zeus", &"magellan", &"sun_tzu", &"poseidon"]
+	var is_pro := tier.pro_player_ai
 
-	if fighter.meter >= Balance.ULTIMATE_COST and _rng.randf() < maxf(tier.special_weight, 0.55):
+	# Pro AI holds raw Ultimates for confirms/punishes instead of wasting them at neutral!
+	if fighter.meter >= Balance.ULTIMATE_COST and not is_pro and _rng.randf() < maxf(tier.special_weight, 0.55):
 		return &"ultimate"
-	if opponent.is_airborne() and fighter.is_move_ready(&"back_heavy") and _rng.randf() < 0.60:
+	if opponent.is_airborne() and fighter.is_move_ready(&"back_heavy") and _rng.randf() < (0.78 if is_pro else 0.60):
 		return &"back_heavy"
 	# Air-to-air command grab intercept!
-	if not fighter.grounded and opponent.is_airborne() and dist <= 195.0 and fighter.is_move_ready(&"grab_air") and _rng.randf() < 0.42:
+	if not fighter.grounded and opponent.is_airborne() and dist <= 195.0 and fighter.is_move_ready(&"grab_air") and _rng.randf() < (0.62 if is_pro else 0.42):
 		return &"grab_air"
-	# Guard-break command grabs + Universal O throw when opponent blocks or gets close!
+	# Guard-break command grabs + Universal O throw + Overheads when opponent blocks or turtles!
 	var is_grappler := id in Balance.TRUE_GRAPPLERS
-	if opponent.is_blocking() and dist <= 185.0:
-		if fighter.is_cornered() and fighter.is_move_ready(&"grab_back") and _rng.randf() < 0.55:
+	var turtle_boost := (_habit_block * 0.28) if is_pro else 0.0
+	if opponent.is_blocking() and dist <= 190.0:
+		if is_pro and fighter.is_move_ready(&"forward_seize") and opponent.is_crouching() and _rng.randf() < 0.42 + turtle_boost:
+			return &"forward_seize"
+		if fighter.is_cornered() and fighter.is_move_ready(&"grab_back") and _rng.randf() < 0.55 + turtle_boost:
 			return &"grab_back"
-		if fighter.is_move_ready(&"grab_ground") and _rng.randf() < (0.58 if is_grappler else 0.36):
+		if fighter.is_move_ready(&"grab_ground") and _rng.randf() < (0.58 if is_grappler else 0.36) + turtle_boost:
 			return &"grab_ground"
-		if fighter.is_move_ready(&"grab_low") and _rng.randf() < (0.50 if is_grappler else 0.28):
+		if fighter.is_move_ready(&"grab_low") and _rng.randf() < (0.50 if is_grappler else 0.28) + turtle_boost:
 			return &"grab_low"
-		if fighter.is_move_ready(&"grab_forward") and _rng.randf() < 0.34:
+		if fighter.is_move_ready(&"grab_forward") and _rng.randf() < 0.34 + turtle_boost:
 			return &"grab_forward"
-		if fighter.is_move_ready(&"seize") and _rng.randf() < 0.55:
+		if fighter.is_move_ready(&"seize") and _rng.randf() < 0.55 + turtle_boost:
 			return &"seize"
 	# Close-range neutral/mix-up command grabs so bots actively grapple!
-	if dist <= 175.0 and fighter.grounded and _rng.randf() < (0.34 if is_grappler else 0.18):
+	if dist <= 175.0 and fighter.grounded and _rng.randf() < (0.34 if is_grappler else 0.18) + turtle_boost * 0.6:
 		if fighter.is_cornered() and fighter.is_move_ready(&"grab_back"):
 			return &"grab_back"
 		var g_opts: Array[StringName] = [&"grab_ground", &"grab_forward", &"grab_low", &"grab_back", &"seize"]

@@ -139,6 +139,12 @@ public class GunarokDualKeyboardBridgeV2 : NativeWindow
         ref uint pcbSize
     );
 
+    [DllImport("user32.dll")]
+    private static extern uint MapVirtualKey(uint uCode, uint uMapType);
+
+    private const uint MAPVK_VSC_TO_VK_EX = 3;
+    private const int CFG_PORT = 47292;
+
     private readonly uint _headerSize;
     private IntPtr _rawBuf;
     private int _rawBufSize;
@@ -159,7 +165,18 @@ public class GunarokDualKeyboardBridgeV2 : NativeWindow
     private bool _p2Q = false, _p2E = false;
     private ushort _seq = 0;
 
+    // Dynamic per-player Virtual-Key bindings (synced live from Gunarok Controls Menu over UDP 47292!)
+    // Order MUST match GameState.DUAL_KB_BITS:
+    // 0:Left 1:Right 2:Jump 3:Crouch 4:Light 5:Heavy 6:Seize 7:Block 8:Ult 9:Tag 10:SkillMacro 11:BurstMacro
+    private readonly ushort[] _p1VKeys = new ushort[12] {
+        VK_A, VK_D, VK_W, VK_S, VK_U, VK_I, VK_O, 0, VK_P, VK_Q, VK_J, VK_SPACE
+    };
+    private readonly ushort[] _p2VKeys = new ushort[12] {
+        VK_A, VK_D, VK_W, VK_S, VK_U, VK_I, VK_O, 0, VK_P, VK_Q, VK_J, VK_SPACE
+    };
+
     private readonly UdpClient _udp;
+    private readonly UdpClient _cfgUdp;
     private readonly IPEndPoint _endpoint;
     private readonly Timer _heartbeat;
     private readonly byte[] _packet = new byte[16];
@@ -189,6 +206,16 @@ public class GunarokDualKeyboardBridgeV2 : NativeWindow
         _packet[2] = (byte)'2';
         _packet[3] = (byte)'V';
 
+        try
+        {
+            _cfgUdp = new UdpClient(new IPEndPoint(IPAddress.Loopback, CFG_PORT));
+            _cfgUdp.Client.Blocking = false;
+        }
+        catch
+        {
+            _cfgUdp = null;
+        }
+
         CreateParams cp = new CreateParams();
         cp.Caption = "GunarokDualKeyboardHiddenSinkV2";
         CreateHandle(cp);
@@ -204,11 +231,12 @@ public class GunarokDualKeyboardBridgeV2 : NativeWindow
             throw new Exception("RegisterRawInputDevices failed with Win32 error: " + Marshal.GetLastWin32Error());
         }
 
-        // 60 Hz continuous state sync so held keys never go stale or stick
+        // 60 Hz continuous state sync + live custom keybind polling from Gunarok Controls Menu
         _heartbeat = new Timer();
         _heartbeat.Interval = 16;
         _heartbeat.Tick += delegate(object sender, EventArgs e)
         {
+            PollCustomBinds();
             if (_pairStage == 2)
             {
                 SendState(0, 0);
@@ -217,6 +245,64 @@ public class GunarokDualKeyboardBridgeV2 : NativeWindow
         _heartbeat.Start();
 
         PrintPrompt();
+    }
+
+    private void PollCustomBinds()
+    {
+        if (_cfgUdp == null)
+        {
+            return;
+        }
+        try
+        {
+            while (_cfgUdp.Available >= 28)
+            {
+                IPEndPoint remote = new IPEndPoint(IPAddress.Any, 0);
+                byte[] data = _cfgUdp.Receive(ref remote);
+                if (data == null || data.Length < 28)
+                {
+                    continue;
+                }
+                if (data[0] != (byte)'G' || data[1] != (byte)'K' || data[2] != (byte)'2' || data[3] != (byte)'B')
+                {
+                    continue;
+                }
+                bool changed = false;
+                for (int i = 0; i < 12; i++)
+                {
+                    ushort k1 = data[4 + i];
+                    ushort k2 = data[16 + i];
+                    if (_p1VKeys[i] != k1)
+                    {
+                        _p1VKeys[i] = k1;
+                        changed = true;
+                    }
+                    if (_p2VKeys[i] != k2)
+                    {
+                        _p2VKeys[i] = k2;
+                        changed = true;
+                    }
+                }
+                if (changed)
+                {
+                    _p1Mask = 0;
+                    _p2Mask = 0;
+                    _p1Q = false; _p1E = false;
+                    _p2Q = false; _p2E = false;
+                    Console.ForegroundColor = ConsoleColor.Cyan;
+                    Console.WriteLine("  [SYNC] Custom Controls updated live from GUNAROK Controls Menu!");
+                    Console.ResetColor();
+                    if (_pairStage == 2)
+                    {
+                        SendState(0, 0);
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Non-blocking loopback poll
+        }
     }
 
     private void PrintPrompt()
@@ -453,7 +539,9 @@ public class GunarokDualKeyboardBridgeV2 : NativeWindow
             return;
         }
 
-        ushort bit = DecodeKeyBit(make, vkey, isE0);
+        ushort[] binds = (player == 1) ? _p1VKeys : _p2VKeys;
+        ushort resolvedVk = NormalizeVirtualKey(make, vkey, isE0);
+        ushort bit = DecodeKeyBit(binds, resolvedVk);
         if (bit == 0)
         {
             return;
@@ -463,7 +551,7 @@ public class GunarokDualKeyboardBridgeV2 : NativeWindow
         if (player == 1)
         {
             ushort prev = _p1Mask;
-            UpdateMask(ref _p1Mask, ref _p1Q, ref _p1E, make, vkey, isE0, bit, isDown);
+            UpdateMask(ref _p1Mask, ref _p1Q, ref _p1E, binds, resolvedVk, bit, isDown);
             if (_p1Mask != prev)
             {
                 ushort p1Edge = (ushort)(_p1Mask & ~prev);
@@ -473,7 +561,7 @@ public class GunarokDualKeyboardBridgeV2 : NativeWindow
         else
         {
             ushort prev = _p2Mask;
-            UpdateMask(ref _p2Mask, ref _p2Q, ref _p2E, make, vkey, isE0, bit, isDown);
+            UpdateMask(ref _p2Mask, ref _p2Q, ref _p2E, binds, resolvedVk, bit, isDown);
             if (_p2Mask != prev)
             {
                 ushort p2Edge = (ushort)(_p2Mask & ~prev);
@@ -482,55 +570,51 @@ public class GunarokDualKeyboardBridgeV2 : NativeWindow
         }
     }
 
-    private static ushort DecodeKeyBit(ushort make, ushort vkey, bool isE0)
+    private static ushort NormalizeVirtualKey(ushort make, ushort vkey, bool isE0)
     {
-        // Primary: physical AT Set-1 ScanCode (layout-independent, works even with modifiers held)
-        if (!isE0 && make != 0)
+        ushort vk = vkey;
+        if ((vk == 0 || vk == 0xFF) && make != 0)
         {
-            switch (make)
+            uint scan = isE0 ? (uint)(0xE000 | make) : (uint)make;
+            vk = (ushort)MapVirtualKey(scan, MAPVK_VSC_TO_VK_EX);
+        }
+        // Normalize Left/Right Shift, Ctrl, Alt so Godot's KEY_SHIFT / KEY_CTRL / KEY_ALT match cleanly!
+        if (vk == 0xA0 || vk == 0xA1) return 0x10; // VK_SHIFT
+        if (vk == 0xA2 || vk == 0xA3) return 0x11; // VK_CONTROL
+        if (vk == 0xA4 || vk == 0xA5) return 0x12; // VK_MENU (Alt)
+        return vk;
+    }
+
+    private static ushort DecodeKeyBit(ushort[] binds, ushort vk)
+    {
+        if (vk == 0)
+        {
+            return 0;
+        }
+        for (int i = 0; i < 12; i++)
+        {
+            if (binds[i] != 0 && binds[i] == vk)
             {
-                case SC_A: return BIT_LEFT;
-                case SC_D: return BIT_RIGHT;
-                case SC_W: return BIT_JUMP;
-                case SC_S: return BIT_CROUCH;
-                case SC_U: return BIT_LIGHT;
-                case SC_I: return BIT_HEAVY;
-                case SC_O: return BIT_SEIZE;
-                case SC_P: return BIT_ULTIMATE;
-                case SC_Q: return BIT_TAG;
-                case SC_E: return BIT_TAG;
-                case SC_J: return BIT_SKILL_MACRO;
-                case SC_SPACE: return BIT_BURST_MACRO;
+                return (ushort)(1 << i);
             }
         }
-        // Fallback: Virtual-Key code
-        switch (vkey)
+        // Keep E as secondary Tag key ONLY if Tag is still on Q and E isn't bound to another action!
+        if (vk == VK_E && binds[9] == VK_Q)
         {
-            case VK_A: return BIT_LEFT;
-            case VK_D: return BIT_RIGHT;
-            case VK_W: return BIT_JUMP;
-            case VK_S: return BIT_CROUCH;
-            case VK_U: return BIT_LIGHT;
-            case VK_I: return BIT_HEAVY;
-            case VK_O: return BIT_SEIZE;
-            case VK_P: return BIT_ULTIMATE;
-            case VK_Q: return BIT_TAG;
-            case VK_E: return BIT_TAG;
-            case VK_J: return BIT_SKILL_MACRO;
-            case VK_SPACE: return BIT_BURST_MACRO;
-            default: return 0;
+            return BIT_TAG;
         }
+        return 0;
     }
 
     private static void UpdateMask(
         ref ushort mask, ref bool qDown, ref bool eDown,
-        ushort make, ushort vkey, bool isE0, ushort bit, bool pressed)
+        ushort[] binds, ushort vk, ushort bit, bool pressed)
     {
-        if (bit == BIT_TAG)
+        if (bit == BIT_TAG && binds[9] == VK_Q)
         {
-            bool isQ = (!isE0 && make == SC_Q) || (make == 0 && vkey == VK_Q);
-            if (isQ) qDown = pressed;
-            else eDown = pressed;
+            bool isSecondaryE = (vk == VK_E);
+            if (isSecondaryE) eDown = pressed;
+            else qDown = pressed;
             if (qDown || eDown) mask |= BIT_TAG;
             else mask &= unchecked((ushort)~BIT_TAG);
             return;
