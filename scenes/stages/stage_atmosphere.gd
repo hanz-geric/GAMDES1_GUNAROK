@@ -55,6 +55,16 @@ func _resolve_mood(stage_name: String) -> Mood:
 		return Mood.DUAT_TEMPLE
 	if n.contains("summit") or n.contains("olympus") or n.contains("mythic"):
 		return Mood.MYTHIC_SUMMIT
+	if n.contains("takamagahara") or n.contains("bifrost") or n.contains("asgard"):
+		return Mood.MYTHIC_SUMMIT
+	if n.contains("atlantis") or n.contains("magellan"):
+		return Mood.VIKING_FJORD
+	if n.contains("whitechapel") or n.contains("cassino"):
+		return Mood.BATTLEFIELD
+	if n.contains("mongol") or n.contains("steppe") or n.contains("thermopylae"):
+		return Mood.GREAT_PLAINS
+	if n.contains("wu ") or n.contains("pavilion") or n.contains("orleans"):
+		return Mood.ANCIENT_ARENA
 	if n.contains("battlefield"):
 		return Mood.BATTLEFIELD
 	return Mood.ANCIENT_ARENA

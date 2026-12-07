@@ -27,6 +27,16 @@ const STAGE_BG_PATHS := {
 	&"great_plains": "res://assets/sprites/stages/stage_great_plains.png",
 	&"ayutthaya_ring": "res://assets/sprites/stages/stage_ayutthaya_ring.png",
 	&"duat_temple": "res://assets/sprites/stages/stage_duat_temple.png",
+	&"thermopylae_pass": "res://assets/sprites/stages/stage_thermopylae_pass.png",
+	&"magellan_strait": "res://assets/sprites/stages/stage_magellan_strait.png",
+	&"mongol_steppe": "res://assets/sprites/stages/stage_mongol_steppe.png",
+	&"wu_pavilion": "res://assets/sprites/stages/stage_wu_pavilion.png",
+	&"whitechapel_alley": "res://assets/sprites/stages/stage_whitechapel_alley.png",
+	&"orleans_ramparts": "res://assets/sprites/stages/stage_orleans_ramparts.png",
+	&"monte_cassino": "res://assets/sprites/stages/stage_monte_cassino.png",
+	&"sunken_atlantis": "res://assets/sprites/stages/stage_sunken_atlantis.png",
+	&"asgard_bifrost": "res://assets/sprites/stages/stage_asgard_bifrost.png",
+	&"takamagahara_storm": "res://assets/sprites/stages/stage_takamagahara_storm.png",
 }
 
 var _current: Node

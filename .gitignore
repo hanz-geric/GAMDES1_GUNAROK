@@ -20,3 +20,5 @@ __pycache__/
 gemini_crazyhorse_pack/
 gemini_dynamic_pack/
 gemini_sprite_pack/
+.godot/
+.DS_Store

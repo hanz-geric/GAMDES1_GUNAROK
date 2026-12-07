@@ -23,6 +23,16 @@ const STAGE_PREVIEW_PATHS := {
 	&"great_plains": "res://assets/sprites/stages/stage_great_plains.png",
 	&"ayutthaya_ring": "res://assets/sprites/stages/stage_ayutthaya_ring.png",
 	&"duat_temple": "res://assets/sprites/stages/stage_duat_temple.png",
+	&"thermopylae_pass": "res://assets/sprites/stages/stage_thermopylae_pass.png",
+	&"magellan_strait": "res://assets/sprites/stages/stage_magellan_strait.png",
+	&"mongol_steppe": "res://assets/sprites/stages/stage_mongol_steppe.png",
+	&"wu_pavilion": "res://assets/sprites/stages/stage_wu_pavilion.png",
+	&"whitechapel_alley": "res://assets/sprites/stages/stage_whitechapel_alley.png",
+	&"orleans_ramparts": "res://assets/sprites/stages/stage_orleans_ramparts.png",
+	&"monte_cassino": "res://assets/sprites/stages/stage_monte_cassino.png",
+	&"sunken_atlantis": "res://assets/sprites/stages/stage_sunken_atlantis.png",
+	&"asgard_bifrost": "res://assets/sprites/stages/stage_asgard_bifrost.png",
+	&"takamagahara_storm": "res://assets/sprites/stages/stage_takamagahara_storm.png",
 }
 
 const STAGE_META := {
@@ -36,6 +46,16 @@ const STAGE_META := {
 	&"great_plains": "BLACK HILLS  •  GOLDEN PRAIRIE WIND",
 	&"ayutthaya_ring": "AYUTTHAYA TEMPLE  •  TORCHLIT RING",
 	&"duat_temple": "HALLS OF DUAT  •  OBSIDIAN UNDERWORLD",
+	&"thermopylae_pass": "THERMOPYLAE  •  HOT GATES OF SPARTA",
+	&"magellan_strait": "STRAIT OF MAGELLAN  •  ARMADA FLAGSHIP",
+	&"mongol_steppe": "ORKHON VALLEY  •  MONGOL WAR CAMP",
+	&"wu_pavilion": "STATE OF WU  •  LAKESIDE WAR PAVILION",
+	&"whitechapel_alley": "WHITECHAPEL  •  MIDNIGHT LONDON FOG",
+	&"orleans_ramparts": "ORLEANS  •  DAWN CASTLE RAMPARTS",
+	&"monte_cassino": "MONTE CASSINO  •  ARTILLERY RIDGE",
+	&"sunken_atlantis": "SUNKEN ATLANTIS  •  ABYSSAL SANCTUARY",
+	&"asgard_bifrost": "ASGARD  •  BIFROST RAINBOW BRIDGE",
+	&"takamagahara_storm": "TAKAMAGAHARA  •  CELESTIAL TEMPEST",
 }
 
 const STAGE_COLS := 5

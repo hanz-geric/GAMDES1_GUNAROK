@@ -17,6 +17,16 @@ const STAGE_CYCLE := [
 	{"name": "HALLS OF DUAT", "path": "res://assets/sprites/stages/stage_duat_temple.png", "mood": &"sand", "tint": Color(0.98, 0.78, 0.30)},
 	{"name": "SCORCHED BATTLEFIELD", "path": "res://assets/sprites/stages/stage_2_battlefield.png", "mood": &"embers", "tint": Color(1.0, 0.46, 0.22)},
 	{"name": "MYTHIC SUMMIT", "path": "res://assets/sprites/stages/stage_3_mythic_summit.png", "mood": &"olympus", "tint": Color(0.74, 0.88, 1.0)},
+	{"name": "THERMOPYLAE PASS", "path": "res://assets/sprites/stages/stage_thermopylae_pass.png", "mood": &"embers", "tint": Color(1.0, 0.64, 0.28)},
+	{"name": "STRAIT OF MAGELLAN", "path": "res://assets/sprites/stages/stage_magellan_strait.png", "mood": &"ocean", "tint": Color(0.74, 0.90, 1.0)},
+	{"name": "MONGOL STEPPE", "path": "res://assets/sprites/stages/stage_mongol_steppe.png", "mood": &"sand", "tint": Color(1.0, 0.68, 0.30)},
+	{"name": "WU WAR PAVILION", "path": "res://assets/sprites/stages/stage_wu_pavilion.png", "mood": &"sakura", "tint": Color(0.84, 0.96, 0.78)},
+	{"name": "WHITECHAPEL ALLEY", "path": "res://assets/sprites/stages/stage_whitechapel_alley.png", "mood": &"snow", "tint": Color(0.68, 0.78, 0.92)},
+	{"name": "ORLEANS RAMPARTS", "path": "res://assets/sprites/stages/stage_orleans_ramparts.png", "mood": &"olympus", "tint": Color(1.0, 0.82, 0.42)},
+	{"name": "MONTE CASSINO", "path": "res://assets/sprites/stages/stage_monte_cassino.png", "mood": &"embers", "tint": Color(1.0, 0.54, 0.26)},
+	{"name": "SUNKEN ATLANTIS", "path": "res://assets/sprites/stages/stage_sunken_atlantis.png", "mood": &"ocean", "tint": Color(0.42, 0.96, 0.94)},
+	{"name": "ASGARD BIFROST", "path": "res://assets/sprites/stages/stage_asgard_bifrost.png", "mood": &"olympus", "tint": Color(0.62, 0.96, 0.86)},
+	{"name": "TAKAMAGAHARA STORM", "path": "res://assets/sprites/stages/stage_takamagahara_storm.png", "mood": &"ocean", "tint": Color(0.54, 0.88, 1.0)},
 ]
 
 const MODE_DESCS := [

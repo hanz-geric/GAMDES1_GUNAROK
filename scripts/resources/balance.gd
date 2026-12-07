@@ -554,20 +554,20 @@ const CHAMPION_PASSIVES := {
 # Home-Turf Map Advantage: every champion gains a signature battlefield buff on their homeland!
 const STAGE_HOME_TURF := {
 	&"ancient_arena": {
-		"champions": [&"leonidas", &"julius_caesar"],
+		"champions": [&"julius_caesar"],
 		"tag": "HOME TURF",
 		"desc": "+8% Damage & Guard Poise",
 		"damage_mult": 1.08,
 		"guard_mult": 1.15,
 	},
 	&"mythic_summit": {
-		"champions": [&"zeus", &"poseidon"],
+		"champions": [&"zeus"],
 		"tag": "HOME TURF",
 		"desc": "+12% Super Meter Gain",
 		"meter_mult": 1.12,
 	},
 	&"mactan_shore": {
-		"champions": [&"lapu_lapu", &"magellan"],
+		"champions": [&"lapu_lapu"],
 		"tag": "HOME TURF",
 		"desc": "+8% Speed & +10% Meter",
 		"speed_mult": 1.08,
@@ -581,14 +581,14 @@ const STAGE_HOME_TURF := {
 		"cd_mult": 0.90,
 	},
 	&"viking_fjord": {
-		"champions": [&"ragnar", &"thor"],
+		"champions": [&"ragnar"],
 		"tag": "HOME TURF",
 		"desc": "+8% Heavy/Skill Damage",
 		"heavy_damage_mult": 1.08,
 		"rage_threshold": 0.30,
 	},
 	&"kyoto_shrine": {
-		"champions": [&"musashi", &"susanoo"],
+		"champions": [&"musashi"],
 		"tag": "HOME TURF",
 		"desc": "-15% Cooldowns & +6% Speed",
 		"cd_mult": 0.85,
@@ -615,8 +615,77 @@ const STAGE_HOME_TURF := {
 		"meter_mult": 1.12,
 		"heavy_damage_mult": 1.06,
 	},
+	&"thermopylae_pass": {
+		"champions": [&"leonidas"],
+		"tag": "HOME TURF",
+		"desc": "+8% Damage & +15% Guard Poise",
+		"damage_mult": 1.08,
+		"guard_mult": 1.15,
+	},
+	&"magellan_strait": {
+		"champions": [&"magellan"],
+		"tag": "HOME TURF",
+		"desc": "+8% Speed & -12% Cooldowns",
+		"speed_mult": 1.08,
+		"cd_mult": 0.88,
+	},
+	&"mongol_steppe": {
+		"champions": [&"genghis_khan"],
+		"tag": "HOME TURF",
+		"desc": "+10% Dash & +8% Damage",
+		"dash_mult": 1.10,
+		"damage_mult": 1.08,
+	},
+	&"wu_pavilion": {
+		"champions": [&"sun_tzu"],
+		"tag": "HOME TURF",
+		"desc": "-15% Cooldowns & +10% Meter",
+		"cd_mult": 0.85,
+		"meter_mult": 1.10,
+	},
+	&"whitechapel_alley": {
+		"champions": [&"jack_the_ripper"],
+		"tag": "HOME TURF",
+		"desc": "+8% Speed & +10% Dash",
+		"speed_mult": 1.08,
+		"dash_mult": 1.10,
+	},
+	&"orleans_ramparts": {
+		"champions": [&"joan_of_arc"],
+		"tag": "HOME TURF",
+		"desc": "+15% Guard Poise & +10% Meter",
+		"guard_mult": 1.15,
+		"meter_mult": 1.10,
+	},
+	&"monte_cassino": {
+		"champions": [&"wojtek"],
+		"tag": "HOME TURF",
+		"desc": "+10% Heavy Damage & +12% Guard",
+		"heavy_damage_mult": 1.10,
+		"guard_mult": 1.12,
+	},
+	&"sunken_atlantis": {
+		"champions": [&"poseidon"],
+		"tag": "HOME TURF",
+		"desc": "+12% Meter & -12% Cooldowns",
+		"meter_mult": 1.12,
+		"cd_mult": 0.88,
+	},
+	&"asgard_bifrost": {
+		"champions": [&"thor"],
+		"tag": "HOME TURF",
+		"desc": "+8% Heavy/Skill Damage",
+		"heavy_damage_mult": 1.08,
+		"rage_threshold": 0.30,
+	},
+	&"takamagahara_storm": {
+		"champions": [&"susanoo"],
+		"tag": "HOME TURF",
+		"desc": "-15% Cooldowns & +8% Skill Damage",
+		"cd_mult": 0.85,
+		"heavy_damage_mult": 1.08,
+	},
 }
-
 
 static func home_turf_for(stage_id: StringName, warrior_id: StringName) -> Dictionary:
 	if not STAGE_HOME_TURF.has(stage_id):
