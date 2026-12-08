@@ -973,29 +973,33 @@ func _populate_command_list() -> void:
 		"badge": "THROW",
 		"desc": String(g_info[1]) + fd_tag.call(&"grab_ground"),
 	})
+	var gf_info: Dictionary = GrappleCatalog.get_grab(w.id, &"grab_forward")
+	var gb_info: Dictionary = GrappleCatalog.get_grab(w.id, &"grab_back")
+	var gl_info: Dictionary = GrappleCatalog.get_grab(w.id, &"grab_low")
+	var ga_info: Dictionary = GrappleCatalog.get_grab(w.id, &"grab_air")
 	_move_entries.append({
-		"name": "ADVANCING RUSH GRAB",
+		"name": String(gf_info.get("name", "ADVANCING RUSH GRAB")),
 		"keys": ["→", k_l, k_s],
 		"badge": "ARMOR" if w.id in Balance.TRUE_GRAPPLERS else "THROW",
-		"desc": "Lunging command grab to catch blockers from mid-close range (Super Armor for True Grapplers)." + fd_tag.call(&"grab_forward"),
+		"desc": String(gf_info.get("desc", "Lunging command grab to catch blockers from mid-close range (Super Armor for True Grapplers).")) + fd_tag.call(&"grab_forward"),
 	})
 	_move_entries.append({
-		"name": "CORNER SIDE-SWITCH THROW",
+		"name": String(gb_info.get("name", "CORNER SIDE-SWITCH THROW")),
 		"keys": ["←", k_l, k_s],
 		"badge": "THROW",
-		"desc": "Unblockable reversal throw that flips the opponent behind you to escape corner traps." + fd_tag.call(&"grab_back"),
+		"desc": String(gb_info.get("desc", "Unblockable reversal throw that flips the opponent behind you to escape corner traps.")) + fd_tag.call(&"grab_back"),
 	})
 	_move_entries.append({
-		"name": "GROUND-BOUNCE SLAM",
+		"name": String(gl_info.get("name", "GROUND-BOUNCE SLAM")),
 		"keys": ["↓", k_l, k_s],
 		"badge": "LAUNCH",
-		"desc": "Catches crouching blockers and slams them into a high ground-bounce for combo follow-ups." + fd_tag.call(&"grab_low"),
+		"desc": String(gl_info.get("desc", "Catches crouching blockers and slams them into a high ground-bounce for combo follow-ups.")) + fd_tag.call(&"grab_low"),
 	})
 	_move_entries.append({
-		"name": "SKY-SNATCH AIR THROW",
+		"name": String(ga_info.get("name", "SKY-SNATCH AIR THROW")),
 		"keys": ["AIR", k_l, k_s],
 		"badge": "AIR",
-		"desc": "Snatches airborne opponents out of the sky to punish jump-ins and air-combo spammers." + fd_tag.call(&"grab_air"),
+		"desc": String(ga_info.get("desc", "Snatches airborne opponents out of the sky to punish jump-ins and air-combo spammers.")) + fd_tag.call(&"grab_air"),
 	})
 	_move_entries.append({
 		"name": "COMBO BURST / GUARD REVERSAL",

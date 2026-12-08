@@ -521,6 +521,16 @@ const CHAMPION_KITS := {
 		"skill_air_dive": 580.0, "skill_low_lunge": 200.0,
 		"damage_bonus": 1.04, "forward_heavy_armor": true, "reach_bonus": 14.0,
 	},
+	&"dev_king": {
+		"skill_ground_lunge": 360.0, "skill_forward_lunge": 640.0, "skill_back_lunge": -440.0,
+		"skill_air_dive": 560.0, "skill_low_lunge": 260.0,
+		"forward_heavy_armor": true, "reach_bonus": 10.0,
+	},
+	&"dev_kharl": {
+		"skill_ground_lunge": 220.0, "skill_forward_lunge": 460.0, "skill_back_lunge": -480.0,
+		"skill_air_dive": 520.0, "skill_low_lunge": 240.0,
+		"reach_bonus": 10.0,
+	},
 }
 
 # Signature Passive catalog (every champion has a distinct fighting-game passive!)
@@ -546,7 +556,7 @@ const CHAMPION_PASSIVES := {
 	&"poseidon": {"name": "ABYSSAL TIDE", "desc": "True Grappler (+18% grab reach & armor); Trident & Wave skills deal +14% dmg & +18% guard chip"},
 	&"dev_kei": {"name": "CRIMSON OVERDRIVE", "desc": "+15% Crimson dmg, +3.5 HP skill siphon, homing blasts, & <35% HP Crimson Awakening (+45% instant Ult meter)!"},
 	&"dev_king": {"name": "PHANTOM SLIP + RHYTHM FLOW", "desc": "32% chance to auto-slip & counter-punch when comboed (2+ hits); 3+ hit combos keep 0.42 scaling floor!"},
-	&"dev_kharl": {"name": "TOPSPIN OVERDRIVE", "desc": "Homing ping-pong balls speed up +10% per hit (max +30%), refund +2 meter, and power WASD Paddle Rally Chains!"},
+	&"dev_kharl": {"name": "TOPSPIN OVERDRIVE", "desc": "Homing ping-pong balls speed up +10% per hit (max +30%), refund +2 meter, and power [SPACE] Rhythm Rally Chains!"},
 	&"dev_jenny": {"name": "ALTITUDE ACE", "desc": "0.85x gravity + double feather-hop; the higher Jenny jumps, the stronger her homing shuttlecocks (+45% max)!"},
 	&"dev_hans": {"name": "PEAK PUMP OVERLORD", "desc": "Untouchable flex poses stack Pump (max 5, +6% dmg/stack) with golden sky beams and overhead slam throws!"},
 }

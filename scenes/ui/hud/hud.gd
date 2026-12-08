@@ -360,6 +360,9 @@ func _refresh_live_fighter_status() -> void:
 					pe.configure_timer(&"susanoo", "TEMPEST", "TEMPEST +12%", float(f._tempest_frames) / 90.0, f._tempest_frames > 0, Color(0.42, 0.92, 1.0), Color(0.10, 0.38, 0.78))
 				&"wojtek":
 					pe.configure_timer(&"wojtek", "MORALE", "HIGH MORALE +12%", float(f._wojtek_morale_frames) / 360.0, f._wojtek_morale_frames > 0, Color(1.0, 0.86, 0.32), Color(0.74, 0.40, 0.06))
+				&"dev_king":
+					var k_hits := mini(3, f.opponent.combo_taken) if f.opponent != null else 0
+					pe.configure_stacks(&"dev_king", "RHYTHM", k_hits, 3, Color(1.0, 0.24, 0.24), Color(0.72, 0.10, 0.14), k_hits >= 3 or f.evade_invuln_frames > 0)
 				_:
 					pe.hide_emblem()
 

@@ -999,3 +999,28 @@ func _draw() -> void:
 				draw_colored_polygon(head_ink, Color(0.05, 0.03, 0.02, env * 0.82))
 				draw_colored_polygon(head_gold, Color(color.r, color.g, color.b, env * 0.98))
 				draw_colored_polygon(head_core, Color(1.0, 0.99, 0.92, env))
+
+
+# ==================== PHASE 2 DEV CHAMPIONS: BESPOKE PIXEL-SNAPPED VFX ====================
+
+static func spawn_king_ring_shockwave(parent: Node, pos: Vector2, facing: int, is_big: bool = false) -> void:
+	if parent == null:
+		return
+	var dir := float(facing)
+	# Crisp championship crimson-gold double shockwave + ring-bell directional sparks
+	spawn_shockwave_ring(parent, pos, Color(1.0, 0.82, 0.22), 148.0 if is_big else 94.0, 0.20 if is_big else 0.14, 1.0, 9.0 if is_big else 5.5)
+	spawn_shockwave_ring(parent, pos, Color(0.96, 0.18, 0.20), 196.0 if is_big else 124.0, 0.26 if is_big else 0.18, 1.0, 6.0 if is_big else 4.0)
+	spawn_radial_burst(parent, pos + Vector2(dir * 10.0, 0.0), Color(1.0, 0.88, 0.34), 12 if is_big else 7, 420.0 if is_big else 290.0, 0.18 if is_big else 0.13)
+	if is_big:
+		spawn_slash_arc(parent, pos, facing, Color(1.0, 0.78, 0.20), 118.0, -1.15, 0.85, 18.0, 0.17)
+
+
+static func spawn_kharl_topspin_arc(parent: Node, pos: Vector2, facing: int, is_big: bool = false) -> void:
+	if parent == null:
+		return
+	# Authentic Inferno Orange-Red & Gold topspin ribbons matching Kharl's classic fire VFX palette
+	var rad := 116.0 if is_big else 78.0
+	spawn_slash_arc(parent, pos, facing, Color(0.96, 0.24, 0.08), rad, -1.35, 1.05, 15.0 if is_big else 10.0, 0.16 if is_big else 0.12)
+	spawn_slash_arc(parent, pos + Vector2(float(facing) * 6.0, -4.0), facing, Color(1.0, 0.58, 0.14), rad * 0.84, -1.05, 1.25, 11.0 if is_big else 7.5, 0.14 if is_big else 0.10)
+	spawn_shockwave_ring(parent, pos, Color(1.0, 0.78, 0.22), 132.0 if is_big else 84.0, 0.18 if is_big else 0.13, 1.0, 7.0 if is_big else 4.5)
+	spawn_radial_burst(parent, pos, Color(1.0, 0.44, 0.12), 10 if is_big else 6, 340.0 if is_big else 240.0, 0.15 if is_big else 0.11)

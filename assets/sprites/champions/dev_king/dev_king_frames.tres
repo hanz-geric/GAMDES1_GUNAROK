@@ -254,7 +254,7 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("Atlas_10")
+"texture": SubResource("Atlas_1")
 }, {
 "duration": 1.0,
 "texture": SubResource("Atlas_8")
@@ -265,7 +265,7 @@ animations = [{
 }, {
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("Atlas_10")
+"texture": SubResource("Atlas_11")
 }, {
 "duration": 1.0,
 "texture": SubResource("Atlas_12")

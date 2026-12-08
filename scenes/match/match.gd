@@ -2580,7 +2580,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		&"dev_king":
 			attacker.hitbox.deactivate()
 			attacker.sim_vel.x = dir * 640.0
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), Color(0.95, 0.16, 0.20), 220.0, 0.30, 1.0, 14.0)
+			CombatVfx.spawn_king_ring_shockwave(effects, attacker.sim_pos + Vector2(0, -104), attacker.facing, true)
 			AudioManager.play_sfx(&"parry_clang", 2.0, 1.18)
 			for i in 10:
 				var is_end := (i == 9)
@@ -2600,7 +2600,8 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			attacker.hitbox.deactivate()
 			_spawn_visual("res://assets/sprites/fx/dev_kharl_inferno_pillar_frames.tres",
 				Vector2(attacker.sim_pos.x - dir * 32.0, Balance.FLOOR_Y - 120.0), attacker.facing, 1.95, 44, false, 0.96)
-			CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(-dir * 20.0, -100.0), Color(1.0, 0.38, 0.10), 240.0, 0.45, 1.0, 14.0)
+			CombatVfx.spawn_kharl_topspin_arc(effects, attacker.sim_pos + Vector2(dir * 32.0, -100.0), attacker.facing, true)
+			_spawn_visual("res://assets/sprites/fx/dev_kharl_ult_fire_frames.tres", attacker.sim_pos + Vector2(0.0, -110.0), attacker.facing, 1.85, 28, false, 0.98)
 			for i in 12:
 				var is_end := (i == 11)
 				var sy := -128.0 + float(i % 4) * 20.0
@@ -3390,22 +3391,20 @@ func _apply_combat_outcome(attacker: Fighter, defender: Fighter, outcome: String
 				var imp := defender.sim_pos + Vector2(0, -102)
 				var big := attacker.hitbox.knockdown or attacker.hitbox.launcher or attacker.attack_name in [&"heavy", &"heavy_2", &"heavy_3", &"forward_heavy"]
 				_spawn_visual("res://assets/sprites/fx/dev_king_glove_burst_frames.tres", imp, attacker.facing, 1.45 if big else 1.05, 14, false)
-				CombatVfx.spawn_shockwave_ring(effects, imp, Color(0.92, 0.16, 0.18), 155.0 if big else 98.0, 0.22, 1.0, 10.0)
+				CombatVfx.spawn_king_ring_shockwave(effects, imp, attacker.facing, big)
 				if big:
-					CombatVfx.spawn_ground_shatter(effects, Vector2(defender.sim_pos.x, Balance.FLOOR_Y), Color(0.92, 0.16, 0.18), 1.05)
-					CombatVfx.spawn_impact_frame(effects, imp, Color(0.95, 0.20, 0.20), 0.055)
-				if big:
+					CombatVfx.spawn_ground_shatter(effects, Vector2(defender.sim_pos.x, Balance.FLOOR_Y), Color(1.0, 0.78, 0.20), 1.08)
+					CombatVfx.spawn_impact_frame(effects, imp, Color(0.96, 0.22, 0.20), 0.055)
 					camera_rig.punch_zoom(0.08)
 					AudioManager.play_sfx(&"hit_heavy", 2.0, 0.94)
 				camera_rig.add_shake(0.68 if big else 0.34)
 			elif attacker.data != null and attacker.data.id == &"dev_kharl":
 				var imp := defender.sim_pos + Vector2(0, -102)
 				var big := attacker.hitbox.knockdown or attacker.hitbox.launcher or attacker.attack_name in [&"heavy", &"heavy_2", &"heavy_3"]
-				_spawn_visual("res://assets/sprites/fx/dev_king_glove_burst_frames.tres", imp, attacker.facing, 1.25 if big else 0.92, 12, false)
-				CombatVfx.spawn_radial_burst(effects, imp, Color(1.0, 0.42, 0.12), 14 if big else 8, 360.0, 0.20)
+				CombatVfx.spawn_kharl_topspin_arc(effects, imp, attacker.facing, big)
 				if big:
 					_spawn_visual("res://assets/sprites/fx/dev_kharl_inferno_pillar_frames.tres", Vector2(defender.sim_pos.x, Balance.FLOOR_Y - 38.0), attacker.facing, 1.15, 16, false)
-				if big:
+					CombatVfx.spawn_impact_frame(effects, imp, Color(1.0, 0.42, 0.12), 0.050)
 					camera_rig.punch_zoom(0.07)
 				camera_rig.add_shake(0.58 if big else 0.30)
 			elif attacker.data != null and attacker.data.id == &"dev_jenny":
@@ -3669,12 +3668,19 @@ func _on_kharl_chain_shot(attacker: Fighter, hits: int) -> void:
 	var dir := 1.0 if attacker.opponent.sim_pos.x >= attacker.sim_pos.x else -1.0
 	var start_pos := attacker.sim_pos + Vector2(dir * 52.0, -102.0)
 	var target_pos := attacker.opponent.sim_pos + Vector2(-dir * 14.0, -104.0)
-	# Crisp paddle-smash flash on Kharl + blazing impact burst on Enemy (single bouncing ball handles the flight!)
-	_spawn_visual("res://assets/sprites/fx/dev_king_glove_burst_frames.tres", target_pos, int(dir), 0.95, 10, false, 0.92)
-	CombatVfx.spawn_radial_burst(effects, start_pos, Color(1.0, 0.54, 0.14), 8, 260.0, 0.12)
-	AudioManager.play_sfx(&"hit_light", 1.8, minf(1.95, 1.35 + float(hits) * 0.05))
-	attacker.opponent.health = maxf(0.0, attacker.opponent.health - 8.5)
+	var is_perf: bool = attacker.kharl_last_perfect
+	# Bespoke pixel-snapped Royal-Blue + Inferno topspin VFX on both Kharl's paddle & free-moving Enemy!
+	CombatVfx.spawn_kharl_topspin_arc(effects, start_pos, int(dir), is_perf)
+	CombatVfx.spawn_kharl_topspin_arc(effects, target_pos, int(dir), is_perf)
+	if is_perf:
+		CombatVfx.spawn_shockwave_ring(effects, target_pos, Color(1.0, 0.82, 0.22), 130.0, 0.16, 1.0, 7.0)
+		AudioManager.play_sfx(&"hit_heavy", 1.2, minf(1.90, 1.32 + float(hits) * 0.04))
+		camera_rig.punch_zoom(0.045)
+	else:
+		AudioManager.play_sfx(&"hit_light", 1.8, minf(1.95, 1.35 + float(hits) * 0.05))
+	var dmg := 11.0 if is_perf else 8.5
+	attacker.opponent.health = maxf(0.0, attacker.opponent.health - dmg)
 	attacker.opponent.health_changed.emit(attacker.opponent, attacker.opponent.health)
-	camera_rig.add_shake(0.24)
+	camera_rig.add_shake(0.36 if is_perf else 0.22)
 	if attacker.opponent.health <= 0.0:
 		attacker._end_kharl_chain(true)

@@ -595,7 +595,7 @@ func _choose_attack(opponent: Fighter, dist: float) -> StringName:
 func _positioning(opponent: Fighter, dist: float, toward: int, skill_lvl: float) -> int:
 	var id := fighter.data.id
 	var is_zoner := id in [&"simo_hayha", &"zeus", &"magellan", &"sun_tzu", &"poseidon"]
-	var is_rushdown := id in [&"nai_khanom_tom", &"musashi", &"ragnar", &"jack_the_ripper", &"genghis_khan", &"wojtek", &"joan_of_arc"]
+	var is_rushdown := id in [&"nai_khanom_tom", &"musashi", &"ragnar", &"jack_the_ripper", &"genghis_khan", &"wojtek", &"joan_of_arc", &"dev_king"]
 
 	var ideal := fighter.attack_range(&"heavy") + 32.0
 	if id == &"simo_hayha":

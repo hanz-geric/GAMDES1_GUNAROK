@@ -250,6 +250,10 @@ var _kharl_ball_phase := 0
 var _kharl_ball_t := 0.0
 var _kharl_ball_speed := 0.14
 var _kharl_swing_frames := 0
+var _kharl_space_was_down := false
+var kharl_last_perfect := false
+var _kharl_feedback_text := ""
+var _kharl_feedback_frames := 0
 var kharl_chain_label: Label
 var chain_locked := false         # True on opponent while locked in Kharl's Unlimited Rally Chain!
 signal kei_finisher_triggered(fighter: Fighter)
@@ -3046,7 +3050,7 @@ func _start_attack(attack: StringName) -> void:
 			final_knockdown = true # Axe Heel Drop: Overhead Hard Knockdown
 		elif data.id == &"lapu_lapu" and attack == &"skill_air":
 			final_knockdown = true # Diving Cross-Up Hard Knockdown
-		elif data.id in [&"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon"] and attack == &"skill_low":
+		elif data.id in [&"magellan", &"genghis_khan", &"sun_tzu", &"jack_the_ripper", &"joan_of_arc", &"poseidon", &"dev_king"] and attack == &"skill_low":
 			final_height = &"low"
 			final_knockdown = false
 			final_launcher = true # Low Knock-Up Launcher
@@ -3165,11 +3169,13 @@ func _move_display_name(atk: StringName) -> String:
 			if data.id == &"leonidas": return "SPARTAN POKE!"
 			if data.id == &"musashi": return "NITEN JAB!"
 			if data.id == &"simo_hayha": return "BAYONET LUNGE!"
+			if data.id == &"dev_king": return "STEP-IN JAB!"
 			return "ADVANCING STRIKE!"
 		&"back_light":
 			if data.id == &"lapu_lapu": return "KALASAG CHECK!"
 			if data.id == &"leonidas": return "SHIELD CHECK!"
 			if data.id == &"simo_hayha": return "BAYONET KICK!"
+			if data.id == &"dev_king": return "CHECK HOOK!"
 			return "BACKSTEP CHECK!"
 		&"forward_heavy":
 			match data.id:
@@ -3186,6 +3192,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"joan_of_arc": return "LANCE CHARGE!"
 				&"wojtek": return "DOUBLE-PAW UPPERCUT!"
 				&"poseidon": return "TRIDENT IMPALE!"
+				&"dev_king": return "CRIMSON HAYMAKER!"
 				_: return "HEAVY LUNGE!"
 		&"back_heavy":
 			if data.id == &"lapu_lapu": return "RISING TIDE!"
@@ -3193,19 +3200,23 @@ func _move_display_name(atk: StringName) -> String:
 			if data.id == &"musashi": return "SWALLOW ANTI-AIR!"
 			if data.id == &"simo_hayha": return "ANTI-AIR SHOT!"
 			if data.id == &"wojtek": return "AMMO-CRATE SMASH!"
+			if data.id == &"dev_king": return "CHIN-BREAKER UPPERCUT!"
 			return "ANTI-AIR!"
 		&"jump_heavy":
 			if data.id == &"lapu_lapu": return "TYPHOON CRASH!"
 			return "AIR CRASH!"
 		&"forward_seize":
+			if data.id == &"dev_king": return "CRIMSON BREAKER!"
 			return "KALASAG BREAKER!" if data.id == &"lapu_lapu" else "GUARD BREAKER!"
 		&"back_seize":
+			if data.id == &"dev_king": return "PEEK-A-BOO STEP!"
 			return "ARCTIC BACKFLIP!" if data.id == &"simo_hayha" else "EVADE STEP!"
 		&"crouch_seize":
 			return "TIDAL SWEEP!" if data.id == &"lapu_lapu" else "LOW SWEEP!"
 		&"jump_seize":
 			return "AIR SLAM!"
 		&"feint_step":
+			if data.id == &"dev_king": return "RHYTHM FEINT!"
 			return "FROST DECOY ROLL!" if data.id == &"simo_hayha" else "SHADOW STEP!"
 		&"power_launcher":
 			return "SKY LAUNCHER!"
@@ -3231,6 +3242,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"wojtek": return "URSINE MAUL RUSH!"
 				&"poseidon": return "TIDAL CHARGE!"
 				&"dev_kei": return "CRIMSON RUSH!"
+				&"dev_king": return "RISING UPPERCUT!"
 				_: return "ADVANCING SKILL!"
 		&"skill_back":
 			match data.id:
@@ -3247,6 +3259,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"genghis_khan": return "PARTHIAN SHOT!"
 				&"jack_the_ripper": return "PHANTOM MIST TRAP!"
 				&"poseidon": return "RIPTIDE RETREAT!"
+				&"dev_king": return "BOB-WEAVE SLIP COUNTER!"
 				_: return "EVASIVE COUNTER!"
 		&"skill_ground":
 			match data.id:
@@ -3258,6 +3271,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"joan_of_arc": return "RADIANT BANNER!"
 				&"wojtek": return "HOWITZER LOB!" if wojtek_shells > 0 else "BEAR SHOULDER!"
 				&"poseidon": return "CRUSHING SURGE!"
+				&"dev_king": return "4-HIT SPEED JAB FLURRY!"
 				_: return "SIGNATURE SKILL!"
 		&"skill_air":
 			match data.id:
@@ -3275,6 +3289,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"joan_of_arc": return "DIVINE PLUNGE!"
 				&"wojtek": return "CANNONBALL DROP!"
 				&"poseidon": return "MAELSTROM DROP!"
+				&"dev_king": return "DIVING HAMMER FIST!"
 				_: return "AERIAL SKILL!"
 		&"skill_low":
 			match data.id:
@@ -3285,6 +3300,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"joan_of_arc": return "CONSECRATED SWEEP!"
 				&"wojtek": return "22ND RESUPPLY!"
 				&"poseidon": return "ABYSSAL GEYSER!"
+				&"dev_king": return "LOW LIVER BLOW!"
 				_: return "LOW SKILL!"
 	return ""
 
@@ -3868,6 +3884,15 @@ func _step_ultimate_choreography() -> void:
 				grounded = false
 			elif f == 13:
 				sim_vel = Vector2(dir * 420.0, 820.0)
+		&"dev_king":
+			# Knockout Dempsey Barrage: blistering bob-and-weave forward flurry -> launching uppercut!
+			if f == 1 or f == 6 or f == 11:
+				sim_vel.x = dir * 640.0
+			elif f == 16:
+				sim_vel = Vector2(dir * 420.0, -340.0)
+				grounded = false
+			elif grounded:
+				_apply_friction()
 		&"crazy_horse":
 			# Warrior's Charge: blazing low Plains sprint burst -> soaring war-club uppercut -> meteor slam!
 			if f <= 8:
@@ -4213,13 +4238,13 @@ func _is_part3a_guard_crush(atk: Fighter, move: StringName) -> bool:
 func _is_part3a_wall_bounce(atk: Fighter, move: StringName) -> bool:
 	if atk == null or atk.data == null:
 		return false
-	return move == &"skill_forward" and atk.data.id in [&"leonidas", &"musashi", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"zeus", &"susanoo", &"wojtek"]
+	return move == &"skill_forward" and atk.data.id in [&"leonidas", &"musashi", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"zeus", &"susanoo", &"wojtek", &"dev_king"]
 
 
 func _is_part3a_ground_bounce(atk: Fighter, move: StringName) -> bool:
 	if atk == null or atk.data == null:
 		return false
-	return move == &"skill_air" and atk.data.id in [&"julius_caesar", &"ragnar", &"crazy_horse", &"sun_tzu", &"joan_of_arc", &"poseidon", &"zeus", &"thor", &"susanoo", &"wojtek"]
+	return move == &"skill_air" and atk.data.id in [&"julius_caesar", &"ragnar", &"crazy_horse", &"sun_tzu", &"joan_of_arc", &"poseidon", &"zeus", &"thor", &"susanoo", &"wojtek", &"dev_king"]
 
 
 func can_reflect_projectile() -> bool:
@@ -5798,6 +5823,10 @@ func _spawn_attack_vfx() -> void:
 		&"anubis":
 			if is_heavy:
 				CombatVfx.spawn_radial_burst(effects_layer, center + Vector2(dir * 45.0, 0.0), Color(0.96, 0.78, 0.28), 10, 320.0, 0.22)
+		&"dev_king":
+			if is_heavy or Balance.SKILL_COOLDOWNS.has(attack_name) or attack_name in [&"forward_light", &"forward_seize", &"power_launcher", &"ultimate"]:
+				var is_big_king := attack_name in [&"forward_heavy", &"heavy_3", &"skill_forward", &"skill_air", &"power_launcher", &"ultimate"]
+				CombatVfx.spawn_king_ring_shockwave(effects_layer, center + Vector2(dir * 26.0, 0.0), facing, is_big_king)
 
 
 func _spawn_spark(attacker: Fighter, move_name: StringName, blocked: bool, is_parry: bool, big_override: bool = false) -> void:
@@ -6611,26 +6640,46 @@ func _step_dev_states() -> void:
 
 
 class KharlQteRing extends Node2D:
-	var ratio: float = 1.0
-	var key_text: String = "W"
+	## Geometry Dash-Style Rhythm Beat Bar for Kharl's Sure-Hit Spacebar Rally
+	var progress: float = 0.0   # 0.0 (left/outgoing) -> 1.0 (right/ball reaches paddle)
 	var hits: int = 1
+	var feedback_text: String = ""
+	var feedback_alpha: float = 0.0
+	var last_perfect: bool = false
 	func _draw() -> void:
-		# Custom Table Tennis Paddle QTE Meter!
-		# 1) Wooden flared paddle handle extending down-left
-		var h_pts := PackedVector2Array([Vector2(-9, 28), Vector2(9, 28), Vector2(13, 62), Vector2(-13, 62)])
-		draw_colored_polygon(h_pts, Color(0.76, 0.52, 0.26, 0.96))
-		draw_polyline(PackedVector2Array([Vector2(-9, 28), Vector2(-13, 62), Vector2(13, 62), Vector2(9, 28)]), Color(0.28, 0.16, 0.08, 1.0), 2.5)
-		draw_line(Vector2(-3, 30), Vector2(-4, 60), Color(0.92, 0.42, 0.14, 0.85), 3.0)
-		draw_line(Vector2(3, 30), Vector2(4, 60), Color(0.14, 0.12, 0.16, 0.85), 3.0)
-		# 2) Paddle blade wood rim + classic crimson rubber face
-		draw_circle(Vector2.ZERO, 40.0, Color(0.86, 0.68, 0.42, 1.0))
-		draw_circle(Vector2.ZERO, 36.0, Color(0.76, 0.12, 0.12, 0.96))
-		draw_arc(Vector2.ZERO, 36.0, 0.0, TAU, 36, Color(0.18, 0.06, 0.06, 1.0), 2.5, true)
-		# 3) Shrinking glowing timing ring wrapping around the paddle face!
-		var ring_col := Color(1.0, 0.90, 0.28) if ratio > 0.45 else (Color(1.0, 0.52, 0.12) if ratio > 0.22 else Color(1.0, 0.20, 0.18))
-		var outer_r := lerpf(38.0, 62.0, ratio)
-		draw_arc(Vector2.ZERO, outer_r, -PI * 0.5, -PI * 0.5 + TAU * clampf(ratio, 0.0, 1.0), 44, ring_col, 6.5, true)
-		draw_arc(Vector2.ZERO, 38.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(ratio, 0.0, 1.0), 40, Color(1.0, 0.96, 0.82, 0.9), 2.5, true)
+		var bar_w := 196.0
+		var bar_h := 22.0
+		var x0 := -bar_w * 0.5
+		var y0 := -bar_h * 0.5
+		# 1) Dark obsidian pixel-bordered rhythm track with royal-blue trim
+		draw_rect(Rect2(x0 - 3.0, y0 - 3.0, bar_w + 6.0, bar_h + 6.0), Color(0.05, 0.07, 0.14, 0.94))
+		draw_rect(Rect2(x0, y0, bar_w, bar_h), Color(0.09, 0.12, 0.22, 0.96))
+		# 2) GOOD timing window (0.56 .. 0.98) in fiery amber
+		var gx0 := x0 + bar_w * 0.56
+		var gw := bar_w * (0.98 - 0.56)
+		draw_rect(Rect2(gx0, y0 + 2.0, gw, bar_h - 4.0), Color(1.0, 0.48, 0.12, 0.55))
+		# 3) PERFECT sweet-spot zone (0.72 .. 0.88) in bright cyan-gold
+		var px0 := x0 + bar_w * 0.72
+		var pw := bar_w * (0.88 - 0.72)
+		draw_rect(Rect2(px0, y0 + 1.0, pw, bar_h - 2.0), Color(0.24, 0.92, 1.0, 0.92))
+		draw_rect(Rect2(px0 + 2.0, y0 + 3.0, pw - 4.0, bar_h - 6.0), Color(1.0, 0.96, 0.52, 0.95))
+		# 4) Crisp pixel border
+		draw_rect(Rect2(x0, y0, bar_w, bar_h), Color(0.28, 0.62, 1.0, 0.95), false, 2.0)
+		# 5) Moving Geometry Dash beat cursor synced 1:1 with the returning ball
+		var p := clampf(progress, 0.0, 1.0)
+		var cx := x0 + bar_w * p
+		var in_perf := (p >= 0.72 and p <= 0.88)
+		var in_good := (p >= 0.56 and p <= 0.98)
+		var cur_col := Color(1.0, 0.98, 0.45) if in_perf else (Color(1.0, 0.56, 0.14) if in_good else Color(0.92, 0.95, 1.0))
+		# Vertical beat needle + glowing ping-pong orb head
+		draw_rect(Rect2(cx - 3.0, y0 - 5.0, 6.0, bar_h + 10.0), Color(0.04, 0.04, 0.08, 0.95))
+		draw_rect(Rect2(cx - 2.0, y0 - 4.0, 4.0, bar_h + 8.0), cur_col)
+		draw_circle(Vector2(cx, 0.0), 6.5 if in_perf else 5.0, cur_col)
+		draw_arc(Vector2(cx, 0.0), 6.5 if in_perf else 5.0, 0.0, TAU, 16, Color(0.05, 0.05, 0.10, 1.0), 1.8, false)
+		# 6) Subtle flash border when landing PERFECT/GOOD
+		if feedback_alpha > 0.02:
+			var fcol := Color(0.28, 0.96, 1.0, feedback_alpha) if last_perfect else Color(1.0, 0.78, 0.24, feedback_alpha)
+			draw_rect(Rect2(x0 - 4.0, y0 - 4.0, bar_w + 8.0, bar_h + 8.0), fcol, false, 3.0)
 
 
 func start_kharl_chain(target: Fighter) -> void:
@@ -6638,21 +6687,21 @@ func start_kharl_chain(target: Fighter) -> void:
 		return
 	kharl_chain_active = true
 	kharl_chain_hits = 1
-	kharl_chain_grace = 10
+	kharl_chain_grace = 8
 	_kharl_swing_frames = 14
-	target.chain_locked = true
-	target.sim_vel = Vector2.ZERO
+	_kharl_space_was_down = Input.is_physical_key_pressed(KEY_SPACE)
+	kharl_last_perfect = false
+	_kharl_feedback_text = ""
+	_kharl_feedback_frames = 0
+	# Opponent is FREE to move/jump/fall naturally — every Kharl return is a sure-hit homing shot!
+	target.chain_locked = false
 	_next_kharl_prompt()
 
 
 func _next_kharl_prompt() -> void:
-	var pool := [&"jump", &"crouch", &"left", &"right"]  # Strictly WASD (P1) / Arrows (P2)!
-	var next_act: StringName = pool[sim_rng.randi() % pool.size()]
-	if next_act == kharl_chain_prompt and pool.size() > 1:
-		next_act = pool[(pool.find(next_act) + 1) % pool.size()]
-	kharl_chain_prompt = next_act
-	# Snappy, readable start (48f = 0.80s on hit 1), smoothly ramps faster every hit down to 20f (0.33s)!
-	kharl_chain_max_timer = maxi(20, 48 - (kharl_chain_hits - 1) * 3)
+	kharl_chain_prompt = &"space"
+	# Rhythm pacing: starts at 52f (0.87s), ramps smoothly faster each beat down to 24f (0.40s)!
+	kharl_chain_max_timer = maxi(24, 52 - (kharl_chain_hits - 1) * 3)
 	kharl_chain_timer = kharl_chain_max_timer
 	_kharl_ball_phase = 1
 	_kharl_ball_t = 0.0
@@ -6662,29 +6711,37 @@ func _next_kharl_prompt() -> void:
 func _update_kharl_prompt_ui() -> void:
 	if kharl_chain_ring == null:
 		kharl_chain_ring = KharlQteRing.new()
-		kharl_chain_ring.position = Vector2(0.0, -218.0)
+		kharl_chain_ring.position = Vector2(0.0, -214.0)
 		kharl_chain_ring.z_index = 40
 		add_child(kharl_chain_ring)
 	if kharl_chain_label == null:
 		kharl_chain_label = Label.new()
-		kharl_chain_label.position = Vector2(-95.0, -258.0)
-		kharl_chain_label.size = Vector2(190.0, 76.0)
+		kharl_chain_label.position = Vector2(-115.0, -276.0)
+		kharl_chain_label.size = Vector2(230.0, 56.0)
 		kharl_chain_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		kharl_chain_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		kharl_chain_label.z_index = 41
-		HudElements.apply_aaa_style(kharl_chain_label, HudElements.kinetic_display(), 26, 6, Vector2(2, 3))
+		HudElements.apply_aaa_style(kharl_chain_label, HudElements.kinetic_display(), 20, 5, Vector2(2, 3))
 		kharl_chain_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.28))
 		add_child(kharl_chain_label)
-	var key_map_p1 := {&"light": "U", &"heavy": "I", &"jump": "W", &"crouch": "S", &"left": "A", &"right": "D"}
-	var key_map_p2 := {&"light": "K", &"heavy": "L", &"jump": "UP", &"crouch": "DN", &"left": "LT", &"right": "RT"}
-	var kmap := key_map_p1 if player_index == 1 else key_map_p2
-	var ktxt: String = kmap.get(kharl_chain_prompt, "U")
-	kharl_chain_label.text = "RALLY x%d\n[%s]" % [kharl_chain_hits, ktxt]
+	var prog := clampf(1.0 - (float(kharl_chain_timer) / float(maxi(1, kharl_chain_max_timer))), 0.0, 1.0)
+	if _kharl_feedback_frames > 0:
+		kharl_chain_label.text = "%s
+RALLY x%d" % [_kharl_feedback_text, kharl_chain_hits]
+		kharl_chain_label.add_theme_color_override("font_color", Color(0.32, 0.98, 1.0) if kharl_last_perfect else Color(1.0, 0.86, 0.28))
+	else:
+		var in_zone := (prog >= 0.56 and prog <= 0.98)
+		kharl_chain_label.text = "RALLY x%d
+[ SPACE! ]" % kharl_chain_hits if in_zone else "RALLY x%d
+[ SPACE ]" % kharl_chain_hits
+		kharl_chain_label.add_theme_color_override("font_color", Color(0.35, 0.98, 1.0) if (prog >= 0.72 and prog <= 0.88) else (Color(1.0, 0.86, 0.28) if in_zone else Color(0.86, 0.90, 1.0)))
 	kharl_chain_label.visible = kharl_chain_active
 	kharl_chain_ring.visible = kharl_chain_active
-	kharl_chain_ring.ratio = clampf(float(kharl_chain_timer) / float(maxi(1, kharl_chain_max_timer)), 0.0, 1.0)
-	kharl_chain_ring.key_text = ktxt
+	kharl_chain_ring.progress = prog
 	kharl_chain_ring.hits = kharl_chain_hits
+	kharl_chain_ring.feedback_text = _kharl_feedback_text
+	kharl_chain_ring.feedback_alpha = clampf(float(_kharl_feedback_frames) / 16.0, 0.0, 1.0)
+	kharl_chain_ring.last_perfect = kharl_last_perfect
 	kharl_chain_ring.queue_redraw()
 
 
@@ -6702,33 +6759,34 @@ func _step_kharl_rally_ball_visual() -> void:
 	if not kharl_chain_active:
 		return
 	var dir := 1.0 if opponent.sim_pos.x >= sim_pos.x else -1.0
+	facing = 1 if dir >= 0.0 else -1
 	var kharl_pt := sim_pos + Vector2(dir * 52.0, -102.0)
+	# Always tracks the free-moving opponent's live position (ground or mid-air)!
 	var enemy_pt := opponent.sim_pos + Vector2(-dir * 18.0, -104.0)
-	# Lock ball flight 100% to the QTE timer with animated spin speed, tangent rotation, and squash-and-stretch!
 	var prog := clampf(1.0 - (float(kharl_chain_timer) / float(maxi(1, kharl_chain_max_timer))), 0.0, 1.0)
 	_kharl_rally_ball.speed_scale = clampf(1.0 + float(kharl_chain_hits) * 0.14, 1.0, 2.8)
 	var prev_pos := _kharl_rally_ball.global_position
 	var next_pos := prev_pos
-	if prog < 0.22:
-		# Outgoing smash: ball stretches fast & straight from Kharl's paddle into the Enemy!
-		var out_t := prog / 0.22
+	if prog < 0.24:
+		# Outgoing sure-hit homing smash into the opponent's live position!
+		var out_t := prog / 0.24
 		next_pos = kharl_pt.lerp(enemy_pt, out_t)
 		_kharl_rally_ball.flip_h = false
 		_kharl_rally_ball.rotation = (enemy_pt - kharl_pt).angle()
-		_kharl_rally_ball.scale = Vector2(1.15, 0.85)
+		_kharl_rally_ball.scale = Vector2(1.20, 0.82)
 	else:
-		# Return bounce: brief squash on enemy impact, then crisp parabolic arc back to Kharl's paddle!
-		var ret_t := (prog - 0.22) / 0.78
-		var arc_y := -sin(ret_t * PI) * 58.0
+		# Return arc back to Kharl's paddle — hits Kharl's sweet-spot right around prog ~0.80!
+		var ret_t := clampf((prog - 0.24) / 0.62, 0.0, 1.15)
+		var arc_y := -sin(clampf(ret_t, 0.0, 1.0) * PI) * 64.0
 		next_pos = enemy_pt.lerp(kharl_pt, ret_t) + Vector2(0.0, arc_y)
 		var vel_vec := next_pos - prev_pos
 		_kharl_rally_ball.flip_h = false
 		if vel_vec.length_squared() > 0.5:
 			_kharl_rally_ball.rotation = vel_vec.angle()
-		if ret_t < 0.10:
-			_kharl_rally_ball.scale = Vector2(0.75, 1.22)  # Impact bounce squash!
+		if ret_t < 0.12:
+			_kharl_rally_ball.scale = Vector2(0.75, 1.24)
 		else:
-			_kharl_rally_ball.scale = Vector2(0.96, 0.92)
+			_kharl_rally_ball.scale = Vector2(0.98, 0.94)
 	_kharl_rally_ball.global_position = next_pos
 
 
@@ -6737,6 +6795,11 @@ func _step_kharl_chain_input(bits: int) -> void:
 		_end_kharl_chain(false)
 		return
 	_step_kharl_rally_ball_visual()
+	if _kharl_feedback_frames > 0:
+		_kharl_feedback_frames -= 1
+	var space_down := Input.is_physical_key_pressed(KEY_SPACE) and not (input_source is CpuBrain)
+	var space_just_pressed := space_down and not _kharl_space_was_down
+	_kharl_space_was_down = space_down
 	if kharl_chain_grace > 0:
 		kharl_chain_grace -= 1
 		_update_kharl_prompt_ui()
@@ -6749,41 +6812,41 @@ func _step_kharl_chain_input(bits: int) -> void:
 		_end_kharl_chain(true)
 		return
 	var pressed := bits & (~prev_input_bits)
-	var bit_actions := [
-		[&"jump", InputSource.UP],
-		[&"crouch", InputSource.DOWN],
-		[&"left", InputSource.LEFT],
-		[&"right", InputSource.RIGHT],
-	]
-	for entry: Array in bit_actions:
-		var act: StringName = entry[0]
-		var flag: int = int(entry[1])
-		if (pressed & flag) != 0:
-			if act == kharl_chain_prompt:
-				kharl_chain_hits += 1
-				_kharl_swing_frames = 14
-				kharl_topspin_stacks = mini(3, kharl_topspin_stacks + 1)
-				add_meter(2.0)
-				if sprite != null and sprite.sprite_frames != null:
-					var sw_anim := &"skill_ground" if (kharl_chain_hits % 2 == 0) else &"skill_forward"
-					if sprite.sprite_frames.has_animation(sw_anim):
-						sprite.play(sw_anim)
-						sprite.frame = 0
-				if opponent != null and opponent.sprite != null and opponent.sprite.sprite_frames != null and opponent.sprite.sprite_frames.has_animation(&"hitstun"):
-					opponent.sprite.play(&"hitstun")
-					opponent._flash_visual(Color(1.0, 0.65, 0.25))
-				kharl_chain_shot.emit(self, kharl_chain_hits)
-				_next_kharl_prompt()
-			else:
-				if not suppress_rollback_fx:
-					AudioManager.play_sfx(&"block", -1.0, 0.62)
-				_end_kharl_chain(true)
-			return
+	# Accept SPACEBAR (Geometry Dash feel) OR Light/Heavy/Jump (gamepad & online rollback fallback)
+	var trigger_pressed := space_just_pressed or ((pressed & (InputSource.LIGHT | InputSource.HEAVY | InputSource.UP)) != 0)
+	if not trigger_pressed:
+		return
+	var prog := clampf(1.0 - (float(kharl_chain_timer) / float(maxi(1, kharl_chain_max_timer))), 0.0, 1.0)
+	if prog >= 0.56 and prog <= 0.98:
+		var is_perfect := (prog >= 0.72 and prog <= 0.88)
+		kharl_last_perfect = is_perfect
+		_kharl_feedback_text = "PERFECT!" if is_perfect else "GOOD!"
+		_kharl_feedback_frames = 18
+		kharl_chain_hits += 1
+		_kharl_swing_frames = 14
+		kharl_topspin_stacks = mini(3, kharl_topspin_stacks + 1)
+		add_meter(3.5 if is_perfect else 2.0)
+		if sprite != null and sprite.sprite_frames != null:
+			var sw_anim := &"skill_ground" if (kharl_chain_hits % 2 == 0) else &"skill_forward"
+			if sprite.sprite_frames.has_animation(sw_anim):
+				sprite.play(sw_anim)
+				sprite.frame = 0
+		if opponent != null:
+			opponent._flash_visual(Color(0.32, 0.88, 1.0) if is_perfect else Color(1.0, 0.65, 0.25))
+		kharl_chain_shot.emit(self, kharl_chain_hits)
+		_next_kharl_prompt()
+	else:
+		# Pressed too early before the sweet-spot zone — whiff & end rally!
+		if not suppress_rollback_fx:
+			AudioManager.play_sfx(&"block", -1.0, 0.60)
+		_end_kharl_chain(false)
 
 
 func _end_kharl_chain(apply_release_kb: bool) -> void:
 	kharl_chain_active = false
 	kharl_chain_grace = 0
+	_kharl_space_was_down = false
+	_kharl_feedback_frames = 0
 	if kharl_chain_label != null:
 		kharl_chain_label.visible = false
 	if kharl_chain_ring != null:

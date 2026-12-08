@@ -936,6 +936,12 @@ class PassiveEmblem extends Control:
 					var rad := 6.6 if (k % 2 == 0) else 2.7
 					pts.append(Vector2(cx + cos(ang) * rad, cy + sin(ang) * rad))
 				draw_colored_polygon(pts, glyph_col)
+			&"dev_king":
+				# Championship Red-Gold Boxing Glove
+				draw_circle(Vector2(cx + 0.5, cy - 1.2), 5.2, glyph_col)
+				draw_circle(Vector2(cx - 4.4, cy + 0.2), 2.5, glyph_col)
+				draw_rect(Rect2(cx - 3.6, cy + 2.8, 7.8, 3.2), Color(0.96, 0.94, 0.90, 0.95 if lit else 0.78))
+				draw_line(Vector2(cx - 3.6, cy + 2.8), Vector2(cx + 4.2, cy + 2.8), Color(1.0, 0.82, 0.24, 0.95), 1.4, true)
 			_:
 				draw_circle(Vector2(cx, cy), 4.5, glyph_col)
 
