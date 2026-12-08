@@ -219,7 +219,8 @@ var total_wins := 0
 var total_matches := 0
 var online_elo := 1000
 var versus_p2_cpu := false
-var versus_cpu_tier := 3 # 0..7 (Tier 1..8)
+var versus_cpu_tier := 3 # 0..9 (LV.1..LV.10 PRO) for Versus & 3v3 Tag
+var ladder_cpu_tier := -1 # -1 = AUTO ladder scaling, 0..9 = fixed LV.1..LV.10 PRO for Arcade/God Rush/Survival
 var last_match_stats: Dictionary = {}
 var last_replay: Dictionary = {}
 var replay_playback := false
@@ -1008,7 +1009,7 @@ func is_cpu_opponent() -> bool:
 
 
 func is_versus_cpu() -> bool:
-	return mode == VERSUS and not online_mode and versus_p2_cpu
+	return (mode == VERSUS or mode == TAG_TEAM) and not online_mode and versus_p2_cpu
 
 
 func rounds_to_win_current() -> int:
@@ -1390,19 +1391,25 @@ func current_opponent() -> WarriorData:
 
 
 func current_cpu_tier() -> CpuTier:
+	var vlist := _versus_tiers if not _versus_tiers.is_empty() else _tiers
 	if mode == ARCADE:
+		if ladder_cpu_tier >= 0:
+			return vlist[clampi(ladder_cpu_tier, 0, vlist.size() - 1)]
 		return _tiers[clampi(ladder_step, 0, _tiers.size() - 1)]
 	if mode == GOD_RUSH:
+		if ladder_cpu_tier >= 0:
+			return vlist[clampi(ladder_cpu_tier, 0, vlist.size() - 1)]
 		# Escalating God Rush tiers across all 5 Mythic Gods (Anubis -> Susanoo -> Poseidon -> Thor -> Zeus)!
 		var gr_indices := [5, 5, 6, 6, 7]
 		return _tiers[gr_indices[clampi(ladder_step, 0, gr_indices.size() - 1)]]
 	if mode == SURVIVAL:
+		if ladder_cpu_tier >= 0:
+			return vlist[clampi(ladder_cpu_tier, 0, vlist.size() - 1)]
 		var idx := clampi(mini(survival_streak / 2, 6), 0, _tiers.size() - 1)
 		return _tiers[idx]
 	if mode == TRAINING:
 		return _tiers[2] # Medium reactive dummy when CPU FIGHT is enabled
 	if is_versus_cpu():
-		var vlist := _versus_tiers if not _versus_tiers.is_empty() else _tiers
 		return vlist[clampi(versus_cpu_tier, 0, vlist.size() - 1)]
 	return null
 
@@ -1446,6 +1453,9 @@ func match_label() -> String:
 		TRAINING:
 			return "TRAINING LAB   •   %s" % name_text
 		TAG_TEAM:
+			if is_versus_cpu():
+				var t_lvl := "LV.10 PRO" if versus_cpu_tier >= 9 else ("LV.%d" % (versus_cpu_tier + 1))
+				return "3V3 TAG VS CPU (%s)   •   %s" % [t_lvl, name_text]
 			return "%s3V3 TAG BATTLE   •   %s" % [net_prefix, name_text]
 		TOURNAMENT:
 			return "%sTOURNAMENT (FIRST TO %d)   •   %s" % [net_prefix, tournament_rounds_to_win, name_text]

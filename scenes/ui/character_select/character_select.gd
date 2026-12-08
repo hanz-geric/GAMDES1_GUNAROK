@@ -213,8 +213,14 @@ func _style_header_button(btn: Button, border_tint: Color = Color(SfxtUi.CHROME_
 	btn.add_theme_color_override("font_pressed_color", SfxtUi.GOLD_HI)
 
 
+func _can_use_cpu_toggle() -> bool:
+	if GameState.is_online():
+		return false
+	return GameState.mode in [GameState.VERSUS, GameState.TAG_TEAM, GameState.ARCADE, GameState.GOD_RUSH, GameState.SURVIVAL]
+
+
 func _build_versus_cpu_toggle() -> void:
-	if GameState.mode != GameState.VERSUS or GameState.is_online():
+	if not _can_use_cpu_toggle():
 		return
 	_vs_cpu_btn = Button.new()
 	_vs_cpu_btn.offset_left = 814.0
@@ -232,28 +238,62 @@ func _build_versus_cpu_toggle() -> void:
 
 
 func _cycle_versus_cpu(step: int = 1) -> void:
-	if step < 0:
-		if not GameState.versus_p2_cpu:
-			GameState.versus_p2_cpu = true
-			GameState.versus_cpu_tier = 9 # Jump straight to LV.10 PRO!
-		elif GameState.versus_cpu_tier > 0:
-			GameState.versus_cpu_tier -= 1
+	if GameState.is_cpu_opponent():
+		# Arcade / God Rush / Survival: cycle AUTO (-1) <-> LV.1..LV.10 PRO (0..9)
+		if step < 0:
+			if GameState.ladder_cpu_tier < 0:
+				GameState.ladder_cpu_tier = 9
+			elif GameState.ladder_cpu_tier > 0:
+				GameState.ladder_cpu_tier -= 1
+			else:
+				GameState.ladder_cpu_tier = -1
 		else:
-			GameState.versus_p2_cpu = false
+			if GameState.ladder_cpu_tier < 0:
+				GameState.ladder_cpu_tier = 0
+			elif GameState.ladder_cpu_tier < 9:
+				GameState.ladder_cpu_tier += 1
+			else:
+				GameState.ladder_cpu_tier = -1
 	else:
-		if not GameState.versus_p2_cpu:
-			GameState.versus_p2_cpu = true
-			GameState.versus_cpu_tier = 0 # LV.1..LV.10 PRO
-		elif GameState.versus_cpu_tier < 9:
-			GameState.versus_cpu_tier += 1
+		# Local Versus & 3v3 Tag Team: cycle P2 HUMAN <-> P2 CPU LV.1..LV.10 PRO
+		if step < 0:
+			if not GameState.versus_p2_cpu:
+				GameState.versus_p2_cpu = true
+				GameState.versus_cpu_tier = 9 # Jump straight to LV.10 PRO!
+			elif GameState.versus_cpu_tier > 0:
+				GameState.versus_cpu_tier -= 1
+			else:
+				GameState.versus_p2_cpu = false
 		else:
-			GameState.versus_p2_cpu = false
+			if not GameState.versus_p2_cpu:
+				GameState.versus_p2_cpu = true
+				GameState.versus_cpu_tier = 0 # LV.1..LV.10 PRO
+			elif GameState.versus_cpu_tier < 9:
+				GameState.versus_cpu_tier += 1
+			else:
+				GameState.versus_p2_cpu = false
 	AudioManager.play_sfx(&"ui_move")
 	_refresh_versus_cpu_btn()
 
 
 func _refresh_versus_cpu_btn() -> void:
 	if _vs_cpu_btn == null:
+		return
+	if GameState.is_cpu_opponent():
+		if GameState.ladder_cpu_tier >= 0:
+			var lvl := GameState.ladder_cpu_tier + 1
+			if lvl >= 10:
+				_vs_cpu_btn.text = "CPU: LV.10 PRO  [TAB]"
+				_style_header_button(_vs_cpu_btn, Color(SfxtUi.CRIMSON_HI.r, SfxtUi.CRIMSON_HI.g, SfxtUi.CRIMSON_HI.b, 0.90), Color(1.0, 0.86, 0.36))
+			elif lvl == 9:
+				_vs_cpu_btn.text = "CPU: LV.9 MST  [TAB]"
+				_style_header_button(_vs_cpu_btn, Color(SfxtUi.GOLD_HI.r, SfxtUi.GOLD_HI.g, SfxtUi.GOLD_HI.b, 0.85), SfxtUi.GOLD_HI)
+			else:
+				_vs_cpu_btn.text = "CPU: LV.%d  [TAB]" % lvl
+				_style_header_button(_vs_cpu_btn, Color(SfxtUi.GOLD.r, SfxtUi.GOLD.g, SfxtUi.GOLD.b, 0.72), SfxtUi.GOLD_HI)
+		else:
+			_vs_cpu_btn.text = "CPU: AUTO  [TAB]"
+			_style_header_button(_vs_cpu_btn, Color(SfxtUi.CHROME_MID.r, SfxtUi.CHROME_MID.g, SfxtUi.CHROME_MID.b, 0.36), SfxtUi.BONE)
 		return
 	if GameState.versus_p2_cpu:
 		var lvl := GameState.versus_cpu_tier + 1
@@ -1335,7 +1375,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		AudioManager.play_sfx(&"ui_back")
 		_refresh(false)
 		return
-	if GameState.mode == GameState.VERSUS and not GameState.is_online() and event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_TAB:
+	if _can_use_cpu_toggle() and event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_TAB:
 		_cycle_versus_cpu(-1 if (event as InputEventKey).shift_pressed else 1)
 		get_viewport().set_input_as_handled()
 		return
