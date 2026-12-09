@@ -121,6 +121,7 @@ const DYNAMIC_SFX_PATHS := {
 	&"sfx_ignite_joan_of_arc": "res://assets/audio/sfx/sfx_ignite_joan_of_arc.wav",
 	&"sfx_ignite_poseidon": "res://assets/audio/sfx/sfx_ignite_poseidon.wav",
 	&"sfx_ignite_wojtek": "res://assets/audio/sfx/sfx_ignite_wojtek.wav",
+	&"sfx_ignite_dev_king": "res://assets/audio/sfx/sfx_ignite_dev_king.wav",
 }
 
 ## Every champion has their OWN distinct voice pack (assets/audio/voice/<id>_<kind>.wav)

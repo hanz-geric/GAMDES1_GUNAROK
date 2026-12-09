@@ -460,6 +460,10 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 			_ignite_sfx(is_clash, &"sfx_ignite_poseidon", -2.0)
 			CombatVfx.spawn_shockwave_ring(effects, fighter.sim_pos + Vector2(0, -100), Color(0.16, 0.88, 1.0), 185.0, 0.38, 0.92, 10.0)
 			CombatVfx.spawn_lightning_arc(effects, fighter.sim_pos + Vector2(0, -140), fighter.sim_pos + Vector2(-28, -540), Color(0.24, 0.92, 1.0), 0.44, 7.0, 2)
+		&"dev_king":
+			_ignite_sfx(is_clash, &"sfx_ignite_dev_king", -2.0)
+			CombatVfx.spawn_king_ring_shockwave(effects, fighter.sim_pos + Vector2(0, -104), fighter.facing, true)
+			_spawn_visual("res://assets/sprites/fx/aura_dev_king_frames.tres", fighter.sim_pos + Vector2(0, -96), fighter.facing, 1.85, 28, true)
 
 	if is_clash:
 		_dual_cutin_active = true
@@ -1395,41 +1399,45 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		elif move_name == &"skill_forward":
 			attacker.sim_vel = Vector2(dir * 620.0, -490.0)
 			attacker.grounded = false
-			_spawn_travel(attacker, "res://assets/sprites/fx/dev_king_glove_burst_frames.tres",
+			_spawn_visual("res://assets/sprites/fx/dev_king_uppercut_fx_frames.tres",
+				attacker.sim_pos + Vector2(dir * 42.0, -110.0), attacker.facing, 1.45, 16, false)
+			_spawn_travel(attacker, "res://assets/sprites/fx/dev_king_uppercut_fx_frames.tres",
 				hand_pos + Vector2(dir * 24.0, -24.0), Vector2(dir * 380.0, -420.0),
 				Vector2(150, 165), 20.0, move_name,
-				{"scale": 1.48, "additive": false, "life_frames": 16, "launcher": true,
+				{"scale": 1.38, "additive": false, "life_frames": 16, "launcher": true,
 					"launch_vel": Vector2(dir * 165.0, -940.0), "tint": Color.WHITE,
-					"trail_color": Color(0.90, 0.18, 0.18), "impact_shatter": true})
+					"trail_color": Color(1.0, 0.72, 0.20), "impact_shatter": true})
 			AudioManager.play_sfx(&"hit_heavy", 1.6, 1.15)
 		elif move_name == &"skill_back":
 			attacker.sim_vel.x = -dir * 440.0
 			attacker.evade_invuln_frames = maxi(attacker.evade_invuln_frames, 12)
 			attacker._reduce_skill_cooldowns(30)
 			attacker.add_meter(5.0)
-			_spawn_travel(attacker, "res://assets/sprites/fx/dev_king_glove_burst_frames.tres",
+			_spawn_visual("res://assets/sprites/fx/dev_king_slip_counter_fx_frames.tres",
+				attacker.sim_pos + Vector2(dir * 18.0, -96.0), attacker.facing, 1.32, 14, false)
+			_spawn_travel(attacker, "res://assets/sprites/fx/dev_king_slip_counter_fx_frames.tres",
 				hand_pos + Vector2(dir * 42.0, 0.0), Vector2(dir * 520.0, 0.0),
 				Vector2(155, 115), 18.0, move_name,
-				{"scale": 1.38, "additive": false, "follow_owner_on_delay": true, "spawn_offset": Vector2(64.0, -106.0),
+				{"scale": 1.36, "additive": false, "follow_owner_on_delay": true, "spawn_offset": Vector2(64.0, -106.0),
 					"delay_frames": 7, "life_frames": 14, "knockdown": false, "hitstun": 28,
-					"tint": Color.WHITE, "trail_color": Color(0.90, 0.18, 0.18)})
+					"tint": Color.WHITE, "trail_color": Color(1.0, 0.80, 0.24)})
 			AudioManager.play_sfx(&"whoosh_special", 1.2, 1.32)
 		elif move_name == &"skill_air":
 			attacker.sim_vel = Vector2(dir * 260.0, 520.0)
-			_spawn_travel(attacker, "res://assets/sprites/fx/dev_king_glove_burst_frames.tres",
+			_spawn_travel(attacker, "res://assets/sprites/fx/dev_king_hammer_impact_fx_frames.tres",
 				hand_pos + Vector2(dir * 22.0, 14.0), Vector2(dir * 280.0, 480.0),
 				Vector2(150, 140), 19.0, move_name,
 				{"scale": 1.42, "additive": false, "life_frames": 16, "ground_bounce_air": true,
 					"launcher": true, "launch_vel": Vector2(dir * 130.0, -820.0),
-					"tint": Color.WHITE, "trail_color": Color(0.90, 0.18, 0.18), "impact_shatter": true})
+					"tint": Color.WHITE, "trail_color": Color(0.96, 0.22, 0.20), "impact_shatter": true})
 			AudioManager.play_sfx(&"hit_heavy", 1.5, 1.02)
 		elif move_name == &"skill_low":
-			_spawn_travel(attacker, "res://assets/sprites/fx/dev_king_glove_burst_frames.tres",
+			_spawn_travel(attacker, "res://assets/sprites/fx/dev_king_hammer_impact_fx_frames.tres",
 				attacker.sim_pos + Vector2(dir * 66.0, -64.0), Vector2(dir * 160.0, 0.0),
 				Vector2(138, 105), 17.0, move_name,
-				{"scale": 1.32, "additive": false, "life_frames": 12, "height": &"low", "otg": true,
+				{"scale": 1.28, "additive": false, "life_frames": 12, "height": &"low", "otg": true,
 					"knockdown": false, "hitstun": 36, "tint": Color.WHITE,
-					"trail_color": Color(0.90, 0.18, 0.18), "impact_shatter": true})
+					"trail_color": Color(0.96, 0.22, 0.20), "impact_shatter": true})
 			AudioManager.play_sfx(&"hit_heavy", 1.8, 0.90)
 		return
 
@@ -2585,7 +2593,9 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			for i in 10:
 				var is_end := (i == 9)
 				var sy := -116.0 + float(i % 3) * 18.0
-				var fx_res := "res://assets/sprites/fx/dev_king_haymaker_wave_frames.tres" if is_end else "res://assets/sprites/fx/dev_king_glove_burst_frames.tres"
+				var fx_res := "res://assets/sprites/fx/dev_king_haymaker_wave_frames.tres" if is_end else ("res://assets/sprites/fx/dev_king_slip_counter_fx_frames.tres" if (i % 2 == 1) else "res://assets/sprites/fx/dev_king_glove_burst_frames.tres")
+				if is_end:
+					_spawn_visual("res://assets/sprites/fx/dev_king_uppercut_fx_frames.tres", attacker.sim_pos + Vector2(dir * 72.0, -110.0), attacker.facing, 1.75, 22, false)
 				_spawn_travel(attacker, fx_res,
 					attacker.sim_pos + Vector2(dir * 52.0, sy), Vector2(dir * (680.0 if is_end else 380.0), 0.0),
 					Vector2(170, 150) if not is_end else Vector2(240, 210),

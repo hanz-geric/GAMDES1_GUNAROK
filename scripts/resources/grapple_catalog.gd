@@ -331,11 +331,11 @@ const KINETIC_GRABS := {
 		&"grab_air": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(0.28, 0.88, 1.00), "zoom": 0.07, "vfx": "slash_flash"},
 	},
 	&"dev_king": {
-		&"grab_ground": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_king_glove_burst_frames.tres", "add": true, "scale": 1.95, "color": Color(1.00, 0.78, 0.24), "zoom": 0.09},
+		&"grab_ground": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_king_uppercut_fx_frames.tres", "add": true, "scale": 1.85, "color": Color(1.00, 0.78, 0.24), "zoom": 0.09},
 		&"grab_forward": {"mode": &"charge_dash", "fx": "res://assets/sprites/fx/dev_king_haymaker_wave_frames.tres", "add": true, "scale": 1.95, "color": Color(1.00, 0.76, 0.22), "zoom": 0.09, "impact": 10},
-		&"grab_back": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.80, 0.26), "zoom": 0.06, "vfx": "impact_ring"},
-		&"grab_low": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.74, 0.20), "zoom": 0.08, "vfx": "floor_crack"},
-		&"grab_air": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.80, 0.26), "zoom": 0.09, "vfx": "slash_flash"},
+		&"grab_back": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_king_slip_counter_fx_frames.tres", "add": true, "scale": 1.65, "color": Color(1.00, 0.80, 0.26), "zoom": 0.07},
+		&"grab_low": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_king_uppercut_fx_frames.tres", "add": true, "scale": 1.75, "color": Color(1.00, 0.74, 0.20), "zoom": 0.08},
+		&"grab_air": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_king_hammer_impact_fx_frames.tres", "add": true, "scale": 1.85, "color": Color(1.00, 0.80, 0.26), "zoom": 0.09},
 	},
 	&"dev_kharl": {
 		&"grab_ground": {"mode": &"boomerang", "fx": "res://assets/sprites/fx/dev_kharl_pingpong_ball_frames.tres", "add": true, "scale": 1.80, "color": Color(1.00, 0.44, 0.18), "zoom": 0.08, "spin_dps": 920.0},
