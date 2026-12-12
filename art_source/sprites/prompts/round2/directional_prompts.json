@@ -1,0 +1,506 @@
+[
+ {
+  "champion": "lapulapu",
+  "anim": "forward_light",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Lapu-Lapu, Visayan chieftain of Mactan: brown skin, long black hair under a red putong head wrap, bare muscular chest and arms with traditional Visayan tattoo patterns, red bahag loincloth, gold armbands and earrings, barefoot, holding ONE clean straight-edged steel Filipino kampilan sword with a SINGLE sharp pointed tip (NO forked/split tip!) in his right hand AND a carved dark-brown wooden rectangular Visayan kalasag shield strapped to his left arm in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_light): Advancing Kampilan Thrust: stepping rapidly forward behind his wooden kalasag shield driving the clean kampilan in a crisp straight mid thrust, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "lapulapu",
+  "anim": "back_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Lapu-Lapu, Visayan chieftain of Mactan: brown skin, long black hair under a red putong head wrap, bare muscular chest and arms with traditional Visayan tattoo patterns, red bahag loincloth, gold armbands and earrings, barefoot, holding ONE clean straight-edged steel Filipino kampilan sword with a SINGLE sharp pointed tip (NO forked/split tip!) in his right hand AND a carved dark-brown wooden rectangular Visayan kalasag shield strapped to his left arm in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_light): Backstep Shield Check: shifting backward raising his carved wooden kalasag shield while snapping a fast defensive backhand slash with the kampilan sword. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "lapulapu",
+  "anim": "jump_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Lapu-Lapu, Visayan chieftain of Mactan: brown skin, long black hair under a red putong head wrap, bare muscular chest and arms with traditional Visayan tattoo patterns, red bahag loincloth, gold armbands and earrings, barefoot, holding ONE clean straight-edged steel Filipino kampilan sword with a SINGLE sharp pointed tip (NO forked/split tip!) in his right hand AND a carved dark-brown wooden rectangular Visayan kalasag shield strapped to his left arm in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_light): Mid-Air Kampilan Slash: airborne with knees tucked, guarding with his wooden kalasag shield and whipping a fast downward-forward slash with the kampilan. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "lapulapu",
+  "anim": "forward_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Lapu-Lapu, Visayan chieftain of Mactan: brown skin, long black hair under a red putong head wrap, bare muscular chest and arms with traditional Visayan tattoo patterns, red bahag loincloth, gold armbands and earrings, barefoot, holding ONE clean straight-edged steel Filipino kampilan sword with a SINGLE sharp pointed tip (NO forked/split tip!) in his right hand AND a carved dark-brown wooden rectangular Visayan kalasag shield strapped to his left arm in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_heavy): Mactan Kalasag Ram & Cleave: deep charging forward lunge bashing with his wooden kalasag shield and unleashing a heavy wide chop with his clean kampilan, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "lapulapu",
+  "anim": "back_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Lapu-Lapu, Visayan chieftain of Mactan: brown skin, long black hair under a red putong head wrap, bare muscular chest and arms with traditional Visayan tattoo patterns, red bahag loincloth, gold armbands and earrings, barefoot, holding ONE clean straight-edged steel Filipino kampilan sword with a SINGLE sharp pointed tip (NO forked/split tip!) in his right hand AND a carved dark-brown wooden rectangular Visayan kalasag shield strapped to his left arm in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_heavy): Rising Tide Anti-Air: planting the back foot with kalasag shield braced and sweeping the clean kampilan sharply upward diagonally into the sky, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "lapulapu",
+  "anim": "jump_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Lapu-Lapu, Visayan chieftain of Mactan: brown skin, long black hair under a red putong head wrap, bare muscular chest and arms with traditional Visayan tattoo patterns, red bahag loincloth, gold armbands and earrings, barefoot, holding ONE clean straight-edged steel Filipino kampilan sword with a SINGLE sharp pointed tip (NO forked/split tip!) in his right hand AND a carved dark-brown wooden rectangular Visayan kalasag shield strapped to his left arm in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_heavy): Diving Kampilan Crash: mid-air raising the clean kampilan high overhead while bracing the wooden kalasag shield, crashing heavily downward-forward. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "simo",
+  "anim": "forward_light",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Simo Hayha, Finnish sniper: short and stocky, white snow-camouflage smock and trousers, white winter cap with ear flaps, WEARING A WHITE WINTER SNOW CLOTH FACE MASK covering his nose and mouth (only fierce eyes visible!), brown leather boots and belt, holding a full-length wooden bolt-action rifle with iron sights (NO scope) in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_light): Advancing Rifle Jab: stepping briskly forward thrusting the rifle muzzle straight forward in a quick mid bayonet-style poke, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat solid dark green background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "simo",
+  "anim": "back_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Simo Hayha, Finnish sniper: short and stocky, white snow-camouflage smock and trousers, white winter cap with ear flaps, WEARING A WHITE WINTER SNOW CLOTH FACE MASK covering his nose and mouth (only fierce eyes visible!), brown leather boots and belt, holding a full-length wooden bolt-action rifle with iron sights (NO scope) in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_light): Backstep Butt-Stock Check: shifting backward onto the rear boot while snapping the wooden rifle stock/muzzle defensively forward. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat solid dark green background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "simo",
+  "anim": "jump_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Simo Hayha, Finnish sniper: short and stocky, white snow-camouflage smock and trousers, white winter cap with ear flaps, WEARING A WHITE WINTER SNOW CLOTH FACE MASK covering his nose and mouth (only fierce eyes visible!), brown leather boots and belt, holding a full-length wooden bolt-action rifle with iron sights (NO scope) in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_light): Mid-Air Rifle Snap: airborne with knees tucked, snapping a quick angled hip-shot/muzzle strike forward-downward (small muzzle flash only, no floating bullet), then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat solid dark green background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "simo",
+  "anim": "forward_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Simo Hayha, Finnish sniper: short and stocky, white snow-camouflage smock and trousers, white winter cap with ear flaps, WEARING A WHITE WINTER SNOW CLOTH FACE MASK covering his nose and mouth (only fierce eyes visible!), brown leather boots and belt, holding a full-length wooden bolt-action rifle with iron sights (NO scope) in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_heavy): Charging Rifle Slam: deep lunging step forward swinging the full-length rifle heavily forward in a powerful butt-stock bash / point-blank blast, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat solid dark green background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "simo",
+  "anim": "back_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Simo Hayha, Finnish sniper: short and stocky, white snow-camouflage smock and trousers, white winter cap with ear flaps, WEARING A WHITE WINTER SNOW CLOTH FACE MASK covering his nose and mouth (only fierce eyes visible!), brown leather boots and belt, holding a full-length wooden bolt-action rifle with iron sights (NO scope) in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_heavy): Rising Anti-Air Shot: bracing on the back foot and aiming the bolt-action rifle steeply upward at a 45-degree diagonal into the air firing a crisp upward shot (small muzzle flash only, no projectile), then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat solid dark green background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "simo",
+  "anim": "jump_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Simo Hayha, Finnish sniper: short and stocky, white snow-camouflage smock and trousers, white winter cap with ear flaps, WEARING A WHITE WINTER SNOW CLOTH FACE MASK covering his nose and mouth (only fierce eyes visible!), brown leather boots and belt, holding a full-length wooden bolt-action rifle with iron sights (NO scope) in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_heavy): Diving Rifle Butt-Smash: mid-air raising the rifle overhead and slamming it heavily downward-forward as he descends. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat solid dark green background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "zeus",
+  "anim": "forward_light",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Zeus, king of the Greek gods: tall and muscular, long flowing white hair and full white beard, white Greek robe draped over one shoulder, gold arm cuffs, gold laurel crown, gold cape, sandals, holding a glowing golden thunderbolt in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_light): Advancing Bolt Jab: stepping forward thrusting his glowing golden thunderbolt straight forward in a crisp mid strike, cape billowing, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat solid dark green background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "zeus",
+  "anim": "back_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Zeus, king of the Greek gods: tall and muscular, long flowing white hair and full white beard, white Greek robe draped over one shoulder, gold arm cuffs, gold laurel crown, gold cape, sandals, holding a glowing golden thunderbolt in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_light): Backstep Palm Check: leaning slightly back while snapping a sharp defensive electric backhand strike forward with his thunderbolt hand. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat solid dark green background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "zeus",
+  "anim": "jump_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Zeus, king of the Greek gods: tall and muscular, long flowing white hair and full white beard, white Greek robe draped over one shoulder, gold arm cuffs, gold laurel crown, gold cape, sandals, holding a glowing golden thunderbolt in his right hand in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_light): Mid-Air Bolt Flick: airborne with cape flaring, snapping a fast downward-forward jab with the golden thunderbolt, then pulling back. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat solid dark green background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "zeus",
+  "anim": "forward_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Zeus, king of the Greek gods: tall and muscular, long flowing white hair and full white beard, white Greek robe draped over one shoulder, gold arm cuffs, gold laurel crown, gold cape, sandals, holding a glowing golden thunderbolt in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_heavy): Olympian Lunging Smash: deep powerful forward lunge slamming the crackling golden thunderbolt forward in a heavy overhead arc, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat solid dark green background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "zeus",
+  "anim": "back_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Zeus, king of the Greek gods: tall and muscular, long flowing white hair and full white beard, white Greek robe draped over one shoulder, gold arm cuffs, gold laurel crown, gold cape, sandals, holding a glowing golden thunderbolt in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_heavy): Rising Sky-Bolt Anti-Air: planting back foot and thrusting the golden thunderbolt steeply upward into the sky in an electric uppercut arc, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat solid dark green background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "zeus",
+  "anim": "jump_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Zeus, king of the Greek gods: tall and muscular, long flowing white hair and full white beard, white Greek robe draped over one shoulder, gold arm cuffs, gold laurel crown, gold cape, sandals, holding a glowing golden thunderbolt in his right hand in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_heavy): Diving Thunder Slam: mid-air raising the golden thunderbolt high overhead with both arms, then slamming it heavily downward-forward. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat solid dark green background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "musashi",
+  "anim": "forward_light",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Miyamoto Musashi, Japanese swordsman: black hair tied in a topknot, stern face, dark navy kimono with gray hakama trousers, straw sandals, holding TWO drawn swords in EVERY SINGLE FRAME: a long katana in his right hand AND a clearly visible medium-length wakizashi sword (NOT a tiny dagger/knife, NEVER disappearing!) in his left hand. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_light): Advancing Dual Thrust: stepping swiftly forward thrusting his long katana straight ahead at chest height while holding his full wakizashi ready in his left hand, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "musashi",
+  "anim": "back_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Miyamoto Musashi, Japanese swordsman: black hair tied in a topknot, stern face, dark navy kimono with gray hakama trousers, straw sandals, holding TWO drawn swords in EVERY SINGLE FRAME: a long katana in his right hand AND a clearly visible medium-length wakizashi sword (NOT a tiny dagger/knife, NEVER disappearing!) in his left hand. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_light): Backstep Twin Check: stepping back slightly while flicking a crisp defensive diagonal slash with his katana and guarding with his clearly visible wakizashi. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "musashi",
+  "anim": "jump_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Miyamoto Musashi, Japanese swordsman: black hair tied in a topknot, stern face, dark navy kimono with gray hakama trousers, straw sandals, holding TWO drawn swords in EVERY SINGLE FRAME: a long katana in his right hand AND a clearly visible medium-length wakizashi sword (NOT a tiny dagger/knife, NEVER disappearing!) in his left hand. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_light): Mid-Air Katana Flick: airborne with knees tucked, snapping a fast downward katana slash forward while holding his wakizashi clearly visible in his left hand. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "musashi",
+  "anim": "forward_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Miyamoto Musashi, Japanese swordsman: black hair tied in a topknot, stern face, dark navy kimono with gray hakama trousers, straw sandals, holding TWO drawn swords in EVERY SINGLE FRAME: a long katana in his right hand AND a clearly visible medium-length wakizashi sword (NOT a tiny dagger/knife, NEVER disappearing!) in his left hand. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_heavy): Lunging Niten Double-Slash: deep lunging forward step swinging BOTH the long katana and the medium wakizashi in a powerful forward scissor cleave, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "musashi",
+  "anim": "back_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Miyamoto Musashi, Japanese swordsman: black hair tied in a topknot, stern face, dark navy kimono with gray hakama trousers, straw sandals, holding TWO drawn swords in EVERY SINGLE FRAME: a long katana in his right hand AND a clearly visible medium-length wakizashi sword (NOT a tiny dagger/knife, NEVER disappearing!) in his left hand. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_heavy): Rising Swallow Anti-Air: leaning back on the rear foot and sweeping BOTH swords sharply upward diagonally into the air (anti-air slash), both blades clearly visible, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "musashi",
+  "anim": "jump_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Miyamoto Musashi, Japanese swordsman: black hair tied in a topknot, stern face, dark navy kimono with gray hakama trousers, straw sandals, holding TWO drawn swords in EVERY SINGLE FRAME: a long katana in his right hand AND a clearly visible medium-length wakizashi sword (NOT a tiny dagger/knife, NEVER disappearing!) in his left hand. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_heavy): Diving Dual-Blade Smash: mid-air raising both katana and wakizashi high overhead, then crashing both blades heavily downward-forward. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "caesar",
+  "anim": "forward_light",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Julius Caesar, Roman general: golden laurel wreath on short dark brown hair, clean-shaven, crimson tunic under a bronze muscled cuirass with gold trim, purple general's cloak, leather strip skirt, strapped sandals, a Roman gladius short sword in his right hand, NO shield. Gladius sword MUST stay full-sized in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_light): Advancing Gladius Stab: stepping forward quickly into a crisp horizontal Roman gladius thrust at chest height, cape trailing, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "caesar",
+  "anim": "back_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Julius Caesar, Roman general: golden laurel wreath on short dark brown hair, clean-shaven, crimson tunic under a bronze muscled cuirass with gold trim, purple general's cloak, leather strip skirt, strapped sandals, a Roman gladius short sword in his right hand, NO shield. Gladius sword MUST stay full-sized in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_light): Backstep Pommel Check: shifting weight backward onto the back foot while snapping a quick horizontal defensive gladius slash to create space. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "caesar",
+  "anim": "jump_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Julius Caesar, Roman general: golden laurel wreath on short dark brown hair, clean-shaven, crimson tunic under a bronze muscled cuirass with gold trim, purple general's cloak, leather strip skirt, strapped sandals, a Roman gladius short sword in his right hand, NO shield. Gladius sword MUST stay full-sized in his right hand in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_light): Mid-Air Gladius Flick: airborne with knees bent, flicking a fast downward-forward slash with his gladius, then retracting in mid-air. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "caesar",
+  "anim": "forward_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Julius Caesar, Roman general: golden laurel wreath on short dark brown hair, clean-shaven, crimson tunic under a bronze muscled cuirass with gold trim, purple general's cloak, leather strip skirt, strapped sandals, a Roman gladius short sword in his right hand, NO shield. Gladius sword MUST stay full-sized in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_heavy): Imperial Lunging Cleave: deep lunging forward step swinging the gladius in a heavy wide diagonal slash with crisp white slash arc, cape flaring, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "caesar",
+  "anim": "back_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Julius Caesar, Roman general: golden laurel wreath on short dark brown hair, clean-shaven, crimson tunic under a bronze muscled cuirass with gold trim, purple general's cloak, leather strip skirt, strapped sandals, a Roman gladius short sword in his right hand, NO shield. Gladius sword MUST stay full-sized in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_heavy): Rising Aquila Uppercut: leaning slightly back and sweeping the gladius in a strong upward rising slash aimed high diagonally into the air (anti-air), then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "caesar",
+  "anim": "jump_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Julius Caesar, Roman general: golden laurel wreath on short dark brown hair, clean-shaven, crimson tunic under a bronze muscled cuirass with gold trim, purple general's cloak, leather strip skirt, strapped sandals, a Roman gladius short sword in his right hand, NO shield. Gladius sword MUST stay full-sized in his right hand in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_heavy): Diving Gladius Smash: mid-air raising the gladius with both hands overhead, then bringing it crashing downward-forward in a heavy air chop. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "ragnar",
+  "anim": "forward_light",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Ragnar, Viking warrior: round iron Viking helmet with nose guard (NO horns), long braided brown hair and thick brown beard, dark olive-green wool tunic, brown leather belt and arm wraps, brown trousers with leg wraps, holding a LARGE bearded battle axe in EVERY frame (must NEVER disappear or shrink into a tiny axe). Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_light): Advancing Haft Strike: stepping sharply forward driving the bearded battle axe shaft/butt forward in a quick mid thrust, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "ragnar",
+  "anim": "back_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Ragnar, Viking warrior: round iron Viking helmet with nose guard (NO horns), long braided brown hair and thick brown beard, dark olive-green wool tunic, brown leather belt and arm wraps, brown trousers with leg wraps, holding a LARGE bearded battle axe in EVERY frame (must NEVER disappear or shrink into a tiny axe). Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_light): Backstep Axe Check: shifting backward while whipping a fast defensive horizontal swipe with the large bearded battle axe. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "ragnar",
+  "anim": "jump_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Ragnar, Viking warrior: round iron Viking helmet with nose guard (NO horns), long braided brown hair and thick brown beard, dark olive-green wool tunic, brown leather belt and arm wraps, brown trousers with leg wraps, holding a LARGE bearded battle axe in EVERY frame (must NEVER disappear or shrink into a tiny axe). Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_light): Mid-Air Axe Swipe: airborne with knees tucked, swinging a fast forward-downward swipe with his large battle axe, then recovering in air. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "ragnar",
+  "anim": "forward_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Ragnar, Viking warrior: round iron Viking helmet with nose guard (NO horns), long braided brown hair and thick brown beard, dark olive-green wool tunic, brown leather belt and arm wraps, brown trousers with leg wraps, holding a LARGE bearded battle axe in EVERY frame (must NEVER disappear or shrink into a tiny axe). Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_heavy): Berserker Lunging Chop: deep charging step forward swinging the large bearded battle axe in a massive heavy forward overhead cleave, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "ragnar",
+  "anim": "back_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Ragnar, Viking warrior: round iron Viking helmet with nose guard (NO horns), long braided brown hair and thick brown beard, dark olive-green wool tunic, brown leather belt and arm wraps, brown trousers with leg wraps, holding a LARGE bearded battle axe in EVERY frame (must NEVER disappear or shrink into a tiny axe). Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_heavy): Rising Viking Anti-Air: planting back foot and swinging the large bearded battle axe upward in a steep rising diagonal uppercut arc into the air, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "ragnar",
+  "anim": "jump_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Ragnar, Viking warrior: round iron Viking helmet with nose guard (NO horns), long braided brown hair and thick brown beard, dark olive-green wool tunic, brown leather belt and arm wraps, brown trousers with leg wraps, holding a LARGE bearded battle axe in EVERY frame (must NEVER disappear or shrink into a tiny axe). Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_heavy): Diving Axe Slam: mid-air lifting the large bearded battle axe high overhead with both hands, then slamming it violently downward-forward. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "naikhanomtom",
+  "anim": "forward_light",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Nai Khanom Tom, Thai Muay Boran fighter: lean muscular build, tan skin, short black hair with a white-and-red mongkhon headband, bare chest, red shorts with a cloth sash, red prajioud armbands, hands and forearms wrapped in hemp rope, barefoot, COMPLETELY UNARMED (NO weapons ever). Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_light): Advancing Muay Step-Elbow: stepping sharply forward driving a fast horizontal slashing lead elbow strike at chest/chin height, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "naikhanomtom",
+  "anim": "back_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Nai Khanom Tom, Thai Muay Boran fighter: lean muscular build, tan skin, short black hair with a white-and-red mongkhon headband, bare chest, red shorts with a cloth sash, red prajioud armbands, hands and forearms wrapped in hemp rope, barefoot, COMPLETELY UNARMED (NO weapons ever). Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_light): Backstep Check-Jab: leaning back on the rear foot while snapping a quick long defensive lead straight punch to keep distance. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "naikhanomtom",
+  "anim": "jump_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Nai Khanom Tom, Thai Muay Boran fighter: lean muscular build, tan skin, short black hair with a white-and-red mongkhon headband, bare chest, red shorts with a cloth sash, red prajioud armbands, hands and forearms wrapped in hemp rope, barefoot, COMPLETELY UNARMED (NO weapons ever). Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_light): Mid-Air Jumping Knee: airborne driving a sharp fast lead knee forward-downward while keeping fists guarded, then retracting. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "naikhanomtom",
+  "anim": "forward_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Nai Khanom Tom, Thai Muay Boran fighter: lean muscular build, tan skin, short black hair with a white-and-red mongkhon headband, bare chest, red shorts with a cloth sash, red prajioud armbands, hands and forearms wrapped in hemp rope, barefoot, COMPLETELY UNARMED (NO weapons ever). Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_heavy): Charging Superman Punch: lunging sharply forward in an explosive Muay Boran leaping straight right cross punch, back leg kicking back for power, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "naikhanomtom",
+  "anim": "back_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Nai Khanom Tom, Thai Muay Boran fighter: lean muscular build, tan skin, short black hair with a white-and-red mongkhon headband, bare chest, red shorts with a cloth sash, red prajioud armbands, hands and forearms wrapped in hemp rope, barefoot, COMPLETELY UNARMED (NO weapons ever). Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_heavy): Rising Uppercut Elbow (Sok Ngad): leaning back and driving a fierce vertical rising uppercut elbow high into the air (anti-air), then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "naikhanomtom",
+  "anim": "jump_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Nai Khanom Tom, Thai Muay Boran fighter: lean muscular build, tan skin, short black hair with a white-and-red mongkhon headband, bare chest, red shorts with a cloth sash, red prajioud armbands, hands and forearms wrapped in hemp rope, barefoot, COMPLETELY UNARMED (NO weapons ever). Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_heavy): Diving Axe Kick: mid-air raising the front leg high and bringing the heel crashing heavily downward-forward in a Muay Boran diving kick. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "thor",
+  "anim": "forward_light",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Thor, Norse God of Thunder: towering muscular god with wild flowing red hair and braided red beard (NO helmet), brown leather vest over chainmail sleeves, steel bracers and belt, gray trousers and wrapped boots, holding his heavy gray iron war hammer Mjolnir in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_light): Advancing Hammer Jab: stepping forcefully forward driving Mjolnir straight ahead in a quick mid-height bash, hair flaring, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "thor",
+  "anim": "back_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Thor, Norse God of Thunder: towering muscular god with wild flowing red hair and braided red beard (NO helmet), brown leather vest over chainmail sleeves, steel bracers and belt, gray trousers and wrapped boots, holding his heavy gray iron war hammer Mjolnir in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_light): Backstep Hammer Check: shifting back while snapping a fast defensive horizontal swipe with Mjolnir. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "thor",
+  "anim": "jump_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Thor, Norse God of Thunder: towering muscular god with wild flowing red hair and braided red beard (NO helmet), brown leather vest over chainmail sleeves, steel bracers and belt, gray trousers and wrapped boots, holding his heavy gray iron war hammer Mjolnir in his right hand in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_light): Mid-Air Hammer Swing: airborne swinging Mjolnir quickly forward-downward in a crisp air strike, then retracting. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "thor",
+  "anim": "forward_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Thor, Norse God of Thunder: towering muscular god with wild flowing red hair and braided red beard (NO helmet), brown leather vest over chainmail sleeves, steel bracers and belt, gray trousers and wrapped boots, holding his heavy gray iron war hammer Mjolnir in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_heavy): Asgardian Crushing Lunge: deep charging lunge swinging Mjolnir in a colossal forward smash with blue lightning crackle, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "thor",
+  "anim": "back_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Thor, Norse God of Thunder: towering muscular god with wild flowing red hair and braided red beard (NO helmet), brown leather vest over chainmail sleeves, steel bracers and belt, gray trousers and wrapped boots, holding his heavy gray iron war hammer Mjolnir in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_heavy): Rising Thunder Uppercut: planting rear boot and swinging Mjolnir steeply upward into the sky (anti-air uppercut), then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "thor",
+  "anim": "jump_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Thor, Norse God of Thunder: towering muscular god with wild flowing red hair and braided red beard (NO helmet), brown leather vest over chainmail sleeves, steel bracers and belt, gray trousers and wrapped boots, holding his heavy gray iron war hammer Mjolnir in his right hand in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_heavy): Diving Mjolnir Meteor: mid-air raising Mjolnir high overhead with both hands, slamming it violently downward-forward. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "susanoo",
+  "anim": "forward_light",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Susanoo, Japanese God of Storms and Seas: fierce wild flowing black hair and full black beard, white Japanese kosode kimono top, green magatama jewel bead necklace around his neck, dark navy hakama trousers, barefoot, holding his straight Japanese storm sword Kusanagi in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_light): Advancing Gale Thrust: stepping swiftly forward thrusting his storm sword straight ahead at chest height, hair billowing, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "susanoo",
+  "anim": "back_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Susanoo, Japanese God of Storms and Seas: fierce wild flowing black hair and full black beard, white Japanese kosode kimono top, green magatama jewel bead necklace around his neck, dark navy hakama trousers, barefoot, holding his straight Japanese storm sword Kusanagi in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_light): Backstep Tempest Check: shifting back while whipping a crisp defensive diagonal slash with his storm sword. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "susanoo",
+  "anim": "jump_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Susanoo, Japanese God of Storms and Seas: fierce wild flowing black hair and full black beard, white Japanese kosode kimono top, green magatama jewel bead necklace around his neck, dark navy hakama trousers, barefoot, holding his straight Japanese storm sword Kusanagi in his right hand in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_light): Mid-Air Storm Flick: airborne snapping a fast downward-forward slash with his storm sword, then pulling back. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "susanoo",
+  "anim": "forward_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Susanoo, Japanese God of Storms and Seas: fierce wild flowing black hair and full black beard, white Japanese kosode kimono top, green magatama jewel bead necklace around his neck, dark navy hakama trousers, barefoot, holding his straight Japanese storm sword Kusanagi in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_heavy): Orochi Lunging Cleave: deep lunging forward dash unleashing a huge wide glowing blue horizontal sword cleave, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "susanoo",
+  "anim": "back_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Susanoo, Japanese God of Storms and Seas: fierce wild flowing black hair and full black beard, white Japanese kosode kimono top, green magatama jewel bead necklace around his neck, dark navy hakama trousers, barefoot, holding his straight Japanese storm sword Kusanagi in his right hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_heavy): Rising Typhoon Anti-Air: planting back foot and sweeping the storm sword steeply upward into the sky, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "susanoo",
+  "anim": "jump_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Susanoo, Japanese God of Storms and Seas: fierce wild flowing black hair and full black beard, white Japanese kosode kimono top, green magatama jewel bead necklace around his neck, dark navy hakama trousers, barefoot, holding his straight Japanese storm sword Kusanagi in his right hand in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_heavy): Diving Storm Crash: mid-air raising the storm sword overhead with both hands and crashing it heavily downward-forward. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "anubis",
+  "anim": "forward_light",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Anubis, Egyptian God of the Underworld: tall athletic jackal-headed god with black fur, blue-and-gold striped Egyptian nemes headdress, gold collar and arm cuffs, white Egyptian kilt with gold sash, barefoot, holding a curved bronze/gold khopesh blade in his front hand AND a long golden Was-scepter staff in his back hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_light): Advancing Khopesh Slash: stepping forward smoothly slashing his curved golden khopesh blade forward at mid height while holding his Was-scepter in his other hand, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "anubis",
+  "anim": "back_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Anubis, Egyptian God of the Underworld: tall athletic jackal-headed god with black fur, blue-and-gold striped Egyptian nemes headdress, gold collar and arm cuffs, white Egyptian kilt with gold sash, barefoot, holding a curved bronze/gold khopesh blade in his front hand AND a long golden Was-scepter staff in his back hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_light): Backstep Underworld Check: shifting back while snapping a sharp defensive khopesh sweep. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "anubis",
+  "anim": "jump_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Anubis, Egyptian God of the Underworld: tall athletic jackal-headed god with black fur, blue-and-gold striped Egyptian nemes headdress, gold collar and arm cuffs, white Egyptian kilt with gold sash, barefoot, holding a curved bronze/gold khopesh blade in his front hand AND a long golden Was-scepter staff in his back hand in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_light): Mid-Air Khopesh Flick: airborne snapping a fast downward-angled slash with his khopesh, then pulling back. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "anubis",
+  "anim": "forward_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Anubis, Egyptian God of the Underworld: tall athletic jackal-headed god with black fur, blue-and-gold striped Egyptian nemes headdress, gold collar and arm cuffs, white Egyptian kilt with gold sash, barefoot, holding a curved bronze/gold khopesh blade in his front hand AND a long golden Was-scepter staff in his back hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_heavy): Duat Lunging Cleave: deep forward lunge sweeping his khopesh in a heavy violet-energy slash arc while bracing his Was-scepter, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "anubis",
+  "anim": "back_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Anubis, Egyptian God of the Underworld: tall athletic jackal-headed god with black fur, blue-and-gold striped Egyptian nemes headdress, gold collar and arm cuffs, white Egyptian kilt with gold sash, barefoot, holding a curved bronze/gold khopesh blade in his front hand AND a long golden Was-scepter staff in his back hand in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_heavy): Rising Judgment Anti-Air: leaning back and slashing his khopesh steeply upward at a 45-degree angle into the air, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "anubis",
+  "anim": "jump_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Anubis, Egyptian God of the Underworld: tall athletic jackal-headed god with black fur, blue-and-gold striped Egyptian nemes headdress, gold collar and arm cuffs, white Egyptian kilt with gold sash, barefoot, holding a curved bronze/gold khopesh blade in his front hand AND a long golden Was-scepter staff in his back hand in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_heavy): Diving Jackal Slam: mid-air bringing his khopesh and Was-scepter crashing heavily downward-forward. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "leonidas",
+  "anim": "forward_light",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Leonidas, Spartan king: bronze Corinthian helmet with red crest, red cloak, bare muscular torso, dark leather skirt, sandals with leg wraps, bronze round shield with lambda emblem on his left arm, wooden spear with bronze tip in his right hand. BOTH shield AND full-length spear MUST stay visible and consistent in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_light): Advancing Spear Thrust: stepping sharply forward into a lunging mid-height straight spear poke past the shield, crisp subtle glint, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "leonidas",
+  "anim": "back_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Leonidas, Spartan king: bronze Corinthian helmet with red crest, red cloak, bare muscular torso, dark leather skirt, sandals with leg wraps, bronze round shield with lambda emblem on his left arm, wooden spear with bronze tip in his right hand. BOTH shield AND full-length spear MUST stay visible and consistent in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_light): Backstep Shield Check: leaning/stepping slightly back while jabbing the spear forward to keep an enemy at bay, shield braced. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "leonidas",
+  "anim": "jump_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Leonidas, Spartan king: bronze Corinthian helmet with red crest, red cloak, bare muscular torso, dark leather skirt, sandals with leg wraps, bronze round shield with lambda emblem on his left arm, wooden spear with bronze tip in his right hand. BOTH shield AND full-length spear MUST stay visible and consistent in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_light): Mid-Air Spear Jab: airborne with knees tucked, snapping a quick downward-angled spear jab forward, then pulling back in air. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "leonidas",
+  "anim": "forward_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Leonidas, Spartan king: bronze Corinthian helmet with red crest, red cloak, bare muscular torso, dark leather skirt, sandals with leg wraps, bronze round shield with lambda emblem on his left arm, wooden spear with bronze tip in his right hand. BOTH shield AND full-length spear MUST stay visible and consistent in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_heavy): Charging Phalanx Drive: deep forward charge lunge driving the bronze shield and spear forward together in a powerful strike, cloak billowing, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "leonidas",
+  "anim": "back_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Leonidas, Spartan king: bronze Corinthian helmet with red crest, red cloak, bare muscular torso, dark leather skirt, sandals with leg wraps, bronze round shield with lambda emblem on his left arm, wooden spear with bronze tip in his right hand. BOTH shield AND full-length spear MUST stay visible and consistent in EVERY frame. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_heavy): Rising Spartan Anti-Air: planting back foot and thrusting the spear steeply upward at a 45-degree angle into the air above him to swat a jumping enemy, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "leonidas",
+  "anim": "jump_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Leonidas, Spartan king: bronze Corinthian helmet with red crest, red cloak, bare muscular torso, dark leather skirt, sandals with leg wraps, bronze round shield with lambda emblem on his left arm, wooden spear with bronze tip in his right hand. BOTH shield AND full-length spear MUST stay visible and consistent in EVERY frame. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_heavy): Diving Spear Slam: mid-air raising the spear high overhead, then slamming it heavily downward-forward in a steep diagonal strike while airborne. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "crazyhorse",
+  "anim": "forward_light",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Crazy Horse, Oglala Lakota war leader: lean athletic build, warm bronze-brown skin, bare chest, long straight black hair with a single black-tipped eagle feather tied at the back of his head, a white lightning streak of war paint on his cheek and down his chest, worn fringed buckskin leggings, dark brown leather breechcloth and sash, moccasins, and a stone-headed wooden war club with a leather-wrapped handle and hanging feathers. The war club stays in his right hand and his left hand stays open and empty in EVERY frame; no shield, no tomahawk, no rifle, no second weapon. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_light): Advancing War Club Jab: stepping sharply forward into a quick one-handed war-club jab at head height, left hand kept open and forward, then recovering to stance. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "crazyhorse",
+  "anim": "back_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Crazy Horse, Oglala Lakota war leader: lean athletic build, warm bronze-brown skin, bare chest, long straight black hair with a single black-tipped eagle feather tied at the back of his head, a white lightning streak of war paint on his cheek and down his chest, worn fringed buckskin leggings, dark brown leather breechcloth and sash, moccasins, and a stone-headed wooden war club with a leather-wrapped handle and hanging feathers. The war club stays in his right hand and his left hand stays open and empty in EVERY frame; no shield, no tomahawk, no rifle, no second weapon. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_light): Backstep Club Check: shifting weight back onto the rear foot while flicking the war club forward at mid height to keep an enemy at bay. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "crazyhorse",
+  "anim": "jump_light",
+  "frames": 3,
+  "aspect": "16:9",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: one row of exactly 3 frames side by side, read left to right. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Crazy Horse, Oglala Lakota war leader: lean athletic build, warm bronze-brown skin, bare chest, long straight black hair with a single black-tipped eagle feather tied at the back of his head, a white lightning streak of war paint on his cheek and down his chest, worn fringed buckskin leggings, dark brown leather breechcloth and sash, moccasins, and a stone-headed wooden war club with a leather-wrapped handle and hanging feathers. The war club stays in his right hand and his left hand stays open and empty in EVERY frame; no shield, no tomahawk, no rifle, no second weapon. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_light): Mid-Air Club Flick: airborne with knees tucked, snapping a fast downward-angled war-club flick forward, then pulling the club back in the air. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "crazyhorse",
+  "anim": "forward_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Crazy Horse, Oglala Lakota war leader: lean athletic build, warm bronze-brown skin, bare chest, long straight black hair with a single black-tipped eagle feather tied at the back of his head, a white lightning streak of war paint on his cheek and down his chest, worn fringed buckskin leggings, dark brown leather breechcloth and sash, moccasins, and a stone-headed wooden war club with a leather-wrapped handle and hanging feathers. The war club stays in his right hand and his left hand stays open and empty in EVERY frame; no shield, no tomahawk, no rifle, no second weapon. Side view, facing right, full body in every frame, feet at the same ground level. Animation (forward_heavy): Charging Club Drive: a deep forward lunge driving the war club down and forward in a heavy committed smash, body weight behind it, then a slow recovery. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "crazyhorse",
+  "anim": "back_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Crazy Horse, Oglala Lakota war leader: lean athletic build, warm bronze-brown skin, bare chest, long straight black hair with a single black-tipped eagle feather tied at the back of his head, a white lightning streak of war paint on his cheek and down his chest, worn fringed buckskin leggings, dark brown leather breechcloth and sash, moccasins, and a stone-headed wooden war club with a leather-wrapped handle and hanging feathers. The war club stays in his right hand and his left hand stays open and empty in EVERY frame; no shield, no tomahawk, no rifle, no second weapon. Side view, facing right, full body in every frame, feet at the same ground level. Animation (back_heavy): Rising Plains Anti-Air: planting the back foot and sweeping the war club steeply upward at a 45 degree angle into the air above him to swat a jumping enemy, then recovering. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ },
+ {
+  "champion": "crazyhorse",
+  "anim": "jump_heavy",
+  "frames": 4,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 frames in the top row and 2 in the bottom row, read left to right then top to bottom. Every frame the same size with wide empty space between frames, so no figures touch or overlap. Same character at the same scale in every frame, matching the attached reference: Crazy Horse, Oglala Lakota war leader: lean athletic build, warm bronze-brown skin, bare chest, long straight black hair with a single black-tipped eagle feather tied at the back of his head, a white lightning streak of war paint on his cheek and down his chest, worn fringed buckskin leggings, dark brown leather breechcloth and sash, moccasins, and a stone-headed wooden war club with a leather-wrapped handle and hanging feathers. The war club stays in his right hand and his left hand stays open and empty in EVERY frame; no shield, no tomahawk, no rifle, no second weapon. Side view, facing right, full body in every frame, dynamic airborne pose matching the action. Animation (jump_heavy): Diving Club Slam: mid-air raising the war club high overhead, then slamming it heavily downward and forward in a steep diagonal strike while still airborne. Only this one character, no opponent drawn, no floating detached projectiles. Limited palette of about 16 colors with a dark outline, light from the top left, clean pixel outlines, no anti-aliasing. Plain flat light gray background, no shadow, no ground line, no text, no frame borders."
+ }
+]

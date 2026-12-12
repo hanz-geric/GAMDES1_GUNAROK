@@ -1,0 +1,4 @@
+{
+ "crazyhorse/crouch": "CRITICAL POSE RULE: frame 1 is standing; frame 2 is a DEEP crouch - knees bent sharply, hips dropped close to the heels, the whole figure only about two thirds of its standing height, head clearly lower than in frame 1.",
+ "crazyhorse/crouch_block": "CRITICAL POSE RULE: BOTH frames are a DEEP low crouch - knees bent sharply, hips dropped close to the heels, the whole figure only about two thirds of its standing height - with the tomahawk haft raised across the body to block."
+}
