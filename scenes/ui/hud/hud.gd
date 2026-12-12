@@ -377,6 +377,11 @@ func _refresh_live_fighter_status() -> void:
 					pe.configure_stacks(&"dev_kharl", "TOPSPIN", f.kharl_topspin_stacks, 3, Color(1.0, 0.52, 0.14), Color(0.86, 0.22, 0.08), f.kharl_chain_active or f.kharl_topspin_stacks >= 3)
 				&"dev_hans":
 					pe.configure_stacks(&"dev_hans", "PUMP", f.hans_pump_stacks, 5, Color(1.0, 0.84, 0.24), Color(0.76, 0.48, 0.08), f.hans_pump_stacks >= 3 or f.hans_pose_invuln_frames > 0)
+				&"dev_jenny":
+					var alt_r := clampf((Balance.FLOOR_Y - f.sim_pos.y) / 260.0, 0.0, 1.0)
+					var alt_pct := int(round((0.15 + alt_r * 0.30) * 100.0)) if not f.grounded else 0
+					var alt_txt := ("ALTITUDE +%d%%" % alt_pct) if not f.grounded else ("HOPS x%d" % f.air_jumps_left)
+					pe.configure_timer(&"dev_jenny", "ALTITUDE", alt_txt, alt_r if not f.grounded else (float(f.air_jumps_left) * 0.25), not f.grounded, Color(0.24, 0.90, 1.0), Color(0.08, 0.42, 0.72))
 				_:
 					pe.hide_emblem()
 

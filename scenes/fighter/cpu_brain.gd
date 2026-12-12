@@ -606,6 +606,8 @@ func _positioning(opponent: Fighter, dist: float, toward: int, skill_lvl: float)
 		ideal = 275.0
 	elif id == &"dev_hans":
 		ideal = 155.0
+	elif id == &"dev_jenny":
+		ideal = 225.0
 	elif is_rushdown:
 		ideal = fighter.attack_range(&"light") - 10.0
 	if tier.retreats_when_ahead and fighter.health > opponent.health + 12.0:

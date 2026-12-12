@@ -191,7 +191,7 @@ const CHAMPION_MOVES := {
 		"air": ["HIGH-ALTITUDE SMASH", "AIR", "[COMBO EXTENDER] Steep downward ace dealing up to +45% altitude damage + air Ground-Bounce."],
 		"low": ["NET-DROP FLICK", "LAUNCH", "[OTG / LAUNCH] Fast crouching upward racket flick hitting OTG and launching foes skyward."],
 		"crush": ["ACE BREAKER", "CRUSH", "Crisp overhead racket smash that shatters blocking guards."],
-		"ult": ["GRAND SLAM FEATHER STORM", "ULT", "Leaps skyward firing 6 steep-angled shuttlecocks followed by a massive dive-smash shockwave!"],
+		"ult": ["SKYFALL SHUTTLE STORM", "ULT", "Leaps skyward firing 6 steep-angled homing shuttlecocks followed by a Grand Slam dive-smash court shockwave!"],
 		"evade": ["FEATHER STEP", "EVADE", "Agile cyan feather-trail step that doubles as a Wall-Kick Vault when cornered."],
 		"sweep": ["COURT SWEEP", "LOW", "Low racket sweep to knock standing guards off balance."],
 		"feint": ["DROP FEINT", "EVADE", "Graceful court feint to bait whiffs and punish."],

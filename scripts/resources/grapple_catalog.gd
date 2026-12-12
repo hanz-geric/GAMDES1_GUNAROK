@@ -130,10 +130,10 @@ const DIRECTIONAL_GRABS := {
 		&"grab_air": {"name": "MATCH-POINT SMASH", "anims": [&"seize", &"grab_air", &"grab_air"], "style": &"air_toss", "hits": [0.44, 0.08], "sfx": &"hit_heavy", "fx": &"ballistic", "color": Color(1.00, 0.44, 0.14), "bonus": &"meter_8"},
 	},
 	&"dev_jenny": {
-		&"grab_forward": {"name": "FEATHER-DASH DRIVE", "anims": [&"forward_light", &"jump_light", &"forward_heavy"], "style": &"vault_switch", "hits": [0.62, 0.12], "sfx": &"whoosh_special", "fx": &"vortex", "color": Color(0.24, 0.88, 1.00), "bonus": &"wall_bounce"},
-		&"grab_back": {"name": "BASELINE HURRICANRANA", "anims": [&"back_light", &"jump_heavy", &"back_heavy"], "style": &"vault_switch", "hits": [0.54, 0.10], "sfx": &"whoosh_special", "fx": &"vortex", "color": Color(0.24, 0.88, 1.00), "bonus": &"crumple"},
-		&"grab_low": {"name": "SHUTTLE-SCOOP LIFT", "anims": [&"crouch_light", &"skill_low", &"jump_heavy"], "style": &"sky_spike", "hits": [0.50, 0.10], "sfx": &"whoosh_special", "fx": &"vortex", "color": Color(0.24, 0.88, 1.00), "bonus": &"launch"},
-		&"grab_air": {"name": "ALTITUDE ACE SPIKE", "anims": [&"jump_light", &"skill_air", &"jump_heavy"], "style": &"air_flurry", "hits": [0.64, 0.34, 0.08], "sfx": &"hit_heavy", "fx": &"vortex", "color": Color(0.24, 0.88, 1.00), "bonus": &"meter_8"},
+		&"grab_forward": {"name": "FEATHER-DASH DRIVE", "desc": "Vaulting clinch drive finishing with a full-power forehand racket smash for a corner Wall-Bounce.", "anims": [&"seize", &"grab_forward", &"grab_forward"], "style": &"vault_switch", "hits": [0.62, 0.12], "sfx": &"whoosh_special", "fx": &"vortex", "color": Color(0.22, 0.88, 1.00), "bonus": &"wall_bounce"},
+		&"grab_back": {"name": "BASELINE HURRICANRANA", "desc": "Acrobatic side-switching reversal vault snapping foes into stagger to escape corners.", "anims": [&"seize", &"grab_back", &"grab_back"], "style": &"vault_switch", "hits": [0.54, 0.10], "sfx": &"whoosh_special", "fx": &"vortex", "color": Color(0.22, 0.88, 1.00), "bonus": &"crumple"},
+		&"grab_low": {"name": "SHUTTLE-SCOOP LIFT", "desc": "Deep crouched underhand racket scoop whipping blockers high into the air for Altitude chases.", "anims": [&"seize", &"grab_low", &"grab_low"], "style": &"sky_spike", "hits": [0.50, 0.10], "sfx": &"whoosh_special", "fx": &"vortex", "color": Color(0.22, 0.88, 1.00), "bonus": &"launch"},
+		&"grab_air": {"name": "ALTITUDE ACE SPIKE", "desc": "Signature mid-air 3-beat racket flurry popping foes up for extended aerial combos (+8% Super Meter).", "anims": [&"seize", &"grab_air", &"grab_air"], "style": &"air_flurry", "hits": [0.64, 0.34, 0.08], "sfx": &"hit_heavy", "fx": &"vortex", "color": Color(0.22, 0.88, 1.00), "bonus": &"meter_8"},
 	},
 	&"dev_hans": {
 		&"grab_forward": {"name": "IRON BENCH-RUSH", "anims": [&"forward_light", &"forward_heavy", &"skill_ground"], "style": &"ram_carry", "hits": [0.60, 0.10], "sfx": &"hit_blunt_heavy", "fx": &"soul", "color": Color(1.00, 0.86, 0.26), "bonus": &"pump_1"},
@@ -345,11 +345,11 @@ const KINETIC_GRABS := {
 		&"grab_air": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.44, 0.14), "zoom": 0.09, "vfx": "floor_crack"},
 	},
 	&"dev_jenny": {
-		&"grab_ground": {"mode": &"blink_ghost", "fx": "res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres", "add": true, "scale": 1.85, "color": Color(0.98, 0.62, 0.92), "zoom": 0.07},
-		&"grab_forward": {"mode": &"charge_dash", "fx": "res://assets/sprites/fx/dev_jenny_shuttlecock_frames.tres", "add": true, "scale": 1.85, "color": Color(0.98, 0.64, 0.94), "zoom": 0.08, "impact": 10},
-		&"grab_back": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(0.98, 0.66, 0.96), "zoom": 0.07, "vfx": "impact_ring"},
-		&"grab_low": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(0.98, 0.62, 0.92), "zoom": 0.08, "vfx": "floor_crack"},
-		&"grab_air": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.68, 0.96), "zoom": 0.08, "vfx": "slash_flash"},
+		&"grab_ground": {"mode": &"blink_ghost", "fx": "res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres", "add": false, "scale": 1.24, "color": Color(0.22, 0.88, 1.00), "zoom": 0.07},
+		&"grab_forward": {"mode": &"charge_dash", "fx": "res://assets/sprites/fx/dev_jenny_sonic_cone_frames.tres", "add": false, "scale": 1.26, "color": Color(0.22, 0.88, 1.00), "zoom": 0.08, "impact": 10},
+		&"grab_back": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(0.22, 0.88, 1.00), "zoom": 0.07, "vfx": "impact_ring"},
+		&"grab_low": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_jenny_court_grid_frames.tres", "add": false, "scale": 1.22, "color": Color(0.22, 0.88, 1.00), "zoom": 0.08},
+		&"grab_air": {"mode": &"beam_strike", "fx": "res://assets/sprites/fx/dev_jenny_sonic_cone_frames.tres", "fx2": "res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres", "add": false, "scale": 1.18, "color": Color(0.22, 0.88, 1.00), "zoom": 0.08, "speed": 180.0},
 	},
 	&"dev_hans": {
 		&"grab_ground": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres", "add": true, "scale": 1.35, "color": Color(1.00, 0.86, 0.36), "zoom": 0.09, "alpha": 0.58},

@@ -531,6 +531,11 @@ const CHAMPION_KITS := {
 		"skill_air_dive": 520.0, "skill_low_lunge": 240.0,
 		"reach_bonus": 0.0,
 	},
+	&"dev_jenny": {
+		"skill_ground_lunge": 180.0, "skill_forward_lunge": 560.0, "skill_back_lunge": -480.0,
+		"skill_air_dive": 440.0, "skill_low_lunge": 220.0,
+		"reach_bonus": 0.0,
+	},
 }
 
 # Signature Passive catalog (every champion has a distinct fighting-game passive!)

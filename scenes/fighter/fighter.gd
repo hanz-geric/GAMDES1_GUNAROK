@@ -2312,7 +2312,7 @@ func _process_seize_throw(bits: int, sim_frame: int) -> void:
 					grapple_impact.emit(self, opponent, &"slam", opponent.sim_pos + Vector2(0, -102), Color(1.0, 0.44, 0.14))
 					_play_hit(&"hit_heavy", 1.38, 1.1)
 			&"dev_jenny":
-				_grab_anim_override = &"forward_light" if t < 0.25 else (&"jump_light" if t < 0.70 else &"back_heavy")
+				_grab_anim_override = &"grab_ground"
 				var jp := clampf((t - 0.18) / 0.58, 0.0, 1.0)
 				if not is_fwd and t >= 0.18 and t < 0.76:
 					sim_pos.x = clampf(sim_pos.x + fdir * 7.8, _min_x(), _max_x())
@@ -2903,7 +2903,7 @@ func _start_attack(attack: StringName) -> void:
 	_dash_carry_vx = 0.0
 	var kit: Dictionary = Balance.CHAMPION_KITS.get(data.id, {})
 	var is_heavy_grappler_cmd := (data != null and data.id in _HEAVY_GRAPPLERS and attack in [&"grab_ground", &"grab_forward", &"grab_low", &"grab_back"])
-	var is_part3a_armor_skill := (data != null and attack == &"skill_forward" and data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"poseidon", &"thor", &"wojtek"]) or (data != null and data.id == &"wojtek" and _wojtek_morale_frames > 0 and attack == &"skill_ground") or (data != null and attack == &"skill_air" and data.id in [&"ragnar", &"thor"])
+	var is_part3a_armor_skill := (data != null and attack == &"skill_forward" and data.id in [&"leonidas", &"ragnar", &"nai_khanom_tom", &"genghis_khan", &"joan_of_arc", &"poseidon", &"thor", &"wojtek", &"dev_jenny"]) or (data != null and data.id == &"wojtek" and _wojtek_morale_frames > 0 and attack == &"skill_ground") or (data != null and attack == &"skill_air" and data.id in [&"ragnar", &"thor"])
 	armor_active = ((attack == &"forward_heavy" or attack == &"skill_forward") and bool(kit.get("forward_heavy_armor", false))) or is_part3a_armor_skill or is_heavy_grappler_cmd or (attack == &"grab_forward" and data != null and data.id in Balance.TRUE_GRAPPLERS)
 	hans_armor_hits = (2 if (data != null and data.id == &"dev_hans" and is_heavy_grappler_cmd and hans_pump_stacks >= 3) else (1 if armor_active else 0))
 	_counter_stance_frames = 0
@@ -3289,16 +3289,20 @@ func _move_display_name(atk: StringName) -> String:
 			return "AIR CRASH!"
 		&"forward_seize":
 			if data.id == &"dev_king": return "CRIMSON BREAKER!"
+			if data.id == &"dev_jenny": return "ACE BREAKER!"
 			return "KALASAG BREAKER!" if data.id == &"lapu_lapu" else "GUARD BREAKER!"
 		&"back_seize":
 			if data.id == &"dev_king": return "PEEK-A-BOO STEP!"
+			if data.id == &"dev_jenny": return "FEATHER STEP!"
 			return "ARCTIC BACKFLIP!" if data.id == &"simo_hayha" else "EVADE STEP!"
 		&"crouch_seize":
+			if data.id == &"dev_jenny": return "COURT SWEEP!"
 			return "TIDAL SWEEP!" if data.id == &"lapu_lapu" else "LOW SWEEP!"
 		&"jump_seize":
 			return "AIR SLAM!"
 		&"feint_step":
 			if data.id == &"dev_king": return "RHYTHM FEINT!"
+			if data.id == &"dev_jenny": return "DROP FEINT!"
 			return "FROST DECOY ROLL!" if data.id == &"simo_hayha" else "SHADOW STEP!"
 		&"power_launcher":
 			return "SKY LAUNCHER!"
@@ -3326,6 +3330,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"dev_kei": return "CRIMSON RUSH!"
 				&"dev_king": return "RISING UPPERCUT!"
 				&"dev_kharl": return "RALLY DRIVE!"
+				&"dev_jenny": return "FEATHER DASH CUT!"
 				_: return "ADVANCING SKILL!"
 		&"skill_back":
 			match data.id:
@@ -3344,6 +3349,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"poseidon": return "RIPTIDE RETREAT!"
 				&"dev_king": return "BOB-WEAVE SLIP COUNTER!"
 				&"dev_kharl": return "FADEAWAY LOB!"
+				&"dev_jenny": return "BACK-COURT CLEAR!"
 				_: return "EVASIVE COUNTER!"
 		&"skill_ground":
 			match data.id:
@@ -3357,6 +3363,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"poseidon": return "CRUSHING SURGE!"
 				&"dev_king": return "4-HIT SPEED JAB FLURRY!"
 				&"dev_kharl": return "TOPSPIN SERVE!"
+				&"dev_jenny": return "SHUTTLECOCK DRIVE!"
 				_: return "SIGNATURE SKILL!"
 		&"skill_air":
 			match data.id:
@@ -3376,6 +3383,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"poseidon": return "MAELSTROM DROP!"
 				&"dev_king": return "DIVING HAMMER FIST!"
 				&"dev_kharl": return "METEOR SPIKE!"
+				&"dev_jenny": return "HIGH-ALTITUDE SMASH!"
 				_: return "AERIAL SKILL!"
 		&"skill_low":
 			match data.id:
@@ -3388,6 +3396,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"poseidon": return "ABYSSAL GEYSER!"
 				&"dev_king": return "LOW LIVER BLOW!"
 				&"dev_kharl": return "BACKSPIN CHOP!"
+				&"dev_jenny": return "NET-DROP FLICK!"
 				_: return "LOW SKILL!"
 	return ""
 
@@ -3991,6 +4000,18 @@ func _step_ultimate_choreography() -> void:
 				sim_vel.x = dir * 150.0
 			elif f == 19:
 				sim_vel.x = dir * 380.0
+			elif grounded:
+				_apply_friction()
+		&"dev_jenny":
+			# Skyfall Shuttle Storm: skyward feather-hop (f1-5) -> high-altitude hover during 6-shot barrage (f6-17) -> Grand Slam dive smash (f18+)!
+			if f == 1:
+				sim_vel = Vector2(-dir * 120.0, -560.0)
+				grounded = false
+			elif f >= 6 and f <= 17:
+				sim_vel.y = -Balance.GRAVITY * 0.85 * Balance.DT
+				sim_vel.x = move_toward(sim_vel.x, 0.0, 1400.0 * Balance.DT)
+			elif f == 18:
+				sim_vel = Vector2(dir * 520.0, 740.0)
 			elif grounded:
 				_apply_friction()
 		&"crazy_horse":
@@ -5992,6 +6013,10 @@ func _spawn_attack_vfx() -> void:
 			if is_heavy or Balance.SKILL_COOLDOWNS.has(attack_name) or attack_name in [&"forward_light", &"forward_seize", &"power_launcher", &"ultimate"]:
 				var is_big_king := attack_name in [&"forward_heavy", &"heavy_3", &"skill_forward", &"skill_air", &"power_launcher", &"ultimate"]
 				CombatVfx.spawn_king_ring_shockwave(effects_layer, center + Vector2(dir * 26.0, 0.0), facing, is_big_king)
+		&"dev_jenny":
+			if is_heavy or Balance.SKILL_COOLDOWNS.has(attack_name) or attack_name in [&"forward_light", &"jump_light", &"forward_seize", &"power_launcher", &"ultimate"]:
+				var is_big_jenny := (not grounded) or attack_name in [&"forward_heavy", &"heavy_3", &"jump_heavy", &"skill_forward", &"skill_air", &"power_launcher", &"ultimate"]
+				CombatVfx.spawn_jenny_racket_arc(effects_layer, center + Vector2(dir * 24.0, 0.0), facing, is_big_jenny)
 
 
 func _spawn_spark(attacker: Fighter, move_name: StringName, blocked: bool, is_parry: bool, big_override: bool = false) -> void:

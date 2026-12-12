@@ -953,6 +953,13 @@ class PassiveEmblem extends Control:
 				draw_rect(Rect2(cx - 6.8, cy - 2.4, 2.8, 7.2), glyph_col)
 				draw_rect(Rect2(cx + 4.0, cy - 2.4, 2.8, 7.2), glyph_col)
 				draw_colored_polygon(PackedVector2Array([Vector2(cx - 3.6, cy - 2.6), Vector2(cx - 2.0, cy - 6.2), Vector2(cx, cy - 3.6), Vector2(cx + 2.0, cy - 6.2), Vector2(cx + 3.6, cy - 2.6)]), Color(1.0, 0.90, 0.34, 0.98 if lit else 0.82))
+			&"dev_jenny":
+				# Sky-Cyan Badminton Racket + White Feathered Shuttlecock
+				draw_line(Vector2(cx - 5.2, cy + 5.6), Vector2(cx - 0.8, cy + 1.2), Color(0.94, 0.98, 1.0, 0.96), 2.0, true)
+				draw_arc(Vector2(cx + 1.4, cy - 1.6), 4.2, 0.0, TAU, 16, glyph_col, 1.8, true)
+				draw_line(Vector2(cx - 1.4, cy - 1.6), Vector2(cx + 4.2, cy - 1.6), Color(0.90, 0.97, 1.0, 0.55), 0.9, true)
+				draw_line(Vector2(cx + 1.4, cy - 4.6), Vector2(cx + 1.4, cy + 1.4), Color(0.90, 0.97, 1.0, 0.55), 0.9, true)
+				draw_colored_polygon(PackedVector2Array([Vector2(cx + 4.8, cy - 5.6), Vector2(cx + 7.2, cy - 2.2), Vector2(cx + 3.6, cy - 3.4)]), Color(0.98, 0.99, 1.0, 0.96))
 			_:
 				draw_circle(Vector2(cx, cy), 4.5, glyph_col)
 

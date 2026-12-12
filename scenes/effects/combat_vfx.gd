@@ -1033,3 +1033,14 @@ static func spawn_hans_olympia_flex_burst(parent: Node, pos: Vector2, facing: in
 	spawn_shockwave_ring(parent, pos, Color(1.0, 0.84, 0.24), 178.0 if is_big else 118.0, 0.24 if is_big else 0.16, 1.0, 11.0 if is_big else 6.5)
 	spawn_shockwave_ring(parent, pos, Color(1.0, 0.96, 0.72), 124.0 if is_big else 82.0, 0.20 if is_big else 0.14, 1.0, 7.0 if is_big else 4.5)
 	spawn_radial_burst(parent, pos + Vector2(float(facing) * 6.0, -8.0), Color(1.0, 0.88, 0.34), 14 if is_big else 8, 440.0 if is_big else 310.0, 0.20 if is_big else 0.14)
+
+
+static func spawn_jenny_racket_arc(parent: Node, pos: Vector2, facing: int, is_big: bool = false) -> void:
+	if parent == null:
+		return
+	# Crisp CPS-2 Sky-Cyan & Ice-White aerodynamic badminton racket whip + feather-wind sparks!
+	var rad := 118.0 if is_big else 78.0
+	spawn_slash_arc(parent, pos, facing, Color(0.18, 0.82, 1.0), rad, -1.42, 1.12, 14.0 if is_big else 8.5, 0.16 if is_big else 0.11)
+	spawn_slash_arc(parent, pos + Vector2(float(facing) * 6.0, -4.0), facing, Color(0.92, 0.98, 1.0), rad * 0.80, -1.10, 1.22, 8.0 if is_big else 5.0, 0.13 if is_big else 0.09)
+	spawn_shockwave_ring(parent, pos + Vector2(float(facing) * 8.0, 0.0), Color(0.24, 0.90, 1.0), 132.0 if is_big else 82.0, 0.18 if is_big else 0.13, 0.82, 7.5 if is_big else 4.5)
+	spawn_radial_burst(parent, pos, Color(0.75, 0.96, 1.0), 10 if is_big else 6, 360.0 if is_big else 240.0, 0.15 if is_big else 0.10)

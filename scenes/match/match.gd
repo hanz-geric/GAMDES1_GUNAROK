@@ -477,6 +477,10 @@ func _on_ultimate_triggered(fighter: Fighter) -> void:
 			_ignite_sfx(is_clash, &"sfx_ignite_dev_hans", -1.5)
 			CombatVfx.spawn_hans_olympia_flex_burst(effects, fighter.sim_pos + Vector2(0, -104), fighter.facing, true)
 			_spawn_attached_visual(fighter, "res://assets/sprites/fx/aura_dev_hans_frames.tres", Vector2(0.0, -96.0), 1.68, 38, true, -1, true, 0, 8)
+		&"dev_jenny":
+			_ignite_sfx(is_clash, &"sfx_ignite_dev_jenny", -1.5)
+			CombatVfx.spawn_jenny_racket_arc(effects, fighter.sim_pos + Vector2(0, -104), fighter.facing, true)
+			_spawn_attached_visual(fighter, "res://assets/sprites/fx/aura_dev_jenny_frames.tres", Vector2(0.0, -92.0), 1.64, 42, true, -1, true, 0, 8)
 
 	if is_clash:
 		_dual_cutin_active = true
@@ -1343,13 +1347,15 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		return
 
 	if id == &"dev_jenny" and move_name in [&"skill_ground", &"skill_forward", &"skill_back", &"skill_air", &"skill_low"]:
+		attacker.hitbox.deactivate()
 		var alt_r := clampf((Balance.FLOOR_Y - attacker.sim_pos.y) / 260.0, 0.0, 1.0)
 		var alt_mult := 1.0 + alt_r * 0.45
 		var alt_sc := 1.0 + alt_r * 0.25
 		if move_name == &"skill_ground":
+			_spawn_attached_visual(attacker, "res://assets/sprites/fx/dev_jenny_sonic_cone_frames.tres", Vector2(56.0, -104.0), 0.96, 12, false, 6, false, 0, 2)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_jenny_shuttlecock_frames.tres",
-				hand_pos, Vector2(dir * 1140.0, 0.0), Vector2(96, 58), 16.5 * alt_mult, move_name,
-				{"scale": 1.32 * alt_sc, "additive": false, "life_frames": 66, "pierces_projectiles": true, "homing_strength": 6.2,
+				hand_pos, Vector2(dir * 1140.0, 0.0), Vector2(88, 56), 16.5 * alt_mult, move_name,
+				{"scale": 1.18 * alt_sc, "additive": false, "life_frames": 66, "pierces_projectiles": true, "homing_strength": 6.2, "align_vel_rot": true,
 					"tint": Color.WHITE, "trail_type": &"frost", "trail_color": Color(0.22, 0.85, 1.0)})
 			AudioManager.play_sfx(&"whoosh_special", 1.2, 1.42)
 		elif move_name == &"skill_forward":
@@ -1357,34 +1363,38 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 			attacker.grounded = false
 			attacker.armor_active = true
 			attacker.hans_armor_hits = maxi(attacker.hans_armor_hits, 1)
+			_spawn_attached_visual(attacker, "res://assets/sprites/fx/dev_jenny_sonic_cone_frames.tres", Vector2(58.0, -96.0), 1.18, 14, false, 6, true, 0, 3)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres",
 				Vector2(attacker.sim_pos.x + dir * 110.0, Balance.FLOOR_Y - 52.0), Vector2(dir * 320.0, 0.0),
-				Vector2(155, 130), 19.0, move_name,
-				{"scale": 1.80, "additive": false, "delay_frames": 6, "life_frames": 22, "guard_crush": true, "knockdown": true,
+				Vector2(150, 126), 19.0, move_name,
+				{"scale": 1.38, "additive": false, "delay_frames": 6, "follow_owner_on_delay": true, "spawn_offset": Vector2(72.0, -68.0), "life_frames": 20, "guard_crush": true, "knockdown": true,
 					"tint": Color.WHITE, "trail_type": &"frost", "trail_color": Color(0.22, 0.85, 1.0), "impact_shatter": true})
 			AudioManager.play_sfx(&"whoosh_special", 1.5, 1.28)
 		elif move_name == &"skill_back":
 			attacker.sim_vel = Vector2(-dir * 480.0, -290.0)
 			attacker.grounded = false
 			attacker.evade_invuln_frames = maxi(attacker.evade_invuln_frames, 10)
+			_spawn_attached_visual(attacker, "res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres", Vector2(44.0, -112.0), 0.86, 12, false, 6, false, 0, 2)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_jenny_shuttlecock_frames.tres",
-				hand_pos + Vector2(dir * 24.0, -18.0), Vector2(dir * 28.0, 0.0), Vector2(96, 86), 15.0, move_name,
-				{"scale": 1.25, "additive": false, "life_frames": 150, "hitstun": 26, "knockdown": false,
+				hand_pos + Vector2(dir * 24.0, -18.0), Vector2(dir * 28.0, 0.0), Vector2(88, 82), 15.0, move_name,
+				{"scale": 1.16, "additive": false, "life_frames": 150, "hitstun": 26, "knockdown": false, "align_vel_rot": true,
 					"tint": Color.WHITE, "trail_type": &"frost", "trail_color": Color(0.22, 0.85, 1.0)})
 			AudioManager.play_sfx(&"whoosh_special", 0.5, 1.55)
 		elif move_name == &"skill_air":
 			var jvel := _aimed_air_vel(attacker, hand_pos, 1240.0, 340.0)
+			_spawn_attached_visual(attacker, "res://assets/sprites/fx/dev_jenny_sonic_cone_frames.tres", Vector2(50.0, -76.0), 1.06, 12, false, 6, false, 0, 2)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_jenny_shuttlecock_frames.tres",
-				hand_pos, jvel, Vector2(100, 68), 18.5 * alt_mult, move_name,
-				{"scale": 1.38 * alt_sc, "additive": false, "rotation_deg": 28.0 * dir, "life_frames": 62, "homing_strength": 6.8,
+				hand_pos, jvel, Vector2(92, 66), 18.5 * alt_mult, move_name,
+				{"scale": 1.24 * alt_sc, "additive": false, "align_vel_rot": true, "life_frames": 62, "homing_strength": 6.8,
 					"ground_bounce_air": true, "knockdown": true, "tint": Color.WHITE, "trail_type": &"frost",
 					"trail_color": Color(0.22, 0.85, 1.0), "impact_shatter": true})
 			AudioManager.play_sfx(&"whoosh_special", 1.8, 1.48)
 		elif move_name == &"skill_low":
+			_spawn_visual("res://assets/sprites/fx/dev_jenny_court_grid_frames.tres", Vector2(attacker.sim_pos.x + dir * 74.0, Balance.FLOOR_Y - 26.0), attacker.facing, 1.18, 16, false)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres",
 				attacker.sim_pos + Vector2(dir * 78.0, -76.0), Vector2(dir * 120.0, -180.0),
-				Vector2(140, 150), 16.0, move_name,
-				{"scale": 1.65, "additive": false, "life_frames": 18, "launcher": true, "otg": true,
+				Vector2(138, 148), 16.0, move_name,
+				{"scale": 1.32, "additive": false, "life_frames": 18, "launcher": true, "otg": true,
 					"launch_vel": Vector2(dir * 115.0, -960.0), "tint": Color.WHITE,
 					"trail_type": &"frost", "trail_color": Color(0.22, 0.85, 1.0)})
 			AudioManager.play_sfx(&"whoosh_special", 1.0, 1.50)
@@ -2701,22 +2711,26 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 
 		&"dev_jenny":
 			attacker.hitbox.deactivate()
-			attacker.sim_vel = Vector2(-dir * 120.0, -540.0)
+			attacker.sim_vel = Vector2(-dir * 120.0, -560.0)
 			attacker.grounded = false
+			_spawn_attached_visual(attacker, "res://assets/sprites/fx/aura_dev_jenny_frames.tres", Vector2(0.0, -92.0), 1.68, 44, true, -1, true, 0, 8)
 			var tx := clampf(attacker.opponent.sim_pos.x if attacker.opponent != null else (attacker.sim_pos.x + dir * 260.0), 110.0, stage.arena_width - 110.0)
 			for i in 6:
 				var off_x := (float(i) - 2.5) * 58.0
 				var start_s := Vector2(clampf(tx + off_x - dir * 180.0, 60.0, stage.arena_width - 60.0), Balance.FLOOR_Y - 460.0)
+				if (i % 2 == 0):
+					_spawn_attached_visual(attacker, "res://assets/sprites/fx/dev_jenny_sonic_cone_frames.tres", Vector2(46.0, -84.0), 1.05, 12, false, 6, false, 4 + i * 4, 2)
 				_spawn_travel(attacker, "res://assets/sprites/fx/dev_jenny_shuttlecock_frames.tres",
-					start_s, Vector2(dir * 520.0, 1260.0), Vector2(105, 95), 9.5, &"ultimate",
-					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false, "homing_strength": 6.5,
-						"rotation_deg": 66.0 * dir, "scale": 1.48, "delay_frames": 4 + i * 4, "life_frames": 38,
+					start_s, Vector2(dir * 520.0, 1260.0), Vector2(100, 92), 9.5, &"ultimate",
+					{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false, "homing_strength": 6.5, "align_vel_rot": true,
+						"scale": 1.32, "delay_frames": 4 + i * 4, "life_frames": 38,
 						"knockdown": false, "hitstun": 26, "tint": Color.WHITE,
 						"trail_type": &"frost", "trail_color": Color(0.22, 0.85, 1.0), "impact_shatter": false})
+			_spawn_visual("res://assets/sprites/fx/dev_jenny_court_grid_frames.tres", Vector2(tx, Balance.FLOOR_Y - 30.0), attacker.facing, 1.85, 22, false, 1.0, 28, 5)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres",
 				Vector2(tx, Balance.FLOOR_Y - 76.0), Vector2.ZERO, Vector2(260, 220), 26.0, &"ultimate",
 				{"is_ultimate": true, "cancel_on_owner_hit": false, "additive": false,
-					"scale": 2.65, "delay_frames": 30, "life_frames": 24, "knockdown": true,
+					"scale": 2.15, "delay_frames": 30, "life_frames": 24, "knockdown": true,
 					"tint": Color.WHITE, "trail_type": &"frost", "trail_color": Color(0.22, 0.85, 1.0), "impact_shatter": true})
 
 		&"dev_hans":
@@ -3177,6 +3191,12 @@ func _on_grapple_impact(attacker: Fighter, _defender: Fighter, kind: StringName,
 			_spawn_visual("res://assets/sprites/fx/dev_kharl_impact_burst_fx_frames.tres", pos, atk_dir, 0.96, 12, false)
 		else:
 			_spawn_visual("res://assets/sprites/fx/dev_kharl_topspin_whip_fx_frames.tres", pos, atk_dir, 0.86, 11, false)
+	elif attacker != null and attacker.data != null and attacker.data.id == &"dev_jenny":
+		if kind == &"slam":
+			_spawn_visual("res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres", pos, atk_dir, 1.12, 13, false)
+			_spawn_visual("res://assets/sprites/fx/dev_jenny_court_grid_frames.tres", Vector2(pos.x, Balance.FLOOR_Y - 24.0), atk_dir, 1.08, 14, false)
+		else:
+			_spawn_visual("res://assets/sprites/fx/dev_jenny_sonic_cone_frames.tres", pos, atk_dir, 0.92, 11, false)
 	if kind == &"slam":
 		CombatVfx.spawn_ground_shatter(effects, Vector2(pos.x, Balance.FLOOR_Y), native_col, 1.15)
 		CombatVfx.spawn_shockwave_ring(effects, Vector2(pos.x, Balance.FLOOR_Y), native_col, 145.0, 0.24, 0.28, 8.0)
@@ -3371,7 +3391,9 @@ func _resolve_projectile_hits() -> void:
 				else:
 					_spawn_visual("res://assets/sprites/fx/dev_kharl_topspin_whip_fx_frames.tres", imp_pt, p.owner_fighter.facing, 0.88, 11, false)
 			elif did == &"dev_jenny":
-				_spawn_visual("res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres", imp_pt, p.owner_fighter.facing, 1.78 if p.is_ultimate else 1.38, 16, false)
+				_spawn_visual("res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres", imp_pt, p.owner_fighter.facing, 1.48 if p.is_ultimate else 1.12, 14, false)
+				if p.is_ultimate or p.move_name == &"skill_low":
+					_spawn_visual("res://assets/sprites/fx/dev_jenny_court_grid_frames.tres", Vector2(target.sim_pos.x, Balance.FLOOR_Y - 26.0), p.owner_fighter.facing, 1.25 if p.is_ultimate else 0.96, 15, false)
 			elif did == &"dev_hans":
 				_spawn_visual("res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres", imp_pt, p.owner_fighter.facing, 1.50 if p.is_ultimate else 1.25, 15, true, 0.58 if p.is_ultimate else 0.72)
 				CombatVfx.spawn_ground_shatter(effects, Vector2(target.sim_pos.x, Balance.FLOOR_Y), pcol, 1.25 if p.is_ultimate else 0.85)
@@ -3536,10 +3558,11 @@ func _apply_combat_outcome(attacker: Fighter, defender: Fighter, outcome: String
 			elif attacker.data != null and attacker.data.id == &"dev_jenny":
 				var imp := defender.sim_pos + Vector2(0, -102)
 				var big := (not attacker.grounded) or attacker.hitbox.knockdown or attacker.hitbox.launcher
-				_spawn_visual("res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres", imp, attacker.facing, 1.35 if big else 0.98, 14, false)
-				CombatVfx.spawn_shockwave_ring(effects, imp, Color(0.22, 0.85, 1.0), 145.0 if big else 92.0, 0.22, 1.0, 9.0)
+				CombatVfx.spawn_jenny_racket_arc(effects, imp, attacker.facing, big)
+				_spawn_visual("res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres", imp, attacker.facing, 1.15 if big else 0.86, 13, false)
 				if big:
-					CombatVfx.spawn_ground_shatter(effects, Vector2(defender.sim_pos.x, Balance.FLOOR_Y), Color(0.22, 0.85, 1.0), 0.95)
+					_spawn_visual("res://assets/sprites/fx/dev_jenny_court_grid_frames.tres", Vector2(defender.sim_pos.x, Balance.FLOOR_Y - 24.0), attacker.facing, 1.04, 14, false)
+					CombatVfx.spawn_impact_frame(effects, imp, Color(0.22, 0.88, 1.0), 0.050)
 				if big:
 					camera_rig.punch_zoom(0.07)
 				camera_rig.add_shake(0.58 if big else 0.30)
