@@ -1,0 +1,47 @@
+[
+ {
+  "champion": "fx",
+  "anim": "crazyhorse_spirit_charge",
+  "frames": 4,
+  "used_by": "crazyhorse/ultimate (Warrior's Charge)",
+  "ref": false,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Special effect sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 in the top row and 2 in the bottom row, read left to right then top to bottom, every frame the same size with wide empty space between frames, effect centred in each frame at the same scale. Effect: a spectral white-gold mustang horse galloping to the right inside a sweeping wind shockwave: translucent pale white and gold horse shape with flowing mane, streaks of wind trailing behind it; frame 1 the shockwave forming as a small gust, frame 2 the spirit horse emerging mid-gallop, frame 3 the horse fully formed at full stride with the widest wind streaks, frame 4 the horse dissolving into fading wind streaks. This one effect is an animal. No character, no person, no hands and no weapon unless named above; only the effect. Limited palette of about 8 colours, bright core and darker edges, hard pixel edges, no anti-aliasing, no soft glow or blur. Plain flat pure black background, no text, no frame borders."
+ },
+ {
+  "champion": "fx",
+  "anim": "naikhanomtom_tiger_aura",
+  "frames": 4,
+  "used_by": "naikhanomtom/ultimate finisher (Ten Champions Flurry)",
+  "ref": false,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Special effect sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 in the top row and 2 in the bottom row, read left to right then top to bottom, every frame the same size with wide empty space between frames, effect centred in each frame at the same scale. Effect: a blazing golden tiger-head impact burst facing right: a roaring tiger head made of gold and orange flame with open jaws and bared fangs, radiating spikes of fire behind it; frame 1 a small bright flash, frame 2 the tiger head bursting out roaring, frame 3 full size with the widest flame spikes, frame 4 the head breaking apart into embers. No character, no person, no hands and no weapon unless named above; only the effect. Limited palette of about 8 colours, bright core and darker edges, hard pixel edges, no anti-aliasing, no soft glow or blur. Plain flat pure black background, no text, no frame borders."
+ },
+ {
+  "champion": "fx",
+  "anim": "leonidas_phalanx_spears",
+  "frames": 4,
+  "used_by": "leonidas/ultimate (Phalanx Charge)",
+  "ref": false,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES fighting game style. Special effect sprite sheet: a 2 by 2 grid of exactly 4 frames, 2 in the top row and 2 in the bottom row, read left to right then top to bottom, every frame the same size with wide empty space between frames, effect centred in each frame at the same scale. Effect: a volley of glowing bronze-gold spear streaks flying right: five long straight spears in a staggered phalanx formation, bright gold spear tips, bronze shafts, short motion streaks trailing behind each spear; frame 1 spear tips appearing at the left, frame 2 the volley halfway across, frame 3 the full volley with the longest streaks, frame 4 streaks fading with small gold sparks. No character, no person, no hands and no weapon unless named above; only the effect. Limited palette of about 8 colours, bright core and darker edges, hard pixel edges, no anti-aliasing, no soft glow or blur. Plain flat pure black background, no text, no frame borders."
+ },
+ {
+  "champion": "ui",
+  "anim": "lock_crest_pixel",
+  "frames": 1,
+  "used_by": "character select: locked God Boss card (64x64)",
+  "ref": false,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES game style. A single game UI icon, centred, filling about two thirds of the image height, front view, bold readable silhouette that still reads when shrunk to a tiny icon, thick dark outline, limited palette of about 6 colours, hard pixel edges, no anti-aliasing, no soft glow. Plain flat light gray background, no text, no border, nothing else in the image. Icon: a heavy forged bronze padlock set on a round bronze seal medallion, dark bronze shading, a black keyhole in the centre, small rivets around the seal rim."
+ },
+ {
+  "champion": "ui",
+  "anim": "home_turf_badge",
+  "frames": 1,
+  "used_by": "fighter HUD: Map Advantage (48x48)",
+  "ref": false,
+  "aspect": "4:3",
+  "prompt": "16-bit pixel art, SNES game style. A single game UI icon, centred, filling about two thirds of the image height, front view, bold readable silhouette that still reads when shrunk to a tiny icon, thick dark outline, limited palette of about 6 colours, hard pixel edges, no anti-aliasing, no soft glow. Plain flat light gray background, no text, no border, nothing else in the image. Icon: an antique gold laurel wreath circling a small gold banner pennant, warm gold with darker amber shading."
+ }
+]

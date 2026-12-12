@@ -1,0 +1,222 @@
+sheets/magellan/cutin.png,magellan,cutin,1,single image,light gray,no
+sheets/magellan/idle.png,magellan,idle,4,2x2,light gray,no
+sheets/magellan/walk.png,magellan,walk,6,3x2,light gray,no
+sheets/magellan/jump.png,magellan,jump,4,2x2,light gray,no
+sheets/magellan/crouch.png,magellan,crouch,2,1 row,light gray,no
+sheets/magellan/block.png,magellan,block,2,1 row,light gray,no
+sheets/magellan/crouch_block.png,magellan,crouch_block,2,1 row,light gray,no
+sheets/magellan/hitstun.png,magellan,hitstun,2,1 row,light gray,no
+sheets/magellan/knockdown.png,magellan,knockdown,4,2x2,light gray,no
+sheets/magellan/getup.png,magellan,getup,3,1 row,light gray,no
+sheets/magellan/ko.png,magellan,ko,4,2x2,light gray,no
+sheets/magellan/victory.png,magellan,victory,4,2x2,light gray,no
+sheets/magellan/parry.png,magellan,parry,3,1 row,light gray,no
+sheets/magellan/parry_fail.png,magellan,parry_fail,3,1 row,light gray,no
+sheets/magellan/parried.png,magellan,parried,3,1 row,light gray,no
+sheets/magellan/grabbed.png,magellan,grabbed,2,1 row,light gray,no
+sheets/magellan/light.png,magellan,light,4,2x2,light gray,no
+sheets/magellan/light_2.png,magellan,light_2,4,2x2,light gray,no
+sheets/magellan/light_3.png,magellan,light_3,4,2x2,light gray,no
+sheets/magellan/heavy.png,magellan,heavy,6,3x2,light gray,no
+sheets/magellan/heavy_2.png,magellan,heavy_2,5,3 top + 2 bottom,light gray,no
+sheets/magellan/heavy_3.png,magellan,heavy_3,6,3x2,light gray,no
+sheets/magellan/forward_light.png,magellan,forward_light,4,2x2,light gray,no
+sheets/magellan/back_light.png,magellan,back_light,3,1 row,light gray,no
+sheets/magellan/jump_light.png,magellan,jump_light,3,1 row,light gray,no
+sheets/magellan/forward_heavy.png,magellan,forward_heavy,4,2x2,light gray,no
+sheets/magellan/back_heavy.png,magellan,back_heavy,4,2x2,light gray,no
+sheets/magellan/jump_heavy.png,magellan,jump_heavy,4,2x2,light gray,no
+sheets/magellan/crouch_light.png,magellan,crouch_light,3,1 row,light gray,no
+sheets/magellan/crouch_heavy.png,magellan,crouch_heavy,4,2x2,light gray,no
+sheets/magellan/seize.png,magellan,seize,5,3 top + 2 bottom,light gray,no
+sheets/magellan/seize_throw.png,magellan,seize_throw,6,3x2,light gray,no
+sheets/magellan/skill_ground.png,magellan,skill_ground,6,3x2,light gray,no
+sheets/magellan/skill_air.png,magellan,skill_air,6,3x2,light gray,no
+sheets/magellan/skill_low.png,magellan,skill_low,5,3 top + 2 bottom,light gray,no
+sheets/magellan/ultimate_1.png,magellan,ultimate_1,5,3 top + 2 bottom,light gray,no
+sheets/magellan/ultimate_2.png,magellan,ultimate_2,5,3 top + 2 bottom,light gray,no
+sheets/genghis_khan/cutin.png,genghis_khan,cutin,1,single image,light gray,no
+sheets/genghis_khan/idle.png,genghis_khan,idle,4,2x2,light gray,no
+sheets/genghis_khan/walk.png,genghis_khan,walk,6,3x2,light gray,no
+sheets/genghis_khan/jump.png,genghis_khan,jump,4,2x2,light gray,no
+sheets/genghis_khan/crouch.png,genghis_khan,crouch,2,1 row,light gray,no
+sheets/genghis_khan/block.png,genghis_khan,block,2,1 row,light gray,no
+sheets/genghis_khan/crouch_block.png,genghis_khan,crouch_block,2,1 row,light gray,no
+sheets/genghis_khan/hitstun.png,genghis_khan,hitstun,2,1 row,light gray,no
+sheets/genghis_khan/knockdown.png,genghis_khan,knockdown,4,2x2,light gray,no
+sheets/genghis_khan/getup.png,genghis_khan,getup,3,1 row,light gray,no
+sheets/genghis_khan/ko.png,genghis_khan,ko,4,2x2,light gray,no
+sheets/genghis_khan/victory.png,genghis_khan,victory,4,2x2,light gray,no
+sheets/genghis_khan/parry.png,genghis_khan,parry,3,1 row,light gray,no
+sheets/genghis_khan/parry_fail.png,genghis_khan,parry_fail,3,1 row,light gray,no
+sheets/genghis_khan/parried.png,genghis_khan,parried,3,1 row,light gray,no
+sheets/genghis_khan/grabbed.png,genghis_khan,grabbed,2,1 row,light gray,no
+sheets/genghis_khan/light.png,genghis_khan,light,4,2x2,light gray,no
+sheets/genghis_khan/light_2.png,genghis_khan,light_2,4,2x2,light gray,no
+sheets/genghis_khan/light_3.png,genghis_khan,light_3,4,2x2,light gray,no
+sheets/genghis_khan/heavy.png,genghis_khan,heavy,6,3x2,light gray,no
+sheets/genghis_khan/heavy_2.png,genghis_khan,heavy_2,5,3 top + 2 bottom,light gray,no
+sheets/genghis_khan/heavy_3.png,genghis_khan,heavy_3,6,3x2,light gray,no
+sheets/genghis_khan/forward_light.png,genghis_khan,forward_light,4,2x2,light gray,no
+sheets/genghis_khan/back_light.png,genghis_khan,back_light,3,1 row,light gray,no
+sheets/genghis_khan/jump_light.png,genghis_khan,jump_light,3,1 row,light gray,no
+sheets/genghis_khan/forward_heavy.png,genghis_khan,forward_heavy,4,2x2,light gray,no
+sheets/genghis_khan/back_heavy.png,genghis_khan,back_heavy,4,2x2,light gray,no
+sheets/genghis_khan/jump_heavy.png,genghis_khan,jump_heavy,4,2x2,light gray,no
+sheets/genghis_khan/crouch_light.png,genghis_khan,crouch_light,3,1 row,light gray,no
+sheets/genghis_khan/crouch_heavy.png,genghis_khan,crouch_heavy,4,2x2,light gray,no
+sheets/genghis_khan/seize.png,genghis_khan,seize,5,3 top + 2 bottom,light gray,no
+sheets/genghis_khan/seize_throw.png,genghis_khan,seize_throw,6,3x2,light gray,no
+sheets/genghis_khan/skill_ground.png,genghis_khan,skill_ground,6,3x2,light gray,no
+sheets/genghis_khan/skill_air.png,genghis_khan,skill_air,6,3x2,light gray,no
+sheets/genghis_khan/skill_low.png,genghis_khan,skill_low,5,3 top + 2 bottom,light gray,no
+sheets/genghis_khan/ultimate_1.png,genghis_khan,ultimate_1,5,3 top + 2 bottom,light gray,no
+sheets/genghis_khan/ultimate_2.png,genghis_khan,ultimate_2,5,3 top + 2 bottom,light gray,no
+sheets/sun_tzu/cutin.png,sun_tzu,cutin,1,single image,light gray,no
+sheets/sun_tzu/idle.png,sun_tzu,idle,4,2x2,light gray,no
+sheets/sun_tzu/walk.png,sun_tzu,walk,6,3x2,light gray,no
+sheets/sun_tzu/jump.png,sun_tzu,jump,4,2x2,light gray,no
+sheets/sun_tzu/crouch.png,sun_tzu,crouch,2,1 row,light gray,no
+sheets/sun_tzu/block.png,sun_tzu,block,2,1 row,light gray,no
+sheets/sun_tzu/crouch_block.png,sun_tzu,crouch_block,2,1 row,light gray,no
+sheets/sun_tzu/hitstun.png,sun_tzu,hitstun,2,1 row,light gray,no
+sheets/sun_tzu/knockdown.png,sun_tzu,knockdown,4,2x2,light gray,no
+sheets/sun_tzu/getup.png,sun_tzu,getup,3,1 row,light gray,no
+sheets/sun_tzu/ko.png,sun_tzu,ko,4,2x2,light gray,no
+sheets/sun_tzu/victory.png,sun_tzu,victory,4,2x2,light gray,no
+sheets/sun_tzu/parry.png,sun_tzu,parry,3,1 row,light gray,no
+sheets/sun_tzu/parry_fail.png,sun_tzu,parry_fail,3,1 row,light gray,no
+sheets/sun_tzu/parried.png,sun_tzu,parried,3,1 row,light gray,no
+sheets/sun_tzu/grabbed.png,sun_tzu,grabbed,2,1 row,light gray,no
+sheets/sun_tzu/light.png,sun_tzu,light,4,2x2,light gray,no
+sheets/sun_tzu/light_2.png,sun_tzu,light_2,4,2x2,light gray,no
+sheets/sun_tzu/light_3.png,sun_tzu,light_3,4,2x2,light gray,no
+sheets/sun_tzu/heavy.png,sun_tzu,heavy,6,3x2,light gray,no
+sheets/sun_tzu/heavy_2.png,sun_tzu,heavy_2,5,3 top + 2 bottom,light gray,no
+sheets/sun_tzu/heavy_3.png,sun_tzu,heavy_3,6,3x2,light gray,no
+sheets/sun_tzu/forward_light.png,sun_tzu,forward_light,4,2x2,light gray,no
+sheets/sun_tzu/back_light.png,sun_tzu,back_light,3,1 row,light gray,no
+sheets/sun_tzu/jump_light.png,sun_tzu,jump_light,3,1 row,light gray,no
+sheets/sun_tzu/forward_heavy.png,sun_tzu,forward_heavy,4,2x2,light gray,no
+sheets/sun_tzu/back_heavy.png,sun_tzu,back_heavy,4,2x2,light gray,no
+sheets/sun_tzu/jump_heavy.png,sun_tzu,jump_heavy,4,2x2,light gray,no
+sheets/sun_tzu/crouch_light.png,sun_tzu,crouch_light,3,1 row,light gray,no
+sheets/sun_tzu/crouch_heavy.png,sun_tzu,crouch_heavy,4,2x2,light gray,no
+sheets/sun_tzu/seize.png,sun_tzu,seize,5,3 top + 2 bottom,light gray,no
+sheets/sun_tzu/seize_throw.png,sun_tzu,seize_throw,6,3x2,light gray,no
+sheets/sun_tzu/skill_ground.png,sun_tzu,skill_ground,6,3x2,light gray,no
+sheets/sun_tzu/skill_air.png,sun_tzu,skill_air,6,3x2,light gray,no
+sheets/sun_tzu/skill_low.png,sun_tzu,skill_low,5,3 top + 2 bottom,light gray,no
+sheets/sun_tzu/ultimate_1.png,sun_tzu,ultimate_1,5,3 top + 2 bottom,light gray,no
+sheets/sun_tzu/ultimate_2.png,sun_tzu,ultimate_2,5,3 top + 2 bottom,light gray,no
+sheets/jack_the_ripper/cutin.png,jack_the_ripper,cutin,1,single image,light gray,no
+sheets/jack_the_ripper/idle.png,jack_the_ripper,idle,4,2x2,light gray,no
+sheets/jack_the_ripper/walk.png,jack_the_ripper,walk,6,3x2,light gray,no
+sheets/jack_the_ripper/jump.png,jack_the_ripper,jump,4,2x2,light gray,no
+sheets/jack_the_ripper/crouch.png,jack_the_ripper,crouch,2,1 row,light gray,no
+sheets/jack_the_ripper/block.png,jack_the_ripper,block,2,1 row,light gray,no
+sheets/jack_the_ripper/crouch_block.png,jack_the_ripper,crouch_block,2,1 row,light gray,no
+sheets/jack_the_ripper/hitstun.png,jack_the_ripper,hitstun,2,1 row,light gray,no
+sheets/jack_the_ripper/knockdown.png,jack_the_ripper,knockdown,4,2x2,light gray,no
+sheets/jack_the_ripper/getup.png,jack_the_ripper,getup,3,1 row,light gray,no
+sheets/jack_the_ripper/ko.png,jack_the_ripper,ko,4,2x2,light gray,no
+sheets/jack_the_ripper/victory.png,jack_the_ripper,victory,4,2x2,light gray,no
+sheets/jack_the_ripper/parry.png,jack_the_ripper,parry,3,1 row,light gray,no
+sheets/jack_the_ripper/parry_fail.png,jack_the_ripper,parry_fail,3,1 row,light gray,no
+sheets/jack_the_ripper/parried.png,jack_the_ripper,parried,3,1 row,light gray,no
+sheets/jack_the_ripper/grabbed.png,jack_the_ripper,grabbed,2,1 row,light gray,no
+sheets/jack_the_ripper/light.png,jack_the_ripper,light,4,2x2,light gray,no
+sheets/jack_the_ripper/light_2.png,jack_the_ripper,light_2,4,2x2,light gray,no
+sheets/jack_the_ripper/light_3.png,jack_the_ripper,light_3,4,2x2,light gray,no
+sheets/jack_the_ripper/heavy.png,jack_the_ripper,heavy,6,3x2,light gray,no
+sheets/jack_the_ripper/heavy_2.png,jack_the_ripper,heavy_2,5,3 top + 2 bottom,light gray,no
+sheets/jack_the_ripper/heavy_3.png,jack_the_ripper,heavy_3,6,3x2,light gray,no
+sheets/jack_the_ripper/forward_light.png,jack_the_ripper,forward_light,4,2x2,light gray,no
+sheets/jack_the_ripper/back_light.png,jack_the_ripper,back_light,3,1 row,light gray,no
+sheets/jack_the_ripper/jump_light.png,jack_the_ripper,jump_light,3,1 row,light gray,no
+sheets/jack_the_ripper/forward_heavy.png,jack_the_ripper,forward_heavy,4,2x2,light gray,no
+sheets/jack_the_ripper/back_heavy.png,jack_the_ripper,back_heavy,4,2x2,light gray,no
+sheets/jack_the_ripper/jump_heavy.png,jack_the_ripper,jump_heavy,4,2x2,light gray,no
+sheets/jack_the_ripper/crouch_light.png,jack_the_ripper,crouch_light,3,1 row,light gray,no
+sheets/jack_the_ripper/crouch_heavy.png,jack_the_ripper,crouch_heavy,4,2x2,light gray,no
+sheets/jack_the_ripper/seize.png,jack_the_ripper,seize,5,3 top + 2 bottom,light gray,no
+sheets/jack_the_ripper/seize_throw.png,jack_the_ripper,seize_throw,6,3x2,light gray,no
+sheets/jack_the_ripper/skill_ground.png,jack_the_ripper,skill_ground,6,3x2,light gray,no
+sheets/jack_the_ripper/skill_air.png,jack_the_ripper,skill_air,6,3x2,light gray,no
+sheets/jack_the_ripper/skill_low.png,jack_the_ripper,skill_low,5,3 top + 2 bottom,light gray,no
+sheets/jack_the_ripper/ultimate_1.png,jack_the_ripper,ultimate_1,5,3 top + 2 bottom,light gray,no
+sheets/jack_the_ripper/ultimate_2.png,jack_the_ripper,ultimate_2,5,3 top + 2 bottom,light gray,no
+sheets/joan_of_arc/cutin.png,joan_of_arc,cutin,1,single image,dark green,no
+sheets/joan_of_arc/idle.png,joan_of_arc,idle,4,2x2,dark green,no
+sheets/joan_of_arc/walk.png,joan_of_arc,walk,6,3x2,dark green,no
+sheets/joan_of_arc/jump.png,joan_of_arc,jump,4,2x2,dark green,no
+sheets/joan_of_arc/crouch.png,joan_of_arc,crouch,2,1 row,dark green,no
+sheets/joan_of_arc/block.png,joan_of_arc,block,2,1 row,dark green,no
+sheets/joan_of_arc/crouch_block.png,joan_of_arc,crouch_block,2,1 row,dark green,no
+sheets/joan_of_arc/hitstun.png,joan_of_arc,hitstun,2,1 row,dark green,no
+sheets/joan_of_arc/knockdown.png,joan_of_arc,knockdown,4,2x2,dark green,no
+sheets/joan_of_arc/getup.png,joan_of_arc,getup,3,1 row,dark green,no
+sheets/joan_of_arc/ko.png,joan_of_arc,ko,4,2x2,dark green,no
+sheets/joan_of_arc/victory.png,joan_of_arc,victory,4,2x2,dark green,no
+sheets/joan_of_arc/parry.png,joan_of_arc,parry,3,1 row,dark green,no
+sheets/joan_of_arc/parry_fail.png,joan_of_arc,parry_fail,3,1 row,dark green,no
+sheets/joan_of_arc/parried.png,joan_of_arc,parried,3,1 row,dark green,no
+sheets/joan_of_arc/grabbed.png,joan_of_arc,grabbed,2,1 row,dark green,no
+sheets/joan_of_arc/light.png,joan_of_arc,light,4,2x2,dark green,no
+sheets/joan_of_arc/light_2.png,joan_of_arc,light_2,4,2x2,dark green,no
+sheets/joan_of_arc/light_3.png,joan_of_arc,light_3,4,2x2,dark green,no
+sheets/joan_of_arc/heavy.png,joan_of_arc,heavy,6,3x2,dark green,no
+sheets/joan_of_arc/heavy_2.png,joan_of_arc,heavy_2,5,3 top + 2 bottom,dark green,no
+sheets/joan_of_arc/heavy_3.png,joan_of_arc,heavy_3,6,3x2,dark green,no
+sheets/joan_of_arc/forward_light.png,joan_of_arc,forward_light,4,2x2,dark green,no
+sheets/joan_of_arc/back_light.png,joan_of_arc,back_light,3,1 row,dark green,no
+sheets/joan_of_arc/jump_light.png,joan_of_arc,jump_light,3,1 row,dark green,no
+sheets/joan_of_arc/forward_heavy.png,joan_of_arc,forward_heavy,4,2x2,dark green,no
+sheets/joan_of_arc/back_heavy.png,joan_of_arc,back_heavy,4,2x2,dark green,no
+sheets/joan_of_arc/jump_heavy.png,joan_of_arc,jump_heavy,4,2x2,dark green,no
+sheets/joan_of_arc/crouch_light.png,joan_of_arc,crouch_light,3,1 row,dark green,no
+sheets/joan_of_arc/crouch_heavy.png,joan_of_arc,crouch_heavy,4,2x2,dark green,no
+sheets/joan_of_arc/seize.png,joan_of_arc,seize,5,3 top + 2 bottom,dark green,no
+sheets/joan_of_arc/seize_throw.png,joan_of_arc,seize_throw,6,3x2,dark green,no
+sheets/joan_of_arc/skill_ground.png,joan_of_arc,skill_ground,6,3x2,dark green,no
+sheets/joan_of_arc/skill_air.png,joan_of_arc,skill_air,6,3x2,dark green,no
+sheets/joan_of_arc/skill_low.png,joan_of_arc,skill_low,5,3 top + 2 bottom,dark green,no
+sheets/joan_of_arc/ultimate_1.png,joan_of_arc,ultimate_1,5,3 top + 2 bottom,dark green,no
+sheets/joan_of_arc/ultimate_2.png,joan_of_arc,ultimate_2,5,3 top + 2 bottom,dark green,no
+sheets/poseidon/cutin.png,poseidon,cutin,1,single image,light gray,no
+sheets/poseidon/idle.png,poseidon,idle,4,2x2,light gray,no
+sheets/poseidon/walk.png,poseidon,walk,6,3x2,light gray,no
+sheets/poseidon/jump.png,poseidon,jump,4,2x2,light gray,no
+sheets/poseidon/crouch.png,poseidon,crouch,2,1 row,light gray,no
+sheets/poseidon/block.png,poseidon,block,2,1 row,light gray,no
+sheets/poseidon/crouch_block.png,poseidon,crouch_block,2,1 row,light gray,no
+sheets/poseidon/hitstun.png,poseidon,hitstun,2,1 row,light gray,no
+sheets/poseidon/knockdown.png,poseidon,knockdown,4,2x2,light gray,no
+sheets/poseidon/getup.png,poseidon,getup,3,1 row,light gray,no
+sheets/poseidon/ko.png,poseidon,ko,4,2x2,light gray,no
+sheets/poseidon/victory.png,poseidon,victory,4,2x2,light gray,no
+sheets/poseidon/parry.png,poseidon,parry,3,1 row,light gray,no
+sheets/poseidon/parry_fail.png,poseidon,parry_fail,3,1 row,light gray,no
+sheets/poseidon/parried.png,poseidon,parried,3,1 row,light gray,no
+sheets/poseidon/grabbed.png,poseidon,grabbed,2,1 row,light gray,no
+sheets/poseidon/light.png,poseidon,light,4,2x2,light gray,no
+sheets/poseidon/light_2.png,poseidon,light_2,4,2x2,light gray,no
+sheets/poseidon/light_3.png,poseidon,light_3,4,2x2,light gray,no
+sheets/poseidon/heavy.png,poseidon,heavy,6,3x2,light gray,no
+sheets/poseidon/heavy_2.png,poseidon,heavy_2,5,3 top + 2 bottom,light gray,no
+sheets/poseidon/heavy_3.png,poseidon,heavy_3,6,3x2,light gray,no
+sheets/poseidon/forward_light.png,poseidon,forward_light,4,2x2,light gray,no
+sheets/poseidon/back_light.png,poseidon,back_light,3,1 row,light gray,no
+sheets/poseidon/jump_light.png,poseidon,jump_light,3,1 row,light gray,no
+sheets/poseidon/forward_heavy.png,poseidon,forward_heavy,4,2x2,light gray,no
+sheets/poseidon/back_heavy.png,poseidon,back_heavy,4,2x2,light gray,no
+sheets/poseidon/jump_heavy.png,poseidon,jump_heavy,4,2x2,light gray,no
+sheets/poseidon/crouch_light.png,poseidon,crouch_light,3,1 row,light gray,no
+sheets/poseidon/crouch_heavy.png,poseidon,crouch_heavy,4,2x2,light gray,no
+sheets/poseidon/seize.png,poseidon,seize,5,3 top + 2 bottom,light gray,no
+sheets/poseidon/seize_throw.png,poseidon,seize_throw,6,3x2,light gray,no
+sheets/poseidon/skill_ground.png,poseidon,skill_ground,6,3x2,light gray,no
+sheets/poseidon/skill_air.png,poseidon,skill_air,6,3x2,light gray,no
+sheets/poseidon/skill_low.png,poseidon,skill_low,5,3 top + 2 bottom,light gray,no
+sheets/poseidon/ultimate_1.png,poseidon,ultimate_1,5,3 top + 2 bottom,light gray,no
+sheets/poseidon/ultimate_2.png,poseidon,ultimate_2,5,3 top + 2 bottom,light gray,no
