@@ -154,11 +154,13 @@ func _finish_round_end() -> void:
 	elif rounds_won[0] >= target_rounds_to_win and rounds_won[0] > rounds_won[1]:
 		phase = Phase.MATCH_OVER
 		var health_left := ceili(fighters[0].health)
-		match_ended.emit(1, rounds_won[1] == 0, health_left)
+		var is_perfect: bool = (fighters[0].health >= fighters[0].max_health - 0.5) if target_rounds_to_win == 1 else (int(rounds_won[1]) == 0)
+		match_ended.emit(1, is_perfect, health_left)
 	elif rounds_won[1] >= target_rounds_to_win and rounds_won[1] > rounds_won[0]:
 		phase = Phase.MATCH_OVER
 		var health_left := ceili(fighters[1].health)
-		match_ended.emit(2, rounds_won[0] == 0, health_left)
+		var is_perfect: bool = (fighters[1].health >= fighters[1].max_health - 0.5) if target_rounds_to_win == 1 else (int(rounds_won[0]) == 0)
+		match_ended.emit(2, is_perfect, health_left)
 	else:
 		_start_round()
 

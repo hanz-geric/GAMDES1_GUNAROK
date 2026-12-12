@@ -69,6 +69,7 @@ func _ready() -> void:
 		var nm: Node = _nm()
 		nm.connect(&"tournament_event", _on_remote_tournament_event)
 		nm.connect(&"remote_name_updated", _on_remote_name_updated)
+		nm.call_deferred("flush_pending_screen_events")
 	_refresh_split_ui()
 	_refresh_rules_ui()
 
@@ -712,6 +713,10 @@ func _on_remote_tournament_event(evt: Dictionary) -> void:
 			AudioManager.play_sfx(&"ui_move")
 			_refresh_rules_ui()
 		"start_draft":
+			if _draft_started:
+				return
+			_draft_started = true
+			_rq_auto_done = true
 			_rounds_target = clampi(int(evt.get("r", 4)), 2, 5)
 			_bans_per_player = clampi(int(evt.get("b", 2)), 1, 4)
 			AudioManager.play_sfx(&"ui_confirm")

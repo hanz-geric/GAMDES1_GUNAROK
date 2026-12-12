@@ -161,9 +161,10 @@ class WsClient {
   }
 
   feed(chunk, onMessage) {
+    if (!this.open) return;
     this.touch();
     this.buf = this.buf.length === 0 ? chunk : Buffer.concat([this.buf, chunk]);
-    while (this.buf.length >= 2) {
+    while (this.open && this.buf.length >= 2) {
       const b0 = this.buf[0];
       const b1 = this.buf[1];
       const fin = (b0 & 0x80) !== 0;
@@ -383,6 +384,17 @@ function startReadyCheck(mode, hostClient, guestClient) {
 }
 
 function finalizeReadyCheck(pm) {
+  const hostAlive = pm.host && pm.host.open && !pm.host.socket.destroyed;
+  const guestAlive = pm.guest && pm.guest.open && !pm.guest.socket.destroyed;
+  if (!hostAlive || !guestAlive) {
+    cancelReadyCheck(
+      pm,
+      !hostAlive ? pm.host : pm.guest,
+      "OPPONENT DISCONNECTED — RETURNED TO PRIORITY QUEUE!",
+      "DISCONNECTED"
+    );
+    return;
+  }
   pendingMatches.delete(pm.id);
   clientPendingMatch.delete(pm.host);
   clientPendingMatch.delete(pm.guest);
@@ -455,6 +467,7 @@ function detachClient(client, notifyPeer = true) {
   if (!room) return;
 
   if (meta.role === "host") {
+    if (room.host !== client) return;
     if (notifyPeer && room.guest) {
       sendFrame(room.guest, ROP_PEER_LEFT);
       clientMeta.delete(room.guest);
@@ -462,6 +475,7 @@ function detachClient(client, notifyPeer = true) {
     rooms.delete(meta.code);
     console.log(`[RELAY] Room ${meta.code} closed (host left). Active rooms: ${rooms.size}`);
   } else if (meta.role === "guest") {
+    if (room.guest !== client) return;
     room.guest = null;
     room.lastActive = Date.now();
     if (notifyPeer && room.host) {
@@ -523,6 +537,9 @@ function handleGnrkMessage(client, buf) {
       return;
     }
     detachClient(client, true);
+    if (room.guest && room.guest !== client) {
+      clientMeta.delete(room.guest);
+    }
     room.guest = client;
     room.lastActive = now;
     clientMeta.set(client, { code, role: "guest" });
@@ -703,9 +720,6 @@ server.on("upgrade", (req, socket, head) => {
     detachClient(client, true);
   };
 
-  if (head && head.length > 0) {
-    client.feed(head, (msg) => handleGnrkMessage(client, msg));
-  }
   socket.on("data", (chunk) => {
     client.feed(chunk, (msg) => handleGnrkMessage(client, msg));
   });
@@ -715,6 +729,9 @@ server.on("upgrade", (req, socket, head) => {
   });
   socket.on("close", cleanup);
   socket.on("error", cleanup);
+  if (head && head.length > 0) {
+    client.feed(head, (msg) => handleGnrkMessage(client, msg));
+  }
 });
 
 // Fast 1s tick: expire Ready Checks cleanly so nobody EVER hangs on an AFK matched peer

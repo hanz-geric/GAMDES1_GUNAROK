@@ -24,8 +24,10 @@ var _remote_inputs: Dictionary = {}       # frame -> int bits (confirmed)
 var _remote_predicted: Dictionary = {}    # frame -> int bits (used during sim)
 var _snapshots: Dictionary = {}           # frame -> Match.export_state() before stepping frame
 var _last_remote_packet_msec := 0
+var _stall_started_msec := 0
 var _drift_skip_cd := 0
 var _avg_frame_advantage := 0.0
+var resync_epoch := 0
 
 # Telemetry exposed for HUD & diagnostics
 var last_rollback_depth := 0
@@ -48,8 +50,10 @@ func start(p_local_player: int, p_input_delay: int = 2) -> void:
 	_remote_predicted.clear()
 	_snapshots.clear()
 	_last_remote_packet_msec = Time.get_ticks_msec()
+	_stall_started_msec = 0
 	_drift_skip_cd = 0
 	_avg_frame_advantage = 0.0
+	resync_epoch = 0
 	last_rollback_depth = 0
 	total_rollbacks = 0
 	frame_advantage = 0
@@ -72,6 +76,13 @@ func stop() -> void:
 
 func touch_remote_clock() -> void:
 	_last_remote_packet_msec = Time.get_ticks_msec()
+	_stall_started_msec = 0
+
+
+func stall_duration_msec() -> int:
+	if not is_stalled or _stall_started_msec <= 0:
+		return 0
+	return maxi(0, Time.get_ticks_msec() - _stall_started_msec)
 
 
 static func compute_state_hash(state: Dictionary) -> int:
@@ -133,6 +144,7 @@ func apply_authoritative_resync(match_node: Match, sync_frame: int, state: Dicti
 	_drift_skip_cd = 0
 	_avg_frame_advantage = 0.0
 	is_stalled = false
+	_stall_started_msec = 0
 	_last_remote_packet_msec = Time.get_ticks_msec()
 
 	# Pre-fill the next input_delay frames with neutral inputs on BOTH peers so both resume locked in step!
@@ -148,7 +160,9 @@ func apply_authoritative_resync(match_node: Match, sync_frame: int, state: Dicti
 		while _remote_inputs.has(last_confirmed_remote + 1):
 			last_confirmed_remote += 1
 
-	if match_node.hud != null:
+	if match_node.has_method(&"sync_hud_after_rollback"):
+		match_node.call(&"sync_hud_after_rollback")
+	elif match_node.hud != null:
 		match_node.hud._on_health_changed(match_node.fighter1, match_node.fighter1.health)
 		match_node.hud._on_health_changed(match_node.fighter2, match_node.fighter2.health)
 		match_node.hud._on_meter_changed(match_node.fighter1, match_node.fighter1.meter)
@@ -169,8 +183,9 @@ func record_local_input(bits: int) -> Array:
 	var bundle: Array = []
 	var start_f := maxi(0, target_frame - REDUNDANT_FRAMES + 1)
 	if peer_acked_local + 1 < start_f:
-		start_f = maxi(0, maxi(peer_acked_local + 1, target_frame - 28))
-	for f in range(start_f, target_frame + 1):
+		start_f = maxi(0, peer_acked_local + 1)
+	var end_f := mini(target_frame, start_f + 29)
+	for f in range(start_f, end_f + 1):
 		if _local_inputs.has(f):
 			bundle.append([f, int(_local_inputs[f])])
 	return bundle
@@ -190,8 +205,11 @@ func receive_remote_bundle(peer_latest_frame: int, entries: Array, p_peer_acked_
 			if f >= 0 and not _remote_inputs.has(f):
 				_remote_inputs[f] = b
 	# Advance contiguous confirmed remote frame pointer
+	var prev_confirmed := last_confirmed_remote
 	while _remote_inputs.has(last_confirmed_remote + 1):
 		last_confirmed_remote += 1
+	if last_confirmed_remote > prev_confirmed:
+		_stall_started_msec = 0
 
 
 ## Runs rollback (if any earlier predicted frame was mispredicted) and steps
@@ -206,11 +224,15 @@ func tick(match_node: Match, local_bits: int, ping_ms: int) -> bool:
 	# 2. Check stall / timeout if peer stopped sending packets beyond MAX_ROLLBACK
 	var unconfirmed_gap := current_frame - (last_confirmed_remote + 1)
 	if unconfirmed_gap >= MAX_ROLLBACK:
+		if not is_stalled or _stall_started_msec <= 0:
+			_stall_started_msec = Time.get_ticks_msec()
 		is_stalled = true
-		if Time.get_ticks_msec() - _last_remote_packet_msec > STALL_TIMEOUT_MSEC:
+		var now_ms := Time.get_ticks_msec()
+		if (now_ms - _last_remote_packet_msec > STALL_TIMEOUT_MSEC) or (now_ms - _stall_started_msec > STALL_TIMEOUT_MSEC):
 			timed_out = true
 		return false
 	is_stalled = false
+	_stall_started_msec = 0
 
 	# 3. Smoothed GGPO clock-drift pacing: EMA absorbs TCP/WebSocket micro-bursts so gameplay never micro-stutters!
 	var half_rtt_frames := (float(ping_ms) * 0.5) / 16.6667
@@ -285,8 +307,10 @@ func _apply_pending_rollbacks(match_node: Match) -> void:
 		match_node.step_simulation(bits1, bits2)
 	match_node.set_rollback_resim(false)
 
-	# Sync HUD bars & round markers once after rollback settles
-	if match_node.hud != null:
+	# Sync HUD bars, 3v3 tag team, & round markers once after rollback settles
+	if match_node.has_method(&"sync_hud_after_rollback"):
+		match_node.call(&"sync_hud_after_rollback")
+	elif match_node.hud != null:
 		match_node.hud._on_health_changed(match_node.fighter1, match_node.fighter1.health)
 		match_node.hud._on_health_changed(match_node.fighter2, match_node.fighter2.health)
 		match_node.hud._on_meter_changed(match_node.fighter1, match_node.fighter1.meter)

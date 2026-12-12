@@ -68,6 +68,9 @@ var _training_lbl: Label
 var _net_badge_lbl: Label
 var _pause_req_lbl: Label
 var _t_score_overlay: TournamentScoreOverlay
+var _t_slam_serial := 0
+var _tag_hint_labels: Array[Label] = []
+var _tag_last_hp: Array = [[], []]
 var _stage_id_cached: StringName = &"ancient_arena"
 var _portrait_textures: Array[TextureRect] = []
 var _portrait_holders: Array[Control] = []
@@ -269,6 +272,8 @@ func _ready() -> void:
 	var net_mgr: Node = GameState.get_net()
 	if net_mgr != null and net_mgr.has_signal(&"telemetry_updated"):
 		net_mgr.connect(&"telemetry_updated", _on_net_telemetry_updated)
+	if not GameState.controls_changed.is_connected(_sync_dynamic_keybinds):
+		GameState.controls_changed.connect(_sync_dynamic_keybinds)
 
 
 func _process(delta: float) -> void:
@@ -313,9 +318,14 @@ func bind_fighters(f1: Fighter, f2: Fighter) -> void:
 func _sync_dynamic_keybinds() -> void:
 	if ready_labels.size() >= 2:
 		var k1 := GameState.get_action_key_label(1, &"ultimate")
-		var k2 := GameState.get_action_key_label(2, &"ultimate")
+		var k2 := GameState.get_action_key_label(1 if GameState.is_online() else 2, &"ultimate")
 		(ready_labels[0] as Label).text = "MAX  [%s]" % k1
 		(ready_labels[1] as Label).text = "[%s]  MAX" % k2
+	for side in _tag_hint_labels.size():
+		var lbl := _tag_hint_labels[side]
+		if lbl != null and is_instance_valid(lbl):
+			var p_idx := 1 if GameState.is_online() else (side + 1)
+			lbl.text = "[%s] TAG" % GameState.get_action_key_label(p_idx, &"tag")
 
 
 func _refresh_live_fighter_status() -> void:
@@ -401,9 +411,22 @@ func _apply_aaa_battle_typography() -> void:
 func _exit_tree() -> void:
 	if GameState.match_started.is_connected(_on_match_started):
 		GameState.match_started.disconnect(_on_match_started)
+	if GameState.controls_changed.is_connected(_sync_dynamic_keybinds):
+		GameState.controls_changed.disconnect(_sync_dynamic_keybinds)
 	var net_mgr: Node = GameState.get_net()
 	if net_mgr != null and net_mgr.has_signal(&"telemetry_updated") and net_mgr.is_connected(&"telemetry_updated", _on_net_telemetry_updated):
 		net_mgr.disconnect(&"telemetry_updated", _on_net_telemetry_updated)
+
+
+func _format_hud_name(side: int, warrior: WarriorData) -> String:
+	var base := warrior.display_name.to_upper() if warrior != null else ""
+	if GameState.is_online():
+		var nm_u: Node = GameState.get_net()
+		if nm_u != null:
+			if side == 0:
+				return "%s  •  %s" % [String(nm_u.call("get_p1_username")), base]
+			return "%s  •  %s" % [base, String(nm_u.call("get_p2_username"))]
+	return base
 
 
 func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorData) -> void:
@@ -446,15 +469,8 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	_sync_chrome_state()
 	_set_portrait_medallion(0, p1)
 	_set_portrait_medallion(1, opponent)
-	var p1_hud_name := p1.display_name.to_upper()
-	var p2_hud_name := opponent.display_name.to_upper()
-	if GameState.is_online():
-		var nm_u: Node = GameState.get_net()
-		if nm_u != null:
-			p1_hud_name = "%s  •  %s" % [String(nm_u.call("get_p1_username")), p1_hud_name]
-			p2_hud_name = "%s  •  %s" % [p2_hud_name, String(nm_u.call("get_p2_username"))]
-	HudElements.fit_label_text(name_labels[0] as Label, p1_hud_name, 256.0, 21, 12)
-	HudElements.fit_label_text(name_labels[1] as Label, p2_hud_name, 256.0, 21, 12)
+	HudElements.fit_label_text(name_labels[0] as Label, _format_hud_name(0, p1), 256.0, 21, 12)
+	HudElements.fit_label_text(name_labels[1] as Label, _format_hud_name(1, opponent), 256.0, 21, 12)
 	info_label.text = GameState.match_label()
 	_ensure_training_and_tag_hud()
 	# Shift side move/passive labels & combo plates cleanly below Nameplate (y=65..90) and Tag Bench (y=96..132)!
@@ -539,6 +555,10 @@ func sync_from_round_manager(rm: RoundManager) -> void:
 	if rm.round_timer != null and not GameState.is_training():
 		_on_time_changed(rm.round_timer.seconds_left)
 	# Rollback safety: if a mispredicted KO flashed on frame N and rollback restored LIVE, clear phantom banner!
+	if rm.phase == RoundManager.Phase.LIVE:
+		_t_slam_serial += 1
+		if _t_score_overlay != null:
+			_t_score_overlay.visible = false
 	if rm.phase == RoundManager.Phase.LIVE and announcer != null and announcer.visible:
 		if announcer.text in ["K.O.", "DOUBLE K.O.", "TIME OVER", "DECISION", "NO CONTEST"]:
 			_announce_serial += 1
@@ -555,14 +575,16 @@ func sync_from_round_manager(rm: RoundManager) -> void:
 				_announcer_top_tag.visible = false
 			if sub_announcer != null:
 				sub_announcer.visible = false
-			if _t_score_overlay != null:
-				_t_score_overlay.visible = false
 
 
 func _play_tournament_score_slam(winner: int) -> void:
 	if _t_score_overlay == null:
 		return
+	_t_slam_serial += 1
+	var my_serial := _t_slam_serial
 	await _wait(0.56)
+	if not is_inside_tree() or my_serial != _t_slam_serial:
+		return
 	var p1_n := (name_labels[0] as Label).text
 	var p2_n := (name_labels[1] as Label).text
 	if GameState.is_online():
@@ -575,6 +597,8 @@ func _play_tournament_score_slam(winner: int) -> void:
 	flash_screen(SfxtUi.GOLD_HI if winner == 1 else SfxtUi.CRIMSON_HI, 0.20)
 	AudioManager.play_sfx(&"special_ready", -1.5)
 	await _wait(1.32)
+	if not is_inside_tree() or my_serial != _t_slam_serial:
+		return
 	_t_score_overlay.fade_out()
 
 
@@ -743,10 +767,12 @@ func _ensure_training_and_tag_hud() -> void:
 			_tag_bench_boxes.append(box)
 
 			var tag_hint := Label.new()
-			var k_tag := GameState.get_action_key_label(side + 1, &"tag")
+			var p_idx_tag := 1 if GameState.is_online() else (side + 1)
+			var k_tag := GameState.get_action_key_label(p_idx_tag, &"tag")
 			tag_hint.text = "[%s] TAG" % k_tag
 			HudElements.apply_aaa_style(tag_hint, HudElements.studio_caps(), 10, 3, Vector2(1, 1))
 			tag_hint.add_theme_color_override("font_color", Color(1.0, 0.86, 0.36))
+			_tag_hint_labels.append(tag_hint)
 			if side == 0:
 				box.add_child(tag_hint)
 			var slots: Array = []
@@ -818,6 +844,7 @@ func refresh_training_banner() -> void:
 
 func sync_tag_team(side: int, team: Array, team_hp: Array, active_idx: int, max_hp: float) -> void:
 	_ensure_training_and_tag_hud()
+	_tag_last_hp[side] = team_hp.duplicate()
 	_tag_bench_boxes[side].visible = true
 	var slots: Array = _tag_bench_slots[side]
 	var bench_pos := 0
@@ -838,6 +865,7 @@ func sync_tag_team(side: int, team: Array, team_hp: Array, active_idx: int, max_
 
 
 func update_tag_bench_hp(side: int, team_hp: Array, active_idx: int, max_hp: float) -> void:
+	_tag_last_hp[side] = team_hp.duplicate()
 	if _tag_bench_boxes.is_empty() or not _tag_bench_boxes[side].visible:
 		return
 	var slots: Array = _tag_bench_slots[side]
@@ -850,6 +878,7 @@ func update_tag_bench_hp(side: int, team_hp: Array, active_idx: int, max_hp: flo
 		var ratio := clampf(hp_val / maxf(max_hp, 1.0), 0.0, 1.0)
 		var dead := hp_val <= 0.0
 		(slot["hp_fill"] as ColorRect).offset_right = 44.0 * ratio
+		(slot["hp_fill"] as ColorRect).color = Color(0.95, 0.26, 0.20) if ratio <= 0.28 else Color(0.95, 0.78, 0.26)
 		(slot["tex"] as TextureRect).modulate = Color(0.28, 0.26, 0.30, 0.85) if dead else Color.WHITE
 		(slot["ko"] as Label).visible = dead
 		bench_pos += 1
@@ -865,7 +894,7 @@ func on_tag_switched(side: int, incoming: WarriorData, team: Array, team_hp: Arr
 	_hp_mats[side].set_shader_parameter(&"fill_ratio", ratio)
 	_sync_health_trail_immediate(side, cur_hp)
 	_set_portrait_medallion(side, incoming)
-	HudElements.fit_label_text(name_labels[side] as Label, incoming.display_name.to_upper(), 256.0, 21, 13)
+	HudElements.fit_label_text(name_labels[side] as Label, _format_hud_name(side, incoming), 256.0, 21, 12)
 	_refresh_home_turf(side, _stage_id_cached, incoming)
 	_ensure_simo_ammo_hud()
 	if side < _simo_ammo_boxes.size():
@@ -1590,7 +1619,15 @@ func _on_round_ended(winner: int, reason: StringName) -> void:
 		_rounds_won[winner - 1] += 1
 		_update_markers(winner - 1)
 		var w_bar: TextureProgressBar = health_bars[winner - 1]
-		if kind == &"ko" and w_bar.value >= _max_health[winner - 1] - 0.5:
+		var max_hp_w := float(_max_health[winner - 1])
+		var is_perf_round: bool = (kind == &"ko" and w_bar.value >= max_hp_w - 0.5)
+		if is_perf_round and GameState.is_tag_team():
+			var thp: Array = _tag_last_hp[winner - 1]
+			for hp_v in thp:
+				if float(hp_v) < max_hp_w - 0.5:
+					is_perf_round = false
+					break
+		if is_perf_round:
 			top_badge = "★  PERFECT  ★"
 		sub = "%s WINS THE ROUND" % (name_labels[winner - 1] as Label).text
 	elif reason == &"NO CONTEST":
@@ -1947,10 +1984,14 @@ func _set_portrait_medallion(i: int, warrior: WarriorData) -> void:
 func _build_markers(i: int) -> void:
 	var box: HBoxContainer = round_markers[i]
 	for child in box.get_children():
+		box.remove_child(child)
 		child.queue_free()
 	var count := 0 if GameState.is_training() else mini(GameState.rounds_to_win_current(), 5)
+	box.add_theme_constant_override("separation", 3 if count >= 5 else 6)
 	for k in count:
 		var gem := HudElements.RoundGem.new()
+		if count >= 5:
+			gem.custom_minimum_size = Vector2(18.0, 18.0)
 		box.add_child(gem)
 
 

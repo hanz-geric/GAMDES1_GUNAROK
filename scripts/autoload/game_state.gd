@@ -336,6 +336,8 @@ func _poll_dual_keyboard_udp() -> void:
 
 
 func _init_dual_keyboard_bridge() -> void:
+	if OS.has_feature("web"):
+		return
 	_dual_kb_udp = PacketPeerUDP.new()
 	var err := _dual_kb_udp.bind(DUAL_KB_PORT, "127.0.0.1")
 	if err != OK:
@@ -599,6 +601,8 @@ func start_last_replay() -> void:
 	versus_stage = StringName(last_replay.get("stage", &"ancient_arena"))
 	versus_p2_cpu = bool(last_replay.get("versus_p2_cpu", false))
 	versus_cpu_tier = int(last_replay.get("versus_cpu_tier", 3))
+	if last_replay.has("tournament_rounds_to_win"):
+		tournament_rounds_to_win = clampi(int(last_replay.get("tournament_rounds_to_win", 2)), 2, 5)
 	picks[0] = find_warrior_by_id(StringName(last_replay.get("p1", &"leonidas")))
 	picks[1] = find_warrior_by_id(StringName(last_replay.get("p2", &"julius_caesar")))
 	_load_match()
@@ -631,20 +635,28 @@ func _sync_keyboard_input_map() -> void:
 				InputMap.add_action(action)
 			var to_remove: Array[InputEvent] = []
 			for ev in InputMap.action_get_events(action):
-				if ev is InputEventKey:
+				if ev is InputEventKey or ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
 					to_remove.append(ev)
 			for ev in to_remove:
 				InputMap.action_erase_event(action, ev)
 			var kc := int(p_map.get(suffix, 0))
 			if kc > 0:
 				var kev := InputEventKey.new()
+				kev.keycode = KEY_NONE
 				kev.physical_keycode = kc
-				kev.keycode = kc
 				if _dual_kb_active and suffix in DUAL_KB_BITS:
 					# Keep raw OS keys detached while Dual-Keyboard Bridge is active, saving updated bind for restore!
 					_dual_kb_saved_keys[action] = [kev]
 				else:
 					InputMap.action_add_event(action, kev)
+		var blk_act := StringName(prefix + "block")
+		if InputMap.has_action(blk_act):
+			var blk_rm: Array[InputEvent] = []
+			for ev in InputMap.action_get_events(blk_act):
+				if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+					blk_rm.append(ev)
+			for ev in blk_rm:
+				InputMap.action_erase_event(blk_act, ev)
 	# Keep pause mapped to ESC + Start button on any pad
 	if InputMap.has_action(&"pause"):
 		var has_start := false
@@ -1036,11 +1048,13 @@ func start_mode(new_mode: int) -> void:
 
 
 func start_online_lobby() -> void:
+	replay_playback = false
 	online_mode = true
 	screen_requested.emit(&"online_lobby")
 
 
 func start_online_character_select() -> void:
+	replay_playback = false
 	online_mode = true
 	var n: Node = get_net()
 	if n != null:
@@ -1050,6 +1064,7 @@ func start_online_character_select() -> void:
 
 
 func start_tournament_setup() -> void:
+	replay_playback = false
 	online_mode = false
 	tournament_swap_controls = false
 	var n: Node = get_net()
@@ -1062,6 +1077,7 @@ func start_tournament_setup() -> void:
 
 
 func start_online_tournament_setup() -> void:
+	replay_playback = false
 	online_mode = true
 	tournament_swap_controls = false
 	var n: Node = get_net()
@@ -1074,6 +1090,7 @@ func start_online_tournament_setup() -> void:
 
 
 func start_tournament_draft(rounds_target: int, bans_per_player: int) -> void:
+	replay_playback = false
 	mode = TOURNAMENT
 	tournament_rounds_to_win = clampi(rounds_target, 2, 5)
 	tournament_bans_per_player = clampi(bans_per_player, 1, 4)
@@ -1083,6 +1100,7 @@ func start_tournament_draft(rounds_target: int, bans_per_player: int) -> void:
 
 
 func launch_online_match(stage_id: StringName, p1_id: StringName, p2_id: StringName, t1_ids: Array = [], t2_ids: Array = []) -> void:
+	replay_playback = false
 	online_mode = true
 	versus_stage = stage_id
 	if mode == TAG_TEAM and t1_ids.size() >= 3 and t2_ids.size() >= 3:
@@ -1108,6 +1126,7 @@ func open_character_select() -> void:
 
 
 func go_to_main_menu() -> void:
+	replay_playback = false
 	online_mode = false
 	var n: Node = get_net()
 	if n != null and bool(n.get("online_active")):
@@ -1142,7 +1161,11 @@ func on_tag_teams_selected(team1: Array[WarriorData], team2: Array[WarriorData])
 
 func restart_match() -> void:
 	if mode == SURVIVAL:
-		survival_carry_hp = -1.0
+		if picks[0] != null:
+			_start_survival(picks[0])
+		else:
+			open_character_select()
+		return
 	_load_match()
 
 
@@ -1269,7 +1292,7 @@ func begin_active_match() -> void:
 
 ## Connected to RoundManager.round_ended.
 func on_round_ended(winner: int, _reason: StringName) -> void:
-	if is_arcade() and (winner == 1 or winner == 3):
+	if (is_arcade() or is_god_rush() or is_survival()) and (winner == 1 or winner == 3):
 		rounds_won_in_run += 1
 
 
@@ -1347,7 +1370,7 @@ func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
 			last_result["outcome"] = &"lose"
 			last_result["streak"] = survival_streak
 	elif mode == TOURNAMENT:
-		last_result["outcome"] = &"tournament"
+		last_result["outcome"] = &"tournament" if winner > 0 else &"no_contest"
 		last_result["scores"] = tournament_last_scores.duplicate()
 		last_result["target_rounds"] = tournament_rounds_to_win
 		last_result["banned_ids"] = tournament_banned_ids.duplicate()
@@ -1402,6 +1425,8 @@ func on_quit_chosen() -> void:
 # --- Queries ----------------------------------------------------------------
 
 func current_opponent() -> WarriorData:
+	if replay_playback:
+		return picks[1]
 	if is_cpu_opponent():
 		if ladder_opponents.is_empty():
 			return picks[1] if picks[1] != null else (roster[0] if not roster.is_empty() else null)
@@ -1434,6 +1459,8 @@ func current_cpu_tier() -> CpuTier:
 
 
 func current_stage() -> StringName:
+	if replay_playback:
+		return versus_stage
 	if is_cpu_opponent():
 		var opp := current_opponent()
 		if opp != null and CHAMPION_HOME_STAGE.has(opp.id):

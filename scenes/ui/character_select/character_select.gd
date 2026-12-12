@@ -80,6 +80,7 @@ var _time := 0.0
 var _arcade_cycle_timer := 0.0
 var _arcade_preview_idx := 0
 var _controls_open := false
+var _controls_menu: ControlsMenu = null
 
 var _backdrop: SelectBackdrop
 var _return_btn: Button
@@ -160,7 +161,8 @@ func _ready() -> void:
 		nm.connect(&"char_select_event", _on_remote_cs_event)
 		nm.connect(&"match_launch_received", _on_remote_match_launch)
 		nm.connect(&"remote_name_updated", _on_remote_name_updated)
-	_stage_index = maxi(0, GameState.STAGE_ORDER.find(GameState.versus_stage))
+	var found_stage := GameState.STAGE_ORDER.find(GameState.versus_stage)
+	_stage_index = (found_stage + 1) if found_stage >= 0 else 0
 
 	_backdrop = SelectBackdrop.new()
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -177,6 +179,10 @@ func _ready() -> void:
 	elif GameState.is_online():
 		_init_online_pick_timer()
 	_refresh(true)
+	if GameState.is_online():
+		var nm_flush: Node = GameState.get_net()
+		if nm_flush != null and nm_flush.has_method(&"flush_pending_screen_events"):
+			nm_flush.call_deferred("flush_pending_screen_events")
 
 
 func _exit_tree() -> void:
@@ -432,6 +438,8 @@ func _on_remote_cs_event(evt: Dictionary) -> void:
 				_cursor[slot] = idx
 				_apply_lock(slot, false)
 		"unlock":
+			if GameState.is_tournament():
+				return
 			_skip_announcer = true
 			_starting = false
 			if _picking_stage:
@@ -479,10 +487,23 @@ func _on_remote_cs_event(evt: Dictionary) -> void:
 			_refresh(false)
 
 
+func _close_controls_menu_if_open() -> void:
+	if _controls_menu != null and is_instance_valid(_controls_menu):
+		_controls_menu.queue_free()
+	_controls_menu = null
+	_controls_open = false
+	if _controls_btn != null:
+		_controls_btn.disabled = false
+	if _vs_cpu_btn != null:
+		_vs_cpu_btn.disabled = false
+
+
 func _on_remote_match_launch(payload: Dictionary) -> void:
 	if _starting and _picking_stage:
 		return
+	_close_controls_menu_if_open()
 	_starting = true
+	AudioManager.stop_pick_voice()
 	AudioManager.play_sfx(&"ui_confirm")
 	var sid := StringName(String(payload.get("stage", "ancient_arena")))
 	var p1_id := StringName(String(payload.get("p1", "leonidas")))
@@ -1107,8 +1128,10 @@ func _open_controls_menu() -> void:
 		_vs_cpu_btn.disabled = true
 	AudioManager.play_sfx(&"ui_confirm")
 	var cm := ControlsMenu.new()
+	_controls_menu = cm
 	add_child(cm)
 	cm.closed.connect(func():
+		_controls_menu = null
 		_controls_open = false
 		_controls_btn.disabled = false
 		if _vs_cpu_btn != null:
@@ -1285,7 +1308,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _starting and not _picking_stage:
-		if _is_escape_event(event) and GameState.is_online():
+		if _is_escape_event(event) and GameState.is_online() and not GameState.is_tournament():
 			_skip_announcer = true
 			_starting = false
 			AudioManager.stop_pick_voice()
@@ -1430,7 +1453,7 @@ func _is_deselect_pressed(i: int, event: InputEvent, allow_ui_keys: bool) -> boo
 
 
 func _handle_player_input(i: int, event: InputEvent, allow_ui_keys: bool) -> void:
-	var p_num := 1 if (GameState.is_online() or (GameState.is_training() and i == 1)) else (i + 1)
+	var p_num := 1 if (GameState.is_online() or ((GameState.is_training() or GameState.is_versus_cpu()) and i == 1)) else (i + 1)
 	var prefix := "p%d_" % p_num
 	if _locked[i]:
 		if _is_deselect_pressed(i, event, allow_ui_keys):
@@ -1450,8 +1473,10 @@ func _handle_player_input(i: int, event: InputEvent, allow_ui_keys: bool) -> voi
 			AudioManager.play_sfx(&"ui_back")
 			_refresh(false)
 			return
-	if GameState.is_training() and i == 1 and _is_deselect_pressed(1, event, true):
+	if (GameState.is_training() or GameState.is_versus_cpu()) and i == 1 and _is_deselect_pressed(1, event, true):
 		_locked[0] = false
+		if GameState.is_tag_team() and not (_tag_draft[0] as Array).is_empty():
+			(_tag_draft[0] as Array).pop_back()
 		AudioManager.play_sfx(&"ui_back")
 		_refresh(false)
 		return
@@ -1608,7 +1633,7 @@ func _apply_lock(i: int, send_net: bool) -> void:
 		var rolled := _pick_random_card_index(i)
 		_cursor[i] = rolled
 		card = _cards[rolled]
-	if card == null or card.warrior == null or not card.is_unlocked or card.is_banned:
+	if card == null or card.warrior == null or (send_net and not card.is_unlocked) or card.is_banned:
 		if send_net:
 			get_viewport().set_input_as_handled()
 		AudioManager.play_sfx(&"ui_back")
@@ -1726,6 +1751,7 @@ func _tick_stage_select_timer(delta: float) -> void:
 
 
 func _open_stage_select() -> void:
+	_close_controls_menu_if_open()
 	_picking_stage = true
 	_stage_overlay.visible = true
 	_stage_timer = TOURNAMENT_TURN_SEC
@@ -1784,11 +1810,12 @@ func _confirm_stage_pick(force_random: bool = false) -> void:
 		return
 	if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
 		return
+	_close_controls_menu_if_open()
 	_starting = true
 	if _stage_timer_widget != null:
 		_stage_timer_widget.visible = false
+	AudioManager.stop_pick_voice()
 	AudioManager.play_sfx(&"ui_confirm")
-	await AudioManager.wait_pick_voice_done()
 	if not is_inside_tree():
 		return
 	if GameState.is_online() and not bool(GameState.get_net().get("peer_connected")):

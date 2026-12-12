@@ -534,7 +534,7 @@ func play_victory() -> void:
 
 
 func can_voluntary_tag() -> bool:
-	if not input_enabled or health <= 0.0 or not grounded:
+	if not input_enabled or health <= 0.0 or not grounded or chain_locked or kharl_chain_active:
 		return false
 	var s := state_machine.state
 	if s == StateMachine.State.IDLE or s == StateMachine.State.WALK or s == StateMachine.State.CROUCH:
@@ -572,7 +572,7 @@ func import_tag_slot(slot: Dictionary, shared_burst_cd: int) -> void:
 	guard_changed.emit(self, guard_health, guard_max)
 
 
-func swap_warrior_mid_match(new_warrior: WarriorData, carry_hp: float, new_max_hp: float, stage_id: StringName, alt_palette: bool) -> void:
+func swap_warrior_mid_match(new_warrior: WarriorData, carry_hp: float, new_max_hp: float, stage_id: StringName, alt_palette: bool, is_round_reset: bool = false) -> void:
 	data = new_warrior
 	max_health = new_max_hp
 	health = clampf(carry_hp, 1.0, new_max_hp)
@@ -602,8 +602,12 @@ func swap_warrior_mid_match(new_warrior: WarriorData, carry_hp: float, new_max_h
 	_setup_aura(new_warrior)
 	hurtbox.heavy_bear_mode = (new_warrior != null and new_warrior.id == &"wojtek")
 	_reset_round_state()
-	wakeup_invuln_frames = 22
-	sim_vel = Vector2(float(facing) * 240.0, 0.0)
+	if is_round_reset:
+		wakeup_invuln_frames = 0
+		sim_vel = Vector2.ZERO
+	else:
+		wakeup_invuln_frames = 22
+		sim_vel = Vector2(float(facing) * 240.0, 0.0)
 	grounded = true
 	sim_pos.y = Balance.FLOOR_Y
 	state_machine.force(StateMachine.State.IDLE)
@@ -612,7 +616,8 @@ func swap_warrior_mid_match(new_warrior: WarriorData, carry_hp: float, new_max_h
 	health_changed.emit(self, health)
 	cooldowns_changed.emit(self, skill_cooldowns.duplicate())
 	sync_visuals()
-	_play_attack_voice(true)
+	if not is_round_reset:
+		_play_attack_voice(true)
 
 
 # --- Queries ---------------------------------------------------------------
@@ -1053,6 +1058,8 @@ func step_tick(bits: int, sim_frame: int) -> void:
 	if chain_locked:
 		# Locked in Kharl's Rally: CANNOT walk, dash, jump, or attack —
 		# but real gravity, air-juggle physics, hitstun/guard-break, and grounded Hold-Back blocking stay active!
+		if block_lockout_frames > 0:
+			block_lockout_frames -= 1
 		state_machine.step_tick()
 		var cl_dir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
 		_holding_back = (cl_dir == -facing)
@@ -1274,7 +1281,7 @@ func step_tick(bits: int, sim_frame: int) -> void:
 				_flash_visual(Color(0.84, 0.96, 1.0))
 				_play_hit(&"parry_success", 1.48, -2.5)
 				simo_ammo_changed.emit(self, simo_ammo, SIMO_MAX_AMMO, false)
-		elif input_enabled and grounded and simo_ammo < SIMO_MAX_AMMO and state_machine.state in [
+		elif input_enabled and grounded and _blockstun_frames <= 0 and simo_ammo < SIMO_MAX_AMMO and state_machine.state in [
 			StateMachine.State.IDLE, StateMachine.State.WALK, StateMachine.State.CROUCH,
 			StateMachine.State.BLOCK, StateMachine.State.CROUCH_BLOCK
 		]:
@@ -1849,6 +1856,13 @@ func simo_add_ammo(amount: int) -> void:
 	simo_ammo_changed.emit(self, simo_ammo, SIMO_MAX_AMMO, false)
 
 
+func _simo_cancel_reload() -> void:
+	if simo_reload_frames > 0:
+		simo_reload_frames = 0
+		if data != null and data.id == &"simo_hayha":
+			simo_ammo_changed.emit(self, simo_ammo, SIMO_MAX_AMMO, false)
+
+
 func _try_hitstun_escape(bits: int, pressed: int) -> bool:
 	if not input_enabled or health <= 0.0:
 		return false
@@ -2369,7 +2383,7 @@ func _process_seize_throw(bits: int, sim_frame: int) -> void:
 		opponent._grab_visual_offset = Vector2.ZERO
 		var info: Dictionary = Balance.ATTACKS[g_move]
 		var grappler_bonus := 1.15 if cid in Balance.TRUE_GRAPPLERS else 1.0
-		var hans_pump_bonus := (1.0 + float(hans_pump_stacks) * 0.05) if (cid == &"dev_hans" and g_move != &"seize") else 1.0
+		var hans_pump_bonus := (1.0 + float(hans_pump_stacks) * 0.06) if (cid == &"dev_hans" and g_move != &"seize") else 1.0
 		var dmg: float = maxf(2.0, float(info["base_damage"]) * _damage_multiplier * grappler_bonus * hans_pump_bonus - _seize_beat_dmg_dealt)
 		var mgain: float = float(info["meter_gain"]) + (_GRAPPLER_THROW_METER_BONUS if (cid in _HEAVY_GRAPPLERS and g_move != &"seize") else 0.0)
 		if cid == &"dev_hans" and g_move != &"seize":
@@ -2379,14 +2393,11 @@ func _process_seize_throw(bits: int, sim_frame: int) -> void:
 			heal_hp(4.0, "BERSERKER BLOOD!")
 		var away := 1.0 if opponent.sim_pos.x >= sim_pos.x else -1.0
 		opponent.receive_seize_throw_damage(self, dmg, mgain, sim_frame)
-		# Apply GrappleCatalog directional bonus tags (ammo_1, steal_10, heal_6, pump_1, meter_12) on ALL directional grabs!
+		# Apply GrappleCatalog directional bonus tags (ammo_1, steal_10, heal_6, meter_12) on ALL directional grabs!
 		if g_move != &"seize" and g_move != &"grab_ground":
 			var gb: StringName = GrappleCatalog.get_grab(cid, g_move).get("bonus", &"")
 			if gb == &"ammo_1":
 				simo_add_ammo(1)
-			elif gb == &"pump_1":
-				hans_pump_stacks = mini(5, hans_pump_stacks + 1)
-				hans_pump_decay = 300
 			elif gb == &"steal_10":
 				var st10 := minf(opponent.meter, 10.0)
 				opponent.meter = maxf(0.0, opponent.meter - st10)
@@ -2534,8 +2545,6 @@ func _process_seize_throw(bits: int, sim_frame: int) -> void:
 							opponent.state_machine.force(StateMachine.State.HITSTUN)
 							_did_combo_setup = true
 						&"dev_hans":
-							hans_pump_stacks = mini(5, hans_pump_stacks + 1)
-							hans_pump_decay = 300
 							opponent.sim_pos.y = Balance.FLOOR_Y
 							opponent.grounded = true
 							opponent.sim_vel = Vector2(away * 56.0, 0.0)
@@ -2753,6 +2762,9 @@ func _trigger_parry_fail() -> void:
 func _can_use(attack: StringName) -> bool:
 	if not Balance.ATTACKS.has(attack):
 		return false
+	if data != null and data.id == &"simo_hayha" and attack in SIMO_RIFLE_MOVES:
+		if simo_reload_frames > 0 or simo_ammo <= 0:
+			return false
 	if attack == &"ultimate":
 		return (meter >= Balance.ULTIMATE_COST or (data != null and data.id == &"dev_kei" and kei_monster_frames > 0 and kei_finisher_lockout <= 0))
 	if Balance.SKILL_COOLDOWNS.has(attack):
@@ -2897,6 +2909,7 @@ func _start_attack(attack: StringName) -> void:
 	_counter_stance_frames = 0
 	_counter_stance_kind = &""
 	evade_invuln_frames = maxi(evade_invuln_frames, int(info.get("evade_invuln", 0)))
+	var _was_grounded_before_skill := grounded
 	if data != null and attack == &"skill_back":
 		if data.id == &"leonidas":
 			_counter_stance_frames = 20
@@ -3012,7 +3025,7 @@ func _start_attack(attack: StringName) -> void:
 		sim_vel.x = -float(facing) * 165.0
 	# Corner Wall-Kick Vault: pressing Back+H or Back+F+G while pinned against the wall
 	# kicks OFF the wall forward & up over the opponent instead of bouncing into the wall!
-	if is_cornered() and grounded and (attack == &"back_seize" or (attack == &"skill_back" and _counter_stance_frames <= 0 and data.id != &"nai_khanom_tom")):
+	if is_cornered() and _was_grounded_before_skill and (attack == &"back_seize" or (attack == &"skill_back" and _counter_stance_frames <= 0 and data.id != &"nai_khanom_tom")):
 		evade_invuln_frames = maxi(evade_invuln_frames, 14 if data.id == &"simo_hayha" else 12)
 		sim_vel = Vector2(float(facing) * (490.0 if data.id == &"simo_hayha" else 440.0), -700.0 if data.id == &"simo_hayha" else -680.0)
 		grounded = false
@@ -4014,6 +4027,9 @@ func _cancel_attack() -> void:
 	is_spam_unsafe = false
 	armor_active = false
 	clash_super_armor = false
+	hans_armor_hits = 0
+	hans_pose_invuln_frames = 0
+	hans_pose_hold_frames = 0
 	hitbox.deactivate()
 
 
@@ -4218,6 +4234,9 @@ func enter_grabbed(attacker: Fighter) -> void:
 	_cancel_attack()
 	_clear_chord()
 	_clear_parry_hold()
+	_simo_cancel_reload()
+	if kharl_chain_active:
+		_end_kharl_chain(false)
 	hurtbox.set_crouching(false)
 	sim_vel = Vector2.ZERO
 	facing = -attacker.facing
@@ -4289,16 +4308,25 @@ func receive_kei_arena_nuke(attacker: Fighter, damage: float, sim_frame: int) ->
 	if kei_transform_frames > 0 and data != null and data.id == &"dev_kei":
 		return  # mid-transformation Kei can't be touched, not even by an arena-wide nuke
 	var away := 1.0 if sim_pos.x >= attacker.sim_pos.x else -1.0
-	var is_blocking := state_machine.state == StateMachine.State.BLOCK or state_machine.state == StateMachine.State.CROUCH_BLOCK
+	var is_blocking := blocks_attack_height(&"mid")
 	var final_dmg := damage * (0.40 if is_blocking else 1.0)
+	_cancel_attack()
+	_clear_chord()
+	_clear_parry_hold()
+	_simo_cancel_reload()
+	if kharl_chain_active:
+		_end_kharl_chain(false)
+	hurtbox.set_crouching(false)
+	ultimate_interrupted.emit(self)
 	health = maxf(health - final_dmg, 0.0)
 	attacker.register_hit_dealt(final_dmg, 0.0, sim_frame)
 	add_meter(final_dmg * Balance.METER_PER_DAMAGE_TAKEN)
 	_spawn_spark(attacker, &"ultimate", false, true)
 	_flash_visual()
-	sim_vel = Vector2(away * 560.0, -1060.0)
-	grounded = false
 	_knock_down(away)
+	if health > 0.0:
+		sim_vel = Vector2(away * 560.0, -1060.0)
+		grounded = false
 	_play_hit(&"hit_blunt_heavy", 0.82, 2.5)
 	_play_hurt_voice(true)
 	health_changed.emit(self, health)
@@ -4366,6 +4394,7 @@ func trigger_shield_reflect(proj: Projectile) -> void:
 			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(float(facing) * 34.0, -98.0), Color(1.0, 0.86, 0.34), 16, 480.0, 0.24)
 	if proj != null:
 		proj.owner_fighter = self
+		proj.triggers_kharl_chain = false
 		proj.reverse_visual(facing)
 		var spd := maxf(absf(proj.sim_vel.x), 880.0 if kind == &"suntzu_fort" else 840.0)
 		proj.sim_vel = Vector2(float(facing) * spd, -proj.sim_vel.y * 0.45)
@@ -4401,10 +4430,12 @@ func _try_trigger_counter_stance(attacker: Fighter, is_projectile: bool) -> bool
 		if effects_layer != null:
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(float(facing) * 34.0, -98.0), Color(1.0, 0.76, 0.22), 185.0, 0.26, 1.0, 11.0)
 			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(float(facing) * 34.0, -98.0), Color(1.0, 0.82, 0.30), 16, 460.0, 0.24)
-		if attacker != null and (not is_projectile or absf(attacker.sim_pos.x - sim_pos.x) <= 260.0):
+		if attacker != null and (not is_projectile or absf(attacker.sim_pos.x - sim_pos.x) <= 260.0) and attacker.can_be_hit(false):
 			attacker.health = maxf(1.0, attacker.health - 11.0)
 			attacker.health_changed.emit(attacker, attacker.health)
 			attacker._cancel_attack()
+			attacker.hurtbox.set_crouching(false)
+			attacker.ultimate_interrupted.emit(attacker)
 			attacker._stun_frames = 28
 			attacker.state_machine.force(StateMachine.State.PARRIED)
 			attacker.sim_vel.x = away * 320.0
@@ -4420,13 +4451,15 @@ func _try_trigger_counter_stance(attacker: Fighter, is_projectile: bool) -> bool
 		if effects_layer != null:
 			CombatVfx.spawn_slash_arc(effects_layer, sim_pos + Vector2(float(facing) * 44.0, -100.0), facing, Color(0.88, 0.95, 1.0), 156.0, -1.5, 1.45, 22.0, 0.24)
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(float(facing) * 36.0, -100.0), Color(0.82, 0.92, 1.0), 175.0, 0.24, 1.0, 9.0)
-		if attacker != null:
+		if attacker != null and (not is_projectile or absf(attacker.sim_pos.x - sim_pos.x) <= 220.0) and attacker.can_be_hit(false):
 			# Blink cleanly into point-blank iaido range so Water Counter-Cut NEVER whiffs against spears/long weapons!
 			sim_pos.x = clampf(attacker.sim_pos.x - away * 78.0, _min_x(), _max_x())
 			_face_opponent()
 			attacker.health = maxf(1.0, attacker.health - 14.0)
 			attacker.health_changed.emit(attacker, attacker.health)
 			attacker._cancel_attack()
+			attacker.hurtbox.set_crouching(false)
+			attacker.ultimate_interrupted.emit(attacker)
 			attacker._stun_frames = 34
 			attacker.state_machine.force(StateMachine.State.PARRIED)
 			attacker.sim_vel.x = away * 70.0
@@ -4443,7 +4476,7 @@ func _try_trigger_counter_stance(attacker: Fighter, is_projectile: bool) -> bool
 		if effects_layer != null:
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(float(facing) * 34.0, -98.0), Color(0.28, 0.96, 0.66), 185.0, 0.24, 1.0, 10.0)
 			CombatVfx.spawn_radial_burst(effects_layer, sim_pos + Vector2(float(facing) * 34.0, -98.0), Color(0.48, 1.0, 0.78), 16, 460.0, 0.24)
-		if attacker != null and (not is_projectile or absf(attacker.sim_pos.x - sim_pos.x) <= 280.0):
+		if attacker != null and (not is_projectile or absf(attacker.sim_pos.x - sim_pos.x) <= 280.0) and attacker.can_be_hit(false):
 			if not is_projectile and absf(attacker.sim_pos.x - sim_pos.x) > 84.0:
 				# Tactical glide step-in so Empty Fort melee counter always leaves Sun Tzu in clean punish range!
 				sim_pos.x = clampf(attacker.sim_pos.x - away * 82.0, _min_x(), _max_x())
@@ -4451,6 +4484,8 @@ func _try_trigger_counter_stance(attacker: Fighter, is_projectile: bool) -> bool
 			attacker.health = maxf(1.0, attacker.health - 14.0)
 			attacker.health_changed.emit(attacker, attacker.health)
 			attacker._cancel_attack()
+			attacker.hurtbox.set_crouching(false)
+			attacker.ultimate_interrupted.emit(attacker)
 			attacker._stun_frames = 36
 			attacker.state_machine.force(StateMachine.State.PARRIED)
 			attacker.sim_vel.x = away * 65.0
@@ -4501,7 +4536,7 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int, pre_counte
 	if not blocked and move_name != &"ultimate" and not attacker.hitbox.is_grab and _try_trigger_counter_stance(attacker, false):
 		return 8
 	# KING BOSS PASSIVE — PHANTOM SLIP COUNTER: 32% chance while being comboed (2+ hits) to slip-dodge & blast back!
-	if not blocked and data != null and data.id == &"dev_king" and combo_taken >= 2 and health > 0.0 and sim_rng.randf() < 0.32:
+	if not blocked and move_name != &"ultimate" and not was_otg and grounded and data != null and data.id == &"dev_king" and combo_taken >= 2 and health > 0.0 and sim_rng.randf() < 0.32:
 		evade_invuln_frames = maxi(evade_invuln_frames, 16)
 		sim_pos.x = clampf(sim_pos.x - away * 44.0, _min_x(), _max_x())
 		sim_vel = Vector2(-away * 220.0, 0.0)
@@ -4513,7 +4548,11 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int, pre_counte
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -104), Color(0.95, 0.18, 0.22), 185.0, 0.24, 1.0, 12.0)
 			CombatVfx.spawn_radial_burst(effects_layer, attacker.sim_pos + Vector2(0, -104), Color(1.0, 0.28, 0.22), 18, 460.0, 0.22)
 		# Instant counter-punch shockwave staggers the attacker wide open!
+		attacker._cancel_attack()
+		attacker.hurtbox.set_crouching(false)
+		var slip_dmg := minf(10.0, maxf(0.0, attacker.health - 1.0))
 		attacker.health = maxf(1.0, attacker.health - 10.0)
+		register_hit_dealt(slip_dmg, 0.0, sim_frame)
 		attacker.health_changed.emit(attacker, attacker.health)
 		attacker._stun_frames = 26
 		attacker.state_machine.force(StateMachine.State.HITSTUN)
@@ -4567,6 +4606,13 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int, pre_counte
 		attacker.on_passive_hit_landed(move_name, damage, combo_num, false)
 		add_meter(damage * Balance.METER_PER_DAMAGE_TAKEN)
 
+	var will_clash_armor := (not blocked) and clash_super_armor and state_machine.state == StateMachine.State.ATTACK and attack_name == &"ultimate"
+	var will_heavy_armor := (not blocked) and (not will_clash_armor) and armor_active and move_name != &"ultimate" and not attacker.hitbox.is_grab
+	if will_clash_armor:
+		damage *= 0.78
+	elif will_heavy_armor:
+		damage *= 0.55
+
 	health = maxf(health - damage, 0.0)
 	_spawn_spark(attacker, move_name, blocked, false, is_counter)
 	_flash_visual(Color(1.0, 0.45, 0.2) if is_counter else Color.WHITE)
@@ -4612,22 +4658,19 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int, pre_counte
 			elif move_name in HEAVY_FAMILY or move_name in [&"forward_seize", &"crouch_seize", &"jump_seize", &"power_launcher"]:
 				bstun = BLOCKSTUN_HEAVY
 			_blockstun_frames = maxi(_blockstun_frames, bstun)
-	elif clash_super_armor and health > 0.0 and state_machine.state == StateMachine.State.ATTACK and attack_name == &"ultimate":
+	elif will_clash_armor and health > 0.0:
 		# Ultimate Showdown Super Armor: BOTH Ultimates clash head-on without cancelling each other!
-		health = minf(max_health, health + damage * 0.22)
-		damage *= 0.78
 		_flash_visual(Color(1.0, 0.90, 0.42))
 		if effects_layer != null:
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -104), Color(1.0, 0.88, 0.36), 145.0, 0.24, 1.0, 9.0)
 		_play(&"hit_special", 1.08)
-	elif armor_active and health > 0.0 and move_name != &"ultimate" and not attacker.hitbox.is_grab:
+	elif will_heavy_armor and health > 0.0:
 		# Heavy Grappler / Berserker Armor: absorbs hit cleanly without interrupting the command grab!
 		if data != null and data.id == &"dev_hans" and hans_armor_hits > 1:
 			hans_armor_hits -= 1
 		else:
 			armor_active = false
 			hans_armor_hits = 0
-		health = minf(max_health, health + damage * 0.45) # 45% armor damage mitigation
 		_flash_visual(Color(1.0, 0.88, 0.34))
 		if effects_layer != null:
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -100), Color(1.0, 0.88, 0.34), 112.0, 0.22, 1.0, 8.0)
@@ -4638,6 +4681,9 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int, pre_counte
 		_cancel_attack()
 		_clear_chord()
 		_clear_parry_hold()
+		_simo_cancel_reload()
+		if kharl_chain_active:
+			_end_kharl_chain(false)
 		hurtbox.set_crouching(false)
 		ultimate_interrupted.emit(self)
 		if was_ult and effects_layer != null:
@@ -4794,7 +4840,7 @@ func receive_strike(attacker: Fighter, blocked: bool, sim_frame: int, pre_counte
 		attacker.sim_vel.x = -away * recoil
 		if not blocked:
 			corner_hits_taken += 1
-			if combo_num >= 7 and health > 0.0:
+			if combo_num >= 7 and health > 0.0 and state_machine.state == StateMachine.State.HITSTUN:
 				_knock_down(-away)
 	health_changed.emit(self, health)
 	hit_landed.emit(attacker, self, damage, blocked, move_name, is_counter, combo_num)
@@ -4882,6 +4928,13 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 			if effects_layer != null:
 				CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -104), Color(0.75, 0.96, 1.0), 145.0, 0.28, 1.0, 10.0)
 
+	var will_proj_clash_armor := (not blocked) and clash_super_armor and state_machine.state == StateMachine.State.ATTACK and attack_name == &"ultimate"
+	var will_proj_heavy_armor := (not blocked) and (not will_proj_clash_armor) and armor_active and not proj.is_ultimate
+	if will_proj_clash_armor:
+		damage *= 0.78
+	elif will_proj_heavy_armor:
+		damage *= 0.55
+
 	health = maxf(health - damage, 0.0)
 	_spawn_spark(attacker, proj.move_name, blocked, false, proj.is_ultimate or sniper_label != "")
 	_flash_visual(Color(0.78, 0.96, 1.0) if sniper_label != "" else (Color(1.0, 0.9, 0.35) if proj.is_ultimate else Color.WHITE))
@@ -4914,22 +4967,19 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 			sim_vel.x = away * Balance.BLOCK_PUSHBACK * 0.85
 			var p_bstun := BLOCKSTUN_ULTIMATE if proj.is_ultimate else (BLOCKSTUN_LIGHT if is_simo_basic else BLOCKSTUN_SKILL)
 			_blockstun_frames = maxi(_blockstun_frames, p_bstun)
-	elif clash_super_armor and health > 0.0 and state_machine.state == StateMachine.State.ATTACK and attack_name == &"ultimate":
+	elif will_proj_clash_armor and health > 0.0:
 		# Ultimate Showdown Super Armor: push through opposing Ultimate waves without interruption!
-		health = minf(max_health, health + damage * 0.22)
-		damage *= 0.78
 		_flash_visual(Color(1.0, 0.90, 0.42))
 		if effects_layer != null:
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -104), Color(1.0, 0.88, 0.36), 145.0, 0.24, 1.0, 9.0)
 		_play_hit(&"hit_special", 1.08)
-	elif armor_active and health > 0.0 and not proj.is_ultimate:
+	elif will_proj_heavy_armor and health > 0.0:
 		# Heavy Grappler Armor: power through 1 non-ultimate projectile during command-grab startup!
 		if data != null and data.id == &"dev_hans" and hans_armor_hits > 1:
 			hans_armor_hits -= 1
 		else:
 			armor_active = false
 			hans_armor_hits = 0
-		health = minf(max_health, health + damage * 0.45)
 		_flash_visual(Color(1.0, 0.88, 0.34))
 		if effects_layer != null:
 			CombatVfx.spawn_shockwave_ring(effects_layer, sim_pos + Vector2(0, -100), Color(1.0, 0.88, 0.34), 112.0, 0.22, 1.0, 8.0)
@@ -4940,6 +4990,9 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 		_cancel_attack()
 		_clear_chord()
 		_clear_parry_hold()
+		_simo_cancel_reload()
+		if kharl_chain_active:
+			_end_kharl_chain(false)
 		hurtbox.set_crouching(false)
 		ultimate_interrupted.emit(self)
 		if was_ult and effects_layer != null:
@@ -5012,7 +5065,7 @@ func receive_projectile_hit(attacker: Fighter, proj: Projectile, blocked: bool, 
 		elif proj.launcher and health > 0.0:
 			# Combo-Extender Sky-Launch Skill / Ultimate! Pops enemy cleanly into mid-air juggle tumble!
 			_stun_frames = maxi(42 if proj.is_ultimate else 36, proj.hitstun_frames)
-			sim_vel = Vector2(away * proj.launch_vel.x, proj.launch_vel.y)
+			sim_vel = Vector2(away * absf(proj.launch_vel.x), proj.launch_vel.y)
 			grounded = false
 			state_machine.force(StateMachine.State.HITSTUN)
 			if effects_layer != null:
@@ -5171,6 +5224,9 @@ func apply_offensive_passive_mult(move_name: StringName, is_precision: bool, com
 			mult *= 1.15
 			if combo_num == 1 and Balance.SKILL_COOLDOWNS.has(move_name):
 				_emit_passive("CRIMSON OVERDRIVE!", Color(0.88, 0.12, 0.16))
+		&"dev_hans":
+			if hans_pump_stacks > 0:
+				mult *= (1.0 + float(hans_pump_stacks) * 0.06)
 		&"dev_jenny":
 			if not grounded:
 				var alt_r := clampf((Balance.FLOOR_Y - sim_pos.y) / 260.0, 0.0, 1.0)
@@ -5399,6 +5455,8 @@ func export_state() -> Dictionary:
 		"kharl_chain_timer": kharl_chain_timer,
 		"kharl_chain_max_timer": kharl_chain_max_timer,
 		"kharl_chain_grace": kharl_chain_grace,
+		"kharl_last_perfect": kharl_last_perfect,
+		"kharl_swing_frames": _kharl_swing_frames,
 		"chain_locked": chain_locked,
 		"evade_invuln_frames": evade_invuln_frames,
 		"wakeup_invuln_frames": wakeup_invuln_frames,
@@ -5544,6 +5602,8 @@ func import_state(state_data: Dictionary) -> void:
 	kharl_chain_timer = int(state_data.get("kharl_chain_timer", 0))
 	kharl_chain_max_timer = int(state_data.get("kharl_chain_max_timer", 39))
 	kharl_chain_grace = int(state_data.get("kharl_chain_grace", 0))
+	kharl_last_perfect = bool(state_data.get("kharl_last_perfect", false))
+	_kharl_swing_frames = int(state_data.get("kharl_swing_frames", 0))
 	chain_locked = bool(state_data.get("chain_locked", false))
 	evade_invuln_frames = int(state_data.get("evade_invuln_frames", 0))
 	wakeup_invuln_frames = int(state_data.get("wakeup_invuln_frames", 0))
@@ -5607,6 +5667,22 @@ func import_state(state_data: Dictionary) -> void:
 	state_machine.import_state(state_data["state_machine"])
 	hitbox.import_state(state_data["hitbox"])
 	hurtbox.import_state(state_data["hurtbox"])
+	if data != null and data.id == &"dev_kei":
+		var want_monster := (kei_monster_frames > 0 and kei_transform_frames <= 0)
+		var target_scale := Vector2(1.42, 1.42) if want_monster else Vector2.ONE
+		if scale != target_scale:
+			scale = target_scale
+		if sprite != null:
+			if want_monster:
+				var m_frames := load("res://assets/sprites/champions/dev_kei/dev_kei_monster_frames.tres") as SpriteFrames
+				if m_frames != null and sprite.sprite_frames != m_frames:
+					sprite.sprite_frames = m_frames
+					sprite.play(&"idle")
+			elif data.sprite_frames != null and sprite.sprite_frames != data.sprite_frames:
+				sprite.sprite_frames = data.sprite_frames
+				sprite.play(&"idle")
+			if not want_monster:
+				sprite.position.y = -120.0
 	if kharl_chain_active or kharl_chain_label != null:
 		_update_kharl_prompt_ui()
 	sync_visuals()
@@ -6699,7 +6775,7 @@ func _step_dev_states() -> void:
 		elif state_machine.state == StateMachine.State.DASH and dash_dir == facing and (state_machine.frames_in_state == 1 or state_machine.frames_in_state == 5):
 			_spawn_kei_fx_once("res://assets/sprites/fx/kei_hit_sparks_frames.tres", &"default", sim_pos + Vector2(-float(facing) * 40.0, -68.0), 0.95, false, 0.28)
 	# KEI OP PASSIVE — CRIMSON SECOND WIND: at <35% HP once per round, erupts Crimson Aura & +45% Ultimate meter!
-	if data != null and data.id == &"dev_kei" and not _kei_second_wind_used and health > 0.0 and health <= float(data.max_health) * 0.35:
+	if data != null and data.id == &"dev_kei" and not _kei_second_wind_used and health > 0.0 and health <= max_health * 0.35:
 		_kei_second_wind_used = true
 		add_meter(45.0)
 		evade_invuln_frames = maxi(evade_invuln_frames, 18)
@@ -6777,11 +6853,13 @@ class KharlQteRing extends Node2D:
 func start_kharl_chain(target: Fighter) -> void:
 	if target == null or target.health <= 0.0:
 		return
+	_cancel_attack()
+	state_machine.force(StateMachine.State.IDLE)
 	kharl_chain_active = true
 	kharl_chain_hits = 1
 	kharl_chain_grace = 8
 	_kharl_swing_frames = 14
-	_kharl_space_was_down = Input.is_physical_key_pressed(KEY_SPACE)
+	_kharl_space_was_down = false
 	kharl_last_perfect = false
 	_kharl_feedback_text = ""
 	_kharl_feedback_frames = 0
@@ -6823,9 +6901,11 @@ RALLY x%d" % [_kharl_feedback_text, kharl_chain_hits]
 		kharl_chain_label.add_theme_color_override("font_color", Color(0.32, 0.98, 1.0) if kharl_last_perfect else Color(1.0, 0.86, 0.28))
 	else:
 		var in_zone := (prog >= 0.56 and prog <= 0.98)
-		kharl_chain_label.text = "RALLY x%d
-[ SPACE! ]" % kharl_chain_hits if in_zone else "RALLY x%d
-[ SPACE ]" % kharl_chain_hits
+		var p_num := 1 if GameState.is_online() else player_index
+		var k_lbl := GameState.get_action_key_label(p_num, &"burst_macro")
+		if k_lbl == "" or k_lbl == "—":
+			k_lbl = GameState.get_action_key_label(p_num, &"light")
+		kharl_chain_label.text = "RALLY x%d\n[ %s! ]" % [kharl_chain_hits, k_lbl] if in_zone else "RALLY x%d\n[ %s ]" % [kharl_chain_hits, k_lbl]
 		kharl_chain_label.add_theme_color_override("font_color", Color(0.35, 0.98, 1.0) if (prog >= 0.72 and prog <= 0.88) else (Color(1.0, 0.86, 0.28) if in_zone else Color(0.86, 0.90, 1.0)))
 	kharl_chain_label.visible = kharl_chain_active
 	kharl_chain_ring.visible = kharl_chain_active
@@ -6889,9 +6969,6 @@ func _step_kharl_chain_input(bits: int) -> void:
 	_step_kharl_rally_ball_visual()
 	if _kharl_feedback_frames > 0:
 		_kharl_feedback_frames -= 1
-	var space_down := Input.is_physical_key_pressed(KEY_SPACE) and not (input_source is CpuBrain)
-	var space_just_pressed := space_down and not _kharl_space_was_down
-	_kharl_space_was_down = space_down
 	if kharl_chain_grace > 0:
 		kharl_chain_grace -= 1
 		_update_kharl_prompt_ui()
@@ -6904,8 +6981,8 @@ func _step_kharl_chain_input(bits: int) -> void:
 		_end_kharl_chain(true)
 		return
 	var pressed := bits & (~prev_input_bits)
-	# Accept SPACEBAR (Geometry Dash feel) OR Light/Heavy/Jump (gamepad & online rollback fallback)
-	var trigger_pressed := space_just_pressed or ((pressed & (InputSource.LIGHT | InputSource.HEAVY | InputSource.UP)) != 0)
+	# Fully deterministic rollback-safe trigger: SPACE (default burst_macro -> L+H+S) OR Light/Heavy/Seize/Jump!
+	var trigger_pressed := ((pressed & (InputSource.LIGHT | InputSource.HEAVY | InputSource.SEIZE | InputSource.UP)) != 0)
 	if not trigger_pressed:
 		return
 	var prog := clampf(1.0 - (float(kharl_chain_timer) / float(maxi(1, kharl_chain_max_timer))), 0.0, 1.0)

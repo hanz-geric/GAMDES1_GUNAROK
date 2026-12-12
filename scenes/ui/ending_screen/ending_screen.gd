@@ -5,6 +5,7 @@ extends Control
 @onready var champ_shadow: TextureRect = $ChampClip/ChampShadow
 @onready var champ_portrait: TextureRect = $ChampClip/ChampPortrait
 @onready var right_col: Control = $RightColumn
+@onready var banner_label: Label = $RightColumn/Banner
 @onready var title_label: Label = $RightColumn/Title
 @onready var line_label: Label = $RightColumn/Line
 @onready var unlock_panel: Panel = $RightColumn/UnlockPanel
@@ -60,7 +61,9 @@ func _ready() -> void:
 
 	var champ_name := champion.display_name if champion != null else "A Mortal Champion"
 	var champ_home := champion.homeland if champion != null else "History"
-	title_label.text = "%s HAS FALLEN" % god_name.to_upper()
+	if banner_label != null:
+		banner_label.text = "GOD SLAYER   /   GOD RUSH CHAMPION" if GameState.is_god_rush() else "GOD SLAYER   /   ARCADE CHAMPION"
+	SfxtUi.fit_text(title_label, "%s HAS FALLEN" % god_name.to_upper(), 560.0, 52, 26)
 	line_label.text = "The gods said no mortal could stand against %s.\n%s of %s has proven them wrong." % [
 		god_name, champ_name, champ_home
 	]
@@ -86,8 +89,20 @@ func _ready() -> void:
 		else:
 			god_unlock_text.text = "PANTHEON CONQUERED\n%d / %d MYTHIC GODS UNLOCKED" % [GameState.unlocked_god_count(), GameState.bosses.size()]
 
-	UiStyle.style_button(continue_button, 18)
+	continue_button.offset_right = 272.0
+	UiStyle.style_button(continue_button, 17)
 	continue_button.pressed.connect(_on_continue_pressed)
+
+	var menu_button := Button.new()
+	menu_button.text = "MAIN MENU"
+	menu_button.offset_left = 290.0
+	menu_button.offset_top = 516.0
+	menu_button.offset_right = 564.0
+	menu_button.offset_bottom = 572.0
+	UiStyle.style_button(menu_button, 17)
+	menu_button.pressed.connect(_on_menu_pressed)
+	right_col.add_child(menu_button)
+
 	continue_button.grab_focus.call_deferred()
 	AudioManager.play_sfx(&"win")
 
@@ -139,6 +154,17 @@ func _ready() -> void:
 	tw.parallel().tween_property(right_col, "modulate:a", 1.0, 0.24)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_pressed() and not event.is_echo() and event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_on_menu_pressed()
+
+
 func _on_continue_pressed() -> void:
 	AudioManager.play_sfx(&"ui_confirm")
 	GameState.open_character_select()
+
+
+func _on_menu_pressed() -> void:
+	AudioManager.play_sfx(&"ui_back")
+	GameState.go_to_main_menu()

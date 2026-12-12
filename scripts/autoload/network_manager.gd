@@ -29,7 +29,7 @@ signal relay_health_updated(state: String, counts: Dictionary)
 enum Transport { NONE, ENET_LAN, ENET_DIRECT, RELAY, WS_RELAY }
 
 const DEFAULT_GAME_PORT := 7777
-const LAN_DISCOVERY_PORT := 47292
+const LAN_DISCOVERY_PORT := 47294
 const DEFAULT_RELAY_URL := "wss://gamdes1-gunarok-relay.onrender.com"
 const DEFAULT_RELAY_HOST := "127.0.0.1"
 const DEFAULT_RELAY_PORT := 7778
@@ -134,12 +134,20 @@ var _relay_retry_count := 0
 var _ws_opened := false
 var _ws_connect_elapsed := 0.0
 var _ws_retry_done := false
+var _ws_retry_cooldown := 0.0
 var _ws_target_url := ""
 var _health_http: HTTPRequest = null
 var _health_in_flight := false
+var _health_in_flight_url := ""
 var _local_ws_relay_pid := -1
 var local_ws_relay_running := false
 var local_ws_relay_port := DEFAULT_RELAY_PORT
+
+# Deferred sync-hash verification & screen-transition event buffers (prevents drops during slash/load!)
+var _pending_sync_hashes: Array = [] # Array of [chk_frame, host_hash]
+var _pending_cs_events: Array = []
+var _pending_t_events: Array = []
+var _pending_match_launch: Dictionary = {}
 
 # Live telemetry
 var ping_ms := 0
@@ -246,6 +254,9 @@ func _find_ws_relay_script() -> String:
 
 
 func start_local_ws_relay(port: int = DEFAULT_RELAY_PORT) -> Dictionary:
+	if OS.has_feature("web"):
+		_set_status("LOCAL RELAY IS DESKTOP ONLY — USE CLOUD RELAY ON WEB")
+		return {"ok": false, "err": "Local relay unsupported on Web"}
 	if local_ws_relay_running and _local_ws_relay_pid > 0 and OS.is_process_running(_local_ws_relay_pid):
 		var url_existing := "ws://127.0.0.1:%d" % local_ws_relay_port
 		return {"ok": true, "url": url_existing, "lan_url": "ws://%s:%d" % [get_local_lan_ip(), local_ws_relay_port]}
@@ -299,17 +310,23 @@ func _process(delta: float) -> void:
 				_send_room_code_beacon()
 
 	# Relay keepalive & pending CREATE/JOIN retry
-	if transport == Transport.WS_RELAY and _relay_ws != null:
+	if transport == Transport.WS_RELAY and (_relay_ws != null or (_ws_retry_cooldown > 0.0 and not _ws_target_url.is_empty())):
 		if not _ws_opened:
 			_ws_connect_elapsed += delta
+			if _ws_retry_cooldown > 0.0:
+				_ws_retry_cooldown = maxf(0.0, _ws_retry_cooldown - delta)
+				if _ws_retry_cooldown <= 0.0 and _relay_ws == null and not _ws_target_url.is_empty():
+					_relay_ws = WebSocketPeer.new()
+					_relay_ws.inbound_buffer_size = 262144
+					_relay_ws.outbound_buffer_size = 262144
+					_relay_ws.connect_to_url(_ws_target_url)
 			if _ws_connect_elapsed >= 3.0 and _ws_connect_elapsed < 50.0:
 				if not status_text.begins_with("WAKING CLOUD RELAY"):
 					_set_status("WAKING CLOUD RELAY SERVER... (FREE TIER MAY TAKE ~20S)")
-			if _ws_connect_elapsed >= 24.0 and not _ws_retry_done and not _ws_target_url.is_empty():
+			if _ws_connect_elapsed >= 24.0 and not _ws_retry_done and not _ws_target_url.is_empty() and _relay_ws != null:
 				_ws_retry_done = true
 				_set_status("WAKING CLOUD RELAY... RETRYING CONNECTION...")
-				if _relay_ws != null:
-					_relay_ws.close(1000, "cold_start_retry")
+				_relay_ws.close(1000, "cold_start_retry")
 				_relay_ws = WebSocketPeer.new()
 				_relay_ws.inbound_buffer_size = 262144
 				_relay_ws.outbound_buffer_size = 262144
@@ -396,6 +413,9 @@ func host_direct(port: int = DEFAULT_GAME_PORT, p_mode: int = 1, p_delay: int = 
 
 
 func _host_enet(mode_transport: Transport, port: int, p_mode: int, p_delay: int) -> Error:
+	if OS.has_feature("web"):
+		_set_status("LAN PLAY IS DESKTOP ONLY — USE ROOM CODE OR RANDOM QUEUE ON WEB")
+		return ERR_UNAVAILABLE
 	disconnect_session(peer_connected)
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(port, 1)
@@ -425,6 +445,9 @@ func _host_enet(mode_transport: Transport, port: int, p_mode: int, p_delay: int)
 
 
 func join_enet(address: String, port: int = DEFAULT_GAME_PORT, is_lan: bool = false) -> Error:
+	if OS.has_feature("web"):
+		_set_status("LAN PLAY IS DESKTOP ONLY — USE ROOM CODE OR RANDOM QUEUE ON WEB")
+		return ERR_UNAVAILABLE
 	disconnect_session(peer_connected)
 	var clean_addr := address.strip_edges()
 	if clean_addr.is_empty():
@@ -480,6 +503,13 @@ func host_relay_room(server_host: String = "", server_port: int = 0, p_mode: int
 	_save_net_settings()
 
 	var ws_url := _normalize_ws_url(relay_host, relay_port)
+	if OS.has_feature("web"):
+		if ws_url.is_empty():
+			ws_url = DEFAULT_RELAY_URL
+			relay_host = DEFAULT_RELAY_URL
+		elif ws_url.to_lower().begins_with("ws://"):
+			_set_status("WEB BROWSERS REQUIRE WSS:// CLOUD RELAY (NOT WS://)")
+			return ERR_INVALID_PARAMETER
 	if not ws_url.is_empty():
 		var werr := _open_ws_relay(ws_url)
 		if werr != OK:
@@ -546,6 +576,13 @@ func join_relay_room(code: String, server_host: String = "", server_port: int = 
 	_save_net_settings()
 
 	var ws_url := _normalize_ws_url(relay_host, relay_port)
+	if OS.has_feature("web"):
+		if ws_url.is_empty():
+			ws_url = DEFAULT_RELAY_URL
+			relay_host = DEFAULT_RELAY_URL
+		elif ws_url.to_lower().begins_with("ws://"):
+			_set_status("WEB BROWSERS REQUIRE WSS:// CLOUD RELAY (NOT WS://)")
+			return ERR_INVALID_PARAMETER
 	if not ws_url.is_empty():
 		var werr := _open_ws_relay(ws_url)
 		if werr != OK:
@@ -646,6 +683,8 @@ func respond_queue_match(accept: bool) -> void:
 		_send_relay_frame(ROP_QUEUE_ACCEPT, PackedByteArray([1]))
 		queue_accept_state_changed.emit(queue_local_accepted, queue_remote_accepted)
 	else:
+		if queue_local_accepted:
+			return
 		queue_ready_check_active = false
 		queue_local_accepted = false
 		queue_remote_accepted = false
@@ -672,8 +711,6 @@ func clear_disconnect_notice() -> void:
 
 
 func prewarm_cloud_relay(override_host: String = "") -> void:
-	if _health_in_flight:
-		return
 	var use_url := override_host.strip_edges() if not override_host.strip_edges().is_empty() else relay_host.strip_edges()
 	var ws_url := _normalize_ws_url(use_url, relay_port)
 	if ws_url.is_empty():
@@ -685,12 +722,19 @@ func prewarm_cloud_relay(override_host: String = "") -> void:
 		http_url = "http://" + http_url.substr(5)
 	# Use exact /health path with Accept header so BOTH old & updated Render deployments return 200 OK!
 	http_url = http_url.trim_suffix("/") + "/health"
+	if _health_in_flight:
+		if http_url == _health_in_flight_url:
+			return
+		if _health_http != null and is_instance_valid(_health_http):
+			_health_http.cancel_request()
+		_health_in_flight = false
 	if _health_http == null or not is_instance_valid(_health_http):
 		_health_http = HTTPRequest.new()
 		_health_http.timeout = 45.0
 		add_child(_health_http)
 		_health_http.request_completed.connect(_on_health_request_completed)
 	_health_in_flight = true
+	_health_in_flight_url = http_url
 	if relay_health_state != "ONLINE":
 		relay_health_state = "WAKING"
 		relay_health_updated.emit(relay_health_state, queue_counts)
@@ -698,12 +742,14 @@ func prewarm_cloud_relay(override_host: String = "") -> void:
 	var err := _health_http.request(http_url, headers)
 	if err != OK:
 		_health_in_flight = false
+		_health_in_flight_url = ""
 		relay_health_state = "OFFLINE"
 		relay_health_updated.emit(relay_health_state, queue_counts)
 
 
 func _on_health_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	_health_in_flight = false
+	_health_in_flight_url = ""
 	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
 		relay_health_state = "ONLINE"
 		var txt := body.get_string_from_utf8().strip_edges()
@@ -723,6 +769,51 @@ func _on_health_request_completed(result: int, response_code: int, _headers: Pac
 		else:
 			relay_health_state = "OFFLINE"
 	relay_health_updated.emit(relay_health_state, queue_counts)
+
+
+func _clear_peer_session_buffers() -> void:
+	_pending_ctrl.clear()
+	_seen_ctrl_seqs.clear()
+	_next_ctrl_seq = 1
+	_pending_sync_hashes.clear()
+	_pending_cs_events.clear()
+	_pending_t_events.clear()
+	_pending_match_launch.clear()
+	_resync_barrier_until_msec = 0
+	_match_ready_wait_elapsed = 0.0
+
+
+func _reset_host_waiting_for_challenger(status_msg: String) -> void:
+	peer_connected = false
+	remote_player_name = "OPPONENT"
+	ping_ms = 0
+	tournament_paused = false
+	local_match_ready = false
+	remote_match_ready = false
+	_last_peer_rx_msec = 0
+	reset_rematch_flags()
+	_clear_peer_session_buffers()
+	if rollback != null:
+		rollback.stop()
+	_set_status(status_msg)
+	peer_ready_changed.emit(false, true)
+
+
+func flush_pending_screen_events() -> void:
+	if not _pending_t_events.is_empty() and not tournament_event.get_connections().is_empty():
+		var t_copy := _pending_t_events.duplicate()
+		_pending_t_events.clear()
+		for ev in t_copy:
+			tournament_event.emit(ev)
+	if not _pending_cs_events.is_empty() and not char_select_event.get_connections().is_empty():
+		var c_copy := _pending_cs_events.duplicate()
+		_pending_cs_events.clear()
+		for ev in c_copy:
+			char_select_event.emit(ev)
+	if not _pending_match_launch.is_empty() and not match_launch_received.get_connections().is_empty():
+		var m_copy := _pending_match_launch.duplicate(true)
+		_pending_match_launch.clear()
+		match_launch_received.emit(m_copy)
 
 
 func _trigger_peer_lost(reason: String) -> void:
@@ -806,6 +897,7 @@ func disconnect_session(notify_peer: bool = true, flush_before_close: bool = fal
 	_ws_opened = false
 	_ws_connect_elapsed = 0.0
 	_ws_retry_done = false
+	_ws_retry_cooldown = 0.0
 	_ws_target_url = ""
 	if _embedded_relay != null:
 		_embedded_relay.stop()
@@ -846,9 +938,7 @@ func disconnect_session(notify_peer: bool = true, flush_before_close: bool = fal
 	_relay_pending_op = 0
 	_relay_retry_accum = 0.0
 	_relay_retry_count = 0
-	_pending_ctrl.clear()
-	_seen_ctrl_seqs.clear()
-	_next_ctrl_seq = 1
+	_clear_peer_session_buffers()
 	_set_status("OFFLINE")
 
 
@@ -858,6 +948,8 @@ func disconnect_session(notify_peer: bool = true, flush_before_close: bool = fal
 
 func start_lan_discovery() -> void:
 	_lan_hosts.clear()
+	if OS.has_feature("web"):
+		return
 	if _lan_listener != null:
 		_lan_listener.close()
 	_lan_listener = PacketPeerUDP.new()
@@ -1182,7 +1274,7 @@ func stop_match_rollback() -> void:
 	tournament_paused = false
 	_active_match = null
 	_last_sync_hash_frame = -1
-	reset_rematch_flags()
+	_pending_sync_hashes.clear()
 	if rollback != null:
 		rollback.stop()
 
@@ -1227,7 +1319,7 @@ func tick_online_match(match_node: Match, local_input: InputSource) -> void:
 	telemetry_updated.emit(ping_ms, rollback.last_rollback_depth, rollback.is_stalled)
 
 	# Host broadcasts periodic deterministic state checksum every 30 confirmed frames (0.5s).
-	# Client auto-requests instant authoritative resync if checksum diverges OR if it lags >32f behind!
+	# Client verifies deferred hashes AFTER rollback.tick() so normal rollbacks never cause false resyncs!
 	if is_host:
 		var check_f: int = mini(int(rollback.last_confirmed_remote), int(rollback.current_frame) - 1)
 		if check_f >= 10 and check_f >= _last_sync_hash_frame + 30:
@@ -1236,10 +1328,27 @@ func tick_online_match(match_node: Match, local_input: InputSource) -> void:
 				_last_sync_hash_frame = check_f
 				_send_sync_hash(check_f, h)
 	else:
+		var need_resync := false
+		var req_frame := int(rollback.current_frame)
+		if not _pending_sync_hashes.is_empty():
+			var kept_hashes: Array = []
+			for pair in _pending_sync_hashes:
+				var chk_f := int(pair[0])
+				var host_h := int(pair[1])
+				if chk_f <= int(rollback.last_confirmed_remote) + 1:
+					var local_h: int = rollback.get_snapshot_hash(chk_f)
+					if local_h >= 0 and local_h != host_h:
+						need_resync = true
+						req_frame = chk_f
+				elif chk_f >= int(rollback.current_frame) - RollbackSession.RING_SIZE:
+					kept_hashes.append(pair)
+			_pending_sync_hashes = kept_hashes
 		var lag_behind: int = int(rollback.remote_latest_frame) - int(rollback.current_frame)
-		if lag_behind > 32 and Time.get_ticks_msec() - _resync_cooldown_msec > 1400:
+		if lag_behind > 32 or rollback.stall_duration_msec() >= 1500:
+			need_resync = true
+		if need_resync and Time.get_ticks_msec() - _resync_cooldown_msec > 1200:
 			_resync_cooldown_msec = Time.get_ticks_msec()
-			send_ctrl({"t": "resync_req", "f": int(rollback.current_frame)})
+			send_ctrl({"t": "resync_req", "f": req_frame})
 
 	if rollback.timed_out:
 		var reason := "Opponent connection timed out."
@@ -1292,6 +1401,12 @@ func poll_network() -> void:
 				if pkt.size() > 0:
 					_on_relay_packet(pkt)
 		elif st == WebSocketPeer.STATE_CLOSED:
+			# Render free-tier cold starts often return HTTP 502/503 within 2-5s; retry cleanly before failing!
+			if not _ws_opened and not _ws_target_url.is_empty() and _ws_connect_elapsed < 42.0:
+				_relay_ws = null
+				_ws_retry_cooldown = 3.5
+				_set_status("WAKING CLOUD RELAY SERVER... RETRYING...")
+				return
 			var was_conn := peer_connected
 			var was_rq := is_random_queue_match
 			var prev_mode := match_mode
@@ -1312,6 +1427,7 @@ func poll_network() -> void:
 
 
 func _on_enet_peer_connected(id: int) -> void:
+	_clear_peer_session_buffers()
 	_enet_remote_id = id if is_host else 1
 	peer_connected = true
 	_last_peer_rx_msec = Time.get_ticks_msec()
@@ -1340,17 +1456,7 @@ func _on_enet_peer_disconnected(_id: int) -> void:
 		_set_status("OPPONENT DISCONNECTED")
 		peer_ready_changed.emit(false, false)
 	else:
-		peer_connected = false
-		remote_player_name = "OPPONENT"
-		ping_ms = 0
-		tournament_paused = false
-		local_match_ready = false
-		remote_match_ready = false
-		reset_rematch_flags()
-		if rollback != null:
-			rollback.stop()
-		_set_status("OPPONENT DISCONNECTED — WAITING FOR NEW CHALLENGER...")
-		peer_ready_changed.emit(false, true)
+		_reset_host_waiting_for_challenger("OPPONENT DISCONNECTED — WAITING FOR NEW CHALLENGER...")
 	if was_conn:
 		peer_disconnected_notice.emit(last_disconnect_reason)
 
@@ -1442,6 +1548,7 @@ func _on_relay_packet(pkt: PackedByteArray) -> void:
 			queue_ready_check_active = false
 			is_host = false
 			local_player_index = 2
+			_clear_peer_session_buffers()
 			room_code = body.get_string_from_ascii().strip_edges().to_upper()
 			peer_connected = true
 			_last_peer_rx_msec = Time.get_ticks_msec()
@@ -1464,6 +1571,7 @@ func _on_relay_packet(pkt: PackedByteArray) -> void:
 			_relay_pending_op = 0
 			is_queuing = false
 			queue_ready_check_active = false
+			_clear_peer_session_buffers()
 			is_host = true
 			local_player_index = 1
 			peer_connected = true
@@ -1558,17 +1666,7 @@ func _on_relay_packet(pkt: PackedByteArray) -> void:
 				_set_status(last_disconnect_reason.to_upper())
 				peer_ready_changed.emit(false, false)
 			else:
-				peer_connected = false
-				remote_player_name = "OPPONENT"
-				ping_ms = 0
-				tournament_paused = false
-				local_match_ready = false
-				remote_match_ready = false
-				reset_rematch_flags()
-				if rollback != null:
-					rollback.stop()
-				_set_status("OPPONENT LEFT ROOM %s — WAITING FOR NEW CHALLENGER..." % prev_code)
-				peer_ready_changed.emit(false, true)
+				_reset_host_waiting_for_challenger("OPPONENT LEFT ROOM %s — WAITING FOR NEW CHALLENGER..." % prev_code)
 			if was_conn:
 				peer_disconnected_notice.emit(last_disconnect_reason)
 
@@ -1592,6 +1690,7 @@ func _send_raw_game_packet(bytes: PackedByteArray, reliable: bool) -> void:
 func _send_input_bundle(bundle: Array) -> void:
 	var spb := StreamPeerBuffer.new()
 	spb.put_u8(PKT_INPUT)
+	spb.put_u16(int(rollback.resync_epoch) & 0xFFFF)
 	spb.put_u32(maxi(0, rollback.current_frame))
 	spb.put_32(rollback.last_confirmed_remote)
 	var cnt := mini(bundle.size(), 30)
@@ -1611,8 +1710,8 @@ func _send_sync_hash(frame: int, state_hash: int) -> void:
 	_send_raw_game_packet(spb.data_array, false)
 
 
-func _send_authoritative_state_sync(sync_frame: int, state: Dictionary) -> void:
-	var raw_payload := var_to_bytes({"f": sync_frame, "s": state})
+func _send_authoritative_state_sync(sync_frame: int, state: Dictionary, epoch: int) -> void:
+	var raw_payload := var_to_bytes({"f": sync_frame, "e": epoch, "s": state})
 	var compressed := raw_payload.compress(FileAccess.COMPRESSION_ZSTD)
 	var use_comp := compressed.size() > 0 and compressed.size() < raw_payload.size()
 	var body := compressed if use_comp else raw_payload
@@ -1674,8 +1773,9 @@ func _on_raw_game_packet(pkt: PackedByteArray) -> void:
 	var op := spb.get_u8()
 	match op:
 		PKT_INPUT:
-			if pkt.size() < 10:
+			if pkt.size() < 12:
 				return
+			var pkt_epoch := spb.get_u16()
 			var peer_latest := spb.get_u32()
 			var peer_acked := spb.get_32()
 			var cnt := spb.get_u8()
@@ -1686,7 +1786,12 @@ func _on_raw_game_packet(pkt: PackedByteArray) -> void:
 				var f := spb.get_u32()
 				var b := spb.get_u16()
 				entries.append([f, b])
-			# Receiving any input packet from opponent also proves opponent is in the match!
+			# Drop stale pre-resync inputs so neither side poisons post-resync simulation!
+			if pkt_epoch != (int(rollback.resync_epoch) & 0xFFFF):
+				return
+			if is_host and _resync_barrier_until_msec > 0:
+				return
+			# Receiving any current-epoch input packet from opponent also proves opponent is in the match!
 			if local_match_ready and not remote_match_ready:
 				remote_match_ready = true
 			rollback.receive_remote_bundle(peer_latest, entries, peer_acked)
@@ -1754,18 +1859,15 @@ func _on_raw_game_packet(pkt: PackedByteArray) -> void:
 				return
 			var chk_frame := spb.get_u32()
 			var host_hash := spb.get_u32()
-			var local_h: int = rollback.get_snapshot_hash(chk_frame)
-			if local_h >= 0 and local_h != host_hash:
-				if Time.get_ticks_msec() - _resync_cooldown_msec > 1000:
-					_resync_cooldown_msec = Time.get_ticks_msec()
-					send_ctrl({"t": "resync_req", "f": chk_frame})
+			if _pending_sync_hashes.size() < 16:
+				_pending_sync_hashes.append([chk_frame, host_hash])
 		PKT_STATE_SYNC:
 			if is_host or pkt.size() < 10:
 				return
 			var is_comp := spb.get_u8() == 1
 			var raw_len := spb.get_u32()
 			var plen := spb.get_u32()
-			if spb.get_available_bytes() < plen:
+			if raw_len <= 0 or raw_len > 524288 or plen <= 0 or spb.get_available_bytes() < plen:
 				return
 			var raw_res := spb.get_data(plen)
 			if raw_res[0] != OK:
@@ -1773,15 +1875,20 @@ func _on_raw_game_packet(pkt: PackedByteArray) -> void:
 			var data_bytes: PackedByteArray = raw_res[1] as PackedByteArray
 			if is_comp:
 				data_bytes = data_bytes.decompress(raw_len, FileAccess.COMPRESSION_ZSTD)
+				if data_bytes.is_empty():
+					return
 			var decoded: Variant = bytes_to_var(data_bytes)
 			if decoded is Dictionary and _active_match != null and is_instance_valid(_active_match):
 				var d: Dictionary = decoded
 				var sf := int(d.get("f", 0))
+				var ep := int(d.get("e", int(rollback.resync_epoch) + 1)) & 0xFFFF
 				var st: Variant = d.get("s", {})
 				if st is Dictionary:
-					rollback.apply_authoritative_resync(_active_match, sf, st as Dictionary, true)
+					rollback.resync_epoch = ep
+					_pending_sync_hashes.clear()
+					rollback.apply_authoritative_resync(_active_match, sf, st as Dictionary, false)
 					_resync_cooldown_msec = Time.get_ticks_msec()
-					send_ctrl({"t": "resync_ack", "f": sf})
+					send_ctrl({"t": "resync_ack", "f": sf, "e": ep})
 
 
 func _handle_ctrl_message(msg: Dictionary) -> void:
@@ -1822,9 +1929,17 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 			set_online_side_assignment(bool(msg.get("host_p1", true)))
 			GameState.start_online_tournament_setup()
 		"cs":
-			char_select_event.emit(msg)
+			if char_select_event.get_connections().is_empty():
+				if _pending_cs_events.size() < 64:
+					_pending_cs_events.append(msg)
+			else:
+				char_select_event.emit(msg)
 		"t_ev":
-			tournament_event.emit(msg)
+			if tournament_event.get_connections().is_empty():
+				if _pending_t_events.size() < 64:
+					_pending_t_events.append(msg)
+			else:
+				tournament_event.emit(msg)
 		"t_pause":
 			tournament_pause_event.emit(msg)
 		"launch":
@@ -1833,7 +1948,10 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 			match_mode = int(msg.get("mode", match_mode))
 			input_delay = clampi(int(msg.get("delay", input_delay)), 0, 4)
 			match_seed = int(msg.get("seed", match_seed))
-			match_launch_received.emit(msg)
+			if match_launch_received.get_connections().is_empty():
+				_pending_match_launch = msg.duplicate(true)
+			else:
+				match_launch_received.emit(msg)
 		"m_ready":
 			remote_match_ready = true
 			if local_match_ready:
@@ -1844,12 +1962,13 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 			if is_host and _active_match != null and is_instance_valid(_active_match):
 				var sf: int = rollback.current_frame
 				var st: Dictionary = _active_match.export_state()
+				rollback.resync_epoch = (int(rollback.resync_epoch) + 1) & 0xFFFF
 				rollback.apply_authoritative_resync(_active_match, sf, st, false)
 				_last_sync_hash_frame = sf
-				_resync_barrier_until_msec = Time.get_ticks_msec() + 350
-				_send_authoritative_state_sync(sf, st)
+				_resync_barrier_until_msec = Time.get_ticks_msec() + 400
+				_send_authoritative_state_sync(sf, st, rollback.resync_epoch)
 		"resync_ack":
-			if is_host:
+			if is_host and int(msg.get("e", rollback.resync_epoch)) == (int(rollback.resync_epoch) & 0xFFFF):
 				_resync_barrier_until_msec = 0
 		"vote":
 			if _screen_transition_locked:
@@ -1929,7 +2048,15 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 				GameState.start_online_character_select()
 		"bye":
 			var reason := String(msg.get("reason", "Opponent disconnected."))
-			_trigger_peer_lost(reason)
+			if is_host and not is_random_queue_match:
+				last_disconnect_reason = reason
+				last_disconnect_was_rq = false
+				last_rq_mode = match_mode
+				var status_msg := "OPPONENT LEFT ROOM %s — WAITING FOR NEW CHALLENGER..." % room_code if not room_code.is_empty() else "OPPONENT LEFT — WAITING FOR NEW CHALLENGER..."
+				_reset_host_waiting_for_challenger(status_msg)
+				peer_disconnected_notice.emit(reason)
+			else:
+				_trigger_peer_lost(reason)
 
 
 # =========================================================================

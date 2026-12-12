@@ -10,7 +10,9 @@ class KoGradeCrest extends Control:
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		var c := 8.0
+		if w <= 2.0 or h <= 2.0:
+			return
+		var c := minf(8.0, minf(w, h) * 0.45)
 		var poly := PackedVector2Array([
 			Vector2(c, 0.0), Vector2(w - c, 0.0), Vector2(w, c),
 			Vector2(w, h - c), Vector2(w - c, h), Vector2(c, h),

@@ -127,7 +127,11 @@ func record_sim_tick(bits1: int) -> void:
 			_last_adv_str = "WHIFF"
 			_last_adv_col = Color(0.75, 0.78, 0.85)
 		if _tracked_serial == f1.attack_serial and f1.attack_phase != Fighter.Phase.STARTUP:
-			var rem_atk := (f1._active_frames - f1._phase_frames + f1._recovery_frames) if f1.attack_phase == Fighter.Phase.ACTIVE else (f1._recovery_frames - f1._phase_frames)
+			var rem_atk := 0
+			if f1.attack_phase == Fighter.Phase.ACTIVE:
+				rem_atk = maxi(0, f1._active_frames - f1._phase_frames + f1._recovery_frames)
+			elif f1.attack_phase == Fighter.Phase.RECOVERY:
+				rem_atk = maxi(0, f1._recovery_frames - f1._phase_frames)
 			if f2._blockstun_frames > 0:
 				var adv := f2._blockstun_frames - rem_atk
 				_last_adv_str = "BLK %+dF" % adv

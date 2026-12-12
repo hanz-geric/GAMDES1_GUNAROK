@@ -254,7 +254,7 @@ func _refresh_all() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible:
+	if not is_visible_in_tree():
 		return
 	if _capturing:
 		if _capture_cooldown > 0.0:

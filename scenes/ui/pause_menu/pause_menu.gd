@@ -173,7 +173,7 @@ const CHAMPION_MOVES := {
 	&"dev_kharl": {
 		"style": "THE SPIN-MASTER  •  QTE RALLY ZONER",
 		"ground": ["TOPSPIN RALLY BALL", "PROJ", "[POKE / STACK] Fast flat flaming topspin ball that builds Topspin Momentum speed stacks."],
-		"forward": ["FOREHAND SMASH DASH", "QTE", "[QTE RALLY] Advancing paddle dash firing a stun-lock starter ball for WASD Paddle Rally Chains."],
+		"forward": ["FOREHAND SMASH DASH", "QTE", "[QTE RALLY] Advancing paddle dash firing a stun-lock starter ball for Rhythm Rally Chains (time SPACE / Attack in the sweet spot!)."],
 		"back": ["BACKSPIN LOB RETREAT", "LAUNCH", "[EVADE LAUNCH] 10f i-frame back-hop lobbing a high-arcing spin ball that launches rushers."],
 		"air": ["AERIAL SPIKE", "AIR", "[COMBO EXTENDER] Downward angled smash bouncing off the floor with Ground-Bounce on air foes."],
 		"low": ["LOW CHOP BOUNCE", "LOW", "[OTG / TRIP] Ground-skimming ping-pong slice hitting OTG and tripping standing guards."],
@@ -345,6 +345,7 @@ const BADGE_ICONS := {
 
 var _in_movelist := false
 var _controls_open := false
+var _controls_menu: ControlsMenu = null
 var _main_cursor := 0
 var _active_tab := 0 # 0 = P1 champion, 1 = Opponent champion
 var _move_cursor := 0
@@ -835,6 +836,14 @@ func open() -> void:
 
 func close() -> void:
 	_in_movelist = false
+	if _controls_menu != null and is_instance_valid(_controls_menu):
+		_controls_menu.queue_free()
+	_controls_menu = null
+	_controls_open = false
+	if _main_view != null:
+		_main_view.visible = true
+	if _movelist_view != null:
+		_movelist_view.visible = false
 	set_tournament_resume_status("")
 	visible = false
 
@@ -862,8 +871,10 @@ func _open_controls_menu() -> void:
 	AudioManager.play_sfx(&"ui_confirm")
 	_main_view.visible = false
 	var cm := ControlsMenu.new()
+	_controls_menu = cm
 	root.add_child(cm)
 	cm.closed.connect(func():
+		_controls_menu = null
 		_controls_open = false
 		_main_view.visible = true
 	)
@@ -904,7 +915,9 @@ func _populate_command_list() -> void:
 	if _fighters.is_empty():
 		return
 	var w: WarriorData = _fighters[clampi(_active_tab, 0, _fighters.size() - 1)]
-	var use_p2_keys := (_active_tab == 1 and not GameState.is_cpu_opponent())
+	var use_p2_keys := (_active_tab == 1 and not GameState.is_cpu_opponent() and not GameState.is_online())
+	if GameState.is_tournament() and GameState.tournament_swap_controls and not GameState.is_online():
+		use_p2_keys = not use_p2_keys
 	var kit: Dictionary = CHAMPION_MOVES.get(w.id, CHAMPION_MOVES[&"leonidas"])
 	var passive: Dictionary = Balance.CHAMPION_PASSIVES.get(w.id, {"name": "WARRIOR SPIRIT", "desc": "Balanced arena combatant."})
 

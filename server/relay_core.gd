@@ -77,8 +77,17 @@ func _handle_packet(pkt: PackedByteArray, ip: String, p: int, now: int) -> void:
 
 	match op:
 		OP_CREATE_ROOM:
+			if endpoint_to_room.has(ep):
+				var existing_code: String = endpoint_to_room[ep]
+				if rooms.has(existing_code) and String((rooms[existing_code] as Dictionary)["host"]) == ep:
+					(rooms[existing_code] as Dictionary)["last_active"] = now
+					_send_to(ip, p, OP_ROOM_CREATED, existing_code.to_ascii_buffer())
+					return
 			_remove_endpoint(ep, true)
 			var code := _generate_unique_code()
+			if code.is_empty():
+				_send_to(ip, p, OP_ROOM_ERROR, "Server at capacity".to_utf8_buffer())
+				return
 			rooms[code] = {
 				"host": ep,
 				"host_ip": ip,
@@ -99,7 +108,11 @@ func _handle_packet(pkt: PackedByteArray, ip: String, p: int, now: int) -> void:
 				_send_to(ip, p, OP_ROOM_ERROR, "Room not found".to_utf8_buffer())
 				return
 			var room: Dictionary = rooms[code]
-			if not String(room["client"]).is_empty() and String(room["client"]) != ep:
+			if String(room["client"]) == ep:
+				room["last_active"] = now
+				_send_to(ip, p, OP_ROOM_JOINED, code.to_ascii_buffer())
+				return
+			if not String(room["client"]).is_empty():
 				_send_to(ip, p, OP_ROOM_ERROR, "Room is full".to_utf8_buffer())
 				return
 			if String(room["host"]) == ep:
@@ -189,7 +202,7 @@ func _generate_unique_code() -> String:
 			s += CODE_ALPHABET[_rng.randi_range(0, CODE_ALPHABET.length() - 1)]
 		if not rooms.has(s):
 			return s
-	return "GNRK"
+	return ""
 
 
 func _send_to(ip: String, p: int, op: int, payload: PackedByteArray) -> void:

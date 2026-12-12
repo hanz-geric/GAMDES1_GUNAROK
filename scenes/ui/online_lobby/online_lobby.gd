@@ -218,7 +218,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		elif event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
-			_on_ready_check_decline()
+			if not bool(nm.get("queue_local_accepted")):
+				_on_ready_check_decline()
 			return
 		return
 	var focused_ctrl := get_viewport().gui_get_focus_owner()
@@ -629,7 +630,7 @@ func _build_footer() -> void:
 	ip_lbl.offset_left = 930.0; ip_lbl.offset_right = 1224.0
 	ip_lbl.offset_top = 672.0; ip_lbl.offset_bottom = 702.0
 	ip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ip_lbl.text = "LAN IP  •  %s" % String(_nm().call("get_local_lan_ip"))
+	ip_lbl.text = "WEB PLAY  •  CLOUD RELAY" if OS.has_feature("web") else ("LAN IP  •  %s" % String(_nm().call("get_local_lan_ip")))
 	SfxtUi.style_label(ip_lbl, SfxtUi.font_header(), 13, SfxtUi.CHROME_HI, 3, Vector2i(1, 1))
 	add_child(ip_lbl)
 

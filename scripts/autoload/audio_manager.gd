@@ -458,15 +458,14 @@ func stop_pick_voice() -> void:
 
 ## Character select: true while a name call / select line is playing or still waiting in the queue.
 func pick_voice_busy() -> bool:
-	return _pick_running or not _pick_queue.is_empty() \
-		or (_announcer_player != null and _announcer_player.playing) \
-		or (_pick_player != null and _pick_player.playing)
+	return _pick_running or not _pick_queue.is_empty()
 
 
-## Await this before leaving character select so the champion's voice finishes first.
-func wait_pick_voice_done(max_wait_s: float = 16.0) -> void:
+## Await this before leaving character select so the champion's voice finishes first (capped safely for Web audio).
+func wait_pick_voice_done(max_wait_s: float = 3.5) -> void:
 	var waited := 0.0
-	while pick_voice_busy() and waited < max_wait_s:
+	var cap := minf(max_wait_s, 3.5)
+	while pick_voice_busy() and waited < cap:
 		await get_tree().create_timer(0.05).timeout
 		waited += 0.05
 

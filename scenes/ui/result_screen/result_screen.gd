@@ -354,6 +354,19 @@ func _ready() -> void:
 			_leave_btn.pressed.connect(_on_leave_online_pressed)
 			_leave_btn.focus_entered.connect(_on_focus_changed)
 			buttons_row.add_child(_leave_btn)
+	elif GameState.has_replay() and not GameState.is_tag_team() and not GameState.is_training():
+		_replay_btn = Button.new()
+		_replay_btn.text = "REPLAY"
+		_replay_btn.custom_minimum_size = Vector2(0.0, 54.0)
+		_replay_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_replay_btn.clip_text = true
+		_replay_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		UiStyle.style_button(_replay_btn, 15)
+		_replay_btn.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
+		_replay_btn.pressed.connect(_on_replay_pressed)
+		_replay_btn.focus_entered.connect(_on_focus_changed)
+		buttons_row.add_child(_replay_btn)
+		buttons_row.move_child(_replay_btn, 1)
 	_show(GameState.last_result)
 	if GameState.is_online():
 		_refresh_online_vote_buttons()
@@ -542,6 +555,7 @@ func _make_banned_thumb(w: WarriorData, sz: float) -> Control:
 
 func _build_versus_lower_card(winner: int, perfect: bool, banned_ids: Array = [], scores: Array = []) -> void:
 	## Fills the lower-right editorial slot (y=434..526) in 1v1 Versus, 3v3 Tag Team & Tournament so there is ZERO empty void or overlap!
+	winner = clampi(winner, 1, 2)
 	if _versus_card != null:
 		_versus_card.queue_free()
 	_versus_card = Control.new()
@@ -760,7 +774,8 @@ func _show(result: Dictionary) -> void:
 			_grade_crest.queue_redraw()
 			rank_panel.visible = true
 			if GameState.is_survival():
-				subtitle_label.text = "STREAK %d  •  HP CARRIED: %d%%" % [GameState.survival_streak, int(roundf(GameState.survival_carry_hp))]
+				var hp_pct := int(roundf((GameState.survival_carry_hp / maxf(1.0, float(p1.max_health))) * 100.0)) if p1 != null else 100
+				subtitle_label.text = "STREAK %d  •  HP CARRIED: %d%%" % [GameState.survival_streak, clampi(hp_pct, 0, 100)]
 				detail_label.text = "%s defeated %s (+%d%% heal)." % [p1.display_name, opp.display_name, 45 if perfect else 30]
 			else:
 				subtitle_label.text = "+%d PTS  •  TOTAL SCORE %d" % [gained, GameState.score]
@@ -1113,6 +1128,12 @@ func _on_find_new_opponent_pressed() -> void:
 		nm.set("auto_requeue_on_lobby", true)
 		nm.call("disconnect_session", true)
 	GameState.start_online_lobby()
+
+
+func _on_replay_pressed() -> void:
+	AudioManager.stop_champion_line()
+	AudioManager.play_sfx(&"ui_confirm")
+	GameState.start_last_replay()
 
 
 func _on_primary_pressed() -> void:

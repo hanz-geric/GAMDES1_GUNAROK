@@ -311,7 +311,9 @@ func setup_kinetic_visual(
 var _current_sim_frame := 0
 
 func _trigger_kinetic_beat_hit() -> void:
-	if kinetic_beat_damage <= 0.0 or kinetic_attacker == null or kinetic_defender == null:
+	if kinetic_beat_damage <= 0.0 or kinetic_attacker == null or kinetic_defender == null or life_frames <= 0:
+		return
+	if kinetic_defender.state_machine.state != StateMachine.State.GRABBED:
 		return
 	if kinetic_defender.health <= 1.0:
 		return

@@ -101,6 +101,8 @@ func _sample_joypad(dev: int) -> int:
 		jbits |= HEAVY
 	if GameState.is_joy_action_pressed(player_index, dev, &"seize"):
 		jbits |= SEIZE
+	if GameState.is_joy_action_pressed(player_index, dev, &"block"):
+		jbits |= BLOCK
 	if GameState.is_joy_action_pressed(player_index, dev, &"ultimate"):
 		jbits |= ULTIMATE
 	if GameState.is_joy_action_pressed(player_index, dev, &"tag"):

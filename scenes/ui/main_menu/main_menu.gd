@@ -271,6 +271,10 @@ func _setup_menu_items() -> void:
 	training_button.pressed.connect(_confirm_mode.bind(GameState.TRAINING))
 	controls_button.pressed.connect(_on_controls_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	if OS.has_feature("web"):
+		quit_button.visible = false
+		quit_button.disabled = true
+		quit_button.focus_mode = Control.FOCUS_NONE
 
 
 func _play_intro_sweep() -> void:
@@ -429,7 +433,7 @@ func _on_controls_pressed() -> void:
 
 
 func _on_quit_pressed() -> void:
-	if _locked:
+	if _locked or OS.has_feature("web"):
 		return
 	_locked = true
 	AudioManager.play_sfx(&"ui_back")

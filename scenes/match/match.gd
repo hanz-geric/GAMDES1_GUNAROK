@@ -33,7 +33,8 @@ var _prev_tag_bits := [0, 0]
 var _match_seed := 20260401
 var is_rollback_resim := false
 var _local_online_input: PlayerInput
-var _cached_pause_menu: Control = null
+var _cached_pause_menu: CanvasLayer = null
+var _deferred_round_end_banner: Dictionary = {}
 var _stage_id: StringName = &"ancient_arena"
 var _training_regen_timer := [0, 0]
 var _training_cpu_brain: CpuBrain
@@ -54,7 +55,7 @@ var projectiles: Array[Projectile] = []
 
 
 func _ready() -> void:
-	_cached_pause_menu = get_tree().root.find_child("PauseMenu", true, false) as Control
+	_cached_pause_menu = get_tree().root.find_child("PauseMenu", true, false) as CanvasLayer
 	GameState.match_started.connect(_on_match_started)
 
 
@@ -88,6 +89,7 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 	_tag_cd = [0, 0]
 	_prev_tag_bits = [0, 0]
 	is_rollback_resim = false
+	_deferred_round_end_banner = {}
 	_training_regen_timer = [0, 0]
 	_training_cpu_brain = null
 	_rec_bits1 = PackedInt32Array()
@@ -110,6 +112,7 @@ func _on_match_started(stage_id: StringName, p1: WarriorData, opponent: WarriorD
 		fighter2.setup(2, opponent, CpuBrain.new(cpu_t, match_seed), null if GameState.is_versus_cpu() else cpu_t, p1 == opponent)
 	elif GameState.is_training():
 		var dummy_src := TrainingDummyInput.new()
+		dummy_src.match_ref = self
 		_training_cpu_brain = CpuBrain.new(tier, 2026)
 		dummy_src.cpu_brain = _training_cpu_brain
 		fighter2.setup(2, opponent, dummy_src, null, p1 == opponent)
@@ -280,12 +283,14 @@ func _on_match_ended_record(_winner: int, _perfect: bool, _winner_health: int) -
 			"p2": fighter2.data.id if fighter2 != null and fighter2.data != null else &"julius_caesar",
 			"versus_p2_cpu": GameState.versus_p2_cpu,
 			"versus_cpu_tier": GameState.versus_cpu_tier,
+			"tournament_rounds_to_win": GameState.tournament_rounds_to_win,
 			"bits1": _rec_bits1.duplicate(),
 			"bits2": _rec_bits2.duplicate(),
 		})
 
 
 func _on_round_started(_round_no: int) -> void:
+	_deferred_round_end_banner = {}
 	hitstop_frames = 0
 	cutin_frames = 0
 	_cutin_owner = null
@@ -314,7 +319,7 @@ func _on_round_started(_round_no: int) -> void:
 			var f: Fighter = fighter1 if side == 0 else fighter2
 			var lead: WarriorData = _tag_teams[side][0]
 			if f.data != lead:
-				f.swap_warrior_mid_match(lead, TAG_WARRIOR_HP, TAG_WARRIOR_HP, _stage_id, side == 1 and lead == fighter1.data)
+				f.swap_warrior_mid_match(lead, TAG_WARRIOR_HP, TAG_WARRIOR_HP, _stage_id, side == 1 and lead == fighter1.data, true)
 			else:
 				f.max_health = TAG_WARRIOR_HP
 				f.health = TAG_WARRIOR_HP
@@ -566,12 +571,24 @@ func _on_round_ended(winner: int, reason: StringName) -> void:
 	for p: Projectile in projectiles:
 		if not p.finished:
 			p.hits_left = 0
+			p.kinetic_beat_damage = 0.0
 			if p.delay_frames > 0 and p.owner_fighter != winner_f:
 				p.finished = true
 	for fighter: Fighter in [fighter1, fighter2]:
 		fighter.clash_super_armor = false
 		if fighter.kharl_chain_active:
 			fighter._end_kharl_chain(false)
+		if fighter.state_machine.state == StateMachine.State.SEIZE_THROW or fighter.state_machine.state == StateMachine.State.GRABBED:
+			fighter.seize_frames = 0
+			fighter._grab_visual_rot = 0.0
+			fighter._grab_visual_offset = Vector2.ZERO
+			fighter._grab_started_airborne = false
+			fighter._air_grab_snatch_frames = 0
+			if fighter.health > 0.0:
+				fighter.sim_pos.y = minf(fighter.sim_pos.y, Balance.FLOOR_Y)
+				fighter.grounded = (fighter.sim_pos.y >= Balance.FLOOR_Y - 2.0)
+				fighter.sim_vel = Vector2.ZERO
+				fighter.state_machine.force(StateMachine.State.IDLE if fighter.grounded else StateMachine.State.JUMP)
 		if fighter != winner_f:
 			fighter.hitbox.deactivate()
 		# Safety net: guarantee any KO'd fighter ALWAYS enters KNOCKDOWN -> flat KO (never frozen standing upright!)
@@ -593,7 +610,9 @@ func _on_round_ended(winner: int, reason: StringName) -> void:
 			camera_rig.add_shake(0.98)
 			var ko_target := fighter2 if fighter2.health <= 0.0 else fighter1
 			CombatVfx.spawn_impact_frame(effects, ko_target.sim_pos + Vector2(0, -104), Color(0.95, 0.22, 0.16), 0.11)
-	if not is_rollback_resim and hud != null:
+	if is_rollback_resim:
+		_deferred_round_end_banner = {"winner": winner, "reason": reason}
+	elif hud != null:
 		hud._on_round_ended(winner, reason)
 
 
@@ -618,8 +637,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud._show_callout("INPUT HISTORY: %s" % ("ON" if next_ih else "OFF"), 0.55, Color(0.55, 0.90, 1.0))
 			get_viewport().set_input_as_handled()
 		elif kc == KEY_R:
-			var left_held := Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)
-			var right_held := Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)
+			var left_held := Input.is_action_pressed(&"p1_left") or Input.is_key_pressed(KEY_LEFT)
+			var right_held := Input.is_action_pressed(&"p1_right") or Input.is_key_pressed(KEY_RIGHT)
 			training_reset_positions(-1 if left_held else (1 if right_held else 0))
 			get_viewport().set_input_as_handled()
 
@@ -628,8 +647,18 @@ func training_reset_positions(anchor: int = 0) -> void:
 	if stage == null or fighter1 == null or fighter2 == null:
 		return
 	_clear_projectiles()
+	_end_final_slowmo()
+	camera_rig.clear_focus()
 	hitstop_frames = 0
 	cutin_frames = 0
+	_cutin_owner = null
+	_dual_cutin_active = false
+	ultimate_showdown_frames = 0
+	_showdown_impact_cd = 0
+	ko_slowmo_frames = 0
+	_slowmo_tick = 0
+	final_slowmo_cooldown = 0
+	_training_regen_timer = [0, 0]
 	var aw := stage.arena_width
 	var p1_x := aw * 0.5 - Balance.SPAWN_OFFSET
 	var p2_x := aw * 0.5 + Balance.SPAWN_OFFSET
@@ -652,12 +681,16 @@ func training_reset_positions(anchor: int = 0) -> void:
 		f.sim_vel = Vector2.ZERO
 		f.grounded = true
 		f._reset_round_state()
+		f.sprite.offset = Vector2.ZERO
+		f.sprite.speed_scale = 1.0
 		f.state_machine.force(StateMachine.State.IDLE)
 		f.set_input_enabled(true)
 		f.health_changed.emit(f, f.health)
 		f.meter_changed.emit(f, f.meter)
+		f.guard_changed.emit(f, f.guard_health, f.guard_max)
 		f.cooldowns_changed.emit(f, f.skill_cooldowns.duplicate())
 		f.sync_visuals()
+		_resume_sprite_safely(f)
 	fighter1._face_opponent()
 	fighter2._face_opponent()
 	if _training_lab != null:
@@ -679,6 +712,8 @@ func _physics_process(_delta: float) -> void:
 			GameState.screen_requested.emit(&"result")
 		return
 	if GameState.is_online():
+		if round_manager.phase == RoundManager.Phase.MATCH_OVER:
+			return
 		var local_in: InputSource = null if (_cached_pause_menu != null and is_instance_valid(_cached_pause_menu) and _cached_pause_menu.visible) else _local_online_input
 		GameState.get_net().call("tick_online_match", self, local_in)
 		return
@@ -855,7 +890,8 @@ func _sync_tag_hp_and_forced_switches() -> void:
 						var v: int = int(scd[sk])
 						if v > 0:
 							scd[sk] = v - 1
-		hud.update_tag_bench_hp(side, _tag_hp[side], cur, TAG_WARRIOR_HP)
+		if not is_rollback_resim and hud != null:
+			hud.update_tag_bench_hp(side, _tag_hp[side], cur, TAG_WARRIOR_HP)
 		if f.health <= 0.0:
 			var next_idx := _find_next_alive_teammate(side)
 			if next_idx >= 0:
@@ -884,12 +920,13 @@ func _perform_tag_switch(side: int, next_idx: int, forced_ko: bool) -> void:
 	var carry_hp: float = float(_tag_hp[side][next_idx])
 	var alt_pal := (side == 1 and incoming == other.data)
 
-	# Cancel any lingering/queued Ultimate projectiles & Showdown state belonging to the outgoing/KO'd fighter
-	# so the incoming teammate NEVER executes or inherits the dead teammate's Ultimate!
+	# Cancel any lingering/queued projectiles belonging to the outgoing/KO'd fighter
+	# so the incoming teammate NEVER inherits the outgoing teammate's Ultimate, QTE chain, or passives!
 	for p: Projectile in projectiles:
 		if p.finished or p.owner_fighter != f:
 			continue
-		if p.delay_frames > 0 or p.follow_owner_on_delay or (forced_ko and p.is_ultimate):
+		p.triggers_kharl_chain = false
+		if p.delay_frames > 0 or p.follow_owner_on_delay or (forced_ko and p.is_ultimate) or p.is_rollback_synced():
 			p.finished = true
 	f.clash_super_armor = false
 	if forced_ko:
@@ -1216,6 +1253,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		CombatVfx.spawn_shockwave_ring(effects, attacker.sim_pos + Vector2(0, -104), Color(1.0, 0.98, 0.72), 118.0, 0.20, 0.80, 6.5)
 		CombatVfx.spawn_ground_shatter(effects, Vector2(attacker.sim_pos.x, Balance.FLOOR_Y), Color(1.0, 0.84, 0.24), 1.25)
 		if move_name == &"skill_back":
+			attacker.armor_active = true
 			attacker.hans_armor_hits = 1
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres",
 				attacker.sim_pos + Vector2(0, -104), Vector2.ZERO, Vector2(280, 220), 16.0 * pump_mult, move_name,
@@ -1317,6 +1355,7 @@ func _on_attack_active_started(attacker: Fighter, move_name: StringName) -> void
 		elif move_name == &"skill_forward":
 			attacker.sim_vel = Vector2(dir * 600.0, -310.0)
 			attacker.grounded = false
+			attacker.armor_active = true
 			attacker.hans_armor_hits = maxi(attacker.hans_armor_hits, 1)
 			_spawn_travel(attacker, "res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres",
 				Vector2(attacker.sim_pos.x + dir * 110.0, Balance.FLOOR_Y - 52.0), Vector2(dir * 320.0, 0.0),
@@ -3065,8 +3104,8 @@ func _spawn_champion_grapple_signature(attacker: Fighter, defender: Fighter, g_m
 				var ox: float = (float(k) - float(cnt - 1) * 0.5) * 52.0
 				var tgt_y: float = (def_pos.y - 68.0) if is_air else (floor_y - 88.0)
 				_spawn_kinetic_visual(fx_path, Vector2(def_pos.x + ox, tgt_y - 240.0), dir, sc, 26, additive, &"sky_drop", {
-					"vel": Vector2(0.0, 320.0), "gravity": 2350.0, "target": Vector2(def_pos.x + ox, tgt_y),
-					"color": col, "delay": 2 + k * 4, "rot_deg": rot_d, "spin_dps": sp_dps, "alpha": alp,
+					"vel": Vector2(0.0, 520.0), "gravity": 3200.0, "target": Vector2(def_pos.x + ox, tgt_y),
+					"color": col, "delay": 1 + k * 2, "rot_deg": rot_d, "spin_dps": sp_dps, "alpha": alp,
 					"attacker": attacker, "defender": defender, "beat_dmg": hit_beat_dmg / float(maxi(1, cnt)),
 				})
 		&"floor_erupt":
@@ -3275,10 +3314,10 @@ func _resolve_projectile_hits() -> void:
 		if not p.is_ultimate and target.can_destroy_projectile():
 			# Melee anti-zoning charge shatters incoming non-Ultimate projectile cleanly!
 			p.finished = true
+			hitstop_frames = maxi(hitstop_frames, 4)
 			if not is_rollback_resim:
 				CombatVfx.spawn_radial_burst(effects, p.sim_pos, Color(1.0, 0.92, 0.55), 12, 360.0, 0.22)
 				AudioManager.play_sfx(&"parry_clang", -2.0, 1.18)
-				hitstop_frames = maxi(hitstop_frames, 4)
 			continue
 		if not blocked and not p.is_ultimate and target.can_reflect_projectile():
 			var is_suntzu_reflect := (target.data != null and target.data.id == &"sun_tzu")
@@ -3299,7 +3338,10 @@ func _resolve_projectile_hits() -> void:
 			continue
 		var hs := target.receive_projectile_hit(p.owner_fighter, p, blocked, sim_frame)
 		p.register_contact()
-		if p.triggers_kharl_chain and not blocked and target.health > 0.0:
+		if p.triggers_kharl_chain and not blocked and target.health > 0.0 \
+				and p.owner_fighter != null and p.owner_fighter.data != null and p.owner_fighter.data.id == &"dev_kharl" \
+				and p.owner_fighter.state_machine.state != StateMachine.State.PARRIED \
+				and target.state_machine.state == StateMachine.State.HITSTUN:
 			p.owner_fighter.start_kharl_chain(target)
 			_on_kharl_chain_shot(p.owner_fighter, 1)
 		hitstop_frames = maxi(hitstop_frames, hs)
@@ -3585,6 +3627,8 @@ func export_state() -> Dictionary:
 		"final_slowmo_cooldown": final_slowmo_cooldown,
 		"prev_tag_bits": _prev_tag_bits.duplicate(),
 		"tag_hp": [(_tag_hp[0] as Array).duplicate(), (_tag_hp[1] as Array).duplicate()],
+		"tag_rec_cap": [(_tag_rec_cap[0] as Array).duplicate(), (_tag_rec_cap[1] as Array).duplicate()],
+		"tag_slots": _tag_slots.duplicate(true),
 		"tag_active": _tag_active.duplicate(),
 		"tag_cd": _tag_cd.duplicate(),
 		"projectiles": proj_states,
@@ -3625,6 +3669,13 @@ func import_state(data: Dictionary) -> void:
 			_tag_active[side] = want_idx
 			_tag_hp[side] = (saved_hp[side] as Array).duplicate()
 			_tag_cd[side] = int(saved_cd[side])
+		if data.has("tag_rec_cap"):
+			var saved_cap: Array = data["tag_rec_cap"]
+			for side in 2:
+				if side < saved_cap.size():
+					_tag_rec_cap[side] = (saved_cap[side] as Array).duplicate()
+		if data.has("tag_slots"):
+			_tag_slots = (data["tag_slots"] as Array).duplicate(true)
 	# Restore active combat & kinetic-damage projectiles cleanly (preserve only purely cosmetic particles)
 	var kept_visuals: Array[Projectile] = []
 	for p: Projectile in projectiles:
@@ -3647,15 +3698,54 @@ func import_state(data: Dictionary) -> void:
 	round_manager.import_state(data["round_manager"])
 	fighter1.import_state(data["fighter1"])
 	fighter2.import_state(data["fighter2"])
-	if not is_rollback_resim and hud != null:
-		hud._on_health_changed(fighter1, fighter1.health)
-		hud._on_health_changed(fighter2, fighter2.health)
-		hud._on_meter_changed(fighter1, fighter1.meter)
-		hud._on_meter_changed(fighter2, fighter2.meter)
+	if round_manager.phase != RoundManager.Phase.ROUND_END:
+		_deferred_round_end_banner = {}
+	if not is_rollback_resim:
+		sync_hud_after_rollback()
+
+
+func sync_hud_after_rollback() -> void:
+	var spd := 0.34 if final_slowmo_frames > 0 else 1.0
+	if fighter1 != null and fighter1.sprite != null:
+		fighter1.sprite.speed_scale = spd
+		if hitstop_frames <= 0:
+			fighter1.sprite.offset = Vector2.ZERO
+		if hitstop_frames <= 0 and cutin_frames <= 0:
+			_resume_sprite_safely(fighter1)
+	if fighter2 != null and fighter2.sprite != null:
+		fighter2.sprite.speed_scale = spd
+		if hitstop_frames <= 0:
+			fighter2.sprite.offset = Vector2.ZERO
+		if hitstop_frames <= 0 and cutin_frames <= 0:
+			_resume_sprite_safely(fighter2)
+	if camera_rig != null:
+		camera_rig.set_slowmo_zoom(0.22 if final_slowmo_frames > 0 else 0.0)
+	if hud == null:
+		return
+	hud._on_health_changed(fighter1, fighter1.health)
+	hud._on_health_changed(fighter2, fighter2.health)
+	hud._on_meter_changed(fighter1, fighter1.meter)
+	hud._on_meter_changed(fighter2, fighter2.meter)
+	hud._on_guard_changed(fighter1, fighter1.guard_health, fighter1.guard_max)
+	hud._on_guard_changed(fighter2, fighter2.guard_health, fighter2.guard_max)
+	hud._on_cooldowns_changed(fighter1, fighter1.skill_cooldowns.duplicate())
+	hud._on_cooldowns_changed(fighter2, fighter2.skill_cooldowns.duplicate())
+	if GameState.is_tag_team():
+		for side in 2:
+			var cur_i: int = _tag_active[side]
+			if side < _tag_teams.size() and cur_i < (_tag_teams[side] as Array).size():
+				hud.on_tag_switched(side, _tag_teams[side][cur_i], _tag_teams[side], _tag_hp[side], cur_i, TAG_WARRIOR_HP, false)
+	hud.sync_from_round_manager(round_manager)
+	if not _deferred_round_end_banner.is_empty():
+		if round_manager.phase == RoundManager.Phase.ROUND_END:
+			hud._on_round_ended(int(_deferred_round_end_banner.get("winner", 0)), StringName(_deferred_round_end_banner.get("reason", &"")))
+		_deferred_round_end_banner = {}
 
 
 class TrainingDummyInput extends InputSource:
 	var cpu_brain: CpuBrain
+	var match_ref: Node = null
+	var _block_latch_frames := 0
 
 	func _directional_block_bits() -> int:
 		if fighter == null:
@@ -3666,25 +3756,38 @@ class TrainingDummyInput extends InputSource:
 			var h := opp.hitbox.height
 			if h == &"low" or opp.attack_name in [&"crouch_light", &"crouch_heavy", &"crouch_seize", &"skill_low"]:
 				return away_bit | InputSource.DOWN
+		if match_ref != null and opp != null:
+			for p in match_ref.get("projectiles"):
+				if p != null and is_instance_valid(p) and not p.finished and p.owner_fighter == opp and p.height == &"low" and p.hits_left > 0:
+					return away_bit | InputSource.DOWN
 		return away_bit
 
 	func sample_bits() -> int:
 		match GameState.training_dummy_mode:
 			1: # BLOCK ALL (directional auto high/low guard!)
+				_block_latch_frames = 0
 				return _directional_block_bits()
 			2: # BLOCK AFTER 1ST HIT (true-combo verifier!)
 				if fighter != null and (fighter.combo_taken >= 1 or fighter._blockstun_frames > 0):
+					_block_latch_frames = 26
+					return _directional_block_bits()
+				if _block_latch_frames > 0:
+					_block_latch_frames -= 1
 					return _directional_block_bits()
 				return 0
 			3: # AUTO JUMP
+				_block_latch_frames = 0
 				return InputSource.UP if fighter != null and fighter.grounded else 0
 			4: # AUTO THROW TECH
+				_block_latch_frames = 0
 				if fighter != null and fighter.state_machine.state == StateMachine.State.GRABBED:
 					return InputSource.SEIZE
 				return 0
 			5: # CPU FIGHT
+				_block_latch_frames = 0
 				return cpu_brain.sample_bits() if cpu_brain != null else 0
 			_: # STAND
+				_block_latch_frames = 0
 				return 0
 
 
@@ -3714,6 +3817,9 @@ func _play_kei_one_piece_impact() -> void:
 func _on_kei_finisher_triggered(attacker: Fighter) -> void:
 	if round_manager.phase != RoundManager.Phase.LIVE:
 		return
+	cutin_frames = 0
+	_cutin_owner = null
+	_dual_cutin_active = false
 	var is_clash := ultimate_showdown_frames > 0
 	var blast_dmg := 92.0 if is_clash else 68.0
 	# Instant 2nd-press Haki Nuke detonation (NO roar on 2nd press!)
