@@ -157,6 +157,8 @@ var _rule_bar: Control
 var _rule_accent := SfxtUi.GOLD
 var _watermark: Label
 var _find_new_btn: Button = null
+var _leave_btn: Button = null
+var _top_leave_btn: Button = null
 var _replay_btn: Button = null
 var _stats_lbl: Label = null
 var _online_action_sent := false
@@ -193,6 +195,7 @@ func _ready() -> void:
 	if GameState.is_online():
 		var nm_r: Node = GameState.get_net()
 		nm_r.connect(&"rematch_status_updated", _on_online_rematch_updated)
+		nm_r.connect(&"char_select_status_updated", _on_online_char_select_updated)
 
 	# True full-height widened diagonal Polygon2D clip matching VictoryFx's forged divider (ZERO bleed into right column!)
 	hero_clip.offset_left = 0.0; hero_clip.offset_top = 0.0
@@ -322,26 +325,67 @@ func _ready() -> void:
 	secondary_button.pressed.connect(_on_secondary_pressed)
 	primary_button.focus_entered.connect(_on_focus_changed)
 	secondary_button.focus_entered.connect(_on_focus_changed)
-	if GameState.is_online() and bool(GameState.get_net().get("is_random_queue_match")):
-		_find_new_btn = Button.new()
-		_find_new_btn.text = "NEW OPPONENT"
-		_find_new_btn.custom_minimum_size = Vector2(0.0, 54.0)
-		_find_new_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_find_new_btn.clip_text = true
-		_find_new_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		UiStyle.style_button(_find_new_btn, 14)
-		_find_new_btn.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
-		_find_new_btn.pressed.connect(_on_find_new_opponent_pressed)
-		_find_new_btn.focus_entered.connect(_on_focus_changed)
-		buttons_row.add_child(_find_new_btn)
-		buttons_row.move_child(_find_new_btn, 1)
+	if GameState.is_online():
+		var nm_init: Node = GameState.get_net()
+		var is_rq := bool(nm_init.get("is_random_queue_match"))
+		if is_rq:
+			_find_new_btn = Button.new()
+			_find_new_btn.text = "NEW OPPONENT"
+			_find_new_btn.custom_minimum_size = Vector2(0.0, 54.0)
+			_find_new_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_find_new_btn.clip_text = true
+			_find_new_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			UiStyle.style_button(_find_new_btn, 14)
+			_find_new_btn.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
+			_find_new_btn.pressed.connect(_on_find_new_opponent_pressed)
+			_find_new_btn.focus_entered.connect(_on_focus_changed)
+			buttons_row.add_child(_find_new_btn)
+			buttons_row.move_child(_find_new_btn, 1)
+			_build_top_leave_button()
+		elif not GameState.is_tournament():
+			_leave_btn = Button.new()
+			_leave_btn.text = "LEAVE"
+			_leave_btn.custom_minimum_size = Vector2(0.0, 54.0)
+			_leave_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_leave_btn.clip_text = true
+			_leave_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			UiStyle.style_button(_leave_btn, 14)
+			_leave_btn.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI)
+			_leave_btn.pressed.connect(_on_leave_online_pressed)
+			_leave_btn.focus_entered.connect(_on_focus_changed)
+			buttons_row.add_child(_leave_btn)
 	_show(GameState.last_result)
 	if GameState.is_online():
-		var nm_s: Node = GameState.get_net()
-		_on_online_rematch_updated(bool(nm_s.get("local_rematch_ready")), bool(nm_s.get("remote_rematch_ready")))
+		_refresh_online_vote_buttons()
 	_reflow_buttons_row()
 	_play_entrance_anim()
 	primary_button.grab_focus.call_deferred()
+
+
+func _build_top_leave_button() -> void:
+	_top_leave_btn = Button.new()
+	_top_leave_btn.offset_left = 36.0; _top_leave_btn.offset_right = 212.0
+	_top_leave_btn.offset_top = 20.0; _top_leave_btn.offset_bottom = 58.0
+	_top_leave_btn.text = "‹  LEAVE TO LOBBY"
+	_top_leave_btn.focus_mode = Control.FOCUS_NONE
+	_top_leave_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var sb_n := StyleBoxFlat.new()
+	sb_n.bg_color = Color(0.055, 0.058, 0.072, 0.92)
+	sb_n.set_border_width_all(1)
+	sb_n.border_color = Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.65)
+	var sb_h := StyleBoxFlat.new()
+	sb_h.bg_color = Color(0.16, 0.045, 0.055, 0.96)
+	sb_h.set_border_width_all(1)
+	sb_h.border_color = SfxtUi.CRIMSON_HI
+	_top_leave_btn.add_theme_stylebox_override("normal", sb_n)
+	_top_leave_btn.add_theme_stylebox_override("hover", sb_h)
+	_top_leave_btn.add_theme_stylebox_override("pressed", sb_h)
+	_top_leave_btn.add_theme_font_override("font", SfxtUi.font_header())
+	_top_leave_btn.add_theme_font_size_override("font_size", 13)
+	_top_leave_btn.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI)
+	_top_leave_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	_top_leave_btn.pressed.connect(_on_leave_online_pressed)
+	add_child(_top_leave_btn)
 
 
 func _process(delta: float) -> void:
@@ -848,7 +892,9 @@ func _show(result: Dictionary) -> void:
 			var ban_ids: Array = result.get("banned_ids", GameState.tournament_banned_ids)
 			_build_versus_lower_card(winner, perfect, ban_ids, [s1, s2])
 			primary_button.text = "NEW TOURNAMENT"
-			secondary_button.text = "MAIN MENU"
+			secondary_button.text = "LEAVE TO LOBBY" if GameState.is_online() else "MAIN MENU"
+			if GameState.is_online():
+				secondary_button.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI)
 			AudioManager.play_sfx(&"special_ready", 1.0)
 			AudioManager.play_sfx(&"win")
 		_:
@@ -949,8 +995,11 @@ func _on_focus_changed() -> void:
 func _exit_tree() -> void:
 	AudioManager.stop_champion_line()
 	var nm: Node = GameState.get_net()
-	if nm != null and nm.is_connected(&"rematch_status_updated", _on_online_rematch_updated):
-		nm.disconnect(&"rematch_status_updated", _on_online_rematch_updated)
+	if nm != null:
+		if nm.is_connected(&"rematch_status_updated", _on_online_rematch_updated):
+			nm.disconnect(&"rematch_status_updated", _on_online_rematch_updated)
+		if nm.is_connected(&"char_select_status_updated", _on_online_char_select_updated):
+			nm.disconnect(&"char_select_status_updated", _on_online_char_select_updated)
 
 
 func _reflow_buttons_row() -> void:
@@ -971,24 +1020,91 @@ func _reflow_buttons_row() -> void:
 		b.add_theme_font_size_override("font_size", fsz)
 
 
-func _on_online_rematch_updated(local_ready: bool, remote_ready: bool) -> void:
-	var compact := (_find_new_btn != null and is_instance_valid(_find_new_btn) and _find_new_btn.visible)
-	if local_ready and not remote_ready:
+func _on_online_rematch_updated(_local_ready: bool, _remote_ready: bool) -> void:
+	_refresh_online_vote_buttons()
+
+
+func _on_online_char_select_updated(_local_ready: bool, _remote_ready: bool) -> void:
+	_refresh_online_vote_buttons()
+
+
+func _refresh_online_vote_buttons() -> void:
+	if not GameState.is_online() or _online_action_sent:
+		return
+	var nm: Node = GameState.get_net()
+	if nm == null:
+		return
+	var l_rm := bool(nm.get("local_rematch_ready"))
+	var r_rm := bool(nm.get("remote_rematch_ready"))
+	var l_cs := bool(nm.get("local_char_select_ready"))
+	var r_cs := bool(nm.get("remote_char_select_ready"))
+	var vis_count := 0
+	for ch in buttons_row.get_children():
+		if ch is Button and (ch as Button).visible:
+			vis_count += 1
+	var compact := vis_count >= 3
+
+	if l_rm and not r_rm:
 		primary_button.text = "WAITING..." if compact else "WAITING FOR OPPONENT..."
 		primary_button.disabled = true
-	elif remote_ready and not local_ready:
+		primary_button.remove_theme_color_override("font_color")
+	elif r_rm and not l_rm:
 		if _outcome == &"tournament":
 			primary_button.text = "ACCEPT SET!" if compact else "ACCEPT NEW TOURNAMENT!"
 		else:
 			primary_button.text = "ACCEPT REMATCH!"
 		primary_button.disabled = false
+		primary_button.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
+	else:
+		primary_button.text = "NEW TOURNAMENT" if _outcome == &"tournament" else "REMATCH"
+		primary_button.disabled = false
+		primary_button.remove_theme_color_override("font_color")
+
+	if _outcome != &"tournament":
+		if l_cs and not r_cs:
+			secondary_button.text = "WAITING..." if compact else "WAITING FOR OPPONENT..."
+			secondary_button.disabled = true
+			secondary_button.remove_theme_color_override("font_color")
+		elif r_cs and not l_cs:
+			secondary_button.text = "ACCEPT CHAR SELECT!" if not compact else "ACCEPT SELECT!"
+			secondary_button.disabled = false
+			secondary_button.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
+		else:
+			secondary_button.text = "CHAR SELECT" if compact else "CHARACTER SELECT"
+			secondary_button.disabled = false
+			secondary_button.remove_theme_color_override("font_color")
 	_reflow_buttons_row()
+
+
+func _disable_all_online_buttons() -> void:
+	primary_button.disabled = true
+	secondary_button.disabled = true
+	if _find_new_btn != null and is_instance_valid(_find_new_btn):
+		_find_new_btn.disabled = true
+	if _leave_btn != null and is_instance_valid(_leave_btn):
+		_leave_btn.disabled = true
+	if _top_leave_btn != null and is_instance_valid(_top_leave_btn):
+		_top_leave_btn.disabled = true
+
+
+func _on_leave_online_pressed() -> void:
+	if _online_action_sent:
+		return
+	_online_action_sent = true
+	_disable_all_online_buttons()
+	AudioManager.stop_champion_line()
+	AudioManager.play_sfx(&"ui_back")
+	var nm: Node = GameState.get_net()
+	if nm != null:
+		nm.call("disconnect_session", true)
+	GameState.start_online_lobby()
 
 
 func _on_find_new_opponent_pressed() -> void:
 	if _online_action_sent:
 		return
 	_online_action_sent = true
+	_disable_all_online_buttons()
 	AudioManager.stop_champion_line()
 	AudioManager.play_sfx(&"ui_confirm")
 	var nm: Node = GameState.get_net()
@@ -1018,30 +1134,20 @@ func _on_primary_pressed() -> void:
 
 func _on_secondary_pressed() -> void:
 	AudioManager.stop_champion_line()
-	AudioManager.play_sfx(&"ui_back")
 	if _outcome == &"tournament":
+		AudioManager.play_sfx(&"ui_back")
 		if GameState.is_online():
-			if _online_action_sent:
-				return
-			_online_action_sent = true
-			GameState.get_net().call("disconnect_session", true)
+			_on_leave_online_pressed()
+			return
 		GameState.go_to_main_menu()
 		return
 	if GameState.is_online():
 		if _online_action_sent:
 			return
-		var nm: Node = GameState.get_net()
-		if bool(nm.call("request_return_to_char_select")):
-			_online_action_sent = true
-			primary_button.disabled = true
-			secondary_button.disabled = true
-			if _find_new_btn != null:
-				_find_new_btn.disabled = true
-			if int(nm.get("match_mode")) == GameState.TOURNAMENT:
-				GameState.start_online_tournament_setup()
-			else:
-				GameState.start_online_character_select()
+		AudioManager.play_sfx(&"ui_confirm")
+		GameState.get_net().call("request_return_to_char_select")
 		return
+	AudioManager.play_sfx(&"ui_back")
 	quit_chosen.emit()
 
 

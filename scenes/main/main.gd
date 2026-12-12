@@ -41,6 +41,7 @@ const STAGE_BG_PATHS := {
 
 var _current: Node
 var _current_key: StringName = &""
+var _target_screen: StringName = &""
 var _transitioning := false
 var _pending_screen: StringName = &""
 var _transition_layer: TransitionOverlay
@@ -77,6 +78,15 @@ func _process(delta: float) -> void:
 		if _t_pause_timer <= 0.0:
 			_t_pause_req = [false, false]
 			_notify_hud_pause_banner("")
+	# Fail-safe watchdog: never allow a player to remain stuck on any online gameplay screen after peer disconnect!
+	if not _transitioning and GameState.online_mode and _current_key in [&"tournament_setup", &"character_select", &"match", &"result"]:
+		var nm: Node = GameState.get_net()
+		if nm == null or not bool(nm.get("online_active")) or not bool(nm.get("peer_connected")):
+			if nm != null and String(nm.get("last_disconnect_reason")).is_empty():
+				nm.set("last_disconnect_reason", "Opponent left the session.")
+			if pause_menu != null and pause_menu.visible:
+				_resume()
+			GameState.start_online_lobby()
 
 
 func _notify_hud_pause_banner(txt: String) -> void:
@@ -227,26 +237,58 @@ func _transition_to_screen(screen: StringName) -> void:
 		_pending_screen = screen
 		return
 	_transitioning = true
+	_target_screen = screen
 	_pending_screen = &""
 	if screen == &"match":
 		var stage_id: StringName = GameState.current_stage()
 		var p1: WarriorData = GameState.picks[0]
 		var opp: WarriorData = GameState.current_opponent()
 		await _transition_layer.play_vs_loading_enter(stage_id, p1, opp, STAGE_BG_PATHS.get(stage_id, ""))
+		if _online_session_aborted():
+			await _transition_layer.abort_vs_loading()
+			_transitioning = false
+			_target_screen = &""
+			_pending_screen = &""
+			_transition_to_screen.call_deferred(&"online_lobby")
+			return
 		_swap_screen_immediate(&"match")
 		get_viewport().gui_release_focus()
 		await _transition_layer.play_vs_loading_hold_and_exit()
+		if _online_session_aborted():
+			_transitioning = false
+			_target_screen = &""
+			_pending_screen = &""
+			_transition_to_screen.call_deferred(&"online_lobby")
+			return
 		_transitioning = false
+		_target_screen = &""
 		GameState.begin_active_match()
 	else:
 		await _transition_layer.play_slash_close()
+		if screen in [&"tournament_setup", &"character_select", &"result"] and _online_session_aborted():
+			_swap_screen_immediate(&"online_lobby")
+			await _transition_layer.play_slash_open()
+			_transitioning = false
+			_target_screen = &""
+			_pending_screen = &""
+			return
 		_swap_screen_immediate(screen)
 		await _transition_layer.play_slash_open()
 		_transitioning = false
+		_target_screen = &""
 	if _pending_screen != &"":
 		var next_s := _pending_screen
 		_pending_screen = &""
 		_transition_to_screen.call_deferred(next_s)
+
+
+func _online_session_aborted() -> bool:
+	if not GameState.online_mode:
+		return false
+	if _pending_screen == &"online_lobby" or _pending_screen == &"main_menu":
+		return true
+	var nm: Node = GameState.get_net()
+	return nm == null or not bool(nm.get("online_active")) or not bool(nm.get("peer_connected"))
 
 
 func _swap_screen_immediate(screen: StringName) -> void:
@@ -331,7 +373,8 @@ func _on_menu_chosen() -> void:
 
 
 func _on_peer_disconnected_notice(_reason: String) -> void:
-	if _current_key in [&"tournament_setup", &"character_select", &"match", &"result"]:
+	var active_online_screens := [&"tournament_setup", &"character_select", &"match", &"result"]
+	if _current_key in active_online_screens or _target_screen in active_online_screens or _pending_screen in active_online_screens:
 		if pause_menu.visible:
 			_resume()
 		GameState.start_online_lobby()
@@ -596,7 +639,17 @@ class TransitionOverlay extends CanvasLayer:
 	func play_vs_loading_hold_and_exit() -> void:
 		var hold_dur := 1.20 if GameState.is_online() else 1.55
 		while _vs_elapsed < hold_dur and (GameState.is_online() or not _skip_requested):
+			if GameState.online_mode:
+				var nm: Node = GameState.get_net()
+				if nm == null or not bool(nm.get("online_active")) or not bool(nm.get("peer_connected")):
+					break
 			await get_tree().process_frame
+		await play_slash_close()
+		_vs_active = false
+		_vs_root.visible = false
+		await play_slash_open()
+
+	func abort_vs_loading() -> void:
 		await play_slash_close()
 		_vs_active = false
 		_vs_root.visible = false

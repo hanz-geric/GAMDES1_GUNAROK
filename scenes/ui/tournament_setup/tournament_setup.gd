@@ -13,6 +13,7 @@ var _ctrl_locked := [false, false]
 var _online_ready := [false, false]
 
 var _modal_open := false
+var _draft_started := false
 var _rounds_target := 4
 var _bans_per_player := 2
 var _modal_row := 0 # 0=rounds, 1=bans, 2=confirm
@@ -147,6 +148,10 @@ func _make_return_button() -> Button:
 
 func _build_split_screen() -> void:
 	var ret := _make_return_button()
+	if GameState.is_online():
+		ret.offset_right = 216.0
+		ret.text = "‹  LEAVE MATCH"
+		ret.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI)
 	ret.pressed.connect(_return_prev)
 	add_child(ret)
 
@@ -281,6 +286,11 @@ func _build_rules_overlay() -> void:
 	_rules_bg = RulesVeilFx.new()
 	_rules_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_rules_root.add_child(_rules_bg)
+
+	var modal_back := _make_return_button()
+	modal_back.text = "‹  BACK"
+	modal_back.pressed.connect(func(): _close_modal(true))
+	_rules_root.add_child(modal_back)
 
 	var title := Label.new()
 	title.offset_left = 240.0; title.offset_right = 1040.0
@@ -614,10 +624,15 @@ func _set_online_ready(side: int, val: bool, send_net: bool) -> void:
 
 
 func _check_both_ready() -> void:
+	if _draft_started:
+		return
+	if GameState.is_online() and not bool(_nm().get("peer_connected")):
+		return
 	if _is_side_locked(0) and _is_side_locked(1):
 		if GameState.is_online() and bool(_nm().get("is_random_queue_match")):
 			# Standard Random Queue Tournament rules: Race to 3, 2 Bans Each (auto-launch draft!)
 			_rq_auto_done = true
+			_draft_started = true
 			_rounds_target = 3
 			_bans_per_player = 2
 			if bool(_nm().get("is_host")):
@@ -673,8 +688,11 @@ func _on_bans_selected(val: int) -> void:
 
 
 func _on_confirm_rules() -> void:
-	if GameState.is_online() and not bool(_nm().get("is_host")):
+	if _draft_started:
 		return
+	if GameState.is_online() and (not bool(_nm().get("is_host")) or not bool(_nm().get("peer_connected"))):
+		return
+	_draft_started = true
 	AudioManager.play_sfx(&"ui_confirm")
 	if GameState.is_online():
 		_nm().call("send_tournament_event", {"a": "start_draft", "r": _rounds_target, "b": _bans_per_player})

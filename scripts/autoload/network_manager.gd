@@ -17,6 +17,7 @@ signal tournament_event(evt: Dictionary)
 signal tournament_pause_event(evt: Dictionary)
 signal match_launch_received(payload: Dictionary)
 signal rematch_status_updated(local_ready: bool, remote_ready: bool)
+signal char_select_status_updated(local_ready: bool, remote_ready: bool)
 signal telemetry_updated(ping_ms: int, rollback_depth: int, is_stalled: bool)
 signal queue_matched(is_host: bool, mode: int)
 signal queue_match_found(mode: int, is_host_role: bool, timeout_sec: float, opponent_name: String)
@@ -110,12 +111,16 @@ var relay_port := DEFAULT_RELAY_PORT
 var last_direct_ip := "127.0.0.1"
 var last_direct_port := DEFAULT_GAME_PORT
 
-# Rematch & match-start barrier coordination
+# Rematch, Character Select & match-start barrier coordination
 var local_rematch_ready := false
 var remote_rematch_ready := false
+var local_char_select_ready := false
+var remote_char_select_ready := false
 var local_match_ready := false
 var remote_match_ready := false
 var _match_ready_resend_accum := 0.0
+var _match_ready_wait_elapsed := 0.0
+var _last_peer_rx_msec := 0
 var _screen_transition_locked := false
 var _resync_barrier_until_msec := 0
 var _rapid_ping_left := 0
@@ -347,13 +352,19 @@ func _process(delta: float) -> void:
 			_keepalive_accum = 0.0
 			_send_relay_frame(ROP_KEEPALIVE, PackedByteArray())
 
-	# Periodic RTT ping + rapid warmup ping burst + reliable control resend + match-ready barrier resend
+	# Periodic RTT ping + rapid warmup ping burst + reliable control resend + match-ready barrier resend + peer heartbeat watchdog
 	if peer_connected:
 		if local_match_ready and not remote_match_ready:
 			_match_ready_resend_accum += delta
+			_match_ready_wait_elapsed += delta
 			if _match_ready_resend_accum >= 0.12:
 				_match_ready_resend_accum = 0.0
 				send_ctrl({"t": "m_ready"})
+			if _match_ready_wait_elapsed >= 15.0:
+				_trigger_peer_lost("Opponent failed to load into the match.")
+				return
+		else:
+			_match_ready_wait_elapsed = 0.0
 		if _rapid_ping_left > 0:
 			_rapid_ping_accum += delta
 			if _rapid_ping_accum >= 0.12:
@@ -365,6 +376,9 @@ func _process(delta: float) -> void:
 			_ping_accum = 0.0
 			_send_ping()
 		_pump_pending_ctrl()
+		if _last_peer_rx_msec > 0 and (Time.get_ticks_msec() - _last_peer_rx_msec) >= 12000:
+			_trigger_peer_lost("Opponent connection lost.")
+			return
 
 
 # =========================================================================
@@ -382,7 +396,7 @@ func host_direct(port: int = DEFAULT_GAME_PORT, p_mode: int = 1, p_delay: int = 
 
 
 func _host_enet(mode_transport: Transport, port: int, p_mode: int, p_delay: int) -> Error:
-	disconnect_session(false)
+	disconnect_session(peer_connected)
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(port, 1)
 	if err != OK:
@@ -411,7 +425,7 @@ func _host_enet(mode_transport: Transport, port: int, p_mode: int, p_delay: int)
 
 
 func join_enet(address: String, port: int = DEFAULT_GAME_PORT, is_lan: bool = false) -> Error:
-	disconnect_session(false)
+	disconnect_session(peer_connected)
 	var clean_addr := address.strip_edges()
 	if clean_addr.is_empty():
 		_set_status("ENTER A VALID IP ADDRESS")
@@ -458,7 +472,7 @@ func _normalize_ws_url(raw_host: String, raw_port: int = 0) -> String:
 
 
 func host_relay_room(server_host: String = "", server_port: int = 0, p_mode: int = 1, p_delay: int = 2) -> Error:
-	disconnect_session(false)
+	disconnect_session(peer_connected)
 	if not server_host.strip_edges().is_empty():
 		relay_host = server_host.strip_edges()
 	if server_port > 0:
@@ -520,7 +534,7 @@ func host_relay_room(server_host: String = "", server_port: int = 0, p_mode: int
 
 
 func join_relay_room(code: String, server_host: String = "", server_port: int = 0) -> Error:
-	disconnect_session(false)
+	disconnect_session(peer_connected)
 	var clean_code := code.strip_edges().to_upper()
 	if clean_code.length() != 4:
 		_set_status("ROOM CODE MUST BE 4 CHARACTERS")
@@ -574,7 +588,7 @@ func join_relay_room(code: String, server_host: String = "", server_port: int = 
 
 
 func start_quick_match(p_mode: int = 1, p_delay: int = 2, server_host: String = "") -> Error:
-	disconnect_session(false)
+	disconnect_session(peer_connected)
 	clear_disconnect_notice()
 	var use_url := server_host.strip_edges()
 	if use_url.is_empty():
@@ -612,12 +626,14 @@ func start_quick_match(p_mode: int = 1, p_delay: int = 2, server_host: String = 
 
 
 func cancel_quick_match() -> void:
+	var sent_frame := false
 	if (is_queuing or queue_ready_check_active) and _relay_ws != null and _relay_ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		if queue_ready_check_active:
 			_send_relay_frame(ROP_QUEUE_ACCEPT, PackedByteArray([0]))
 		else:
 			_send_relay_frame(ROP_QUEUE_LEAVE, PackedByteArray())
-	disconnect_session(false)
+		sent_frame = true
+	disconnect_session(false, sent_frame)
 
 
 func respond_queue_match(accept: bool) -> void:
@@ -634,7 +650,7 @@ func respond_queue_match(accept: bool) -> void:
 		queue_local_accepted = false
 		queue_remote_accepted = false
 		_send_relay_frame(ROP_QUEUE_ACCEPT, PackedByteArray([0]))
-		disconnect_session(false)
+		disconnect_session(false, true)
 		_set_status("MATCH DECLINED — RETURNED TO LOBBY")
 
 
@@ -709,14 +725,61 @@ func _on_health_request_completed(result: int, response_code: int, _headers: Pac
 	relay_health_updated.emit(relay_health_state, queue_counts)
 
 
-func disconnect_session(notify_peer: bool = true) -> void:
+func _trigger_peer_lost(reason: String) -> void:
+	var was_rq := is_random_queue_match
+	var prev_mode := match_mode
+	disconnect_session(false)
+	last_disconnect_reason = reason
+	last_disconnect_was_rq = was_rq
+	last_rq_mode = prev_mode
+	_set_status(reason.to_upper())
+	peer_ready_changed.emit(false, false)
+	peer_disconnected_notice.emit(reason)
+
+
+func _close_detached_ws(old_ws: WebSocketPeer) -> void:
+	if old_ws == null:
+		return
+	old_ws.poll()
+	if is_inside_tree():
+		var t := get_tree().create_timer(0.08)
+		t.timeout.connect(func():
+			if old_ws != null:
+				old_ws.poll()
+				if old_ws.get_ready_state() != WebSocketPeer.STATE_CLOSED:
+					old_ws.close(1000, "disconnect")
+		)
+	else:
+		old_ws.close(1000, "disconnect")
+
+
+func _close_detached_enet(old_enet: ENetMultiplayerPeer) -> void:
+	if old_enet == null:
+		return
+	old_enet.poll()
+	if is_inside_tree():
+		var t := get_tree().create_timer(0.08)
+		t.timeout.connect(func():
+			if old_enet != null:
+				old_enet.poll()
+				old_enet.close()
+		)
+	else:
+		old_enet.close()
+
+
+func disconnect_session(notify_peer: bool = true, flush_before_close: bool = false) -> void:
+	var should_flush := flush_before_close
 	if notify_peer and online_active:
 		if peer_connected:
 			send_ctrl({"t": "bye", "reason": "Opponent left the session."})
+			should_flush = true
 		if is_queuing and _relay_ws != null:
 			_send_relay_frame(ROP_QUEUE_LEAVE, PackedByteArray())
+			should_flush = true
 		elif (transport == Transport.RELAY and _relay_udp != null) or (transport == Transport.WS_RELAY and _relay_ws != null):
 			_send_relay_frame(ROP_LEAVE_ROOM, PackedByteArray())
+			should_flush = true
 	if rollback != null:
 		rollback.stop()
 	if _enet != null:
@@ -724,14 +787,22 @@ func disconnect_session(notify_peer: bool = true) -> void:
 			_enet.peer_connected.disconnect(_on_enet_peer_connected)
 		if _enet.peer_disconnected.is_connected(_on_enet_peer_disconnected):
 			_enet.peer_disconnected.disconnect(_on_enet_peer_disconnected)
-		_enet.close()
+		var old_enet := _enet
 		_enet = null
+		if should_flush:
+			_close_detached_enet(old_enet)
+		else:
+			old_enet.close()
 	if _relay_udp != null:
 		_relay_udp.close()
 		_relay_udp = null
 	if _relay_ws != null:
-		_relay_ws.close(1000, "disconnect")
+		var old_ws := _relay_ws
 		_relay_ws = null
+		if should_flush and old_ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+			_close_detached_ws(old_ws)
+		else:
+			old_ws.close(1000, "disconnect")
 	_ws_opened = false
 	_ws_connect_elapsed = 0.0
 	_ws_retry_done = false
@@ -762,10 +833,14 @@ func disconnect_session(notify_peer: bool = true) -> void:
 	ping_ms = 0
 	_rapid_ping_left = 0
 	_rapid_ping_accum = 0.0
+	_match_ready_wait_elapsed = 0.0
+	_last_peer_rx_msec = 0
 	_resync_barrier_until_msec = 0
 	_screen_transition_locked = false
 	local_rematch_ready = false
 	remote_rematch_ready = false
+	local_char_select_ready = false
+	remote_char_select_ready = false
 	local_match_ready = false
 	remote_match_ready = false
 	_relay_pending_op = 0
@@ -997,36 +1072,60 @@ func send_launch_match(stage_id: StringName, p1_id: StringName, p2_id: StringNam
 
 
 func request_rematch() -> void:
-	if _screen_transition_locked:
+	if _screen_transition_locked or not peer_connected:
 		return
+	var cs_changed := local_char_select_ready
+	local_char_select_ready = false
 	local_rematch_ready = true
-	if peer_connected:
-		send_ctrl({"t": "rematch"})
+	send_ctrl({"t": "vote", "v": "rematch"})
+	if cs_changed:
+		char_select_status_updated.emit(local_char_select_ready, remote_char_select_ready)
 	rematch_status_updated.emit(local_rematch_ready, remote_rematch_ready)
 	if local_rematch_ready and remote_rematch_ready and is_host:
 		_trigger_synced_rematch()
 
 
 func request_return_to_char_select() -> bool:
-	if _screen_transition_locked:
+	if _screen_transition_locked or not peer_connected:
 		return false
-	_screen_transition_locked = true
+	var rm_changed := local_rematch_ready
 	local_rematch_ready = false
-	remote_rematch_ready = false
-	if peer_connected:
-		if match_mode == GameState.TOURNAMENT and is_host:
-			var coin_host_p1 := (randi() % 2) == 0
-			set_online_side_assignment(coin_host_p1)
-			send_ctrl({"t": "back_cs", "host_p1": host_is_p1, "rq": is_random_queue_match})
-		else:
-			send_ctrl({"t": "back_cs"})
+	local_char_select_ready = true
+	send_ctrl({"t": "vote", "v": "char_select"})
+	if rm_changed:
+		rematch_status_updated.emit(local_rematch_ready, remote_rematch_ready)
+	char_select_status_updated.emit(local_char_select_ready, remote_char_select_ready)
+	if local_char_select_ready and remote_char_select_ready and is_host:
+		_trigger_synced_char_select()
 	return true
 
 
 func reset_rematch_flags() -> void:
 	local_rematch_ready = false
 	remote_rematch_ready = false
+	local_char_select_ready = false
+	remote_char_select_ready = false
 	_screen_transition_locked = false
+
+
+func _trigger_synced_char_select() -> void:
+	if _screen_transition_locked:
+		return
+	_screen_transition_locked = true
+	local_match_ready = false
+	remote_match_ready = false
+	local_rematch_ready = false
+	remote_rematch_ready = false
+	local_char_select_ready = false
+	remote_char_select_ready = false
+	if match_mode == GameState.TOURNAMENT:
+		var coin_host_p1 := (randi() % 2) == 0
+		set_online_side_assignment(coin_host_p1)
+		send_ctrl({"t": "back_cs_go", "host_p1": host_is_p1, "rq": is_random_queue_match})
+		GameState.start_online_tournament_setup()
+	else:
+		send_ctrl({"t": "back_cs_go"})
+		GameState.start_online_character_select()
 
 
 func _trigger_synced_rematch() -> void:
@@ -1040,6 +1139,8 @@ func _trigger_synced_rematch() -> void:
 	match_seed = int(Time.get_ticks_usec() & 0x7FFFFFFF)
 	local_rematch_ready = false
 	remote_rematch_ready = false
+	local_char_select_ready = false
+	remote_char_select_ready = false
 	if match_mode == GameState.TOURNAMENT:
 		var coin_host_p1 := (randi() % 2) == 0
 		set_online_side_assignment(coin_host_p1)
@@ -1077,9 +1178,11 @@ func start_match_rollback() -> void:
 func stop_match_rollback() -> void:
 	local_match_ready = false
 	remote_match_ready = false
+	_match_ready_wait_elapsed = 0.0
 	tournament_paused = false
 	_active_match = null
 	_last_sync_hash_frame = -1
+	reset_rematch_flags()
 	if rollback != null:
 		rollback.stop()
 
@@ -1211,6 +1314,7 @@ func poll_network() -> void:
 func _on_enet_peer_connected(id: int) -> void:
 	_enet_remote_id = id if is_host else 1
 	peer_connected = true
+	_last_peer_rx_msec = Time.get_ticks_msec()
 	ping_ms = 0
 	_rapid_ping_left = 4
 	_rapid_ping_accum = 0.12
@@ -1340,6 +1444,7 @@ func _on_relay_packet(pkt: PackedByteArray) -> void:
 			local_player_index = 2
 			room_code = body.get_string_from_ascii().strip_edges().to_upper()
 			peer_connected = true
+			_last_peer_rx_msec = Time.get_ticks_msec()
 			ping_ms = 0
 			_rapid_ping_left = 4
 			_rapid_ping_accum = 0.12
@@ -1362,6 +1467,7 @@ func _on_relay_packet(pkt: PackedByteArray) -> void:
 			is_host = true
 			local_player_index = 1
 			peer_connected = true
+			_last_peer_rx_msec = Time.get_ticks_msec()
 			ping_ms = 0
 			_rapid_ping_left = 4
 			_rapid_ping_accum = 0.12
@@ -1562,6 +1668,7 @@ func _pump_pending_ctrl() -> void:
 
 
 func _on_raw_game_packet(pkt: PackedByteArray) -> void:
+	_last_peer_rx_msec = Time.get_ticks_msec()
 	var spb := StreamPeerBuffer.new()
 	spb.data_array = pkt
 	var op := spb.get_u8()
@@ -1744,10 +1851,34 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 		"resync_ack":
 			if is_host:
 				_resync_barrier_until_msec = 0
+		"vote":
+			if _screen_transition_locked:
+				return
+			var v := String(msg.get("v", ""))
+			if v == "rematch":
+				var cs_changed := remote_char_select_ready
+				remote_char_select_ready = false
+				remote_rematch_ready = true
+				if cs_changed:
+					char_select_status_updated.emit(local_char_select_ready, remote_char_select_ready)
+				rematch_status_updated.emit(local_rematch_ready, remote_rematch_ready)
+				if local_rematch_ready and remote_rematch_ready and is_host:
+					_trigger_synced_rematch()
+			elif v == "char_select":
+				var rm_changed := remote_rematch_ready
+				remote_rematch_ready = false
+				remote_char_select_ready = true
+				if rm_changed:
+					rematch_status_updated.emit(local_rematch_ready, remote_rematch_ready)
+				char_select_status_updated.emit(local_char_select_ready, remote_char_select_ready)
+				if local_char_select_ready and remote_char_select_ready and is_host:
+					_trigger_synced_char_select()
 		"rematch":
 			if _screen_transition_locked:
 				return
+			remote_char_select_ready = false
 			remote_rematch_ready = true
+			char_select_status_updated.emit(local_char_select_ready, remote_char_select_ready)
 			rematch_status_updated.emit(local_rematch_ready, remote_rematch_ready)
 			if local_rematch_ready and remote_rematch_ready and is_host:
 				_trigger_synced_rematch()
@@ -1762,6 +1893,8 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 				input_delay = clampi(int(msg.get("delay", input_delay)), 0, 4)
 			local_rematch_ready = false
 			remote_rematch_ready = false
+			local_char_select_ready = false
+			remote_char_select_ready = false
 			if bool(msg.get("t_new", false)):
 				is_random_queue_match = bool(msg.get("rq", is_random_queue_match))
 				set_online_side_assignment(bool(msg.get("host_p1", true)))
@@ -1769,11 +1902,25 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 			else:
 				GameState.restart_match()
 		"back_cs":
+			# Treat legacy back_cs as a mutual-consent vote instead of unilaterally pulling both players!
+			if _screen_transition_locked:
+				return
+			remote_rematch_ready = false
+			remote_char_select_ready = true
+			rematch_status_updated.emit(local_rematch_ready, remote_rematch_ready)
+			char_select_status_updated.emit(local_char_select_ready, remote_char_select_ready)
+			if local_char_select_ready and remote_char_select_ready and is_host:
+				_trigger_synced_char_select()
+		"back_cs_go":
 			if _screen_transition_locked:
 				return
 			_screen_transition_locked = true
+			local_match_ready = false
+			remote_match_ready = false
 			local_rematch_ready = false
 			remote_rematch_ready = false
+			local_char_select_ready = false
+			remote_char_select_ready = false
 			if match_mode == GameState.TOURNAMENT:
 				if msg.has("host_p1"):
 					set_online_side_assignment(bool(msg.get("host_p1", true)))
@@ -1782,13 +1929,7 @@ func _handle_ctrl_message(msg: Dictionary) -> void:
 				GameState.start_online_character_select()
 		"bye":
 			var reason := String(msg.get("reason", "Opponent disconnected."))
-			var was_rq := is_random_queue_match
-			var prev_mode := match_mode
-			disconnect_session(false)
-			last_disconnect_reason = reason
-			last_disconnect_was_rq = was_rq
-			last_rq_mode = prev_mode
-			peer_disconnected_notice.emit(reason)
+			_trigger_peer_lost(reason)
 
 
 # =========================================================================

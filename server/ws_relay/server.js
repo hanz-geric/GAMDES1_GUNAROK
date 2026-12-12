@@ -66,6 +66,7 @@ const VALID_QUEUE_MODES = new Set([MODE_VERSUS, MODE_TAG_TEAM, MODE_TOURNAMENT])
 
 const ROOM_IDLE_MS = 5 * 60 * 1000;
 const QUEUE_STALE_MS = 25 * 1000;
+const CLIENT_STALE_MS = 30 * 1000;
 const READY_CHECK_SEC = 12;
 const READY_CHECK_MS = READY_CHECK_SEC * 1000;
 const PING_INTERVAL_MS = 10 * 1000;
@@ -622,7 +623,18 @@ function handleGnrkMessage(client, buf) {
   }
 }
 
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+  "Access-Control-Allow-Headers": "Accept, Content-Type",
+};
+
 const server = http.createServer((req, res) => {
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, CORS_HEADERS);
+    res.end();
+    return;
+  }
   const urlStr = req.url || "/";
   if (urlStr.startsWith("/health") || urlStr === "/") {
     const counts = getQueueCounts();
@@ -631,6 +643,7 @@ const server = http.createServer((req, res) => {
       String(req.headers["accept"] || "").toLowerCase().includes("application/json");
     if (wantsJson) {
       res.writeHead(200, {
+        ...CORS_HEADERS,
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "no-store",
       });
@@ -649,13 +662,16 @@ const server = http.createServer((req, res) => {
       );
       return;
     }
-    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    res.writeHead(200, {
+      ...CORS_HEADERS,
+      "Content-Type": "text/plain; charset=utf-8",
+    });
     res.end(
       `Gunarok WebSocket Relay Online | Active Rooms: ${rooms.size} | Queued: ${counts.total} (1v1:${counts.c1} 3v3:${counts.c5} Tourney:${counts.c6})\n`
     );
     return;
   }
-  res.writeHead(404);
+  res.writeHead(404, CORS_HEADERS);
   res.end("Not found");
 });
 
@@ -726,8 +742,14 @@ setInterval(() => {
       continue;
     }
     client.sendPing();
-    if (client.queuedMode !== 0 && now - client.lastActive > QUEUE_STALE_MS) {
+    const silentMs = now - client.lastActive;
+    if (client.queuedMode !== 0 && silentMs > QUEUE_STALE_MS) {
       console.log(`[QUEUE] Evicting silent ghost socket (mode=${client.queuedMode}).`);
+      client.close();
+      allClients.delete(client);
+      detachClient(client, true);
+    } else if (silentMs > CLIENT_STALE_MS) {
+      console.log(`[RELAY] Evicting unresponsive client socket (silent ${Math.round(silentMs / 1000)}s).`);
       client.close();
       allClients.delete(client);
       detachClient(client, true);

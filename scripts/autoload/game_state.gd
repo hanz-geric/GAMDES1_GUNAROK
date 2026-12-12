@@ -1045,6 +1045,7 @@ func start_online_character_select() -> void:
 	var n: Node = get_net()
 	if n != null:
 		mode = int(n.get("match_mode"))
+		n.call("reset_rematch_flags")
 	open_character_select()
 
 
@@ -1063,6 +1064,9 @@ func start_tournament_setup() -> void:
 func start_online_tournament_setup() -> void:
 	online_mode = true
 	tournament_swap_controls = false
+	var n: Node = get_net()
+	if n != null:
+		n.call("reset_rematch_flags")
 	mode = TOURNAMENT
 	tournament_banned_ids.clear()
 	tournament_last_scores = [0, 0]

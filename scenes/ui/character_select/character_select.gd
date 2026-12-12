@@ -432,6 +432,12 @@ func _on_remote_cs_event(evt: Dictionary) -> void:
 				_cursor[slot] = idx
 				_apply_lock(slot, false)
 		"unlock":
+			_skip_announcer = true
+			_starting = false
+			if _picking_stage:
+				_picking_stage = false
+				if _stage_overlay != null:
+					_stage_overlay.visible = false
 			_locked[slot] = false
 			if GameState.is_tag_team() and not (_tag_draft[slot] as Array).is_empty():
 				(_tag_draft[slot] as Array).pop_back()
@@ -500,9 +506,15 @@ func _make_return_button() -> Button:
 
 
 func _build_header_and_vs() -> void:
-	# Clean top-left RETURN button (HIDDEN in Tournament Draft once rules/bans are committed!)
+	# Clean top-left RETURN / LEAVE button (always available in Online mode so players are never trapped!)
 	_return_btn = _make_return_button()
-	_return_btn.visible = not GameState.is_tournament()
+	if GameState.is_online():
+		_return_btn.offset_right = 216.0
+		_return_btn.text = "‹  LEAVE DRAFT" if GameState.is_tournament() else "‹  LEAVE MATCH"
+		_style_header_button(_return_btn, Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.70), SfxtUi.CRIMSON_HI)
+		_return_btn.visible = true
+	else:
+		_return_btn.visible = not GameState.is_tournament()
 	_return_btn.pressed.connect(_return_to_main_menu)
 	add_child(_return_btn)
 
@@ -1141,8 +1153,8 @@ func _process(delta: float) -> void:
 func _return_to_main_menu() -> void:
 	if _starting:
 		return
-	if GameState.is_online() and GameState.is_tournament():
-		if not (_t_bans[0] as Array).is_empty() or not (_t_bans[1] as Array).is_empty() or bool(_locked[0]) or bool(_locked[1]):
+	if GameState.is_online():
+		if GameState.is_tournament() or _picking_stage or bool(_locked[0]) or bool(_locked[1]) or not (_tag_draft[0] as Array).is_empty() or not (_tag_draft[1] as Array).is_empty():
 			_open_leave_confirm_overlay()
 			return
 	_leave_char_select_confirmed()
@@ -1188,7 +1200,7 @@ func _open_leave_confirm_overlay() -> void:
 	hdr.offset_left = 24.0; hdr.offset_right = 496.0
 	hdr.offset_top = 28.0; hdr.offset_bottom = 76.0
 	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hdr.text = "LEAVE TOURNAMENT DRAFT?"
+	hdr.text = "LEAVE TOURNAMENT DRAFT?" if GameState.is_tournament() else "LEAVE ONLINE MATCH?"
 	SfxtUi.style_label(hdr, SfxtUi.font_display(), 34, SfxtUi.GOLD_HI, 4, Vector2i(2, 2))
 	box.add_child(hdr)
 
@@ -1203,7 +1215,7 @@ func _open_leave_confirm_overlay() -> void:
 	var stay_btn := Button.new()
 	stay_btn.offset_left = 36.0; stay_btn.offset_right = 246.0
 	stay_btn.offset_top = 166.0; stay_btn.offset_bottom = 216.0
-	stay_btn.text = "STAY IN DRAFT"
+	stay_btn.text = "STAY"
 	UiStyle.style_button(stay_btn, 16)
 	stay_btn.pressed.connect(func():
 		AudioManager.play_sfx(&"ui_back")
@@ -1229,9 +1241,13 @@ func _open_leave_confirm_overlay() -> void:
 
 
 func _exit_stage_select() -> void:
-	if _starting or GameState.is_tournament():
+	if _starting:
 		return
-	if GameState.is_online() and not bool(GameState.get_net().get("is_host")):
+	if GameState.is_online():
+		if GameState.is_tournament() or not bool(GameState.get_net().get("is_host")):
+			_open_leave_confirm_overlay()
+			return
+	elif GameState.is_tournament():
 		return
 	_picking_stage = false
 	_locked = [false, false]
@@ -1299,10 +1315,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _picking_stage:
+		if _leave_confirm_overlay != null and is_instance_valid(_leave_confirm_overlay):
+			if _is_escape_event(event):
+				get_viewport().set_input_as_handled()
+				_leave_confirm_overlay.queue_free()
+				_leave_confirm_overlay = null
+				AudioManager.play_sfx(&"ui_back")
+			return
 		if _is_escape_event(event):
 			get_viewport().set_input_as_handled()
-			if not GameState.is_tournament():
-				_exit_stage_select()
+			_exit_stage_select()
 			return
 		_handle_stage_input(event)
 		return
@@ -1339,6 +1361,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if GameState.is_online():
 		var my_slot := _online_local_slot()
+		if _leave_confirm_overlay != null and is_instance_valid(_leave_confirm_overlay):
+			if _is_escape_event(event):
+				get_viewport().set_input_as_handled()
+				_leave_confirm_overlay.queue_free()
+				_leave_confirm_overlay = null
+				AudioManager.play_sfx(&"ui_back")
+			return
 		if _is_escape_event(event):
 			get_viewport().set_input_as_handled()
 			if _locked[my_slot] or (GameState.is_tag_team() and not (_tag_draft[my_slot] as Array).is_empty()):
@@ -1611,9 +1640,9 @@ func _apply_lock(i: int, send_net: bool) -> void:
 			_skip_announcer = false
 			_starting = true
 			await get_tree().create_timer(0.32).timeout
-			if _skip_announcer: return
+			if not is_inside_tree() or _skip_announcer or (GameState.is_online() and not bool(GameState.get_net().get("peer_connected"))): return
 			await AudioManager.wait_pick_voice_done()
-			if _skip_announcer: return
+			if not is_inside_tree() or _skip_announcer or (GameState.is_online() and not bool(GameState.get_net().get("peer_connected"))): return
 			_starting = false
 			_open_stage_select()
 			return
@@ -1640,9 +1669,9 @@ func _apply_lock(i: int, send_net: bool) -> void:
 			_skip_announcer = false
 			_starting = true
 			await get_tree().create_timer(0.32).timeout
-			if _skip_announcer: return
+			if not is_inside_tree() or _skip_announcer or (GameState.is_online() and not bool(GameState.get_net().get("peer_connected"))): return
 			await AudioManager.wait_pick_voice_done()
-			if _skip_announcer: return
+			if not is_inside_tree() or _skip_announcer or (GameState.is_online() and not bool(GameState.get_net().get("peer_connected"))): return
 			_starting = false
 			_open_stage_select()
 		return
@@ -1659,23 +1688,25 @@ func _apply_lock(i: int, send_net: bool) -> void:
 		_skip_announcer = false
 		_starting = true
 		await get_tree().create_timer(0.32).timeout
+		if not is_inside_tree(): return
 		if not _skip_announcer:
 			await AudioManager.wait_pick_voice_done()
+			if not is_inside_tree(): return
 		_starting = false
 		warrior_selected.emit(1, _cards[_cursor[0]].warrior)
 	elif _locked[0] and _locked[1]:
 		_skip_announcer = false
 		_starting = true
 		await get_tree().create_timer(0.32).timeout
-		if _skip_announcer: return
+		if not is_inside_tree() or _skip_announcer or (GameState.is_online() and not bool(GameState.get_net().get("peer_connected"))): return
 		await AudioManager.wait_pick_voice_done()
-		if _skip_announcer: return
+		if not is_inside_tree() or _skip_announcer or (GameState.is_online() and not bool(GameState.get_net().get("peer_connected"))): return
 		_starting = false
 		_open_stage_select()
 
 
 func _stage_timer_enabled() -> bool:
-	return GameState.is_tournament()
+	return GameState.is_tournament() or GameState.is_online()
 
 
 func _tick_stage_select_timer(delta: float) -> void:
@@ -1705,8 +1736,19 @@ func _open_stage_select() -> void:
 		if use_timer:
 			_stage_timer_widget.reset_and_set(TOURNAMENT_TURN_SEC)
 	if _stage_return_btn != null:
-		var can_stage_back := (not GameState.is_tournament()) and ((not GameState.is_online()) or bool(GameState.get_net().get("is_host")))
-		_stage_return_btn.visible = can_stage_back
+		if GameState.is_online():
+			var is_host_online := bool(GameState.get_net().get("is_host"))
+			_stage_return_btn.visible = true
+			if is_host_online and not GameState.is_tournament():
+				_stage_return_btn.offset_right = 236.0
+				_stage_return_btn.text = "‹  CHANGE FIGHTERS"
+				_style_header_button(_stage_return_btn)
+			else:
+				_stage_return_btn.offset_right = 216.0
+				_stage_return_btn.text = "‹  LEAVE MATCH"
+				_style_header_button(_stage_return_btn, Color(SfxtUi.CRIMSON.r, SfxtUi.CRIMSON.g, SfxtUi.CRIMSON.b, 0.70), SfxtUi.CRIMSON_HI)
+		else:
+			_stage_return_btn.visible = not GameState.is_tournament()
 	var is_online_client := GameState.is_online() and not bool(GameState.get_net().get("is_host"))
 	for arr_lbl in _stage_arrows:
 		arr_lbl.visible = not is_online_client
@@ -1747,6 +1789,11 @@ func _confirm_stage_pick(force_random: bool = false) -> void:
 		_stage_timer_widget.visible = false
 	AudioManager.play_sfx(&"ui_confirm")
 	await AudioManager.wait_pick_voice_done()
+	if not is_inside_tree():
+		return
+	if GameState.is_online() and not bool(GameState.get_net().get("peer_connected")):
+		_starting = false
+		return
 	var choices := _stage_choices()
 	var chosen_stage: StringName = &"random" if force_random else choices[clampi(_stage_index, 0, choices.size() - 1)]
 	if chosen_stage == &"random":

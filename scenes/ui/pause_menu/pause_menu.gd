@@ -809,7 +809,7 @@ func open() -> void:
 	_rebuild_pause_matchup_strip(p1, opp)
 	_stage_lbl.text = GameState.match_label()
 	if _main_blades.size() >= 4:
-		_main_blades[3].set_title("DISCONNECT TO LOBBY" if GameState.is_online() else "RESTART MATCH")
+		_main_blades[3].set_title("LEAVE TO LOBBY" if GameState.is_online() else "RESTART MATCH")
 
 	_in_movelist = false
 	_main_cursor = 0
@@ -1081,6 +1081,8 @@ func _refresh_training_blade() -> void:
 		var names := ["STAND", "BLOCK ALL", "BLOCK 2ND", "AUTO JUMP", "AUTO TECH", "CPU FIGHT"]
 		var d_name: String = names[clampi(GameState.training_dummy_mode, 0, names.size() - 1)]
 		b.set_title("DUMMY: %s" % d_name)
+	elif GameState.is_online():
+		b.set_title("LEAVE TO LOBBY")
 	else:
 		b.set_title("RESTART MATCH")
 

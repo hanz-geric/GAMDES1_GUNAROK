@@ -13,6 +13,7 @@ var _selected_mode: int = GameState.VERSUS
 var _time := 0.0
 var _health_poll_accum := 0.0
 var _sounds_on := false
+var _start_sent := false
 var _ready_last_warn_sec := -1
 
 var _tab_btns: Array[Button] = []
@@ -117,7 +118,7 @@ func _ready() -> void:
 			_selected_mode = rq_m2
 		_switch_tab(Tab.RANDOM_QUEUE)
 	else:
-		_switch_tab(Tab.LAN)
+		_switch_tab(Tab.ROOM_CODE if OS.has_feature("web") else Tab.LAN)
 
 	_refresh_pills()
 	_refresh_status()
@@ -367,6 +368,9 @@ func _build_left_column() -> void:
 	var host_lan_btn := _make_primary_btn("HOST LAN ARENA", 22, true)
 	host_lan_btn.offset_left = 0.0; host_lan_btn.offset_right = 492.0
 	host_lan_btn.offset_top = 10.0; host_lan_btn.offset_bottom = 66.0
+	if OS.has_feature("web"):
+		host_lan_btn.disabled = true
+		host_lan_btn.text = "LAN HOSTING — DESKTOP ONLY"
 	host_lan_btn.pressed.connect(func():
 		AudioManager.play_sfx(&"ui_confirm")
 		_nm().call("clear_disconnect_notice")
@@ -385,6 +389,8 @@ func _build_left_column() -> void:
 	var scan_btn := _make_pill_btn("SCAN", 12)
 	scan_btn.offset_left = 408.0; scan_btn.offset_right = 492.0
 	scan_btn.offset_top = 92.0; scan_btn.offset_bottom = 124.0
+	if OS.has_feature("web"):
+		scan_btn.disabled = true
 	scan_btn.pressed.connect(func():
 		AudioManager.play_sfx(&"ui_move")
 		_nm().call("start_lan_discovery")
@@ -392,7 +398,7 @@ func _build_left_column() -> void:
 	)
 	lan_p.add_child(scan_btn)
 
-	_lan_empty_lbl = _make_note("NO NEARBY ROOMS")
+	_lan_empty_lbl = _make_note("LAN PLAY REQUIRES DESKTOP BUILD — USE ROOM CODE OR RANDOM QUEUE ON WEB" if OS.has_feature("web") else "NO NEARBY ROOMS")
 	_lan_empty_lbl.offset_left = 0.0; _lan_empty_lbl.offset_right = 492.0
 	_lan_empty_lbl.offset_top = 140.0; _lan_empty_lbl.offset_bottom = 166.0
 	lan_p.add_child(_lan_empty_lbl)
@@ -464,6 +470,9 @@ func _build_left_column() -> void:
 	_local_relay_btn = _make_primary_btn("START LOCAL RELAY", 15, false)
 	_local_relay_btn.offset_left = 0.0; _local_relay_btn.offset_right = 240.0
 	_local_relay_btn.offset_top = 314.0; _local_relay_btn.offset_bottom = 354.0
+	if OS.has_feature("web"):
+		_local_relay_btn.disabled = true
+		_local_relay_btn.text = "LOCAL RELAY (DESKTOP)"
 	_local_relay_btn.pressed.connect(_on_toggle_local_relay_pressed)
 	room_p.add_child(_local_relay_btn)
 
@@ -733,6 +742,12 @@ func _refresh_local_relay_ui() -> void:
 	var nm: Node = _nm()
 	if _local_relay_btn == null or nm == null:
 		return
+	if OS.has_feature("web"):
+		_local_relay_btn.disabled = true
+		_local_relay_btn.text = "LOCAL RELAY (DESKTOP)"
+		if _local_relay_lan_lbl != null:
+			_local_relay_lan_lbl.visible = false
+		return
 	var running := bool(nm.get("local_ws_relay_running"))
 	_local_relay_btn.text = "STOP LOCAL RELAY" if running else "START LOCAL RELAY"
 	_local_relay_btn.add_theme_color_override("font_color", SfxtUi.CRIMSON_HI if running else Color(0.56, 0.98, 0.72))
@@ -744,9 +759,14 @@ func _refresh_local_relay_ui() -> void:
 
 
 func _on_start_pressed() -> void:
+	if _start_sent:
+		return
 	var nm: Node = _nm()
 	if not bool(nm.get("is_host")) or not bool(nm.get("peer_connected")):
 		return
+	_start_sent = true
+	if _start_btn != null:
+		_start_btn.disabled = true
 	AudioManager.play_sfx(&"ui_confirm")
 	var eff_delay := int(nm.call("recommended_delay_for_ping", int(nm.get("ping_ms"))))
 	nm.call("sync_lobby_config", _selected_mode, eff_delay)
@@ -758,6 +778,9 @@ func _on_start_pressed() -> void:
 
 
 func _on_disconnect_pressed() -> void:
+	_start_sent = false
+	if _start_btn != null:
+		_start_btn.disabled = false
 	AudioManager.play_sfx(&"ui_back")
 	var nm: Node = _nm()
 	if bool(nm.get("is_queuing")) or bool(nm.get("queue_ready_check_active")):
@@ -784,7 +807,11 @@ func _on_room_code_received(_code: String) -> void:
 
 
 func _on_peer_ready_changed(connected: bool, _host_flag: bool) -> void:
-	if connected:
+	if not connected:
+		_start_sent = false
+		if _start_btn != null:
+			_start_btn.disabled = false
+	else:
 		AudioManager.play_sfx(&"special_ready", -1.0)
 	_refresh_status()
 
@@ -796,6 +823,9 @@ func _on_lobby_config_updated(cfg: Dictionary) -> void:
 
 
 func _on_peer_disconnected_notice(_reason: String) -> void:
+	_start_sent = false
+	if _start_btn != null:
+		_start_btn.disabled = false
 	_refresh_status()
 
 
@@ -971,8 +1001,9 @@ func _refresh_status() -> void:
 	_refresh_local_relay_ui()
 	_disconnect_btn.visible = is_on and not rc_flag
 	_disconnect_btn.text = "CANCEL QUEUE" if q_flag else "DISCONNECT"
-	_copy_code_btn.visible = is_on and not q_flag and not rc_flag and not rc.is_empty() and not bool(nm.get("is_random_queue_match"))
+	_copy_code_btn.visible = is_on and not conn_flag and not q_flag and not rc_flag and not rc.is_empty() and not bool(nm.get("is_random_queue_match"))
 	_start_btn.visible = is_on and conn_flag and host_flag and not q_flag and not rc_flag and not bool(nm.get("is_random_queue_match"))
+	_start_btn.disabled = _start_sent
 	_start_btn.text = "ENTER TOURNAMENT SETUP" if _selected_mode == GameState.TOURNAMENT else "ENTER CHARACTER SELECT"
 	_requeue_btn.visible = (not is_on) and dc_was_rq and not dc_reason.is_empty()
 	_requeue_btn.text = "RE-QUEUE  %s" % _mode_display_name(int(nm.get("last_rq_mode")))
