@@ -513,7 +513,7 @@ func _consume_parry_tap() -> bool:
 
 func _choose_attack(opponent: Fighter, dist: float) -> StringName:
 	var id := fighter.data.id
-	var is_zoner := id in [&"simo_hayha", &"zeus", &"magellan", &"sun_tzu", &"poseidon"]
+	var is_zoner := id in [&"simo_hayha", &"zeus", &"magellan", &"sun_tzu", &"poseidon", &"dev_kharl"]
 	var is_pro := tier.pro_player_ai
 
 	# Pro AI holds raw Ultimates for confirms/punishes instead of wasting them at neutral!
@@ -602,6 +602,10 @@ func _positioning(opponent: Fighter, dist: float, toward: int, skill_lvl: float)
 		ideal = 430.0 # Balanced marksman range (keeps spacing without running endlessly to the wall)
 	elif id == &"zeus":
 		ideal = 360.0
+	elif id == &"dev_kharl":
+		ideal = 275.0
+	elif id == &"dev_hans":
+		ideal = 155.0
 	elif is_rushdown:
 		ideal = fighter.attack_range(&"light") - 10.0
 	if tier.retreats_when_ahead and fighter.health > opponent.health + 12.0:

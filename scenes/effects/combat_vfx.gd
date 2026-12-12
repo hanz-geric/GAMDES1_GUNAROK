@@ -1018,9 +1018,18 @@ static func spawn_king_ring_shockwave(parent: Node, pos: Vector2, facing: int, i
 static func spawn_kharl_topspin_arc(parent: Node, pos: Vector2, facing: int, is_big: bool = false) -> void:
 	if parent == null:
 		return
-	# Authentic Inferno Orange-Red & Gold topspin ribbons matching Kharl's classic fire VFX palette
-	var rad := 116.0 if is_big else 78.0
-	spawn_slash_arc(parent, pos, facing, Color(0.96, 0.24, 0.08), rad, -1.35, 1.05, 15.0 if is_big else 10.0, 0.16 if is_big else 0.12)
-	spawn_slash_arc(parent, pos + Vector2(float(facing) * 6.0, -4.0), facing, Color(1.0, 0.58, 0.14), rad * 0.84, -1.05, 1.25, 11.0 if is_big else 7.5, 0.14 if is_big else 0.10)
-	spawn_shockwave_ring(parent, pos, Color(1.0, 0.78, 0.22), 132.0 if is_big else 84.0, 0.18 if is_big else 0.13, 1.0, 7.0 if is_big else 4.5)
-	spawn_radial_burst(parent, pos, Color(1.0, 0.44, 0.12), 10 if is_big else 6, 340.0 if is_big else 240.0, 0.15 if is_big else 0.11)
+	# Blazing KOF '98 Inferno Orange-Red & White-Gold topspin whip with razor electric-blue inner speed edge!
+	var rad := 110.0 if is_big else 74.0
+	spawn_slash_arc(parent, pos, facing, Color(0.98, 0.30, 0.10), rad, -1.35, 1.05, 13.0 if is_big else 8.5, 0.15 if is_big else 0.11)
+	spawn_slash_arc(parent, pos + Vector2(float(facing) * 5.0, -4.0), facing, Color(1.0, 0.76, 0.24), rad * 0.82, -1.05, 1.25, 8.5 if is_big else 5.5, 0.13 if is_big else 0.09)
+	spawn_slash_arc(parent, pos + Vector2(float(facing) * -4.0, -2.0), facing, Color(0.28, 0.74, 1.0), rad * 0.66, -1.15, 0.95, 4.5 if is_big else 3.0, 0.11 if is_big else 0.08)
+	spawn_radial_burst(parent, pos, Color(1.0, 0.50, 0.14), 8 if is_big else 5, 300.0 if is_big else 210.0, 0.13 if is_big else 0.09)
+
+
+static func spawn_hans_olympia_flex_burst(parent: Node, pos: Vector2, facing: int, is_big: bool = false) -> void:
+	if parent == null:
+		return
+	# Radiant CPS-2 Olympia Gold twin kinetic rings + blazing flex burst!
+	spawn_shockwave_ring(parent, pos, Color(1.0, 0.84, 0.24), 178.0 if is_big else 118.0, 0.24 if is_big else 0.16, 1.0, 11.0 if is_big else 6.5)
+	spawn_shockwave_ring(parent, pos, Color(1.0, 0.96, 0.72), 124.0 if is_big else 82.0, 0.20 if is_big else 0.14, 1.0, 7.0 if is_big else 4.5)
+	spawn_radial_burst(parent, pos + Vector2(float(facing) * 6.0, -8.0), Color(1.0, 0.88, 0.34), 14 if is_big else 8, 440.0 if is_big else 310.0, 0.20 if is_big else 0.14)

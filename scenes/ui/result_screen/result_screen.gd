@@ -313,27 +313,23 @@ func _ready() -> void:
 	right_col.add_child(_stats_lbl)
 
 	for button: Button in [primary_button, secondary_button]:
-		UiStyle.style_button(button, 18)
+		button.custom_minimum_size = Vector2(0.0, 54.0)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.clip_text = true
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		UiStyle.style_button(button, 17)
 	primary_button.pressed.connect(_on_primary_pressed)
 	secondary_button.pressed.connect(_on_secondary_pressed)
 	primary_button.focus_entered.connect(_on_focus_changed)
 	secondary_button.focus_entered.connect(_on_focus_changed)
-	if not GameState.is_online() and GameState.has_replay():
-		_replay_btn = Button.new()
-		_replay_btn.text = "REPLAY"
-		_replay_btn.custom_minimum_size = Vector2(118.0, 0.0)
-		UiStyle.style_button(_replay_btn, 16)
-		_replay_btn.add_theme_color_override("font_color", Color(0.56, 0.92, 1.0))
-		_replay_btn.pressed.connect(func() -> void:
-			AudioManager.play_sfx(&"ui_confirm")
-			GameState.start_last_replay()
-		)
-		buttons_row.add_child(_replay_btn)
 	if GameState.is_online() and bool(GameState.get_net().get("is_random_queue_match")):
 		_find_new_btn = Button.new()
-		_find_new_btn.text = "FIND NEW OPPONENT"
+		_find_new_btn.text = "NEW OPPONENT"
+		_find_new_btn.custom_minimum_size = Vector2(0.0, 54.0)
 		_find_new_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		UiStyle.style_button(_find_new_btn, 16)
+		_find_new_btn.clip_text = true
+		_find_new_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		UiStyle.style_button(_find_new_btn, 14)
 		_find_new_btn.add_theme_color_override("font_color", SfxtUi.GOLD_HI)
 		_find_new_btn.pressed.connect(_on_find_new_opponent_pressed)
 		_find_new_btn.focus_entered.connect(_on_focus_changed)
@@ -343,6 +339,7 @@ func _ready() -> void:
 	if GameState.is_online():
 		var nm_s: Node = GameState.get_net()
 		_on_online_rematch_updated(bool(nm_s.get("local_rematch_ready")), bool(nm_s.get("remote_rematch_ready")))
+	_reflow_buttons_row()
 	_play_entrance_anim()
 	primary_button.grab_focus.call_deferred()
 
@@ -786,7 +783,7 @@ func _show(result: Dictionary) -> void:
 					var nm_v: Node = GameState.get_net()
 					var win_u := String(nm_v.call("get_p1_username" if winner == 1 else "get_p2_username")) if nm_v != null else ("PLAYER %d" % winner)
 					title_label.text = "%s WINS" % win_u
-					SfxtUi.fit_text(title_label, title_label.text, 610.0, 80, 42)
+					SfxtUi.fit_text(title_label, title_label.text, 558.0, 78, 38)
 				else:
 					title_label.text = "PLAYER %d WINS" % winner
 			title_label.add_theme_color_override("font_color", Color.WHITE)
@@ -831,7 +828,7 @@ func _show(result: Dictionary) -> void:
 			title_label.text = "TOURNAMENT WINNER"
 			title_label.add_theme_color_override("font_color", Color.WHITE)
 			HudElements.apply_metallic_sheen(title_label, Color.WHITE, SfxtUi.GOLD_HI, SfxtUi.GOLD_DEEP, 2.0, 0.72, 0.04, 68.0, 2.0)
-			SfxtUi.fit_text(title_label, "TOURNAMENT WINNER", 610.0, 68, 40)
+			SfxtUi.fit_text(title_label, "TOURNAMENT WINNER", 558.0, 66, 38)
 			_watermark.text = "WINNER"
 			rank_badge.text = "S+" if perfect else "WIN"
 			rank_badge.add_theme_font_size_override("font_size", 32 if perfect else 24)
@@ -956,13 +953,36 @@ func _exit_tree() -> void:
 		nm.disconnect(&"rematch_status_updated", _on_online_rematch_updated)
 
 
+func _reflow_buttons_row() -> void:
+	var vis_btns: Array[Button] = []
+	for ch in buttons_row.get_children():
+		if ch is Button and (ch as Button).visible:
+			vis_btns.append(ch as Button)
+	var is_three := vis_btns.size() >= 3
+	buttons_row.add_theme_constant_override("separation", 10 if is_three else 14)
+	var fsz := 14 if is_three else 17
+	if is_three and GameState.is_online() and secondary_button.text == "CHARACTER SELECT":
+		secondary_button.text = "CHAR SELECT"
+	for b in vis_btns:
+		b.custom_minimum_size = Vector2(100.0 if b == _replay_btn else 0.0, 54.0)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_END if b == _replay_btn else Control.SIZE_EXPAND_FILL
+		b.clip_text = true
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.add_theme_font_size_override("font_size", fsz)
+
+
 func _on_online_rematch_updated(local_ready: bool, remote_ready: bool) -> void:
+	var compact := (_find_new_btn != null and is_instance_valid(_find_new_btn) and _find_new_btn.visible)
 	if local_ready and not remote_ready:
-		primary_button.text = "WAITING FOR OPPONENT..."
+		primary_button.text = "WAITING..." if compact else "WAITING FOR OPPONENT..."
 		primary_button.disabled = true
 	elif remote_ready and not local_ready:
-		primary_button.text = "ACCEPT NEW TOURNAMENT!" if _outcome == &"tournament" else "ACCEPT REMATCH!"
+		if _outcome == &"tournament":
+			primary_button.text = "ACCEPT SET!" if compact else "ACCEPT NEW TOURNAMENT!"
+		else:
+			primary_button.text = "ACCEPT REMATCH!"
 		primary_button.disabled = false
+	_reflow_buttons_row()
 
 
 func _on_find_new_opponent_pressed() -> void:
@@ -1028,9 +1048,27 @@ func _on_secondary_pressed() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible or not (event.is_pressed() and not event.is_echo()):
 		return
-	if event.is_action_pressed(&"p1_jump") or (event is InputEventKey and event.keycode == KEY_W):
+	var vis_btns: Array[Button] = []
+	for ch in buttons_row.get_children():
+		if ch is Button and (ch as Button).visible and not (ch as Button).disabled:
+			vis_btns.append(ch as Button)
+	if vis_btns.is_empty():
+		return
+	var cur_i := -1
+	var foc := get_viewport().gui_get_focus_owner()
+	for i in vis_btns.size():
+		if vis_btns[i] == foc:
+			cur_i = i
+			break
+	if event.is_action_pressed(&"p1_right") or (event is InputEventKey and event.keycode in [KEY_D, KEY_RIGHT]):
 		get_viewport().set_input_as_handled()
-		primary_button.grab_focus()
+		vis_btns[(cur_i + 1) % vis_btns.size()].grab_focus()
+	elif event.is_action_pressed(&"p1_left") or (event is InputEventKey and event.keycode in [KEY_A, KEY_LEFT]):
+		get_viewport().set_input_as_handled()
+		vis_btns[(cur_i - 1 + vis_btns.size()) % vis_btns.size()].grab_focus()
+	elif event.is_action_pressed(&"p1_jump") or (event is InputEventKey and event.keycode == KEY_W):
+		get_viewport().set_input_as_handled()
+		vis_btns[0].grab_focus()
 	elif event.is_action_pressed(&"p1_crouch") or (event is InputEventKey and event.keycode == KEY_S):
 		get_viewport().set_input_as_handled()
-		secondary_button.grab_focus()
+		vis_btns[vis_btns.size() - 1].grab_focus()

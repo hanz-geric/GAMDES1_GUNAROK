@@ -229,13 +229,15 @@ offset_bottom = 594.0
 theme_override_constants/separation = 18
 
 [node name="PrimaryButton" type="Button" parent="RightColumn/Buttons"]
-custom_minimum_size = Vector2(292, 56)
+custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "NEXT MATCH"
 
 [node name="SecondaryButton" type="Button" parent="RightColumn/Buttons"]
-custom_minimum_size = Vector2(284, 56)
+custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "QUIT RUN"
 
 [node name="FlashOverlay" type="ColorRect" parent="."]

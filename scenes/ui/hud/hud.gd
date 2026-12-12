@@ -363,6 +363,10 @@ func _refresh_live_fighter_status() -> void:
 				&"dev_king":
 					var k_hits := mini(3, f.opponent.combo_taken) if f.opponent != null else 0
 					pe.configure_stacks(&"dev_king", "RHYTHM", k_hits, 3, Color(1.0, 0.24, 0.24), Color(0.72, 0.10, 0.14), k_hits >= 3 or f.evade_invuln_frames > 0)
+				&"dev_kharl":
+					pe.configure_stacks(&"dev_kharl", "TOPSPIN", f.kharl_topspin_stacks, 3, Color(1.0, 0.52, 0.14), Color(0.86, 0.22, 0.08), f.kharl_chain_active or f.kharl_topspin_stacks >= 3)
+				&"dev_hans":
+					pe.configure_stacks(&"dev_hans", "PUMP", f.hans_pump_stacks, 5, Color(1.0, 0.84, 0.24), Color(0.76, 0.48, 0.08), f.hans_pump_stacks >= 3 or f.hans_pose_invuln_frames > 0)
 				_:
 					pe.hide_emblem()
 

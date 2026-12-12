@@ -46,6 +46,9 @@ var phalanx_count := 12
 var spear_length := 175.0
 var spear_thickness := 6.5
 var follow_owner_on_delay := false
+var follow_owner := false
+var visual_fade_tail := 0
+var visual_base_alpha := 1.0
 var floor_locked := false
 var spawn_offset := Vector2.ZERO
 var track_target_x := false
@@ -239,6 +242,11 @@ func setup_visual(fx_frames_path: String, pos: Vector2, dir: int, scale_val: flo
 	facing = dir
 	sim_pos = pos
 	life_frames = frames_life
+	_fx_frames_path = fx_frames_path
+	_init_scale = scale_val
+	_init_additive = additive
+	_init_tint = tint
+	_init_rot_deg = 0.0
 	_build_sprite(fx_frames_path, scale_val, additive, tint, 0.0)
 	global_position = sim_pos
 	z_index = 6
@@ -548,6 +556,18 @@ func step_tick(arena_width: float, sim_frame: int = 0) -> void:
 		if kinetic_mode != &"blink_ghost" and life_frames <= kinetic_fade_tail:
 			modulate.a = kinetic_base_alpha * clampf(float(life_frames) / float(maxi(1, kinetic_fade_tail)), 0.0, 1.0)
 
+	if follow_owner and owner_fighter != null:
+		facing = owner_fighter.facing
+		var f_anchor_y := Balance.FLOOR_Y if floor_locked else owner_fighter.sim_pos.y
+		sim_pos = Vector2(
+			clampf(owner_fighter.sim_pos.x + float(facing) * spawn_offset.x, 48.0, arena_width - 48.0),
+			f_anchor_y + spawn_offset.y
+		)
+		if _sprite != null:
+			_sprite.flip_h = facing < 0
+	if kind == Kind.VISUAL_ONLY and kinetic_mode == &"" and visual_fade_tail > 0 and life_frames <= visual_fade_tail:
+		modulate.a = visual_base_alpha * clampf(float(life_frames) / float(maxi(1, visual_fade_tail)), 0.0, 1.0)
+
 	life_frames -= 1
 	if life_frames <= 0:
 		finished = true
@@ -696,6 +716,9 @@ func export_state() -> Dictionary:
 		"spear_length": spear_length,
 		"spear_thickness": spear_thickness,
 		"follow_owner_on_delay": follow_owner_on_delay,
+		"follow_owner": follow_owner,
+		"visual_fade_tail": visual_fade_tail,
+		"visual_base_alpha": visual_base_alpha,
 		"floor_locked": floor_locked,
 		"spawn_offset": spawn_offset,
 		"track_target_x": track_target_x,
@@ -782,6 +805,9 @@ func import_state(d: Dictionary, owner_f: Fighter, f1: Fighter = null, f2: Fight
 	spear_length = float(d["spear_length"])
 	spear_thickness = float(d["spear_thickness"])
 	follow_owner_on_delay = bool(d["follow_owner_on_delay"])
+	follow_owner = bool(d.get("follow_owner", false))
+	visual_fade_tail = int(d.get("visual_fade_tail", 0))
+	visual_base_alpha = float(d.get("visual_base_alpha", 1.0))
 	floor_locked = bool(d["floor_locked"])
 	spawn_offset = d["spawn_offset"]
 	track_target_x = bool(d["track_target_x"])

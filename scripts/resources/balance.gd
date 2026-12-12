@@ -524,12 +524,12 @@ const CHAMPION_KITS := {
 	&"dev_king": {
 		"skill_ground_lunge": 360.0, "skill_forward_lunge": 640.0, "skill_back_lunge": -440.0,
 		"skill_air_dive": 560.0, "skill_low_lunge": 260.0,
-		"forward_heavy_armor": true, "reach_bonus": 10.0,
+		"forward_heavy_armor": true, "reach_bonus": 0.0,
 	},
 	&"dev_kharl": {
 		"skill_ground_lunge": 220.0, "skill_forward_lunge": 460.0, "skill_back_lunge": -480.0,
 		"skill_air_dive": 520.0, "skill_low_lunge": 240.0,
-		"reach_bonus": 10.0,
+		"reach_bonus": 0.0,
 	},
 }
 

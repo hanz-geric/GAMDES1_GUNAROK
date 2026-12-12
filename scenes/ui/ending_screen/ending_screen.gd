@@ -30,7 +30,7 @@ func _ready() -> void:
 	unlock_panel.move_child(ubg, 0)
 
 	var wm := Label.new()
-	wm.offset_left = 560.0; wm.offset_right = 1280.0
+	wm.offset_left = 674.0; wm.offset_right = 1280.0
 	wm.offset_top = 46.0; wm.offset_bottom = 220.0
 	wm.text = "CHAMPION"
 	wm.clip_text = true
@@ -42,6 +42,7 @@ func _ready() -> void:
 	var rail_l := Label.new()
 	rail_l.offset_left = 48.0; rail_l.offset_top = 7.0
 	rail_l.offset_right = 520.0; rail_l.offset_bottom = 29.0
+	rail_l.visible = false
 	rail_l.text = "CHAMPION ASCENSION"
 	SfxtUi.style_label(rail_l, SfxtUi.font_header(), 13, SfxtUi.GOLD_HI, 2, Vector2i(1, 1))
 	add_child(rail_l)
@@ -94,13 +95,13 @@ func _ready() -> void:
 	var champ_clip := champ_portrait.get_parent() as Control
 	if champ_clip != null:
 		champ_clip.offset_left = 0.0; champ_clip.offset_top = 0.0
-		champ_clip.offset_right = 620.0; champ_clip.offset_bottom = 720.0
+		champ_clip.offset_right = 684.0; champ_clip.offset_bottom = 720.0
 		champ_clip.clip_contents = false
 		var dmask := Polygon2D.new()
 		dmask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
 		dmask.polygon = PackedVector2Array([
-			Vector2(0.0, 0.0), Vector2(588.0, 0.0),
-			Vector2(508.0, 720.0), Vector2(0.0, 720.0),
+			Vector2(0.0, 0.0), Vector2(660.0, 0.0),
+			Vector2(584.0, 720.0), Vector2(0.0, 720.0),
 		])
 		champ_clip.add_child(dmask)
 		champ_shadow.reparent(dmask, false)
@@ -121,7 +122,11 @@ func _ready() -> void:
 	champ_shadow.position.x = target_sx - 150.0
 	champ_portrait.modulate.a = 0.0
 	champ_shadow.modulate.a = 0.0
-	right_col.position.x = 682.0
+	right_col.offset_left = 680.0; right_col.offset_right = 1244.0
+	for child in right_col.get_children():
+		if child is Control:
+			(child as Control).offset_right = minf((child as Control).offset_right, 564.0)
+	right_col.position.x = 736.0
 	right_col.modulate.a = 0.0
 	flash_overlay.color = Color(1.0, 0.96, 0.82, 0.55)
 	var tw := create_tween()
@@ -130,7 +135,7 @@ func _ready() -> void:
 	tw.parallel().tween_property(champ_shadow, "position:x", target_sx, 0.36).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(champ_portrait, "modulate:a", 1.0, 0.22)
 	tw.parallel().tween_property(champ_shadow, "modulate:a", 0.84, 0.24)
-	tw.parallel().tween_property(right_col, "position:x", 612.0, 0.32).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(right_col, "position:x", 680.0, 0.32).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(right_col, "modulate:a", 1.0, 0.24)
 
 

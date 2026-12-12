@@ -942,6 +942,17 @@ class PassiveEmblem extends Control:
 				draw_circle(Vector2(cx - 4.4, cy + 0.2), 2.5, glyph_col)
 				draw_rect(Rect2(cx - 3.6, cy + 2.8, 7.8, 3.2), Color(0.96, 0.94, 0.90, 0.95 if lit else 0.78))
 				draw_line(Vector2(cx - 3.6, cy + 2.8), Vector2(cx + 4.2, cy + 2.8), Color(1.0, 0.82, 0.24, 0.95), 1.4, true)
+			&"dev_kharl":
+				# Red Table-Tennis Paddle + Spinning White Ping-Pong Ball
+				draw_line(Vector2(cx - 4.6, cy + 5.2), Vector2(cx - 1.2, cy + 1.8), Color(0.76, 0.54, 0.32, 0.95), 2.6, true)
+				draw_circle(Vector2(cx + 0.8, cy - 1.2), 4.8, Color(0.92, 0.16, 0.18, 0.98 if lit else 0.84))
+				draw_circle(Vector2(cx + 5.6, cy - 4.8), 2.0, Color(1.0, 0.98, 0.94, 0.98))
+			&"dev_hans":
+				# Golden Olympia Dumbbell + Championship Crown Peak
+				draw_line(Vector2(cx - 5.2, cy + 1.2), Vector2(cx + 5.2, cy + 1.2), Color(1.0, 0.92, 0.52, 0.96), 2.2, true)
+				draw_rect(Rect2(cx - 6.8, cy - 2.4, 2.8, 7.2), glyph_col)
+				draw_rect(Rect2(cx + 4.0, cy - 2.4, 2.8, 7.2), glyph_col)
+				draw_colored_polygon(PackedVector2Array([Vector2(cx - 3.6, cy - 2.6), Vector2(cx - 2.0, cy - 6.2), Vector2(cx, cy - 3.6), Vector2(cx + 2.0, cy - 6.2), Vector2(cx + 3.6, cy - 2.6)]), Color(1.0, 0.90, 0.34, 0.98 if lit else 0.82))
 			_:
 				draw_circle(Vector2(cx, cy), 4.5, glyph_col)
 

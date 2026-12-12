@@ -1288,9 +1288,8 @@ func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
 				online_elo = maxi(600, online_elo - 18)
 			nm_end.call("stop_match_rollback")
 	_save_progress()
-	if not (mode in [ARCADE, GOD_RUSH, SURVIVAL]):
-		cheat_gods_active = false  # the secret god unlock only lasts for the one match
-		cheat_dev_active = false
+	# Keep cheat_gods_active / cheat_dev_active alive across Rematches!
+	# They reset cleanly when returning to Character Select or Main Menu.
 	last_result = {"winner": winner, "perfect": perfect, "outcome": &"", "gained": 0}
 	if mode == ARCADE or mode == GOD_RUSH:
 		if winner == 1:
@@ -1357,10 +1356,26 @@ func on_match_ended(winner: int, perfect: bool, winner_health: int) -> void:
 func on_next_chosen() -> void:
 	if mode == ARCADE or mode == GOD_RUSH or mode == SURVIVAL:
 		ladder_step += 1
-	elif not picks_still_allowed():
-		open_character_select()  # rematch with a cheat-unlocked god: back to select, gods are locked again
+	elif picks[0] == null or picks[1] == null:
+		open_character_select()
 		return
 	_load_match()
+
+
+## Immediately restarts the current Arcade / God Rush / Survival run with the same champion (Game Over RETRY RUN).
+func retry_run() -> void:
+	var p1: WarriorData = picks[0]
+	if p1 == null:
+		open_character_select()
+		return
+	if mode == GOD_RUSH:
+		_start_god_rush(p1)
+	elif mode == SURVIVAL:
+		_start_survival(p1)
+	elif mode == ARCADE:
+		_start_run(p1)
+	else:
+		restart_match()
 
 
 ## Connected to ResultScreen.retry_chosen.

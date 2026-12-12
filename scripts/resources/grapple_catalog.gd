@@ -124,10 +124,10 @@ const DIRECTIONAL_GRABS := {
 		&"grab_air": {"name": "SUPERMAN PUNCH DROP", "desc": "Mid-air collar snatch into a downward meteor hammer-punch (+8% Super Meter).", "anims": [&"jump_light", &"jump_heavy", &"crouch_heavy"], "style": &"air_dive", "hits": [0.42, 0.08], "sfx": &"hit_heavy", "fx": &"crimson", "color": Color(0.95, 0.24, 0.24), "bonus": &"meter_8"},
 	},
 	&"dev_kharl": {
-		&"grab_forward": {"name": "TOPSPIN RALLY-DRIVE", "anims": [&"forward_light", &"skill_ground", &"forward_heavy"], "style": &"multi_strike", "hits": [0.72, 0.44, 0.10], "sfx": &"hit_light", "fx": &"ballistic", "color": Color(1.00, 0.42, 0.14), "bonus": &"wall_bounce"},
-		&"grab_back": {"name": "BACKHAND SPIN-FLIP", "anims": [&"back_light", &"seize_throw", &"back_heavy"], "style": &"orbit_toss", "hits": [0.52, 0.10], "sfx": &"hit_light", "fx": &"ballistic", "color": Color(1.00, 0.42, 0.14), "bonus": &"crumple"},
-		&"grab_low": {"name": "UNDERSPIN LOB-SPIKE", "anims": [&"crouch_light", &"skill_low", &"jump_heavy"], "style": &"sky_spike", "hits": [0.50, 0.10], "sfx": &"hit_heavy", "fx": &"ballistic", "color": Color(1.00, 0.42, 0.14), "bonus": &"launch"},
-		&"grab_air": {"name": "MATCH-POINT SMASH", "anims": [&"jump_heavy", &"skill_air", &"crouch_heavy"], "style": &"air_toss", "hits": [0.44, 0.08], "sfx": &"hit_heavy", "fx": &"ballistic", "color": Color(1.00, 0.42, 0.14), "bonus": &"meter_8"},
+		&"grab_forward": {"name": "TOPSPIN RALLY-DRIVE", "anims": [&"seize", &"grab_forward", &"grab_forward"], "style": &"multi_strike", "hits": [0.72, 0.44, 0.10], "sfx": &"hit_light", "fx": &"ballistic", "color": Color(1.00, 0.44, 0.14), "bonus": &"wall_bounce"},
+		&"grab_back": {"name": "BACKHAND SPIN-FLIP", "anims": [&"seize", &"grab_back", &"grab_back"], "style": &"orbit_toss", "hits": [0.52, 0.10], "sfx": &"hit_light", "fx": &"ballistic", "color": Color(1.00, 0.44, 0.14), "bonus": &"crumple"},
+		&"grab_low": {"name": "UNDERSPIN LOB-SPIKE", "anims": [&"seize", &"grab_low", &"grab_low"], "style": &"sky_spike", "hits": [0.50, 0.10], "sfx": &"hit_heavy", "fx": &"ballistic", "color": Color(1.00, 0.44, 0.14), "bonus": &"launch"},
+		&"grab_air": {"name": "MATCH-POINT SMASH", "anims": [&"seize", &"grab_air", &"grab_air"], "style": &"air_toss", "hits": [0.44, 0.08], "sfx": &"hit_heavy", "fx": &"ballistic", "color": Color(1.00, 0.44, 0.14), "bonus": &"meter_8"},
 	},
 	&"dev_jenny": {
 		&"grab_forward": {"name": "FEATHER-DASH DRIVE", "anims": [&"forward_light", &"jump_light", &"forward_heavy"], "style": &"vault_switch", "hits": [0.62, 0.12], "sfx": &"whoosh_special", "fx": &"vortex", "color": Color(0.24, 0.88, 1.00), "bonus": &"wall_bounce"},
@@ -338,11 +338,11 @@ const KINETIC_GRABS := {
 		&"grab_air": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_king_hammer_impact_fx_frames.tres", "add": true, "scale": 1.85, "color": Color(1.00, 0.80, 0.26), "zoom": 0.09},
 	},
 	&"dev_kharl": {
-		&"grab_ground": {"mode": &"boomerang", "fx": "res://assets/sprites/fx/dev_kharl_pingpong_ball_frames.tres", "add": true, "scale": 1.80, "color": Color(1.00, 0.44, 0.18), "zoom": 0.08, "spin_dps": 920.0},
-		&"grab_forward": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.46, 0.20), "zoom": 0.08, "vfx": "dash_dust"},
-		&"grab_back": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.48, 0.22), "zoom": 0.07, "vfx": "impact_ring"},
-		&"grab_low": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_kharl_inferno_pillar_frames.tres", "add": true, "scale": 2.00, "color": Color(1.00, 0.42, 0.16), "zoom": 0.09},
-		&"grab_air": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.46, 0.20), "zoom": 0.08, "vfx": "slash_flash"},
+		&"grab_ground": {"mode": &"beam_strike", "fx": "res://assets/sprites/fx/dev_kharl_topspin_whip_fx_frames.tres", "fx2": "res://assets/sprites/fx/dev_kharl_impact_burst_fx_frames.tres", "add": false, "scale": 1.12, "color": Color(1.00, 0.44, 0.14), "zoom": 0.08, "speed": 140.0},
+		&"grab_forward": {"mode": &"charge_dash", "fx": "res://assets/sprites/fx/dev_kharl_topspin_whip_fx_frames.tres", "add": false, "scale": 1.18, "color": Color(1.00, 0.44, 0.14), "zoom": 0.09, "impact": 11},
+		&"grab_back": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.44, 0.14), "zoom": 0.07, "vfx": "impact_ring"},
+		&"grab_low": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_kharl_court_shock_fx_frames.tres", "add": false, "scale": 1.18, "color": Color(1.00, 0.44, 0.14), "zoom": 0.09},
+		&"grab_air": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.44, 0.14), "zoom": 0.09, "vfx": "floor_crack"},
 	},
 	&"dev_jenny": {
 		&"grab_ground": {"mode": &"blink_ghost", "fx": "res://assets/sprites/fx/dev_jenny_feather_burst_frames.tres", "add": true, "scale": 1.85, "color": Color(0.98, 0.62, 0.92), "zoom": 0.07},
@@ -352,10 +352,10 @@ const KINETIC_GRABS := {
 		&"grab_air": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.68, 0.96), "zoom": 0.08, "vfx": "slash_flash"},
 	},
 	&"dev_hans": {
-		&"grab_ground": {"mode": &"sky_drop", "fx": "res://assets/sprites/fx/dev_hans_spotlight_beam_frames.tres", "add": false, "scale": 1.55, "color": Color(1.00, 0.86, 0.36), "zoom": 0.09, "alpha": 0.82},
-		&"grab_forward": {"mode": &"charge_dash", "fx": "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres", "add": true, "scale": 1.95, "color": Color(1.00, 0.84, 0.34), "zoom": 0.09, "impact": 11},
+		&"grab_ground": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres", "add": true, "scale": 1.35, "color": Color(1.00, 0.86, 0.36), "zoom": 0.09, "alpha": 0.58},
+		&"grab_forward": {"mode": &"charge_dash", "fx": "res://assets/sprites/fx/dev_hans_flex_shockwave_frames.tres", "add": true, "scale": 1.55, "color": Color(1.00, 0.84, 0.34), "zoom": 0.09, "impact": 11, "alpha": 0.68},
 		&"grab_back": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.86, 0.36), "zoom": 0.07, "vfx": "impact_ring"},
-		&"grab_low": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_hans_olympia_pillar_frames.tres", "add": true, "scale": 2.00, "color": Color(1.00, 0.84, 0.32), "zoom": 0.10},
+		&"grab_low": {"mode": &"floor_erupt", "fx": "res://assets/sprites/fx/dev_hans_olympia_pillar_frames.tres", "add": true, "scale": 1.30, "color": Color(1.00, 0.84, 0.32), "zoom": 0.10, "alpha": 0.52},
 		&"grab_air": {"mode": &"pure_impact", "fx": "", "add": true, "scale": 1.00, "color": Color(1.00, 0.88, 0.38), "zoom": 0.09, "vfx": "floor_crack"},
 	},
 	&"dev_kei": {

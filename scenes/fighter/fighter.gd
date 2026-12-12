@@ -60,7 +60,7 @@ const BLOCKSTUN_ULTIMATE := 22
 const SKY_LAUNCH_VEL := Vector2(105.0, -1180.0)
 const ANTI_AIR_LAUNCH_VEL := Vector2(115.0, -980.0)
 const _HEAVY_GRAPPLERS := [&"ragnar", &"thor", &"poseidon", &"dev_hans", &"wojtek"]
-const _GRAPPLER_REACH_BONUS := 1.18
+const _GRAPPLER_REACH_BONUS := 1.08
 const _GRAPPLER_THROW_METER_BONUS := 4.0
 const AIR_JUGGLE_POP := Vector2(105.0, -640.0)
 const AIR_ATTACKER_LIFT := Vector2(138.0, -605.0)
@@ -265,6 +265,7 @@ var burst_cooldown_frames := 0
 var proj_invuln_frames := 0
 var _dash_graze_cd := 0
 var air_jumps_left := 1
+var _air_normals_used := 0
 var _passive_hits := 0
 var _passive_skill_serial := -1
 var _melee_proj_scaled_serial := -1
@@ -486,6 +487,7 @@ func _reset_round_state() -> void:
 	proj_invuln_frames = 0
 	_dash_graze_cd = 0
 	air_jumps_left = 1
+	_air_normals_used = 0
 	_passive_hits = 0
 	_passive_skill_serial = -1
 	_melee_proj_scaled_serial = -1
@@ -955,7 +957,7 @@ func _buffer_input_snapshot(bits: int, pressed: int) -> void:
 				elif buffered_attack in [&"forward_light", &"forward_heavy"]:
 					b_dir = facing
 			buf_atk = _chord_skill_name(b_air, b_low, b_dir)
-		elif buffer_frames > 0 and ((buffered_attack in LIGHT_FAMILY and (pressed & InputSource.SEIZE) != 0) or (buffered_attack in [&"seize", &"forward_seize", &"back_seize", &"crouch_seize", &"jump_seize"] and (pressed & InputSource.LIGHT) != 0)):
+		elif buffer_frames > 0 and ((buffered_attack in LIGHT_FAMILY and (pressed & InputSource.SEIZE) != 0) or (buffered_attack in [&"seize", &"grab_ground", &"grab_forward", &"grab_back", &"grab_low", &"grab_air", &"forward_seize", &"back_seize", &"crouch_seize", &"jump_seize"] and (pressed & InputSource.LIGHT) != 0)):
 			var bg_air := (not grounded) or ((bits & InputSource.UP) != 0) or (buffered_attack in [&"jump_light", &"jump_seize"])
 			var bg_low := ((bits & InputSource.DOWN) != 0) or (_recent_down_frames > 0) or (buffered_attack in [&"crouch_light", &"crouch_seize"])
 			var bg_dir := live_mdir if live_mdir != 0 else _recent_move_dir
@@ -965,7 +967,7 @@ func _buffer_input_snapshot(bits: int, pressed: int) -> void:
 				elif buffered_attack in [&"forward_light", &"forward_seize"]:
 					bg_dir = facing
 			buf_atk = _chord_grab_name(bg_air, bg_low, bg_dir)
-		elif buffer_frames > 0 and grounded and ((buffered_attack in HEAVY_FAMILY and (pressed & InputSource.SEIZE) != 0) or (buffered_attack in [&"seize", &"forward_seize", &"back_seize", &"crouch_seize"] and (pressed & InputSource.HEAVY) != 0)):
+		elif buffer_frames > 0 and grounded and ((buffered_attack in HEAVY_FAMILY and (pressed & InputSource.SEIZE) != 0) or (buffered_attack in [&"seize", &"grab_ground", &"grab_forward", &"grab_back", &"grab_low", &"forward_seize", &"back_seize", &"crouch_seize"] and (pressed & InputSource.HEAVY) != 0)):
 			buf_atk = &"power_launcher"
 		buffered_attack = buf_atk
 		buffer_frames = Balance.INPUT_BUFFER_FRAMES
@@ -1031,8 +1033,8 @@ func _consume_buffered_action_on_free(bits: int) -> bool:
 			mapped_buf = &"jump_heavy"
 		elif Balance.SKILL_COOLDOWNS.has(mapped_buf) and mapped_buf != &"skill_air":
 			mapped_buf = &"skill_air"
-		elif mapped_buf in [&"seize", &"forward_seize", &"back_seize", &"crouch_seize"]:
-			mapped_buf = &"jump_seize"
+		elif mapped_buf in [&"seize", &"grab_ground", &"grab_forward", &"grab_back", &"grab_low", &"forward_seize", &"back_seize", &"crouch_seize"]:
+			mapped_buf = &"grab_air"
 		elif mapped_buf in [&"grab_ground", &"grab_forward", &"grab_back", &"grab_low"]:
 			mapped_buf = &"grab_air"
 		if mapped_buf in [&"jump_light", &"jump_heavy", &"jump_seize", &"skill_air", &"grab_air"] and _can_use(mapped_buf):
@@ -1045,17 +1047,56 @@ func _consume_buffered_action_on_free(bits: int) -> bool:
 
 func step_tick(bits: int, sim_frame: int) -> void:
 	_step_dev_states()
+	# Auto-release rally lock if KO'd or if Kharl is no longer actively rallying
+	if chain_locked and (health <= 0.0 or opponent == null or not opponent.kharl_chain_active):
+		chain_locked = false
 	if chain_locked:
-		# Locked in Kharl's Unlimited Rally Chain — cannot move or act until Kharl misses an input!
-		sim_vel = Vector2.ZERO
-		global_position = sim_pos
+		# Locked in Kharl's Rally: CANNOT walk, dash, jump, or attack —
+		# but real gravity, air-juggle physics, hitstun/guard-break, and grounded Hold-Back blocking stay active!
+		state_machine.step_tick()
+		var cl_dir := int((bits & InputSource.RIGHT) != 0) - int((bits & InputSource.LEFT) != 0)
+		_holding_back = (cl_dir == -facing)
+		_holding_down_back = _holding_back and ((bits & InputSource.DOWN) != 0)
+		match state_machine.state:
+			StateMachine.State.HITSTUN, StateMachine.State.PARRIED:
+				if grounded:
+					_apply_friction()
+				_stun_frames -= 1
+				if _stun_frames <= 0 and grounded:
+					hurtbox.set_crouching(false)
+					if _holding_back and block_lockout_frames <= 0:
+						state_machine.change(StateMachine.State.CROUCH_BLOCK if _holding_down_back else StateMachine.State.BLOCK)
+					else:
+						state_machine.change(StateMachine.State.IDLE)
+			StateMachine.State.KNOCKDOWN:
+				_process_knockdown(0, 0)
+			StateMachine.State.KO:
+				_apply_friction()
+			_:
+				if grounded:
+					_apply_friction()
+					if _blockstun_frames > 0:
+						_blockstun_frames -= 1
+					if _blockstun_frames > 0 or (_holding_back and block_lockout_frames <= 0):
+						hurtbox.set_crouching(_holding_down_back)
+						state_machine.change(StateMachine.State.CROUCH_BLOCK if _holding_down_back else StateMachine.State.BLOCK)
+					else:
+						hurtbox.set_crouching(false)
+						state_machine.change(StateMachine.State.IDLE)
+				else:
+					hurtbox.set_crouching(false)
+		_integrate_kinematics()
+		prev_input_bits = bits
 		return
 	if kharl_chain_active:
-		_step_kharl_chain_input(bits)
-		prev_input_bits = bits
-		sim_vel.x = 0.0
-		global_position = sim_pos
-		return
+		if health <= 0.0:
+			_end_kharl_chain(false)
+		else:
+			_step_kharl_chain_input(bits)
+			prev_input_bits = bits
+			sim_vel.x = 0.0
+			_integrate_kinematics()
+			return
 	if data == null:
 		return
 
@@ -1245,6 +1286,17 @@ func step_tick(bits: int, sim_frame: int) -> void:
 				else:
 					_down_tap_frames = 14
 
+	# Universal K.O. lock: a fighter at 0 HP can NEVER stand up in IDLE/HITSTUN/PARRIED/BLOCK/GETUP!
+	if health <= 0.0 and state_machine.state != StateMachine.State.KNOCKDOWN and state_machine.state != StateMachine.State.KO:
+		chain_locked = false
+		_cancel_attack()
+		_clear_chord()
+		_clear_parry_hold()
+		_blockstun_frames = 0
+		hurtbox.set_crouching(false)
+		var ko_away := 1.0 if (opponent == null or sim_pos.x >= opponent.sim_pos.x) else -1.0
+		_knock_down(ko_away)
+
 	match state_machine.state:
 		StateMachine.State.ATTACK:
 			_process_attack(bits, pressed)
@@ -1304,6 +1356,8 @@ func step_tick(bits: int, sim_frame: int) -> void:
 						hitbox.deactivate()
 			else:
 				var lag: int = int(info.get("landing_lag", 0))
+				if bool(info.get("air_only", false)):
+					lag = maxi(lag, 4)
 				if lag > 0:
 					if effects_layer != null and (attack_name == &"skill_air" or attack_name == &"jump_heavy" or attack_name == &"jump_seize"):
 						CombatVfx.spawn_ground_shatter(effects_layer, sim_pos, data.accent_color, 0.78)
@@ -1339,7 +1393,7 @@ func _integrate_kinematics() -> void:
 		var in_air_skill_windup := state_machine.state == StateMachine.State.ATTACK and attack_name == &"skill_air" and attack_phase == Phase.STARTUP and not (data != null and data.id == &"ragnar")
 		# Air grab startup & whiff recovery keep normal 1.0x gravity; only the 4 active catch frames soften to 0.3x!
 		var in_air_grab_active := state_machine.state == StateMachine.State.ATTACK and (hitbox.is_grab or attack_name == &"grab_air") and attack_phase == Phase.ACTIVE and _phase_frames <= 4
-		var juggle_grav := clampf(JUGGLE_GRAVITY_SCALE + float(maxi(0, air_juggle_hits - 2)) * 0.07, JUGGLE_GRAVITY_SCALE, 1.0)
+		var juggle_grav := 0.48 if chain_locked else clampf(JUGGLE_GRAVITY_SCALE + float(maxi(0, air_juggle_hits - 2)) * 0.07, JUGGLE_GRAVITY_SCALE, 1.0)
 		var grav_mult := 0.30 if in_air_grab_active else (0.28 if in_air_skill_windup else (juggle_grav if (state_machine.state == StateMachine.State.HITSTUN or in_air_combo_atk) else 1.0))
 		if data != null and data.id == &"dev_jenny" and state_machine.state != StateMachine.State.HITSTUN and not in_air_grab_active:
 			grav_mult *= 0.85
@@ -1350,6 +1404,7 @@ func _integrate_kinematics() -> void:
 		sim_vel.y = 0.0
 		grounded = true
 		air_jumps_left = 2 if (data != null and data.id == &"dev_jenny") else 1
+		_air_normals_used = 0
 	else:
 		grounded = false
 	sim_pos.x = clampf(sim_pos.x, _min_x(), _max_x())
@@ -1668,7 +1723,7 @@ func _process_knockdown(bits: int, pressed: int) -> void:
 		if health <= 0.0:
 			if _kd_landed_frames >= 6:
 				_ko_from_knockdown = true
-				state_machine.change(StateMachine.State.KO)
+				state_machine.force(StateMachine.State.KO)
 		elif otg_hits_taken >= OTG_MAX_HITS:
 			_trigger_otg_safe_wakeup()
 		else:
@@ -1939,7 +1994,8 @@ func _process_seize_throw(bits: int, sim_frame: int) -> void:
 		var dsfx: StringName = dinfo.get("sfx", &"hit_heavy")
 		var dfx: StringName = dinfo.get("fx", &"slam")
 		var dcol: Color = dinfo.get("color", acc_col)
-		_grab_anim_override = anims_arr[0] if t < 0.34 else (anims_arr[1] if t < 0.68 else anims_arr[2])
+		var open_anim: StringName = &"seize" if (sprite != null and sprite.sprite_frames != null and sprite.sprite_frames.has_animation(&"seize")) else anims_arr[0]
+		_grab_anim_override = open_anim if t < 0.28 else (anims_arr[1] if t < 0.68 else anims_arr[2])
 
 		# Execute this champion's unique directional choreography style!
 		match dstyle:
@@ -2233,15 +2289,14 @@ func _process_seize_throw(bits: int, sim_frame: int) -> void:
 					grapple_impact.emit(self, opponent, &"slam", opponent.sim_pos + Vector2(0, -104), acc_col)
 					_play_hit(&"hit_heavy", 1.04, 1.2)
 			&"dev_kharl":
-				_grab_anim_override = &"seize_throw" if t < 0.42 else (&"jump_heavy" if t < 0.72 else &"skill_air")
-				var kp := sin(clampf((t - 0.36) / 0.54, 0.0, 1.0) * PI)
-				if not is_air:
-					sim_pos.y = Balance.FLOOR_Y - kp * 72.0
-					grounded = (sim_pos.y >= Balance.FLOOR_Y - 2.0)
-				opponent.sim_pos = Vector2(front_x, Balance.FLOOR_Y - (sin(clampf(t / 0.86, 0.0, 1.0) * PI) * 165.0))
-				if seize_frames == 3:
-					grapple_impact.emit(self, opponent, &"slam", Vector2(opponent.sim_pos.x, Balance.FLOOR_Y - 12.0), acc_col)
-					_play_hit(&"hit_heavy", 1.38, 1.0)
+				_grab_anim_override = &"grab_ground"
+				opponent.sim_pos = Vector2(lerpf(close_x, front_x + fdir * 18.0, st), Balance.FLOOR_Y - (sin(clampf(t / 0.86, 0.0, 1.0) * PI) * 96.0))
+				if seize_frames == int(tot * 0.52):
+					grapple_impact.emit(self, opponent, &"clinch", opponent.sim_pos + Vector2(0, -100), Color(1.0, 0.44, 0.14))
+					_play_hit(&"hit_light", 1.32, 0.6)
+				elif seize_frames == 4:
+					grapple_impact.emit(self, opponent, &"slam", opponent.sim_pos + Vector2(0, -102), Color(1.0, 0.44, 0.14))
+					_play_hit(&"hit_heavy", 1.38, 1.1)
 			&"dev_jenny":
 				_grab_anim_override = &"forward_light" if t < 0.25 else (&"jump_light" if t < 0.70 else &"back_heavy")
 				var jp := clampf((t - 0.18) / 0.58, 0.0, 1.0)
@@ -2271,6 +2326,12 @@ func _process_seize_throw(bits: int, sim_frame: int) -> void:
 				if seize_frames == 2:
 					grapple_impact.emit(self, opponent, &"slam", Vector2(opponent.sim_pos.x, Balance.FLOOR_Y - 10.0), acc_col)
 
+
+	# Universal Dedicated Grab Animation Hook: if this champion has a bespoke grab_ground / grab_forward /
+	# grab_back / grab_low / grab_air animation in SpriteFrames, play it start-to-finish instead of splicing normals!
+	if g_move in [&"grab_ground", &"grab_forward", &"grab_back", &"grab_low", &"grab_air"] \
+			and sprite != null and sprite.sprite_frames != null and sprite.sprite_frames.has_animation(g_move):
+		_grab_anim_override = g_move
 
 	if _grab_anim_override != _last_grab_anim:
 		_last_grab_anim = _grab_anim_override
@@ -2572,14 +2633,15 @@ func _resolve_attack_input(bits: int, pressed: int, airborne: bool) -> StringNam
 
 func _directional_normal(button_bit: int, airborne: bool, up_held: bool, down_held: bool, move_dir: int) -> StringName:
 	if button_bit == InputSource.SEIZE:
+		# Pressing Grab (O) in ANY direction always executes a real grab (seize reach -> throw), never a normal attack!
 		if airborne or up_held:
-			return &"jump_seize"
+			return &"grab_air"
 		if down_held:
-			return &"crouch_seize"
+			return &"grab_low" if is_move_ready(&"grab_low") else &"seize"
 		if move_dir != 0 and move_dir == facing:
-			return &"forward_seize"
+			return &"grab_forward" if is_move_ready(&"grab_forward") else &"seize"
 		if move_dir != 0 and move_dir == -facing:
-			return &"back_seize"
+			return &"grab_back" if is_move_ready(&"grab_back") else &"seize"
 		return &"seize"
 	var is_light := button_bit == InputSource.LIGHT
 	if airborne or up_held:
@@ -2697,6 +2759,8 @@ func _can_use(attack: StringName) -> bool:
 		return is_skill_ready(attack)
 	if not is_move_ready(attack):
 		return false
+	if not grounded and attack in [&"jump_light", &"jump_heavy"] and _air_normals_used >= 2 and not combo_hit_landed:
+		return false
 	return true
 
 
@@ -2721,6 +2785,8 @@ func _start_attack(attack: StringName) -> void:
 		_recent_move_dir = 0
 		_recent_dir_frames = 0
 		_recent_down_frames = 0
+	if attack in [&"jump_light", &"jump_heavy"]:
+		_air_normals_used += 1
 	attack_name = attack
 	attack_phase = Phase.STARTUP
 	_phase_frames = 0
@@ -3056,7 +3122,10 @@ func _start_attack(attack: StringName) -> void:
 			final_launcher = true # Low Knock-Up Launcher
 		elif data.id in [&"magellan", &"jack_the_ripper"] and attack == &"skill_air":
 			final_knockdown = true # Hard Knockdown plunge
-		elif data.id in [&"sun_tzu", &"joan_of_arc", &"poseidon", &"wojtek"] and attack == &"skill_air":
+		elif data.id == &"dev_king" and attack == &"skill_forward":
+			final_launcher = true # Rising Uppercut melee launcher!
+			final_knockdown = false
+		elif data.id in [&"sun_tzu", &"joan_of_arc", &"poseidon", &"wojtek", &"dev_king"] and attack == &"skill_air":
 			final_knockdown = false # Ground-Bounce on impact
 		elif data.id == &"wojtek" and attack == &"back_heavy":
 			final_height = &"overhead" # Ammo-Crate Smash overhead!
@@ -3243,6 +3312,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"poseidon": return "TIDAL CHARGE!"
 				&"dev_kei": return "CRIMSON RUSH!"
 				&"dev_king": return "RISING UPPERCUT!"
+				&"dev_kharl": return "RALLY DRIVE!"
 				_: return "ADVANCING SKILL!"
 		&"skill_back":
 			match data.id:
@@ -3260,6 +3330,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"jack_the_ripper": return "PHANTOM MIST TRAP!"
 				&"poseidon": return "RIPTIDE RETREAT!"
 				&"dev_king": return "BOB-WEAVE SLIP COUNTER!"
+				&"dev_kharl": return "FADEAWAY LOB!"
 				_: return "EVASIVE COUNTER!"
 		&"skill_ground":
 			match data.id:
@@ -3272,6 +3343,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"wojtek": return "HOWITZER LOB!" if wojtek_shells > 0 else "BEAR SHOULDER!"
 				&"poseidon": return "CRUSHING SURGE!"
 				&"dev_king": return "4-HIT SPEED JAB FLURRY!"
+				&"dev_kharl": return "TOPSPIN SERVE!"
 				_: return "SIGNATURE SKILL!"
 		&"skill_air":
 			match data.id:
@@ -3290,6 +3362,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"wojtek": return "CANNONBALL DROP!"
 				&"poseidon": return "MAELSTROM DROP!"
 				&"dev_king": return "DIVING HAMMER FIST!"
+				&"dev_kharl": return "METEOR SPIKE!"
 				_: return "AERIAL SKILL!"
 		&"skill_low":
 			match data.id:
@@ -3301,6 +3374,7 @@ func _move_display_name(atk: StringName) -> String:
 				&"wojtek": return "22ND RESUPPLY!"
 				&"poseidon": return "ABYSSAL GEYSER!"
 				&"dev_king": return "LOW LIVER BLOW!"
+				&"dev_kharl": return "BACKSPIN CHOP!"
 				_: return "LOW SKILL!"
 	return ""
 
@@ -3326,7 +3400,7 @@ func _process_attack(bits: int, pressed: int) -> void:
 	if input_enabled and in_chord_upgrade_window:
 		var in_light := attack_name in LIGHT_FAMILY
 		var in_heavy := attack_name in HEAVY_FAMILY
-		var in_seize := attack_name in [&"seize", &"forward_seize", &"back_seize", &"crouch_seize", &"jump_seize"]
+		var in_seize := attack_name in [&"seize", &"grab_ground", &"grab_forward", &"grab_back", &"grab_low", &"grab_air", &"forward_seize", &"back_seize", &"crouch_seize", &"jump_seize"]
 		var cancel_to_skill := (in_light and ((pressed & InputSource.HEAVY) != 0 or (bits & InputSource.HEAVY) != 0)) \
 			or (in_heavy and ((pressed & InputSource.LIGHT) != 0 or (bits & InputSource.LIGHT) != 0))
 		var cancel_to_fh := (in_light and ((pressed & InputSource.SEIZE) != 0 or (bits & InputSource.SEIZE) != 0)) \
@@ -3424,6 +3498,7 @@ func _process_attack(bits: int, pressed: int) -> void:
 				and ((pressed & InputSource.UP) != 0 or buffered_jump_frames > 0) \
 				and attack_name in [&"jump_light", &"jump_heavy"]:
 			air_jumps_left -= 1
+			_air_normals_used = 0
 			buffered_jump_frames = 0
 			buffered_attack = &""
 			buffer_frames = 0
@@ -3527,7 +3602,7 @@ func _process_attack(bits: int, pressed: int) -> void:
 				if attack_name == &"skill_ground":
 					lunge = 35.0 # Crisp grounded signature skill (clearly distinct from D+U+I forward rush!)
 				elif attack_name == &"skill_forward":
-					lunge = 920.0 if data.id == &"musashi" else (880.0 if data.id in [&"jack_the_ripper", &"nai_khanom_tom"] else (820.0 if data.id == &"sun_tzu" else (800.0 if data.id in [&"leonidas", &"crazy_horse", &"zeus"] else (760.0 if data.id == &"joan_of_arc" else (750.0 if data.id == &"julius_caesar" else (740.0 if data.id == &"wojtek" else (690.0 if data.id in [&"ragnar", &"lapu_lapu", &"genghis_khan", &"poseidon", &"thor", &"susanoo"] else 660.0)))))))
+					lunge = 920.0 if data.id == &"musashi" else (880.0 if data.id in [&"jack_the_ripper", &"nai_khanom_tom"] else (820.0 if data.id == &"sun_tzu" else (800.0 if data.id in [&"leonidas", &"crazy_horse", &"zeus"] else (760.0 if data.id == &"joan_of_arc" else (750.0 if data.id == &"julius_caesar" else (540.0 if data.id == &"wojtek" else (690.0 if data.id in [&"ragnar", &"lapu_lapu", &"genghis_khan", &"poseidon", &"thor", &"susanoo"] else 660.0)))))))
 				elif data.id == &"nai_khanom_tom" and attack_name == &"skill_back":
 					lunge = 1040.0 # Tiger Phantom Lunge anti-zoning gap-closer!
 					# Brake cleanly at strike distance so Nai never overshoots past a hitstunned/close opponent!
@@ -3893,6 +3968,18 @@ func _step_ultimate_choreography() -> void:
 				grounded = false
 			elif grounded:
 				_apply_friction()
+		&"dev_kharl":
+			# Dual-Paddle Inferno Barrage: planted spare-paddle draw (f1-6) -> rhythmic volley footwork (f7-18) -> Match-Point X-Smash lunge (f19)!
+			if f <= 6:
+				sim_vel.x = 0.0
+				if grounded:
+					_apply_friction()
+			elif f == 7 or f == 11 or f == 15:
+				sim_vel.x = dir * 150.0
+			elif f == 19:
+				sim_vel.x = dir * 380.0
+			elif grounded:
+				_apply_friction()
 		&"crazy_horse":
 			# Warrior's Charge: blazing low Plains sprint burst -> soaring war-club uppercut -> meteor slam!
 			if f <= 8:
@@ -3963,32 +4050,32 @@ func evaluate_hitbox_against(defender: Fighter) -> StringName:
 	if def_in_combo:
 		if hitbox.is_grab:
 			attack_rect = Rect2(
-				attack_rect.position.x - 16.0,
-				attack_rect.position.y - 24.0,
-				attack_rect.size.x + 38.0,
-				attack_rect.size.y + 32.0
+				attack_rect.position.x - 8.0,
+				attack_rect.position.y - 12.0,
+				attack_rect.size.x + 16.0,
+				attack_rect.size.y + 18.0
 			)
 		elif Balance.SKILL_COOLDOWNS.has(hitbox.attack_name) or hitbox.attack_name == &"ultimate":
 			attack_rect = Rect2(
-				attack_rect.position.x - 36.0,
-				attack_rect.position.y - 175.0,
-				attack_rect.size.x + 72.0,
-				attack_rect.size.y + 195.0
+				attack_rect.position.x - 12.0,
+				attack_rect.position.y - 36.0,
+				attack_rect.size.x + 24.0,
+				attack_rect.size.y + 44.0
 			)
 		else:
-			# Normal follow-ups after grabs/launchers cleanly catch bouncing targets without whiffing beneath their ankles!
+			# Tight sprite-accurate juggle forgiveness (no more Bluetooth hits!)
 			attack_rect = Rect2(
-				attack_rect.position.x - 14.0,
-				attack_rect.position.y - 44.0,
-				attack_rect.size.x + 28.0,
-				attack_rect.size.y + 52.0
+				attack_rect.position.x - 8.0,
+				attack_rect.position.y - 18.0,
+				attack_rect.size.x + 16.0,
+				attack_rect.size.y + 24.0
 			)
 	elif not hitbox.is_grab and Balance.SKILL_COOLDOWNS.has(hitbox.attack_name):
 		attack_rect = Rect2(
 			attack_rect.position.x,
-			attack_rect.position.y - 14.0,
+			attack_rect.position.y - 6.0,
 			attack_rect.size.x,
-			attack_rect.size.y + 24.0
+			attack_rect.size.y + 12.0
 		)
 	if not attack_rect.intersects(defend_rect):
 		return &""
@@ -5183,7 +5270,7 @@ func on_passive_hit_landed(move_name: StringName, dealt_damage: float, _combo_nu
 			if Balance.SKILL_COOLDOWNS.has(move_name) or is_ult:
 				kharl_topspin_stacks = mini(3, kharl_topspin_stacks + 1)
 				add_meter(2.0)
-				_emit_passive("TOPSPIN x%d!" % kharl_topspin_stacks, Color(1.0, 0.42, 0.14))
+				_emit_passive("TOPSPIN x%d!" % kharl_topspin_stacks, Color(1.0, 0.50, 0.14))
 		&"dev_king":
 			if _combo_num >= 3 and state_machine != null and state_machine.state == StateMachine.State.ATTACK:
 				state_machine.frames_in_state += 1
@@ -5320,6 +5407,7 @@ func export_state() -> Dictionary:
 		"proj_invuln_frames": proj_invuln_frames,
 		"dash_graze_cd": _dash_graze_cd,
 		"air_jumps_left": air_jumps_left,
+		"air_normals_used": _air_normals_used,
 		"passive_hits": _passive_hits,
 		"passive_skill_serial": _passive_skill_serial,
 		"melee_proj_scaled_serial": _melee_proj_scaled_serial,
@@ -5464,6 +5552,7 @@ func import_state(state_data: Dictionary) -> void:
 	proj_invuln_frames = int(state_data.get("proj_invuln_frames", 0))
 	_dash_graze_cd = int(state_data.get("dash_graze_cd", 0))
 	air_jumps_left = int(state_data.get("air_jumps_left", 1))
+	_air_normals_used = int(state_data.get("air_normals_used", 0))
 	_passive_hits = int(state_data.get("passive_hits", 0))
 	_passive_skill_serial = int(state_data.get("passive_skill_serial", -1))
 	_melee_proj_scaled_serial = int(state_data.get("melee_proj_scaled_serial", -1))
@@ -6227,12 +6316,6 @@ func sync_visuals() -> void:
 					sprite.pause()
 					sprite.frame = 0
 			return
-		elif chain_locked:
-			if sprite.sprite_frames.has_animation(&"hitstun"):
-				sprite.animation = &"hitstun"
-				sprite.pause()
-				sprite.frame = 0
-			return
 		var anim := _resolve_sprite_anim(pose)
 		if anim != &"":
 			var fc := sprite.sprite_frames.get_frame_count(anim)
@@ -6432,6 +6515,15 @@ func _resolve_sprite_anim(pose: StringName) -> StringName:
 func _compute_sprite_speed_scale(anim: StringName) -> float:
 	if state_machine.state == StateMachine.State.DASH:
 		return 1.8
+	if state_machine.state == StateMachine.State.SEIZE_THROW \
+			and anim in [&"grab_ground", &"grab_forward", &"grab_back", &"grab_low", &"grab_air"]:
+		var g_fc := sprite.sprite_frames.get_frame_count(anim)
+		var g_fps := sprite.sprite_frames.get_animation_speed(anim)
+		if g_fc > 0 and g_fps > 0.0:
+			var g_nat := float(g_fc) / g_fps
+			var g_des := float(maxi(1, _seize_total_frames)) * Balance.DT
+			return clampf(g_nat / g_des, 0.4, 3.0)
+		return 1.0
 	if state_machine.state != StateMachine.State.ATTACK:
 		return 1.0
 	var frame_count := sprite.sprite_frames.get_frame_count(anim)
@@ -6693,8 +6785,8 @@ func start_kharl_chain(target: Fighter) -> void:
 	kharl_last_perfect = false
 	_kharl_feedback_text = ""
 	_kharl_feedback_frames = 0
-	# Opponent is FREE to move/jump/fall naturally — every Kharl return is a sure-hit homing shot!
-	target.chain_locked = false
+	# Lock opponent movement/attacks during Kharl's rally (gravity, air juggles, and grounded blocking stay active!)
+	target.chain_locked = true
 	_next_kharl_prompt()
 
 
@@ -6751,7 +6843,7 @@ func _step_kharl_rally_ball_visual() -> void:
 	if _kharl_rally_ball == null or not is_instance_valid(_kharl_rally_ball):
 		_kharl_rally_ball = AnimatedSprite2D.new()
 		_kharl_rally_ball.sprite_frames = load("res://assets/sprites/fx/dev_kharl_pingpong_ball_frames.tres")
-		_kharl_rally_ball.scale = Vector2(0.95, 0.95)
+		_kharl_rally_ball.scale = Vector2(0.72, 0.72)
 		_kharl_rally_ball.z_index = 25
 		_kharl_rally_ball.play(&"default")
 		effects_layer.add_child(_kharl_rally_ball)
@@ -6773,7 +6865,7 @@ func _step_kharl_rally_ball_visual() -> void:
 		next_pos = kharl_pt.lerp(enemy_pt, out_t)
 		_kharl_rally_ball.flip_h = false
 		_kharl_rally_ball.rotation = (enemy_pt - kharl_pt).angle()
-		_kharl_rally_ball.scale = Vector2(1.20, 0.82)
+		_kharl_rally_ball.scale = Vector2(0.88, 0.64)
 	else:
 		# Return arc back to Kharl's paddle — hits Kharl's sweet-spot right around prog ~0.80!
 		var ret_t := clampf((prog - 0.24) / 0.62, 0.0, 1.15)
@@ -6784,9 +6876,9 @@ func _step_kharl_rally_ball_visual() -> void:
 		if vel_vec.length_squared() > 0.5:
 			_kharl_rally_ball.rotation = vel_vec.angle()
 		if ret_t < 0.12:
-			_kharl_rally_ball.scale = Vector2(0.75, 1.24)
+			_kharl_rally_ball.scale = Vector2(0.62, 0.88)
 		else:
-			_kharl_rally_ball.scale = Vector2(0.98, 0.94)
+			_kharl_rally_ball.scale = Vector2(0.74, 0.72)
 	_kharl_rally_ball.global_position = next_pos
 
 
@@ -6820,7 +6912,7 @@ func _step_kharl_chain_input(bits: int) -> void:
 	if prog >= 0.56 and prog <= 0.98:
 		var is_perfect := (prog >= 0.72 and prog <= 0.88)
 		kharl_last_perfect = is_perfect
-		_kharl_feedback_text = "PERFECT!" if is_perfect else "GOOD!"
+		_kharl_feedback_text = "PERFECT! +DMG" if is_perfect else "GOOD!"
 		_kharl_feedback_frames = 18
 		kharl_chain_hits += 1
 		_kharl_swing_frames = 14
@@ -6834,12 +6926,103 @@ func _step_kharl_chain_input(bits: int) -> void:
 		if opponent != null:
 			opponent._flash_visual(Color(0.32, 0.88, 1.0) if is_perfect else Color(1.0, 0.65, 0.25))
 		kharl_chain_shot.emit(self, kharl_chain_hits)
+		if not kharl_chain_active or opponent == null or opponent.health <= 0.0:
+			return
 		_next_kharl_prompt()
 	else:
 		# Pressed too early before the sweet-spot zone — whiff & end rally!
 		if not suppress_rollback_fx:
 			AudioManager.play_sfx(&"block", -1.0, 0.60)
 		_end_kharl_chain(false)
+
+
+## Resolves a single Kharl [SPACE] Rally shot against this defender:
+## Blockable when holding Back/Block, drains heavy Guard Gauge (PERFECT = 36, GOOD = 18),
+## shatters into GUARD BREAK! crumple when guard hits 0, and awards heavy PERFECT! bonus damage unblocked!
+func receive_kharl_rally_hit(attacker: Fighter, hits: int, is_perfect: bool) -> Dictionary:
+	var away := 1.0 if sim_pos.x >= attacker.sim_pos.x else -1.0
+	var is_guard_broken_target := (state_machine.state == StateMachine.State.PARRIED)
+	var can_block := (health > 0.0) and (not is_guard_broken_target) and blocks_attack_height(&"mid")
+	if can_block:
+		# Blockable! Deals chip damage + heavy Guard Gauge drain (PERFECT shreds 36% guard -> breaks in 2-3 hits!)
+		var chip := 2.5 if is_perfect else 1.5
+		health = maxf(1.0, health - chip)
+		health_changed.emit(self, health)
+		var gdmg := (36.0 if is_perfect else 18.0) + minf(8.0, float(hits - 1) * 1.5)
+		guard_health = maxf(0.0, guard_health - gdmg)
+		_guard_regen_delay = Balance.GUARD_REGEN_DELAY_FRAMES
+		if guard_health <= 0.0:
+			# GUARD BREAK! Shatters guard into 38f crumple stun wide open for next rally smash!
+			guard_health = guard_max * 0.65
+			guard_changed.emit(self, guard_health, guard_max)
+			attacker.match_guard_crushes += 1
+			_cancel_attack()
+			_clear_chord()
+			_clear_parry_hold()
+			_blockstun_frames = 0
+			hurtbox.set_crouching(false)
+			_stun_frames = 38
+			sim_vel.x = away * 95.0
+			state_machine.force(StateMachine.State.PARRIED)
+			_flash_visual(Color(1.0, 0.45, 0.14))
+			var shatter_dmg := 6.0 if is_perfect else 3.5
+			health = maxf(1.0, health - shatter_dmg)
+			health_changed.emit(self, health)
+			_play_hit(&"hit_guard_crush", 1.0, 1.0)
+			_play_hurt_voice(true)
+			guard_crushed.emit()
+			attacker._kharl_feedback_text = "GUARD BREAK!"
+			attacker._kharl_feedback_frames = 22
+			return {"blocked": true, "guard_broken": true, "damage": chip + shatter_dmg}
+		guard_changed.emit(self, guard_health, guard_max)
+		var blk_state := StateMachine.State.CROUCH_BLOCK if _holding_down_back else StateMachine.State.BLOCK
+		state_machine.force(blk_state)
+		hurtbox.set_crouching(_holding_down_back)
+		_blockstun_frames = maxi(_blockstun_frames, 16 if is_perfect else 12)
+		sim_vel.x = away * Balance.BLOCK_PUSHBACK * (0.78 if is_perfect else 0.58)
+		_play_hit(&"shield_block" if data.id in SHIELD_CHAMPIONS else &"block", 1.12 if is_perfect else 1.0, -0.5)
+		_flash_visual(Color(1.0, 0.72, 0.28) if is_perfect else Color(0.88, 0.92, 1.0))
+		return {"blocked": true, "guard_broken": false, "damage": chip}
+
+	# Unblocked hit! PERFECT timing grants big bonus damage + streak scaling (and +25% vs Guard-Broken crumple!)
+	var streak := mini(hits - 1, 6)
+	var dmg := (14.5 + float(streak) * 1.5) if is_perfect else (7.5 + float(streak) * 0.5)
+	if is_guard_broken_target:
+		dmg *= 1.25
+	health = maxf(0.0, health - dmg)
+	health_changed.emit(self, health)
+	_flash_visual(Color(1.0, 0.72, 0.22) if is_perfect else Color(1.0, 0.48, 0.16))
+	combo_taken += 1
+	attacker.match_damage_dealt += dmg
+	attacker.match_max_combo = maxi(attacker.match_max_combo, combo_taken)
+	hit_landed.emit(attacker, self, dmg, false, &"skill_forward", false, combo_taken)
+	if health <= 0.0:
+		# Proper K.O. knockdown launch -> flat KO pose on floor (never dies standing up!)
+		chain_locked = false
+		_cancel_attack()
+		_clear_chord()
+		_clear_parry_hold()
+		_blockstun_frames = 0
+		hurtbox.set_crouching(false)
+		_knock_down(away)
+		_play_hurt_voice(true)
+		sync_visuals()
+	else:
+		# Knock enemy upward & juggle them under gravity on every unblocked rally shot!
+		_cancel_attack()
+		_clear_chord()
+		_clear_parry_hold()
+		_blockstun_frames = 0
+		hurtbox.set_crouching(false)
+		var pop_y := -680.0 if is_perfect else -540.0
+		if sim_pos.y < Balance.FLOOR_Y - 220.0:
+			pop_y = -340.0 if is_perfect else -260.0
+		sim_vel = Vector2(away * (78.0 if is_perfect else 56.0), pop_y)
+		grounded = false
+		_stun_frames = maxi(_stun_frames, 48 if is_perfect else 42)
+		state_machine.force(StateMachine.State.HITSTUN)
+		_play_hurt_voice(is_perfect)
+	return {"blocked": false, "guard_broken": false, "damage": dmg}
 
 
 func _end_kharl_chain(apply_release_kb: bool) -> void:
@@ -6855,7 +7038,7 @@ func _end_kharl_chain(apply_release_kb: bool) -> void:
 		_kharl_rally_ball.visible = false
 	if opponent != null and opponent.chain_locked:
 		opponent.chain_locked = false
-		if apply_release_kb:
+		if apply_release_kb and opponent.health > 0.0:
 			var kb := 1.0 if opponent.sim_pos.x >= sim_pos.x else -1.0
-			opponent.sim_vel = Vector2(kb * 420.0, -340.0)
+			opponent.sim_vel = Vector2(kb * 380.0, -320.0)
 			opponent.grounded = false
